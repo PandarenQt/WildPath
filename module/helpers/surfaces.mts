@@ -27,6 +27,12 @@ export function surfaceOf(persistence: {surface?: string | null} | null | undefi
   return data ? {kind, name: localize(data.name), color: data.color} : null;
 }
 
+/** The name of the surface an area's persistence says it is, whether or not the world uses surfaces' rules; else null. */
+export function surfaceName(persistence: {surface?: string | null} | null | undefined): string | null {
+  const data = kinds()[persistence?.surface ?? ""];
+  return data ? localize(data.name) : null;
+}
+
 /** What an area may say besides its kind without having rules of its own: how long it lasts, and what ends it. */
 const PLAIN = ["surface", "duration", "concentration", "elevation", "endsWhen", "endsBeyond", "replacesEarlier", "dispellable", "metadata", "oncePerTurn"];
 const plain = (persistence: Data) => Object.entries(persistence)

@@ -138,6 +138,10 @@ test("fire reaching webs burns the fields it reaches, freeing whoever stood ther
   "for a round, standing alone as its caster's, dealing its fire to a creature starting its turn there");
   await areas.reach(reaching(action(["spell", "damage:cold"]), block(4, 4)));
   assert.equal(scene.regions.length, 2, "cold does not burn webs");
+  const named = world([["caster", 0, 0]]);
+  placed(named, "webs", block(4, 4), {endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}, leaves: {surface: "fire", ...burning}}]});
+  await adapter(named).reach(reaching(action(["damage:fire"]), block(4, 4)));
+  assert.deepEqual(named.regions.map(({name}) => name), ["WILDPATH.SURFACE.Kind.Fire"], "a surface goes by its own name");
   await areas.reach(reaching(action(["damage:fire"]), block(3, 3, 4)));
   assert.ok(!scene.regions.includes(webs), "every field reached: the webs end");
   assert.deepEqual(scene.regions.filter(entry => entry !== fire).map(fieldsOf), [[[4, 5], [5, 4], [5, 5]]], "and their last fields burn");

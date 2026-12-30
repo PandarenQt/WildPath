@@ -686,6 +686,26 @@ for ( const cancel of [false, true] ) test(`a before-step reaction resolves insi
   assert.equal(fixture.coordinator.records.size, 1);
 });
 
+test("a reaction left unanswered for its whole time ends the move in those words, and its prompt is withdrawn", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+  const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
+  await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
+  const approval = withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(
+    checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), {}));
+  await until(() => latestReactionRequest(fixture));
+  const request = latestReactionRequest(fixture);
+  t.mock.timers.tick(10 * 60 * 1000 + 40);
+  assert.equal(await approval, false);
+  assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.ReactionUnanswered");
+  assert.equal(fixture.playerAuthority.errors.length, 1, "told once");
+  await until(() => fixture.hub.messages.some(message => (message.messageType === "RESOLUTION_ERROR") && (message.recipientUserId === PLAYER.id)));
+  const withdrawn = fixture.hub.messages.find(message => (message.messageType === "RESOLUTION_ERROR") && (message.recipientUserId === PLAYER.id));
+  assert.deepEqual([withdrawn.payload.code, withdrawn.requestId], ["RESOLUTION_UNANSWERED", request.requestId]);
+  await fixture.playerTransport.send(reactionResponse(request, "use"));
+  assert.equal(fixture.reactors[0].effects.length, 0, "a late answer does nothing");
+});
+
 test("a step nobody answers asks for the reactions to movement alone; one that is answered asks for the rest too", async () => {
   for ( const match of [false, true] ) {
     const asked = [];
@@ -999,6 +1019,64 @@ for ( const kind of ["forced", "teleport"] ) test(`a ${kind} move ${kind === "fo
   fixture.scene.regions = new Map([["thorns", thorns]]);
   await openMovementReaction(fixture);
   assert.deepEqual(applied, kind === "forced" ? [["area.moved", 5]] : [], "a teleport travels no distance in it");
+});
+
+test("a route's changes of height go with the step beside them, so each checkpoint commits one step", async () => {
+  const route = async (...points) => {
+    const fixture = movementReactionFixture({count: 0, areas: burningGround().port});
+    fixture.token.getCompleteMovementPath = waypoints => waypoints.map(point => ({...point}));
+    const waypoints = points.map(([x, elevation]) => ({x, y: 0, elevation}));
+    const operation = {movement: {[fixture.token.id]: {waypoints}}};
+    await prepareFoundryReactionCheckpoints(fixture.token, {}, operation, PLAYER, fixture.playerAuthority, "climb");
+    const prepared = operation.movement[fixture.token.id].waypoints;
+    const cut = prepared.findIndex(point => point.checkpoint) + 1;
+    const movement = {id: "climb", chain: [], subpathId: "climb", split: false, origin: fixture.token.toObject(true), destination: prepared[cut - 1],
+      method: "drag", constrained: false, passed: {waypoints: prepared.slice(0, cut)}, pending: {waypoints: prepared.slice(cut)}};
+    const allowed = await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}));
+    assert.notEqual(allowed, false, fixture.playerAuthority.errors.at(-1)?.error?.reason);
+    return prepared.map(point => point.checkpoint);
+  };
+  assert.deepEqual(await route([0, 10], [50, 10], [100, 10]), [false, true, true], "up, then along");
+  assert.deepEqual(await route([50, 0], [50, 10], [100, 10]), [true, false, true], "up on the way");
+  assert.deepEqual(await route([50, 0], [100, 0], [100, 10]), [true, false, true], "up at the end");
+  assert.deepEqual(await route([0, 5], [0, 10]), [false, true], "straight up");
+});
+
+for ( const event of ["area.entered", "area.moved", "area.exited"] ) test(`a change of height alone tells the lasting area it goes ${event === "area.exited" ? "out of" : "into"} (${event}), once`, async () => {
+  const applied = [];
+  const flag = {label: "Webs"};
+  const webs = {id: "webs", flags: {wildpath: {area: flag}}};
+  const crossed = (token, {previous, position}) => ((previous.elevation !== position.elevation) ? [{region: webs, flag, feet: 5}] : []);
+  const port = {hasCrossingAreas: () => true, entered: () => [], [event.slice("area.".length)]: crossed,
+    async apply(area, areaFlag, token, areaEvent, {feet}={}) { applied.push([area.id, areaEvent, feet]); return [{status: "completed"}]; }};
+  const fixture = movementReactionFixture({count: 0, areas: port});
+  fixture.scene.regions = new Map([["webs", webs]]);
+  const down = {...fixture.token.toObject(true), elevation: 10};
+  const movement = {id: "drop", chain: [], subpathId: "drop", origin: fixture.token.toObject(true), destination: down, method: "config",
+    passed: {waypoints: [down]}, pending: {waypoints: []}, finished: Promise.resolve(true)};
+  await approveCheckpoint(fixture, movement);
+  assert.deepEqual(applied, [], "not before it moved");
+  fixture.token.elevation = 10;
+  fixture.token.movement = {...movement, user: PLAYER, state: "completed"};
+  for ( let times = 0; times < 2; times++ ) await onFoundryV14MoveToken(fixture.token, movement, {}, PLAYER, {game: fixture.gmGame});
+  assert.deepEqual(applied, [["webs", event, event === "area.moved" ? 5 : 0]]);
+  assert.equal(fixture.actor.system.resources.movement.value, 30, "a height alone costs no movement");
+});
+
+test("a step is Difficult Terrain by the height it ends at, not the one it began at", async () => {
+  const cost = async (from, to) => {
+    const fixture = createMovementRuntimeFixture({tokenOptions: {elevation: from}});
+    fixture.token.getCompleteMovementPath = waypoints => waypoints.map(point => ({...point}));
+    // Grease on the floor.
+    fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: ({elevation}) => elevation === 0}];
+    const movement = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}]});
+    for ( const point of [movement.passed.waypoints[0], movement.destination] ) point.elevation = to;
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, movement, user: PLAYER, game: fixture.playerGame});
+    const approval = await fixture.playerAuthority.requestMovementApproval(intent);
+    assert.equal(approval.approved, true, approval.reason);
+    return approval.payment.actorResourceAmount;
+  };
+  assert.deepEqual([await cost(0, 0), await cost(0, 5), await cost(5, 0), await cost(5, 5)], [10, 5, 10, 5]);
 });
 
 // Foundry puts an intermediate waypoint where a Token crosses a Region with behaviours (Difficult Terrain), so the

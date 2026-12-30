@@ -27,8 +27,8 @@ interface TerrainToken {
   elevation?: number; parent?: {id?: string; regions?: Iterable<TerrainRegion>; grid?: unknown; tokens?: {get(id: string): SidedToken | undefined}} | null;
   actor?: {getStatistic?(domains: string[]): {totalModifier?: number} | null} | null;
 }
-/** `points`: where the step is judged, on a Scene without fields; `from`: where it began there. */
-interface Step {points?: Array<{x: number; y: number}>; from?: Array<{x: number; y: number}>; fromFootprint?: {fields?: Data[]}; toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
+/** `points`: where the step is judged, on a Scene without fields; `from`: where it began there. `elevation`: where it ends. */
+interface Step {elevation?: number | undefined; points?: Array<{x: number; y: number}>; from?: Array<{x: number; y: number}>; fromFootprint?: {fields?: Data[]}; toFootprint?: {fields?: Data[]}; defaultAmount?: number; movementKind?: string; movementMode?: string}
 
 const toCenter = gridFieldToFoundryCenterPoint as unknown as (field: Data, options: {scene: unknown; grid: unknown}) =>
   {point?: {x: number; y: number}};
@@ -57,7 +57,7 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   if ( !scene || !regions.length ) return null;
   const ignores = (domain: string) => (Number(token?.actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
   if ( ignores("terrain.ignore") ) return null;
-  const elevation = Number(token?.elevation) || 0;
+  const standing = Number(token?.elevation) || 0;
   // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies), and never the creature
   // it is attached to, which is not inside its own area unless it `includesAnchor` (areaCovers: a gibbering mouther in its
   // Aberrant Ground). The core behavior knows no such creature; the Token ruler asks this policy instead (token-ruler.mts).
@@ -73,7 +73,7 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
     const away = (points: Point[]) => Math.hypot(...(["x", "y"] as const).map(axis => (points.reduce((sum, point) => sum + point[axis], 0) / points.length) - source[axis]));
     return away(after) >= away(before) - 1e-6;
   };
-  return ({points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
+  return ({points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode, elevation = standing}: Step) => {
     if ( (movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length) ) return null;
     const points = at ?? centers(toFootprint);
     // Beside `points` its caller's `from` is points too; the path evaluator's is an anchor field, so its footprint counts.

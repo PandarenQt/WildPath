@@ -117,7 +117,8 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     save?: {ability?: string; check?: string[]; dc?: {value?: number; valueExpression?: DiceLike}};
     check?: {ability?: string; skill?: string; tool?: string; dc?: {against?: string; value?: number; valueExpression?: DiceLike}; contest?: unknown};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
-    effects?: Array<{type?: string; item?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
+    effects?: Array<{type?: string; item?: string; conditionId?: string; name?: string}>; teleport?: {distance?: number; to?: {marks?: string[]; random?: boolean}; who?: string; withTargets?: boolean};
+    transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
     summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number | DiceLike; counts?: Array<{count?: number | DiceLike}>; concentration?: boolean};
     configuration?: Array<{id?: string; label?: string; cost?: Costs; dependsOn?: unknown; dependencies?: unknown; predicate?: unknown}>; stabilize?: boolean};
   const say = (key: string) => localize(`WILDPATH.BUILDER.Summary.${key}`);
@@ -133,7 +134,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
   // The slot a spell is cast with is one of its choices. What a choice costs that only another's answer opens is said beside its name.
   const costs = [costWays(d.costs, localize, pools), ...choices.filter(choice => !choice.opened).map(choice => choice.ways)].filter(ways => ways.length);
   const cost = costs.map(ways => (((costs.length > 1) && (ways.length > 1)) ? `(${oneOf(ways)})` : oneOf(ways))).join(" + ");
-  const {targeting, range, area, attack, save, check, summon, transform} = d;
+  const {targeting, range, area, attack, save, check, summon, transform, teleport} = d;
   const distance = (range?.distance ?? range?.normal)?.value;
   const lines: Array<[string, string | null]> = [
     ["WILDPATH.BUILDER.Section.costs", cost || localize("WILDPATH.BUILDER.Costs.Free")],
@@ -164,6 +165,9 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     ["WILDPATH.BUILDER.Summary.Choices", choices.map(({name, ways, opened}) => ((opened && ways.length) ? `${name} (${oneOf(ways)})` : name)).join(", ") || null],
     ["WILDPATH.BUILDER.Summary.Transform", transform ? (transform.revert ? say("Revert") : transform.formRef ? creature(transform.formRef)
       : say(transform.formFrom ? "TargetBody" : "Chosen")) : null],
+    ["WILDPATH.BUILDER.Summary.Teleport", teleport ? [teleport.to ? (teleport.to.marks ?? []).join(" / ") : feet(teleport.distance),
+      teleport.to?.random && say("TeleportRandom"), (teleport.who === "targets") ? say("TeleportTargets") : teleport.withTargets && say("TeleportWithTargets")]
+      .filter(Boolean).join(", ") : null],
     ["WILDPATH.BUILDER.Summary.Summon", summon ? `${summon.actorRef ? creature(summon.actorRef) : say((summon.copyTarget != null) ? "TargetCopy" : "Chosen")} ×${
       [...new Set((summon.counts ?? [summon]).map(({count}) => number(count ?? 1)))].join(" / ")}${summon.concentration ? `, ${say("Concentration")}` : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Stabilize", d.stabilize ? say("Dying") : null]

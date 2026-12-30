@@ -79,6 +79,7 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   fight.combatant = {...hero, id: "heroine"};
   assert.equal(await asking(), false);
   fight.combatant = hero;
+  assert.equal(await asking(), false, "an ally took the turn and gave it back: asked about afresh");
   // Nothing to ask: no Action left (whatever else is), a GM, the setting off.
   fight.round = 3;
   resources.action.value = 0;

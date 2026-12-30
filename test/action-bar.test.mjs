@@ -1171,8 +1171,11 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   registerActionBar();
   t.mock.timers.tick(60);
   const entry = costs => ({dataset: {costs}, hidden: false});
-  const group = (id, open, entries) => ({dataset: {group: id}, open, hidden: false, entries, querySelectorAll: () => entries});
-  const [action, common] = [group("action", true, [entry("economy.action"), entry("economy.action ki")]), group("common", false, [entry("ki")])];
+  const group = (id, open, entries, extras=[]) => ({dataset: {group: id}, open, hidden: false, entries,
+    querySelectorAll: selector => ((selector === ".bar-weapon-action") ? extras : entries)});
+  // The second one's weapon actions.
+  const weaponActions = [entry("economy.action"), entry("ki")];
+  const [action, common] = [group("action", true, [entry("economy.action"), entry("economy.action ki")], weaponActions), group("common", false, [entry("ki")])];
   const counter = id => {
     const button = {pressed: "false", setAttribute(_name, value) { this.pressed = value; }};
     return {dataset: {resourceId: id}, button, classList: {toggle() {}}, querySelector: selector => ((selector === ".bar-counter") ? button : null), closest() { return this; }};
@@ -1189,9 +1192,11 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   assert.deepEqual(shown(), [[false, true, [true, false]], [false, true, [false]]]);
   assert.deepEqual([counters.map(({button}) => button.pressed), groups.style], [["false", "true", "false"], {minWidth: "500px", minHeight: "80px"}],
     "the bar keeps its size, so the counter stays under the pointer");
+  assert.deepEqual(weaponActions.map(({hidden}) => hidden), [true, false], "a weapon keeps only the small buttons that spend it");
   assert.ok(marked.has("only"), "a folded bar shows them too");
   click(1);
   assert.equal(marked.has("only"), false);
+  assert.deepEqual(weaponActions.map(({hidden}) => hidden), [false, false]);
   assert.deepEqual([shown(), groups.style, counters[1].button.pressed], [all, {minWidth: "", minHeight: ""}, "false"]);
   click(2);
   assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[true, true], "WILDPATH.ACTIONBAR.NoneSpend"]);

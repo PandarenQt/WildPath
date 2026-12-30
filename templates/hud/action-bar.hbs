@@ -102,7 +102,7 @@
             {{#if action.weaponActions}}
               <span class="bar-slots">
                 {{#each action.weaponActions as |extra|}}
-                  <button type="button" class="bar-slot bar-weapon-action" name="use:{{group.id}}:{{extra.id}}" data-action="use" data-item-id="{{extra.id}}" data-spends="{{extra.spends}}" data-lacks="{{extra.lacks}}"
+                  <button type="button" class="bar-slot bar-weapon-action" name="use:{{group.id}}:{{extra.id}}" data-action="use" data-item-id="{{extra.id}}" data-spends="{{extra.spends}}" data-costs="{{extra.costs}}" data-lacks="{{extra.lacks}}"
                           {{#unless extra.enabled}}aria-disabled="true" {{/unless}}data-tip="action" data-tooltip-text="{{extra.label}}"
                           aria-label="{{action.label}}: {{extra.label}}"><img src="{{extra.img}}" alt="" width="16" height="16"></button>
                 {{/each}}

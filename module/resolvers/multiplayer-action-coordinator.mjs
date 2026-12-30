@@ -183,15 +183,15 @@ export function createMultiplayerActionCoordinator({
     /**
      * The GM ends a running resolution that cannot finish on its own (a client's error left it waiting): nothing it
      * planned is committed, open prompts are withdrawn, and its creature can act again. Refused while it commits, as
-     * the commit is the one step that spends.
+     * the commit is the one step that spends. `cause`: another reason than the GM's own (`{code, reason}`).
      */
-    async cancelResolution(resolutionId) {
+    async cancelResolution(resolutionId, cause={code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM, reason: "The GM cancelled this Action."}) {
       const record = findRecordForResolutionId(resolutionId);
       if ( !record || (record.authorityUserId !== localUserId) || isTerminalState(record.state) || record.cancelled ) {
         return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_NOT_FOUND, "Only the authority can cancel a running resolution.");
       }
       if ( record.committing ) return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_COMMITTING, "This resolution is being committed.");
-      return cancelRecord(record, {code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM, reason: "The GM cancelled this Action."});
+      return cancelRecord(record, cause);
     },
     /**
      * Another GM connected and is the active one now: only they may commit, so what this client still runs is cancelled

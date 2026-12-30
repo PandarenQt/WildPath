@@ -133,7 +133,7 @@
     <label class="checkbox" data-tooltip="{{localize "WILDPATH.BUILDER.ReplacesAttack.Hint"}}">
       <input type="checkbox" name="wildpath.builder.sequence.replacesAttack" {{checked b.values.sequence.replacesAttack}}>
       {{localize "WILDPATH.BUILDER.ReplacesAttack.Label"}}</label>
-    <label data-tooltip="{{localize "WILDPATH.BUILDER.AttunementHint"}}">{{localize "WILDPATH.RULES.Attunement.Label"}}
+    <label data-tooltip="{{localize "WILDPATH.BUILDER.AttunementHint"}}">{{localize "WILDPATH.BUILDER.AttunementLabel"}}
       <select name="wildpath.builder.sequence.attunement">{{selectOptions b.choices.attunements selected=b.values.sequence.attunement localize=true}}</select></label>
     {{#if b.values.controllerCostsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Costs.Controller"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
     <label data-tooltip="WILDPATH.BUILDER.Costs.ControllerHint">{{localize "WILDPATH.BUILDER.Costs.Controller"}}

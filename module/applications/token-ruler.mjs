@@ -211,7 +211,9 @@ export function registerTokenRuler() {
                     const [a, b] = [from, to];
                     const place = field ? { fromFootprint: { fields: before ? [before] : [] }, toFootprint: { fields: [field] } }
                         : { from: [{ x: a.j, y: a.i }], points: [{ x: (a.j + b.j) / 2, y: (a.i + b.i) / 2 }] };
-                    return terrain?.({ ...place, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
+                    // Where the step ends, as the authority judges it.
+                    const { elevation } = token.parent?.grid?.getTopLeftPoint?.(to) ?? {};
+                    return terrain?.({ ...place, elevation, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
                 };
                 return (cost, from, to, distance) => {
                     const pulled = (drags && dragged(to)) ? distance : 0;

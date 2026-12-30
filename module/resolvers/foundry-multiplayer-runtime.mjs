@@ -97,7 +97,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
-import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {applyItemOutcomes, destroyOriginItem, nameIn, postLines} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {handItem} from "../applications/hand-over.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
@@ -120,7 +120,7 @@ import {
 } from "../helpers/multiplayer-authority.mjs";
 import {ENDS_CAST_PREFIX, ENDS_CONCENTRATION_CHOICE, actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
-import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
+import {isUnnamed, parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {passiveScore, recordedAttackParts, signed, statisticParts} from "../helpers/breakdowns.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
@@ -986,6 +986,14 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
   if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.REQUEST_ANSWERED_BY_GM ) {
     closeFoundryPrompt({resolutionId: event.envelope?.resolutionId ?? null, requestId: event.envelope?.requestId ?? null});
     globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.AnsweredByGM") ?? "");
+    return;
+  }
+  // Its time ran out: the prompt closes for whoever had it. The mover is told by the move itself (movementMessage).
+  if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED ) {
+    const {resolutionId=null, requestId=null} = event.envelope ?? {};
+    if ( requestId && closeFoundryPrompt({resolutionId, requestId}) ) {
+      globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.Unanswered") ?? "");
+    }
     return;
   }
   // The active GM's page loaded again: the prompts it had open here wait for nobody.
@@ -2177,7 +2185,9 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
  * - else the rounds left pass by world time from now (WildPathActiveEffect#_prepareCombatBasedDuration).
  * One timed in seconds or longer that it counted (timedStart) keeps what is left: the rounds are taken off its start, and it
  * goes on from now in the fight that counts it next, if any. With nothing left it ends.
- * V14's registry holds every world and synthetic Actor's running effects. The active GM writes.
+ * V14's registry holds every world and synthetic Actor's running effects. The active GM writes. One suppressed or switched
+ * off meanwhile (Antimagic Field) is not in it: restingEffects adds the fight's own, which keep what is left and are never ended
+ * here, as they come back with it.
  */
 export async function settleRoundEffects(combat, {removed=null, game=globalThis.game,
   registry=globalThis.foundry?.documents?.ActiveEffect?.registry}={}) {
@@ -2185,7 +2195,8 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   const fights = [...(removed ? [combat] : []), ...[...(game.combats ?? [])].filter(other => other.started && (other.id !== combat.id))];
   const leaving = removed ? [removed] : [...combat.combatants];
   const holders = new Map();
-  for ( const effect of [...registry] ) {
+  const resting = restingEffects([...combat.combatants, ...(removed ? [removed] : [])], combat, registry);
+  for ( const effect of [...registry, ...resting] ) {
     const {start, duration} = effect._source;
     const actor = effect.actor;
     if ( !actor || !Number.isFinite(duration.value) || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
@@ -2198,7 +2209,7 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       const next = timedStart({...timed, start: {...start, combat: null}}, fights);
       if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
       const length = durationSeconds(duration); // 0: months and years, which V14 counts
-      if ( !next && length && (time + length <= game.time.worldTime) ) {
+      if ( !next && length && !resting.has(effect) && (time + length <= game.time.worldTime) ) {
         registry.delete(effect);
         holders.get(effect.parent).ended.push(effect.id);
       }
@@ -2214,7 +2225,7 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       .find(([, other]) => other) ?? [];
     if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
     const {ended, updates} = holders.get(effect.parent);
-    if ( !combatant && (left <= 1) ) {
+    if ( !combatant && (left <= 1) && !resting.has(effect) ) {
       registry.delete(effect); // As V14's own expiry: no second hook ends it again.
       ended.push(effect.id);
     }
@@ -2224,6 +2235,20 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
     ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,
     updates.length ? holder.updateEmbeddedDocuments("ActiveEffect", updates) : null]));
+}
+
+/**
+ * The effects of `combatants` that V14's registry leaves out, as they do nothing now, but whose time `combat` counts: a
+ * suppressed one on its creature, and any that began in it. One switched off that began elsewhere may be kept to switch on
+ * again (homebrew), and one on an Item waits for that Item: their time is left alone.
+ * shortcut: only this fight's own creatures, not one outside it that a combatant gave an effect; read every Token when that matters.
+ */
+function restingEffects(combatants, combat, registry) {
+  const running = new Set(registry);
+  return new Set([...new Set(combatants.map(combatant => combatant.actor).filter(Boolean))]
+    .flatMap(actor => [actor, ...(actor.items ?? [])].flatMap(holder => [...(holder.effects ?? [])]))
+    .filter(effect => !running.has(effect) && effect._source?.start
+      && ((effect._source.start.combat === combat.id) || (!effect.disabled && (effect.parent?.documentName !== "Item")))));
 }
 
 /**
@@ -2262,9 +2287,11 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
 /**
  * An Action that transforms its creature (Wild Shape): once it completes, the source takes the fixed form, or the
  * form its configuration choice picked (the authority already held that choice to the Action's own options), or the
- * body of its target (`formFrom: "target"`), or returns to itself.
+ * body of its target (`formFrom: "target"`), or returns to itself. The card was posted before this runs, so a line of its
+ * own says who turned into what; a body taken is the target the card names.
  */
-export async function applyActionTransformation({options, state}={}, {logger=globalThis.console, fromUuid=globalThis.fromUuid}={}) {
+export async function applyActionTransformation({options, state, initiatorUserId=null}={},
+  {logger=globalThis.console, fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
   const spec = state?.actionDefinition?.transform;
   const actor = options?.actor ?? null;
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
@@ -2293,11 +2320,13 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     // checked when it was used). 2024 Shapechange (`untilTemporaryHealthLost: false`) goes on without them.
     // With `concentration` it ends with its user's concentration too.
     const tokenId = state.source?.tokenId ?? null;
-    return actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
+    const taken = await actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
       ? {temporaryHealth: Number(form.system?.resources?.health?.max) || 0, untilTemporaryHealthLost: spec.untilTemporaryHealthLost !== false} : {}),
     ...(duration ? {duration} : {}),
     ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`, ...origin} : {}),
     ...((spec.inPlace && hostToken) ? {inPlace: await inPlaceRecord(state, hostToken, actor, fromUuid)} : {})});
+    if ( !host ) await noteForms([actor], form, {options, initiatorUserId}, game);
+    return taken;
   }
   // Polymorph: each creature that failed its save (an attack's: each it hit; with neither, each target: Animal Shapes'
   // willing creatures) takes the form, unless the form's Challenge Rating is above its own (or its level); a fixed cap (`limits.challenge`, a number,
@@ -2308,6 +2337,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   const scene = source?.parent ?? null;
   const capped = typeof spec.limits?.challenge === "number";
   const transformed = [];
+  const changed = [];
   for ( const ref of rolledTargets(state, state.actionDefinition, "failure") ) {
     const target = scene?.tokens?.get?.(String(ref?.tokenId ?? ""))?.actor;
     if ( !target?.transform ) continue;
@@ -2321,13 +2351,26 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
         {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`));
       continue;
     }
+    changed.push(target);
     transformed.push(await target.transform(form, {...policy,
       temporaryHealth: (spec.temporaryHealth === "form") ? (Number(form.system?.resources?.health?.max) || 0) : 0,
       untilTemporaryHealthLost: (spec.temporaryHealth === "form") && (spec.untilTemporaryHealthLost !== false),
       ...(duration ? {duration} : {}),
       concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null, ...(spec.concentration ? origin : {})}));
   }
+  await noteForms(changed, form, {options, initiatorUserId}, game);
   return transformed;
+}
+
+/** Says in chat which form each creature took, to whoever may read its card; of one players can't see, to the GMs alone. */
+async function noteForms(creatures, form, {options, initiatorUserId}, game) {
+  if ( !game?.i18n || !globalThis.ChatMessage?.create ) return;
+  const secret = {...options, context: {...options?.context, messageMode: "gm"}};
+  for ( const [readers, group] of [[options, creatures.filter(creature => !isUnnamed(creatureToken(creature)))],
+    [secret, creatures.filter(creature => isUnnamed(creatureToken(creature)))]] ) {
+    await postLines(group.map(creature => game.i18n.format("WILDPATH.NOTIFY.TurnedInto", {name: nameIn(readers, creature, game), form: form.name})),
+      {options: readers, initiatorUserId}, game);
+  }
 }
 
 /**

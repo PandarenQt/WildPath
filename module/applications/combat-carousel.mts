@@ -57,6 +57,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
       concentrationsOf: concentrationsOf(),
       user: user ?? null, sharedFor: shared ? user ?? null : null});
     this.#turns = context.turns;
+    // Another creature's turn since (an ally took it and gave it back): that click no longer counts.
+    if ( this.#asked && (this.#asked.turn !== turnKeyOf(combat)) ) this.#asked = null;
     const {unspent: {action, bonus, movement}, recap} = context;
     const listed = (names: string[]) => new Intl.ListFormat(i18n.lang, {type: "unit"}).format(names);
     const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",

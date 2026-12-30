@@ -1413,7 +1413,7 @@ module adds one by adding an entry. `helpers/weapon-actions.mts`:
 - Its use is a pool of its creature, `weapon-action.<row>` (1, `shortRest`), one for all its weapons and their forms. `weaponActionGrants`
   gives it to `getGrantedResources`; `pruneActorPools` keeps a pool still granted, and a spent one is until a rest, though its weapon is
   gone. The setting, a creature's training, a rest and a world starting with the setting on give and take them (`syncItemRecords`).
-- The bar shows them as small buttons beside the weapon (`weaponActions` of its entry) and leaves their pools out of its counters. Of a
+- The bar shows them as small buttons beside the weapon (`weaponActions` of its entry; with a counter chosen, only those that spend it) and leaves their pools out of its counters. Of a
   weapon with several forms each stands once: beside its two-handed attack while its creature can use that (no Shield), else beside the
   first form that has it. The sheet lists the pools.
 - The common Opportunity Attack has `weaponItem` too, so one used from the bar counts Dip, magic and masteries as one answered at a step does.

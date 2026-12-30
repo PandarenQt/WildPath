@@ -277,7 +277,7 @@ async function takeHeld(holder, taker, handItem) {
     return { taken, dropped };
 }
 /** `creature`'s name in these lines: "A creature" where everyone reads them and its Token isUnnamed. */
-function nameIn(options, creature, game) {
+export function nameIn(options, creature, game) {
     const { whisper } = chatVisibilityForMode(options?.context?.messageMode ?? null, { gmUserIds: ["gm"] });
     const token = whisper.length ? null : creatureToken(creature);
     return isUnnamed(token) ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
@@ -399,7 +399,7 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
     return lines;
 }
 /** The chat lines of an Action's item work, spoken by its user and seen as its card is. */
-async function postLines(lines, { options, initiatorUserId = null }, game) {
+export async function postLines(lines, { options, initiatorUserId = null }, game) {
     if (!lines.length)
         return;
     const gmUserIds = [...(game.users ?? [])].flatMap(user => ((user.isGM && user.id) ? [user.id] : []));

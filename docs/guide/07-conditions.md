@@ -23,7 +23,7 @@ You have Advantage on Deception, Intimidation, Performance and Persuasion checks
 
 ## Difficult Terrain
 
-Moving into Difficult Terrain costs twice the distance: 10 feet for a 5-foot square. Web, Spike Growth, Grease and similar spells make it, and your GM can paint it on the map. Freedom of Movement and a Ring of Free Action let you ignore it; Boots of the Winterlands ignore only ice and snow.
+Moving into Difficult Terrain costs twice the distance: 10 feet for a 5-foot square. A step that ends above it, flying or climbing, costs the normal amount. Web, Spike Growth, Grease and similar spells make it, and your GM can paint it on the map. Freedom of Movement and a Ring of Free Action let you ignore it; Boots of the Winterlands ignore only ice and snow.
 
 ## Underwater
 

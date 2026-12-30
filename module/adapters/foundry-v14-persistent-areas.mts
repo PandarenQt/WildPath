@@ -28,7 +28,7 @@ import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {turnKeyOf} from "../helpers/combat.mjs";
-import {isKindTrigger, laidPersistence, surfaceEndings, surfaceOf} from "../helpers/surfaces.mjs";
+import {isKindTrigger, laidPersistence, surfaceEndings, surfaceName, surfaceOf} from "../helpers/surfaces.mjs";
 import type {SurfaceEnding} from "../helpers/surfaces.mjs";
 import {evaluateValueExpression, fillContextPaths, selectTableRows} from "../helpers/value-expressions.mjs";
 
@@ -2227,7 +2227,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   /**
    * An area another leaves (leaveBehind: an opened section's; springOut: a spent budget's): an ordinary placed area of the
-   * same caster over `fields`, with the other's band, Level and cast level, named after its first trigger's Action.
+   * same caster over `fields`, with the other's band, Level and cast level, named after the surface it is
+   * (Web's burning part: "Burning ground"), else its first trigger's Action.
    * `combat`: where its rounds count (null: they never pass, for one that lasts as its parent does).
    */
   async function deriveArea(other: AreaRegion, flag: AreaFlag, caster: AreaToken, fields: Field[], area: Data,
@@ -2237,7 +2238,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !persistence ) return null;
     area = {...area, persistence};
     const triggers = persistence.triggers as Trigger[] | undefined;
-    const definition = {id: `${flag.actionDefinitionId}:leaves`, label: (triggers?.[0]?.action?.label as string | undefined) ?? flag.label, area};
+    const definition = {id: `${flag.actionDefinitionId}:leaves`, label: surfaceName(persistence)
+      ?? (triggers?.[0]?.action?.label as string | undefined) ?? flag.label, area};
     const data = persistentAreaRegionData({placement: {footprint: {topology: flag.topology, fields}, sceneId: caster.parent.id,
       sourceTokenId: caster.id, definition}, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived});
     // Where the other lay, not where its caster stands by now.
@@ -2840,7 +2842,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * Areas answering `area.moved` that a Token's step from `previous` to `position` moves it in, each with the feet moved
    * there: one grid distance for each space of the step that ends in the area, so a step in from outside counts only
    * its part inside and a step out counts nothing. Distance as movement measures it (any step to an adjacent space is
-   * one grid distance, diagonals too); Difficult Terrain's extra cost is not distance moved. A Token removed from the
+   * one grid distance, diagonals too), straight up or down as well; Difficult Terrain's extra cost is not distance moved. A Token removed from the
    * scene (removedMarker) moves in none, nor one in the drifting area carrying it (carrying).
    */
   function moved(token: AreaToken, {previous, position}: {previous: Data; position: Data}) {
@@ -2853,7 +2855,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const adapter = createFoundryV14TacticalGridAdapter({scene});
     const anchor = (at: Data) => adapter.tokenToFootprint(token, {position: at}) as {ok: boolean; anchor?: Field; topology?: string};
     const [from, to] = [anchor(previous), anchor(position)];
-    const spaces = (from.ok && to.ok && from.anchor && to.anchor) ? distanceOf(from.anchor, to.anchor, to.topology) : 0;
+    const climbed = Math.ceil(Math.abs((Number(position.elevation) || 0) - (Number(previous.elevation) || 0)) / scene.grid.distance);
+    const spaces = (from.ok && to.ok && from.anchor && to.anchor) ? Math.max(distanceOf(from.anchor, to.anchor, to.topology), climbed) : 0;
     // shortcut: a step of several spaces is cut into equal parts along a straight line; a checkpointed drag moves one
     // space a step (one resolution and card per space), so this, and the one-roll merge, only matter for a step
     // Foundry did not split.
