@@ -28,6 +28,10 @@
         "Name": "Dip weapons (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: within 10 feet of fire or poison, Dip coats a weapon as a Bonus Action. Fire adds 1d4 Fire damage for 3 turns, poison 1d4 Poison for 10. Water washes it off. Off: there is no Dip."
       },
+      "CampSupplies": {
+        "Name": "Camp supplies for a Long Rest (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3: the camp supplies each character uses for a Long Rest. 10 each is the game's 40 for a party of four. A day's food counts 10, and gear can have its own value on its sheet. With too few, none are used and the rest is partial: Hit Points, spell slots and other resources come back up to half their maximum. 0: off."
+      },
       "HelpRevives": {
         "Name": "Help gets a downed ally up (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Help on a creature at 0 Hit Points brings it to 1 Hit Point and ends its Prone, Burning and anything another creature can free it from. Off: Help does nothing for it, and first aid only makes it stable, as in the 2024 rules."
@@ -1764,6 +1768,8 @@
       "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "Supply": "Supply",
+      "CampSupplies": "Camp supplies",
+      "CampSuppliesHint": "What one of these is worth when a Long Rest uses camp supplies (a world setting). Empty: 10 for a day's food, else nothing.",
       "Dip": "Dip",
       "DipHint": "While it is equipped, such as a lit torch, a weapon can be dipped in it to add this damage. Used when the setting Dip weapons is on.",
       "DipNone": "Nothing",
@@ -1803,6 +1809,9 @@
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
       "Granted": "The benefits of a {rest}: {names}.",
+      "Supplies": "Camp supplies: a Long Rest uses {need} of {have}.",
+      "SuppliesUsed": "Camp supplies used: {need}.",
+      "SuppliesShort": "Too few camp supplies ({have} of {need}): a Long Rest is partial. Hit Points, spell slots and other resources come back up to half their maximum.",
       "Swap": "Choose {count}. You may change {swaps}.",
       "SwapSpells": "Tick up to {count}. New ones among them: at most {swaps}.",
       "SwapStale": "{name}'s choices were already changed in another window. This answer was not used.",

@@ -360,6 +360,13 @@ water once in 24 hours of world time (`flags.wildpath.fedAt`; `module/helpers/su
 rations and fresh water. shortcut: only journeys use supplies, not days in camp, and a vehicle's cargo is not read. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 
+**Camp supplies (2026-12-30).** With the world setting `campSupplies` (Baldur's Gate 3's; 0: off, the default) each character needs that
+many for a Long Rest, by the party tool or the sheet. `campMeal` (`module/helpers/supplies.mjs`) takes them from the gear of those who
+rest (from the sheet, its own): `system.campSupplies` an Item, or 10 for a day's food when that is empty. They are used as the rest ends.
+With too few none are used, and the rest is partial (`Actor#rest` `partial`): Hit Points, resources and pools up to half their maximum,
+rounded down; no Short Rests back, no Exhaustion level less, no Long Rest off an effect that lasts some. Both windows say
+beforehand what it takes, and the chat what was used. An Action that gives a rest's benefits needs none. Not checked live.
+
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests
 every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, and
 moves the world's time on by those hours, so what lasts hours runs out: after a Short Rest's recovery, before a Long Rest's. Those hours count once toward a stable

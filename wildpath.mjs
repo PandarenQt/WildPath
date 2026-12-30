@@ -281,6 +281,9 @@ Hooks.once("init", () => {
   // Baldur's Gate 3 rule (B3, off by default): Dip, a Bonus Action, coats a weapon in fire or poison near by.
   setting("dipWeapons", {type: Boolean, default: false});
 
+  // Baldur's Gate 3 rule (B3, 0: off): the camp supplies each character needs for a Long Rest, or it is a partial one.
+  setting("campSupplies", {type: Number, default: 0, range: {min: 0, max: 40, step: 5}});
+
   // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
   setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
 

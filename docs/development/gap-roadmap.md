@@ -174,6 +174,7 @@ default:
   with: optional content, beside Weapon Mastery.
 - **Camp supplies** to take a long rest: 40 for the party (80 on Tactician). With fewer it is a partial rest, which brings
   Hit Points, spell slots and class resources up to half their maximum, rounded down, and gives no Short Rests back.
+  Done (2026-12-30): the `campSupplies` world setting, a number for each character, 0 (off) by default.
 
 The numbers are from the game's data and, where the engine decides, from bg3.wiki.
 
