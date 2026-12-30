@@ -1831,9 +1831,9 @@ grant's, does not count.
   with its own cost and fuel. A Tinderbox's own use is narrative.
 - Spells and magic items whose text gives a light (2026-12-30): Fire Shield (either shield), Shining Smite (on the creature
   hit), Sunbeam's mote (sunlight, `shiningMote`), a Mace of Disruption while held (its own gear now). A Flame Tongue's
-  binding sheds it and gives an Extinguish Action; a Frost Brand's gives a free toggle for its light in the cold; a Rod of
-  Lordly Might has a Button 1 Action, ended by an attack in another button's form (`withWeaponLight`). shortcut: a Flame
-  Tongue put away and taken up again is still ablaze.
+  binding gives a Bonus Action that lights its flames (their damage and light) and puts them out again; they end as the
+  weapon is put away or dropped (`itemGone`). A Frost Brand's gives a free toggle for its light in the cold; a Rod of
+  Lordly Might has a Button 1 Action, ended by an attack in another button's form (`withWeaponLight`).
 - Live (14.369): lighting a Torch gave its character's Token Bright 20 ft and Dim 40 ft on a dark Scene.
 - A converted creature's passive trait that "sheds Bright Light in an N-foot radius and Dim Light for an additional M
   feet" (a Fire Elemental's Illumination) is a `GrantLight` on that feature, so a creature transformed into it sheds it
@@ -3151,6 +3151,8 @@ table can give the effect that forces this very turn.
 - The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
   without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it
   can attack where it stands, else among those it can walk to. Creatures the GM hid are left out.
+- A Prone creature stands up first; one that can't (another's turn, too little movement) crawls. With a Speed of 0 or nowhere
+  to go it takes no Dash, does not stand up and keeps its Reaction. shortcut: one on a mount leaves it without paying half its Speed.
 - The GM is told when it could not move or attack.
 - `reaction` (2026-12-30) is `onEffectCreated`: the active GM asks, then Ready's move is run for the creature's Reaction
   (`reactionMove`) and it walks within the feet that gives. With no Reaction left nothing is asked. shortcut: taking back the

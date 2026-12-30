@@ -2072,9 +2072,8 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   // Only when each has one (Ammunition of Slaying names a rarity on its first option alone).
   const tiered = (new Set(rarities).size > 1) && rarities.every(Boolean);
   // Or set by an enchantment restating the document itself (Flame Tongue's template, beside its Engulf in Flames): the item
-  // converted is that magic item, so this binding stands for it and carries its attunement. shortcut: each new binding
-  // starts unattuned (Q107 (a)), so a Flame Tongue is attuned again after every ignition; upgrade when an Item can keep
-  // a binding's attunement after the binding ends.
+  // converted is that magic item, so this binding stands for it and carries its attunement (withWeaponLight: it stays while
+  // the flames come and go).
   const restated = activities.some(other => (other !== activity) && restatesItself(document, other)
     && (other.effects ?? []).some(ref => byId(ref._id) && (changed(byId(ref._id), "system.attunement") === "required")));
   const attunement = !GEAR_TYPES.has(document.type) && (restated || kept.some(({source}) => changed(source, "system.attunement") === "required"));
@@ -12978,8 +12977,8 @@ function laterTurnMarker(document, duration) {
 }
 /**
  * What its light (boundLight, buttonLight) adds to a magic weapon's Items:
- * - A Flame Tongue's binding sheds it, and gives the Bonus Action that puts the flames out. Its Item put away stops both.
- *   shortcut: taken up again it is still ablaze; upgrade when a binding can end with its Item put away.
+ * - A Flame Tongue's binding stays on its weapon, attuned once, and gives the Bonus Action that lights the flames (its extra
+ *   damage and their light) or puts them out; they go out when the weapon is put away, dropped or handed over.
  * - A Frost Brand's binding gives a free toggle for its light, as nothing says how cold a place is.
  * - A Rod of Lordly Might's Button 1 is a Bonus Action used again to end it; an attack in another button's form ends it too.
  */
@@ -12993,10 +12992,17 @@ function withWeaponLight(document, items, binding, {img, description, source}) {
   const bonus = {allOf: [{capability: "bonus-action", amount: 1}]};
   const bound = binding ? boundLight(plainText(document)) : null;
   for ( const effect of bound ? binding.effects : [] ) {
-    if ( !bound.cold ) effect.ruleElements.push(...lightRule(bound.light));
-    effect.grantedActions = [...(effect.grantedActions ?? []), bound.cold
-      ? made("light", "Light in the Cold", {costs: {allOf: []}, ...lit(document.name, bound.light, {endsWhen: "itemGone"})})
-      : made("extinguish", "Extinguish", {costs: bonus, ends: {enchantments: [binding.key]}})];
+    const lights = bound.cold ? made("light", "Light in the Cold", {costs: {allOf: []}, ...lit(document.name, bound.light, {endsWhen: "itemGone"})})
+      : made("flames", effect.name, {costs: bonus, ...lit(effect.name, bound.light, {endsWhen: "itemGone",
+        ruleElements: [...effect.ruleElements, ...lightRule(bound.light)]})});
+    effect.grantedActions = [...(effect.grantedActions ?? []), lights];
+    if ( !bound.cold ) Object.assign(effect, {name: document.name, ruleElements: []});
+  }
+  // The template then only makes a weapon into this one, which is free (Q43 (a)).
+  const template = (bound && !bound.cold) ? items.find(item => item.system.definition?.enchant === binding) : null;
+  if ( template ) {
+    template.name = template.system.definition.label = document.name;
+    template.system.definition.costs = {allOf: []};
   }
   const button = buttonLight(plainText(document));
   if ( !button ) return;
@@ -13015,7 +13021,7 @@ const lightAfter = (before, text) => {
 export const wreathingLight = text => lightAfter("\\bwreathe your body for the duration, shedding", text);
 /**
  * A weapon's light while its command lasts, `{light, cold?}`: "a command word to cause flames to engulf ... These flames shed
- * ..." (Flame Tongue: its binding's), or `cold` "In freezing temperatures, the weapon sheds ..." (Frost Brand).
+ * ..." (Flame Tongue: its flames'), or `cold` "In freezing temperatures, the weapon sheds ..." (Frost Brand).
  */
 export function boundLight(text) {
   const [flames, cold] = [lightAfter("\\bcommand word to cause flames\\b[^.]*\\. These flames shed", text), lightAfter("\\bIn freezing temperatures, the weapon sheds", text)];
@@ -17921,7 +17927,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const lured = (sung && definition.save) ? /\bthe target moves on its turn toward the [^.]*\bwithin (\d+) feet\b/u.exec(plainText(ownText)) : null;
   if ( lured ) {
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Lured", slug: "lured", img: "icons/svg/sound.svg", ruleElements: [{schemaVersion: 1,
-      id: "moves-toward", type: "Compel", data: {move: "within", feet: Number(lured[1]), forced: true}}], saveOutcomePolicy: "failure", concentration: true,
+      id: "moves-toward", type: "Compel", predicate: {hasCondition: "charmed"}, data: {move: "within", feet: Number(lured[1]), forced: true}}], saveOutcomePolicy: "failure", concentration: true,
       metadata: {endsWhen: {when: "statusEnds", status: "charmed"}}});
     notes.push("save: repeating it before moving into damaging terrain is by hand");
   }

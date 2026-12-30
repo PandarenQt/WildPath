@@ -2732,7 +2732,7 @@ test("a weapon enchantment adds its damage dice on each hit (Flame Tongue's 2d6 
   assert.equal(enchanted("system.damage.parts", "(floor(@details.level / 6))d6"), null, "not literal dice");
   const read = prefix => packFiles("srd-items").filter(file => file.startsWith(prefix)).map(srdItem);
   assert.ok(JSON.stringify(read("frost-brand")).includes('"damageType":"cold"'), "Frost Brand's 1d6 Cold");
-  for ( const item of [...read("flame-tongue-engulf"), ...read("vicious-weapon")] ) {
+  for ( const item of [...read("flame-tongue"), ...read("vicious-weapon")] ) {
     assert.equal(item.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false, item.name);
   }
 });

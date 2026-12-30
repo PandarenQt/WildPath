@@ -151,7 +151,8 @@ export function effectActionDefinition(effect, action, {fromUuidSync=globalThis.
  * An Item binding's (`flags.wildpath.enchantment.grantedActions`, an infusion's or a template's) go to whoever holds its
  * Item, usable only through a working binding of its key on that Item (`requires` gains `{equals: {path:
  * "enchantedItems.<item id>.<key>", value: true}}`: its Item equipped, and attuned when it needs it) and flagged
- * `grantedBy: <its Item's id>` too, so they leave with the Item as its own Actions do. A `fromSource` DC is its binding's
+ * `grantedBy: <its Item's id>` too, so they leave with the Item as its own Actions do; `{{host}}` in them is that Item, as in
+ * the binding's own rules (hostedRules: a Flame Tongue's flames). A `fromSource` DC is its binding's
  * creator's (`enchantment.creatorRef`: an infusion's artificer).
  * shortcut: the DC and `"{{level}}"` are read once, as the effect lands; a stacking effect's later level does not
  * rebuild its Actions. Upgrade when an effect's Action must scale with its count (refresh on system.level changing).
@@ -163,7 +164,7 @@ export function effectGrantedItems(effect, {fromUuidSync=globalThis.fromUuidSync
   const refused = [];
   for ( const entry of flag.definition?.grantedActions ?? binding?.grantedActions ?? [] ) {
     const id = randomID();
-    const own = JSON.parse(JSON.stringify(entry).replaceAll("{item}", id));
+    const own = JSON.parse(JSON.stringify(entry).replaceAll("{item}", id).replaceAll("{{host}}", binding ? effect.parent.id : "{{host}}"));
     const definition = effectActionDefinition(effect, own.system?.definition ?? {}, {fromUuidSync});
     if ( !definition ) {
       refused.push({name: own.name, reasonKey: "WILDPATH.NOTICE.GrantedActionNoGiver"});

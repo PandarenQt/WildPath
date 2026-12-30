@@ -1,7 +1,7 @@
 {
   "_id": "108nz1fdau4cz000",
   "_key": "!items!108nz1fdau4cz000",
-  "name": "Flame Tongue (Engulf in Flames)",
+  "name": "Flame Tongue",
   "type": "action",
   "img": "icons/weapons/swords/greatsword-crossguard-flanged-red.webp",
   "system": {
@@ -14,12 +14,7 @@
         "magical"
       ],
       "costs": {
-        "allOf": [
-          {
-            "capability": "bonus-action",
-            "amount": 1
-          }
-        ]
+        "allOf": []
       },
       "range": {
         "type": "self"
@@ -48,43 +43,12 @@
         "attunement": true,
         "effects": [
           {
-            "name": "Ablaze",
+            "name": "Flame Tongue",
             "img": "icons/weapons/swords/greatsword-crossguard-flanged-red.webp",
-            "ruleElements": [
-              {
-                "schemaVersion": 1,
-                "id": "ablaze-damage",
-                "type": "ExtraDamage",
-                "data": {
-                  "domains": [
-                    "damage.weapon"
-                  ],
-                  "expression": {
-                    "type": "dice",
-                    "number": 2,
-                    "faces": 6
-                  },
-                  "damageType": "fire"
-                },
-                "predicate": {
-                  "tagsAny": [
-                    "weapon:{{host}}"
-                  ]
-                }
-              },
-              {
-                "schemaVersion": 1,
-                "id": "light",
-                "type": "GrantLight",
-                "data": {
-                  "bright": 40,
-                  "dim": 80
-                }
-              }
-            ],
+            "ruleElements": [],
             "grantedActions": [
               {
-                "name": "Flame Tongue (Extinguish)",
+                "name": "Flame Tongue (Ablaze)",
                 "type": "action",
                 "img": "icons/weapons/swords/greatsword-crossguard-flanged-red.webp",
                 "system": {
@@ -92,7 +56,7 @@
                   "ruleElements": [],
                   "definition": {
                     "schemaVersion": 1,
-                    "id": "action:srd-flame-tongue-extinguish",
+                    "id": "action:srd-flame-tongue-flames",
                     "tags": [
                       "magical"
                     ],
@@ -110,12 +74,50 @@
                         }
                       ]
                     },
-                    "ends": {
-                      "enchantments": [
-                        "flame-tongue"
-                      ]
-                    },
-                    "label": "Flame Tongue (Extinguish)"
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "effect",
+                        "name": "Ablaze",
+                        "slug": "flame-tongue-light",
+                        "img": "icons/weapons/swords/greatsword-crossguard-flanged-red.webp",
+                        "toggle": true,
+                        "ruleElements": [
+                          {
+                            "schemaVersion": 1,
+                            "id": "ablaze-damage",
+                            "type": "ExtraDamage",
+                            "data": {
+                              "domains": [
+                                "damage.weapon"
+                              ],
+                              "expression": {
+                                "type": "dice",
+                                "number": 2,
+                                "faces": 6
+                              },
+                              "damageType": "fire"
+                            },
+                            "predicate": {
+                              "tagsAny": [
+                                "weapon:{{host}}"
+                              ]
+                            }
+                          },
+                          {
+                            "schemaVersion": 1,
+                            "id": "light",
+                            "type": "GrantLight",
+                            "data": {
+                              "bright": 40,
+                              "dim": 80
+                            }
+                          }
+                        ],
+                        "endsWhen": "itemGone"
+                      }
+                    ],
+                    "label": "Flame Tongue (Ablaze)"
                   }
                 }
               }
@@ -123,7 +125,7 @@
           }
         ]
       },
-      "label": "Flame Tongue (Engulf in Flames)"
+      "label": "Flame Tongue"
     },
     "ruleElements": []
   },

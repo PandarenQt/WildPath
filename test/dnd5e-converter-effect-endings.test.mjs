@@ -589,6 +589,7 @@ test("the SRD's compulsions move their creatures: who, when and at what cost, as
   assert.deepEqual([direct.costs.allOf[0].capability, direct.targeting.sourceCondition, direct.configuration[0].options.length], ["bonus-action", compulsion.id, 8]);
   assert.deepEqual(direct.effects[2].ruleElements[0].data, {heading: "east", forced: true, saves: "charmed"});
   const song = srd("srd-creatures", "harpy-mm", "Luring Song");
-  assert.deepEqual(song.effects.find(({slug}) => slug === "lured").ruleElements[0].data, {move: "within", feet: 5, forced: true});
+  const [lure] = song.effects.find(({slug}) => slug === "lured").ruleElements;
+  assert.deepEqual([lure.data, lure.predicate], [{move: "within", feet: 5, forced: true}, {hasCondition: "charmed"}], "never one Immune to Charmed");
   assert.ok(song.effects.filter(effect => effect.saveOutcomePolicy === "failure").every(effect => effect.repeatOnDamage && (effect.metadata.repeatSave.damageFrom === "others")));
 });
