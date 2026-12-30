@@ -129,7 +129,7 @@
 - Energy Bow: put its magic on your longbow or shortbow with its Action. That bow then deals Force damage and makes its own arrows. On a hit you can restrain the creature instead of dealing damage, and Arrow of Transport teleports a willing creature to a space you click near you.
 - Nature's Ward gives the Resistance of the land you chose at your last Long Rest, and Nature's Sanctuary gives the same to your allies without asking. Use Refresh items.
 - An Arcane Hand that interposes itself makes its space Difficult Terrain for your enemies. Its Half Cover comes from where the hand stands, so it is no longer a choice.
-- Cloak of the Bat gives its flying Speed out of Bright Light, and its Polymorph turns you into a Bat that keeps your mind, without a save.
+- Cloak of the Bat: grip its edges, a free Action, to fly at 40 feet until you are in Bright Light or take it off. Its Polymorph turns you into a Bat that keeps your mind, without a save.
 - Prismatic Wall blinds creatures that come within 20 feet of it or start their turn there, if they fail a save.
 - Thunderous Greatclub, Horn of Blasting and Freezing Sphere give the GM a card with buttons for what only the GM can judge: objects struck, a fissure, who was concentrating, and who was swimming where the water froze.
 - Conjure Elemental's spirit now acts: an enemy that starts its turn within 5 feet saves or takes damage of the spirit's type and is Restrained, and repeats the save each turn. The spirit holds one creature at a time.
@@ -139,7 +139,7 @@
 - Pale Tincture asks for its save again every 24 hours, until seven have succeeded.
 - Fixed: a creature that fails a lasting area's save as its turn starts or ends no longer makes the repeated save at once. Its first repeat is a turn later.
 - A Sphere of Annihilation is controlled with an Arcana check, and only its controller can send it into a creature.
-- A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it as its turns start. The GM is asked first.
+- A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it with its Multiattack as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
 **For homebrew**

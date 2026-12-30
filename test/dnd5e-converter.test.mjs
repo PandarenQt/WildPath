@@ -5671,10 +5671,13 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     srdItem(prefix).system.definition.gmPrompt.map(entry => entry.action.label)), [["Object Damage"], ["Freeze Water"], ["Freeze Water"]]);
   const [{action: {effects: [frozen]}}] = srdItem("freezing-sphere-cast-and-fire-").system.definition.gmPrompt;
   assert.deepEqual([frozen.conditionId, frozen.metadata.escapeDC], ["restrained", srdItem("freezing-sphere-cast-and-fire-").system.definition.save.dc]);
-  // The Cloak of the Bat flies and changes shape only out of Bright Light, into a Bat that keeps its wearer's mind, without a save.
+  // The Cloak of the Bat flies once its edges are gripped, until Bright Light or without it, and changes shape only out of
+  // Bright Light, into a Bat that keeps its wearer's mind, without a save.
   const dim = {not: {equals: {path: "inBrightLight", value: true}}};
-  const [flies] = srdItem("cloak-of-the-bat-dmg").system.ruleElements;
-  assert.deepEqual([flies.type, flies.data, flies.predicate], ["GrantMovement", {mode: "fly", distance: 40}, dim]);
+  const grip = srdItem("cloak-of-the-bat-grip-edges-");
+  const {costs, requires, effects: [flies]} = grip.system.definition;
+  assert.deepEqual([costs.allOf, requires, flies.ruleElements.map(({type, data}) => [type, data]), flies.metadata.endsWhen, grip.flags.wildpath.conversion.notes],
+    [[], dim, [["GrantMovement", {mode: "fly", distance: 40}]], [{when: "place", where: dim.not}, "itemGone"], []]);
   const bat = srdItem("cloak-of-the-bat-polymorph-").system.definition;
   assert.deepEqual([bat.save, bat.requires, bat.configuration[0].options.map(option => option.label), bat.transform.takes.some(path => path.includes("wits"))],
     [undefined, dim, ["Bat (CR 0)"], false]);
@@ -5690,6 +5693,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const sent = srdItem("sphere-of-annihilation-engulfed-").system.definition;
   assert.deepEqual([control.check, control.effects[0].slug], [{ability: "intellect", skill: "arcana", dc: {value: 25}}, sent.requires.hasCondition]);
   assert.deepEqual([sent.costs.allOf[0].capability, sent.save.dc.value, sent.damage[0].saveOutcomePolicy, sent.killsAtZero], ["bonus-action", 19, {success: "none", failure: "full"}, true]);
+  assert.match(srdItem("sphere-of-annihilation-control-").flags.wildpath.conversion.notes.join(), /moving it.*by hand/);
   // What breaks concentration: Earthquake, its copy and Sleet Storm on a failed save (Sleet Storm's triggers only); the
   // Tarrasque's World-Shaking Movement on every creature in it; not the Greatclub's Earthquake, whose second save does it.
   const failed = {concentration: true, on: "failure"};

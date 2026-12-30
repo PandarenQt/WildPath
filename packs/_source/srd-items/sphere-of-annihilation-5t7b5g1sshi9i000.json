@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "sphere: moving it, and another creature's loss of control over it, are by hand"
+        ]
       },
       "grants": [
         "dmgSphereOfAnnih",

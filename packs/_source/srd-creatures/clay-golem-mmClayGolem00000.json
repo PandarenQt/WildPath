@@ -197,7 +197,8 @@
                         "type": "Compel",
                         "data": {
                           "attack": "nearest",
-                          "forced": true
+                          "forced": true,
+                          "multiattack": true
                         }
                       }
                     ]

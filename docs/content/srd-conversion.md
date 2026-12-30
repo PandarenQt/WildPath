@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1156 automated, 157 manual, 232 features. Creatures: 383.
+Items: 1157 automated, 157 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -293,7 +293,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cloak of Elvenkind | equipment24 | Cloak of Elvenkind (gear) | — |
 | Cloak of Invisibility | equipment24 | Cloak of Invisibility (gear), Cloak of Invisibility (automated) | — |
 | Cloak of Protection | equipment24 | Cloak of Protection (gear) | — |
-| Cloak of the Bat | equipment24 | Cloak of the Bat (gear), Cloak of the Bat: Polymorph (automated) | transform: what the creature may do in its form is by hand |
+| Cloak of the Bat | equipment24 | Cloak of the Bat (gear), Cloak of the Bat (Grip Edges) (automated), Cloak of the Bat: Polymorph (automated) | transform: what the creature may do in its form is by hand |
 | Cloak of the Manta Ray | equipment24 | Cloak of the Manta Ray (gear) | — |
 | Cloaker | actors24 | Cloaker (8 items) | — |
 | Clone | spells24 | Clone (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -1425,7 +1425,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Spellcasting | classes24 | Spellcasting (feature) | — |
 | Spellcasting | classes24 | Spellcasting (feature) | — |
 | Spellguard Shield | equipment24 | Spellguard Shield (gear) | — |
-| Sphere of Annihilation | equipment24 | Sphere of Annihilation (gear), Sphere of Annihilation (Engulfed) (automated), Sphere of Annihilation (Control the Sphere) (automated) | — |
+| Sphere of Annihilation | equipment24 | Sphere of Annihilation (gear), Sphere of Annihilation (Engulfed) (automated), Sphere of Annihilation (Control the Sphere) (automated) | sphere: moving it, and another creature's loss of control over it, are by hand |
 | Sphinx of Lore | actors24 | Sphinx of Lore (19 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Weight of Years: "Years Older" is passive or triggered (narrative): not automated |
 | Sphinx of Valor | actors24 | Sphinx of Valor (18 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Weight of Years: "Years Older" is passive or triggered (narrative): not automated |
 | Sphinx of Wonder | actors24 | Sphinx of Wonder (4 items) | — |

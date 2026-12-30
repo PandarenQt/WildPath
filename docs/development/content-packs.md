@@ -1715,9 +1715,11 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - What only a GM can judge is a button on the GM's card (`gmPick`): a Greatclub's structures and fissure, a Horn's glass, the
     water a Freezing Sphere freezes. Interposing Hand's space is Difficult Terrain its hand carries.
   - A save within a distance of a wall is that wall's `margin` (Prismatic Wall's blinding save). A golem gone berserk is
-    compelled with `forced`.
+    compelled with `forced` and `multiattack`.
+  - The Cloak of the Bat's Fly Speed is a free Action (Grip Edges) whose effect ends in Bright Light: a `GrantMovement` rule
+    reads no light. A Sphere of Annihilation's movement, and another creature's loss of control over it, are by hand.
   - Conjure Elemental's spirit carries its save as its summon's area (`carries`: its creature's own passive saves are that
-    one). A save on entering its space is by hand.
+    one), its own space included. A save on entering its space is by hand.
   - Pale Tincture repeats its save by a `time.elapsed` Trigger, as Befuddlement does, on a marker that counts to seven.
 - **What a target's Hit Points decide (2026-12-27).** "If the target has N Hit Points or fewer, it dies" or "it has the <X>
   condition", "Otherwise, its Speed is 0", and Divine Word's table are read by `hitPointBands`: each effect row gets a

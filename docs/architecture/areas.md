@@ -683,7 +683,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       (the table-row reader `tableOptions`, shared with a drawn table) an `area.entered` trigger with the save of the
       passive save whose parts every row names, `oncePerTurn: false`; "You and creatures you designate" is `affects:
       "enemies"` (Q150 (d) default), "sheds Bright Light within N feet and Dim Light for an additional M feet" its light
-      (Prismatic Wall). Its 20-ft blinding zone (`margin`, not built) stays a passive note.
+      (Prismatic Wall). Its 20-ft blinding zone is its `margin`.
     - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
       width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
     - *Ended by* (`areaEndings`, 2026-11-29): "until a strong wind ... disperses it" is `endsWhenReached` a `wind` Action, and

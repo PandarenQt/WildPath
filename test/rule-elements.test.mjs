@@ -598,9 +598,10 @@ test("a Compel contributes its move or attack, and refuses a move without its ba
   const compel = data => evaluateRuleElement({schemaVersion: 1, id: "c", type: "Compel", data});
   assert.deepEqual(compel({move: "within", feet: 30}).contributions.compulsions.map(({id, move, feet}) => [id, move, feet]), [["c", "within", 30]]);
   assert.deepEqual(compel({attack: "nearest"}).contributions.compulsions.map(({move, attack}) => [move, attack]), [[undefined, "nearest"]]);
-  const refused = [{}, {move: "sideways"}, {move: "within"}, {move: "outside", feet: 0}, {move: "away", feet: 10}, {attack: "random"}].map(compel);
+  assert.equal(compel({attack: "nearest", forced: true, multiattack: true}).contributions.compulsions[0].multiattack, true);
+  const refused = [{attack: "nearest", multiattack: true}, {move: "toward", forced: true, multiattack: true}, {attack: "nearest", forced: true, multiattack: 2}, {}, {move: "sideways"}, {move: "within"}, {move: "outside", feet: 0}, {move: "away", feet: 10}, {attack: "random"}].map(compel);
   assert.deepEqual(refused.map(entry => [entry.ok, entry.code]), refused.map(() => [false, RULE_ELEMENT_CODES.INVALID]),
-    "nothing, an unknown move, a band without feet or with none, feet on a plain move, an unknown attack");
+    "a Multiattack of no forced attack, nothing, an unknown move, a band without feet or with none, feet on a plain move, an unknown attack");
 });
 
 test("damage dice outcomes: reroll-damage-die (count, once a turn) and critical-dice, each limited to its damage types", () => {

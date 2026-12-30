@@ -833,6 +833,9 @@
   "Spell Scroll, Level 1 [phbagSpellScroll]": [
     "silent: its text names a rule that is not converted (by hand)"
   ],
+  "Sphere of Annihilation [dmgSphereOfAnnih]": [
+    "sphere: moving it, and another creature's loss of control over it, are by hand"
+  ],
   "Sphinx of Lore [mmSphinxOfLore00]": [
     "Weight of Years: \"Years Older\" is passive or triggered (narrative): not automated"
   ],

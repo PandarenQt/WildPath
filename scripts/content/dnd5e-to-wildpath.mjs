@@ -9221,10 +9221,6 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
       action: {schemaVersion: 1, id: "action:srd-cloak-of-displacement-suppressed", label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: "Displacement Suppressed", slug: "displacement-suppressed",
           img: "icons/svg/eye.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, ruleElements: []}]}}}], notes: []}),
-  // Its form is its cast (ACTIONS_BY_HAND). Gripping the edges is free, so the Speed counts wherever its text allows it.
-  "cloak-of-the-bat": (document, {activities}) => ({rules: [{schemaVersion: 1, id: "cloak-of-the-bat", type: "GrantMovement",
-    predicate: structuredClone(NOT_IN_BRIGHT_LIGHT), data: {mode: "fly", distance: 40}}],
-  consumes: activities.filter(entry => entry.name === "Grip Edges"), notes: []}),
   "slippers-of-spider-climbing": () => ({rules: [{schemaVersion: 1, id: "slippers-of-spider-climbing", type: "GrantMovement",
     data: {mode: "climb", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}],
   notes: ["text: it can't climb a slippery surface this way (by hand)"]}),
@@ -12737,7 +12733,7 @@ const ACTIONS_BY_HAND = Object.freeze({
         ? {...choice, effects: [{type: "scaleDamage", levelChoiceId: "spell-slot", baseLevel: 5, componentIds: ["damage-1", "repeat-damage-1"], dice: {number: 1, faces: 8}}]}
         : {...choice, options: choice.options.map(option => ({...option, effects: [{type: "replaceDamageType", componentIds: ["damage-1", "repeat-damage-1"],
           damageType: SPIRIT_DAMAGE[/\b(Air|Earth|Fire|Water)\b/u.exec(option.label)[1]]}]}))})),
-      summon: {...definition.summon, area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {affects: "enemies", triggers: [{on: ["turn.started"],
+      summon: {...definition.summon, area: {shape: "emanation", size: {value: 5, unit: "ft"}, persistence: {includesSpace: true, affects: "enemies", triggers: [{on: ["turn.started"],
         action: {schemaVersion: 1, id: `${definition.id}:lasting`, label: "Conjure Elemental", costs: {allOf: []},
           tags: (definition.tags ?? []).filter(tag => !tag.startsWith("component:")),
           targeting: {type: "single", eligible: {all: [structuredClone(SEEN_BY_SOURCE), {not: {hasCondition: HELD_BY_SPIRIT}},
@@ -12747,7 +12743,8 @@ const ACTIONS_BY_HAND = Object.freeze({
           effects: [{id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure", repeatSave: "turnStart",
             repeatDamage: [{id: "repeat-damage-1", expression: dice(4, 8), damageType: "lightning"}], metadata: {endsWhen: "leavesArea"}},
           {id: "effect-2", type: "effect", name: "Held by the Spirit", slug: HELD_BY_SPIRIT, img: "icons/svg/net.svg", ruleElements: [], saveOutcomePolicy: "failure",
-            metadata: {endsWhen: ["leavesArea", {when: "statusEnds", status: "restrained"}]}}]}}]}}}})},
+            // It repeats that save too, so it goes though something else still holds the creature Restrained.
+            repeatSave: "turnStart", metadata: {endsWhen: ["leavesArea", {when: "statusEnds", status: "restrained"}]}}]}}]}}}})},
   // 2024 Pale Tincture: "The Poisoned creature repeats the save every 24 hours, taking 3 (1d6) Poison damage on a failed save.
   // ... After seven successful saves against the poison, the creature is no longer Poisoned."
   "pale-tincture/Use Poison": {folds: [], dropNotes: /^save: /u, notes: ["save: that its damage can't be healed while Poisoned is by hand"],
@@ -12762,12 +12759,18 @@ const ACTIONS_BY_HAND = Object.freeze({
   // 2024 Sphere of Annihilation: a DC 25 Intelligence (Arcana) check controls it "until the start of your next turn", and
   // "while in control of the sphere, you can take a Bonus Action to cause it to move": a creature it enters saves or takes
   // its 8d10 (dnd5e's own save), and one it reduces to 0 is obliterated. shortcut: the sphere's Token is moved by hand.
-  "sphere-of-annihilation/Control the Sphere": {folds: [], definition: definition => ({...definition, check: {...definition.check, skill: "arcana"},
+  "sphere-of-annihilation/Control the Sphere": {folds: [], notes: ["sphere: moving it, and another creature's loss of control over it, are by hand"], definition: definition => ({...definition, check: {...definition.check, skill: "arcana"},
     effects: [{id: "effect-1", type: "effect", name: "Controls the Sphere", slug: "sphere-control", img: "icons/svg/downgrade.svg", ruleElements: [],
       duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}}]})},
   "sphere-of-annihilation/Engulfed": {folds: ["save"], definition: definition => ({...definition, range: {type: "special"},
     targeting: {type: "single", required: true, count: 1}, requires: {hasCondition: "sphere-control"}, save: {ability: "agility", dc: {value: 19}}, killsAtZero: true,
     damage: definition.damage.map(part => ({...part, saveOutcomePolicy: {success: "none", failure: "full"}}))})},
+  // 2024 Cloak of the Bat: "In an area of Dim Light or Darkness, you can grip the edges of the cloak and use it to gain a Fly Speed
+  // of 40 feet", lost in Bright Light. A Speed is worked out without the light its creature stands in, so an effect gives it.
+  "cloak-of-the-bat/Grip Edges": {folds: [], dropNotes: /^effect: /u, definition: definition => ({...definition, range: {type: "self"}, targeting: {type: "self"},
+    requires: structuredClone(NOT_IN_BRIGHT_LIGHT), effects: [{...definition.effects?.[0], id: "effect-1", type: "effect", name: "Cloak of the Bat", slug: "cloak-of-the-bat",
+      ruleElements: [{schemaVersion: 1, id: "cloak-of-the-bat", type: "GrantMovement", data: {mode: "fly", distance: 40}}],
+      metadata: {endsWhen: [{when: "place", where: {equals: {path: "inBrightLight", value: true}}}, "itemGone"]}}]})},
   // 2024 Cloak of the Bat: "While wearing the cloak in an area of Dim Light or Darkness, you can cast Polymorph on yourself,
   // shape-shifting into a Bat ... you retain your Intelligence, Wisdom, and Charisma scores". No save against oneself.
   "cloak-of-the-bat/Cloak of the Bat: Polymorph": {dropNotes: /^transform: /u, notes: ["transform: what the creature may do in its form is by hand"],
@@ -13074,6 +13077,8 @@ const ACTIVATIONS_BY_HAND = Object.freeze({"bag-of-beans/Dump Beans": "action", 
   // Pipes of the Sewers' swaying, the separate Action its piper takes while playing (Q18 6; ACTIONS_BY_HAND).
   "pipes-of-the-sewers/Sway Rats": "free",
   "helm-of-brilliance/Explosive Emanation": "free",
+  // Gripping a Cloak of the Bat's edges (ACTIONS_BY_HAND).
+  "cloak-of-the-bat/Grip Edges": "free",
   // The sphere sent into a creature's space by its controller (ACTIONS_BY_HAND).
   "sphere-of-annihilation/Engulfed": "bonus"});
 
@@ -16737,7 +16742,7 @@ function bloodiedRoll(document, activity) {
   const self = {costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}};
   // "On each of its turns while berserk, the golem attacks the nearest creature it can see": its marker's Compel.
   // Carried out as each of those turns starts (`forced`).
-  const compelled = compelRules(plainText(document)).map(rule => ({...rule, data: {...rule.data, forced: true}}));
+  const compelled = compelRules(plainText(document)).map(rule => ({...rule, data: {...rule.data, forced: true, ...(rule.data.attack ? {multiattack: true} : {})}}));
   return {notes: [compelled.length ? "draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
     : "draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
     data: {kind: "automation", event: "turn.started", predicate: {all: [{bloodied: true}, {not: {hasCondition: slug}}]},

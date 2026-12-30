@@ -1,6 +1,6 @@
 {
-  "_id": "dmgCloakOfTheBat",
-  "_key": "!items!dmgCloakOfTheBat",
+  "_id": "benyhrw0uien0000",
+  "_key": "!items!benyhrw0uien0000",
   "name": "Cloak of the Bat",
   "type": "gear",
   "img": "icons/equipment/back/cloak-layered-tattered-purple.webp",
@@ -11,23 +11,6 @@
     "weight": 2,
     "slot": "",
     "ruleElements": [
-      {
-        "schemaVersion": 1,
-        "id": "cloak-of-the-bat",
-        "type": "GrantMovement",
-        "predicate": {
-          "not": {
-            "equals": {
-              "path": "inBrightLight",
-              "value": true
-            }
-          }
-        },
-        "data": {
-          "mode": "fly",
-          "distance": 40
-        }
-      },
       {
         "schemaVersion": 1,
         "id": "cloak-of-the-bat-roll-modes",
@@ -64,6 +47,7 @@
         ]
       },
       "grants": [
+        "dmgCloakOfTheBat",
         "11gegsb1o5e6vx00"
       ]
     }

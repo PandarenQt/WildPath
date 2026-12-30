@@ -3158,6 +3158,7 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 | `dash: true` | having somewhere to go, it Dashes first (its action) | Command's Flee, Fear, Wand of Fear, Mace of Terror |
 | `heading: "north"` and the seven others, in place of `move` | as far that way as it can go on this turn; no limit on its other moves | Compulsion |
 | `reaction: true` | at once, as the effect lands, with its Reaction and up to its Speed; not on its turns | Dissonant Whispers |
+| `multiattack: true` | with `forced` and `attack`: it uses the first Multiattack it can that has that attack, and makes them all | a Clay or Flesh Golem's Berserk |
 | `saves: "<condition>"` | having moved, it repeats the save of its giver's effects with that condition | Compulsion |
 
 - The movement half is the movement authority's `directedMovementPolicy` (movement-paths.md); forced movement is not
@@ -3189,7 +3190,7 @@ table can give the effect that forces this very turn.
   (`reactionMove`) and it walks within the feet that gives. With no Reaction left nothing is asked. shortcut: taking back the
   Action that gave the effect leaves the move.
 - shortcut: "the safest route" is the shortest one to the best place, as nothing tells an area's harm beforehand; the GM is asked first.
-- shortcut: one attack, never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
+- shortcut: one attack (or one Multiattack's attacks of its kind), never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
   it walks in a straight line only.
 - shortcut: an effect does not know its lasting area, so a compulsion from a place needs an object Token with a status as
   its `{condition}` anchor.

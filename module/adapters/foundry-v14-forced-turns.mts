@@ -8,7 +8,7 @@
 
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
-import {chooseClickAttack, isPlainWeaponAttack, type ClickAttack} from "../helpers/click-attack.mjs";
+import {ATTACK_POOL, chooseClickAttack, isPlainWeaponAttack, type ClickAttack} from "../helpers/click-attack.mjs";
 import {commonAction, reactionMove} from "../helpers/common-actions.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {freeMovementFeet, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
@@ -28,7 +28,8 @@ import {walkBest} from "./foundry-v14-walk-path.mjs";
 
 type Data = Record<string, unknown>;
 interface Point {x: number; y: number}
-interface AttackItem {id?: string | null; uuid?: string | null; name?: string; type?: string; system?: {active?: boolean}}
+interface AttackItem {id?: string | null; uuid?: string | null; name?: string; type?: string; system?: {active?: boolean;
+  definition?: {costs?: {anyOf?: {capability: string}[][]}; restores?: {resourceId: string; amount?: number}[]}}}
 interface ForcedActor {id: string; uuid: string; name?: string; items: Iterable<AttackItem>; statuses?: Iterable<string>; effects?: Iterable<GivenEffect>; system?: Data; getExtraAttacks?(): string[]}
 type ForcedToken = Omit<PushToken, "actor"> & {uuid?: string; hidden?: boolean; movementAction?: string; actor?: ForcedActor | null;
   parent?: (NonNullable<PushToken["parent"]> & {id?: string}) | null;
@@ -203,7 +204,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
    * Its one attack: on the nearest it can see, on one at random (of those it can attack where it stands, else of all it can
    * walk to) or on its anchor. Unless its rule moved it already, it first walks until the attack reaches.
    */
-  async function attack(token: ForcedToken, effect: Effect, rule: Compulsion) {
+  async function attack(token: ForcedToken, effect: Effect, rule: Compulsion, holds: () => boolean, all = Boolean(rule.multiattack)): Promise<boolean> {
     const seen = visibleCreatures(token as never, {hidden: false}) as unknown as ForcedToken[];
     const anchors = (rule.attack === "anchor") ? new Set(anchorsOf(token as never, effect, rule).map(({id}) => id)) : null;
     const options = seen.filter(({id}) => !anchors || anchors.has(id)).flatMap(target => {
@@ -225,11 +226,28 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
       chosen = attackOn(token, target);
     }
     if ( chosen?.state !== "ready" ) return false;
+    const multiattack = all ? multiattackFor(token, chosen.action) : null;
+    if ( multiattack ) await use(token, multiattack.action as UsedAction);
     const actor = token.actor!;
     const sceneId = token.parent?.id ?? null;
     const declared = await coordinator.declareActionIntent({actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
       source: {tokenId: token.id, tokenRef: token.uuid ?? null, sceneId}, targetRefs: [{actorRef: target.actor?.uuid ?? null, actorId: target.actor?.id ?? null, tokenId: target.id, sceneId}]});
+    // The rest of its Multiattack, each on whoever is the one to attack by then.
+    for ( let more = (multiattack?.count ?? 1) - 1; (more > 0) && holds(); more-- ) if ( !await attack(token, effect, rule, holds, false) ) break;
     return declared?.ok !== false;
+  }
+
+  /**
+   * The Multiattack `token`'s creature can use that pays for `attack` (the first: a clay golem's third Slam needs its Hasten), and
+   * how many of it that gives; null with none.
+   */
+  function multiattackFor(token: ForcedToken, attack: AttackItem) {
+    const pools = (attack.system?.definition?.costs?.anyOf ?? []).flat().map(({capability}) => capability).filter(pool => ATTACK_POOL.test(pool));
+    for ( const action of token.actor!.items ) {
+      const given = (action.type === "action") ? action.system?.definition?.restores?.find(({resourceId}) => pools.includes(resourceId)) : null;
+      if ( given && usable(token, action) ) return {action, count: Number(given.amount) || 1};
+    }
+    return null;
   }
 
   /**
@@ -249,7 +267,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
       if ( !await ask({...data, move: rule.move ?? null, attack: rule.attack ?? null, ...(rule.dash ? {dash: true} : {})}) || !holds() ) continue;
       await tell(token, data);
       if ( rule.move && !await move(token, effect, rule) ) gmNotice("WILDPATH.NOTICE.ForcedNoMove", data, undefined, {logger});
-      if ( rule.attack && holds() && !await attack(token, effect, rule) ) {
+      if ( rule.attack && holds() && !await attack(token, effect, rule, holds) ) {
         gmNotice("WILDPATH.NOTICE.ForcedNoAttack", data, undefined, {logger});
       }
     }

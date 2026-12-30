@@ -134,6 +134,7 @@
             "unit": "ft"
           },
           "persistence": {
+            "includesSpace": true,
             "affects": "enemies",
             "triggers": [
               {
@@ -242,6 +243,7 @@
                       "img": "icons/svg/net.svg",
                       "ruleElements": [],
                       "saveOutcomePolicy": "failure",
+                      "repeatSave": "turnStart",
                       "metadata": {
                         "endsWhen": [
                           "leavesArea",
