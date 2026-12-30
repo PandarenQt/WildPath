@@ -4,7 +4,7 @@ import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
-  started?: boolean; nextTurn(): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
+  started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
@@ -36,7 +36,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     classes: ["wildpath", "combat-carousel"],
     tag: "aside",
     window: {frame: false, positioned: false},
-    actions: {next: WildPathCombatCarousel.#onNext, pan: WildPathCombatCarousel.#onPan}
+    actions: {next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, pan: WildPathCombatCarousel.#onPan}
   };
 
   static PARTS = {carousel: {template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"]}};
@@ -45,7 +45,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const combat = globals.game.combat;
     if ( !combat?.started ) return {shown: false};
     const {i18n, user} = globals.game;
-    const context = combatCarouselContext({combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS)});
+    const context = combatCarouselContext({combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
+      sharedFor: (globals.game.settings.get("wildpath", "sharedTurns") === true) ? user ?? null : null});
     // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
     for ( const condition of context.turns.flatMap(turn => turn.conditions) ) {
       Object.assign(condition, {tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name))});
@@ -109,6 +110,11 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     await combat.nextTurn();
   }
 
+  static async #onGoNext(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
+    const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
+    if ( id ) await globals.game.combat?.goNext(id);
+  }
+
   static async #onPan(this: WildPathCombatCarousel, event: Event, target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
     const token = id ? globals.game.combat?.combatants.get(id)?.token?.object ?? null : null;
@@ -142,7 +148,9 @@ export function registerCombatCarousel() {
   for ( const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant",
     "canvasReady", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken",
     // A sense an Item gives, or a Token that sees for its user, changes who is shown.
-    "createToken", "deleteToken", "createItem", "updateItem", "deleteItem"] ) {
+    "createToken", "deleteToken", "createItem", "updateItem", "deleteItem",
+    // Shared turns turned on or off.
+    "createSetting", "updateSetting"] ) {
     globals.Hooks.on(hook, () => { if ( globals.game.combat || carousel?.rendered ) refreshCombatCarousel(); });
   }
   refreshCombatCarousel();

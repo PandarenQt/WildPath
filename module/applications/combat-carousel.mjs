@@ -16,7 +16,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         classes: ["wildpath", "combat-carousel"],
         tag: "aside",
         window: { frame: false, positioned: false },
-        actions: { next: WildPathCombatCarousel.#onNext, pan: WildPathCombatCarousel.#onPan }
+        actions: { next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, pan: WildPathCombatCarousel.#onPan }
     };
     static PARTS = { carousel: { template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"] } };
     async _prepareContext() {
@@ -24,7 +24,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         if (!combat?.started)
             return { shown: false };
         const { i18n, user } = globals.game;
-        const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS) });
+        const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
+            sharedFor: (globals.game.settings.get("wildpath", "sharedTurns") === true) ? user ?? null : null });
         // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
         for (const condition of context.turns.flatMap(turn => turn.conditions)) {
             Object.assign(condition, { tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name)) });
@@ -85,6 +86,11 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         this.#asked = null;
         await combat.nextTurn();
     }
+    static async #onGoNext(_event, target) {
+        const id = target.closest("[data-combatant-id]")?.dataset.combatantId;
+        if (id)
+            await globals.game.combat?.goNext(id);
+    }
     static async #onPan(event, target) {
         const id = target.closest("[data-combatant-id]")?.dataset.combatantId;
         const token = id ? globals.game.combat?.combatants.get(id)?.token?.object ?? null : null;
@@ -121,7 +127,9 @@ export function registerCombatCarousel() {
     for (const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant",
         "canvasReady", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken",
         // A sense an Item gives, or a Token that sees for its user, changes who is shown.
-        "createToken", "deleteToken", "createItem", "updateItem", "deleteItem"]) {
+        "createToken", "deleteToken", "createItem", "updateItem", "deleteItem",
+        // Shared turns turned on or off.
+        "createSetting", "updateSetting"]) {
         globals.Hooks.on(hook, () => { if (globals.game.combat || carousel?.rendered)
             refreshCombatCarousel(); });
     }

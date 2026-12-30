@@ -1,16 +1,19 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
+import {turnPlace} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {goNext, leadOf} from "../adapters/foundry-v14-turn-groups.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
-import {MOUNT_AHEAD, getCombatTurnStartLifecycleEvents, turnKeyOf} from "../helpers/combat.mjs";
+import {getCombatTurnStartLifecycleEvents, turnKeyOf} from "../helpers/combat.mjs";
 import {controllersOfToken} from "../helpers/related-creatures.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 
 const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThis.Combat;
 
 const TURN_WORK_QUERY = "wildpath.turnWork";
+const GO_NEXT_QUERY = "wildpath.goNext";
 /** How long the last turn's work may run before whoever passes the turn is told it waits for it. */
 const TURN_WORK_NOTICE_MS = 1000;
 /** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
@@ -33,15 +36,16 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /**
    * A controlled mount goes just before its rider (the Combatant `flags.wildpath.before` names), so it takes the rider's
    * place against everyone else, tied with that rider or not. One whose initiative is no longer beside it stands by its own.
+   * A creature that took another's place in the order goes by that place (turnPlace).
    * Foundry passes this unbound.
    * @override
    */
   _sortCombatants(a, b) {
-    const [x, y] = [a, b].map(combatant => {
-      const rider = combatant.parent?.combatants.get(combatant.flags?.wildpath?.before);
-      return (rider && (combatant.initiative === rider.initiative + MOUNT_AHEAD)) ? rider : combatant;
-    });
-    return (x === y) ? super._sortCombatants(a, b) : super._sortCombatants(x, y);
+    const [x, y] = [a, b].map(leadOf);
+    if ( x === y ) return super._sortCombatants(a, b);
+    const [first, second] = [x, y].map(turnPlace);
+    return ((first.id === second.id) && (first.initiative === second.initiative)) ? super._sortCombatants({id: x.id}, {id: y.id})
+      : super._sortCombatants(first, second);
   }
 
   /**
@@ -52,6 +56,38 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const work = super._manageTurnEvents();
     this.#turnWork = Promise.allSettled([this.#turnWork, work]);
     return work;
+  }
+
+  /**
+   * Shared turns: the Combatant `id` goes before the rest of its group still to come this round (goNext), for this client's
+   * user; the active GM's client judges it and writes it, as a player may not write another's Combatant. Whether it did. No
+   * turn begins or ends by it. Every refusal reads the same, as its reason could tell of a hidden creature.
+   */
+  async goNext(id) {
+    const gm = globalThis.game.users?.activeGM ?? null;
+    const done = gm?.isSelf ? await this.#goNext(id, globalThis.game.user)
+      : gm ? await gm.query(GO_NEXT_QUERY, {combatId: this.id, id}, {timeout: TURN_WORK_TIMEOUT_MS}).catch(() => false) : false;
+    if ( !done ) globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize(`WILDPATH.COMBAT.${gm ? "GoNextRefused" : "GoNextNeedsGM"}`));
+    return done;
+  }
+
+  /**
+   * An advance waits for it (`#turnSettled`), as Foundry writes the running turn's place with it.
+   * shortcut: an advance already on its way from a player's client as this is written is taken back, and pressed again;
+   * upgrade by a write that leaves the turn alone, if a table meets it.
+   */
+  async #goNext(id, user) {
+    const updates = (globalThis.game.settings.get("wildpath", "sharedTurns") === true) ? goNext(this, id, user) : null;
+    if ( !updates ) return false;
+    const work = this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false});
+    this.#turnWork = Promise.allSettled([this.#turnWork, work]);
+    await work;
+    return true;
+  }
+
+  /** Lets another user's client ask the active GM's for a creature to go next (`goNext`); Foundry vouches for `user`. */
+  static registerGoNextQuery() {
+    CONFIG.queries[GO_NEXT_QUERY] = async ({combatId, id}={}, {user}={}) => (user && (await game.combats.get(combatId)?.#goNext(id, user))) || false;
   }
 
   /** Lets another user's client wait for the turn work of the active GM's (`#turnSettled`). */
@@ -157,7 +193,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /* -------------------------------------------- */
 
   /**
-   * A fight begun again (from round 0) runs its first round's turns anew, and gives Lair Actions back in it.
+   * A fight begun again (from round 0) runs its first round's turns anew, in the order rolled, and gives Lair Actions back in it.
    * @override
    */
   async _preUpdate(changes, options, user) {
@@ -165,9 +201,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
     if ( this.round || !(changes.round > 0) ) return undefined;
     const counted = ["lairRound", "roundStarted", "roundEnded"].filter(key => this.flags?.wildpath?.[key]);
     if ( counted.length ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, ...Object.fromEntries(counted.map(key => [key, 0]))}};
-    const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded);
+    const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded || flags?.wildpath?.turnPlace);
     if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
-      ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0,
+      ran.map(({id, flags}) => ({_id: id, ...(flags.wildpath.turnPlace ? {"flags.wildpath.turnPlace": null} : {}), "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0,
         "flags.wildpath.turnStartedOpen": false, "flags.wildpath.turnEndedOpen": false})), {turnEvents: false});
     return undefined;
   }

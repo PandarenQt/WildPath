@@ -105,16 +105,20 @@ test("an Item that gives its creature a sense, or a Token come or gone, draws bo
   globalThis.ui = {combat: {render: () => { tracker += 1; }}};
   const foe = {id: "foe", visible: false};
   globalThis.game = {combat: {id: "c", started: true, turns: [{id: "hero"}, foe]}};
-  const {registerCombatCarousel} = await import("../module/applications/combat-carousel.mjs?items");
+  const {registerCombatCarousel, WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?items");
   registerCombatCarousel();
   t.mock.timers.tick(50);
   assert.deepEqual([drawn, tracker], [1, 0]);
-  for ( const [index, hook] of ["createItem", "deleteItem", "updateItem", "createToken", "deleteToken"].entries() ) {
+  for ( const [index, hook] of ["createItem", "deleteItem", "updateItem", "createToken", "deleteToken", "updateSetting"].entries() ) {
     foe.visible = !foe.visible;
     hooks[hook]();
     t.mock.timers.tick(50);
     assert.deepEqual([drawn, tracker], [index + 2, index + 1], hook);
   }
+  let asked = null;
+  globalThis.game.combat.goNext = async id => { asked = id; };
+  await WildPathCombatCarousel.DEFAULT_OPTIONS.actions.goNext({}, {closest: () => ({dataset: {combatantId: "hero"}})});
+  assert.equal(asked, "hero", "Go next asks for its tile's creature");
 });
 
 test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {

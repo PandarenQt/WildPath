@@ -18,7 +18,7 @@ import { tokenDistance } from "./foundry-v14-auras.mjs";
 import { feetApart } from "../helpers/grid-footprints.mjs";
 import { boxesOverlap, foundryTokenCreatureSize, tokenBox } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { steppedSize } from "./foundry-v14-token-size.mjs";
-import { carriedClock, clockAfter, combatantOf, combatOf, combatStart, countingFight, creatureToken, deadCreature, joinedClock, liesOnCreature, planeOf, timeUp, worldTimeOf } from "./foundry-v14-creature-tokens.mjs";
+import { carriedClock, clockAfter, combatantOf, combatOf, combatStart, countingFight, creatureToken, deadCreature, joinedClock, liesOnCreature, planeOf, timeUp, movedPlace, turnPlace, worldTimeOf } from "./foundry-v14-creature-tokens.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
 /** An expression at the spell's cast level: its `castLevel` put in, and each dice count worked out to a number. */
@@ -956,9 +956,12 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // shortcut: a creature tied with the caster but sorted after it still goes before its mount; fine for whole-number initiative.
         const behind = (index) => ((initiative === "summoner") && (typeof casterCombatant.initiative === "number"))
             ? casterCombatant.initiative - ((index + 1) / 1000) : null;
+        // Behind a caster that took another's place in the order (turnPlace), it stands there too, not where its number would.
+        const placed = (own, index) => (((own !== null) && movedPlace(casterCombatant))
+            ? { flags: { wildpath: { turnPlace: { own, initiative: turnPlace(casterCombatant).initiative - ((index + 1) / 1000) } } } } : {});
         const created = (await combat.createEmbeddedDocuments?.("Combatant", tokens.map((token, index) => ({ tokenId: token.id,
             sceneId: casterToken.parent?.id, actorId: token.actorId ?? null, hidden: token.hidden ?? false,
-            initiative: behind(index) }))));
+            initiative: behind(index), ...placed(behind(index), index) }))));
         const [first, ...rest] = created ?? [];
         if ((initiative !== "own") || !first)
             return;

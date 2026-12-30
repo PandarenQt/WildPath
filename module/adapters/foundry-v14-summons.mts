@@ -19,7 +19,7 @@ import {feetApart} from "../helpers/grid-footprints.mjs";
 import {boxesOverlap, foundryTokenCreatureSize, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {steppedSize} from "./foundry-v14-token-size.mjs";
 import {carriedClock, clockAfter, combatantOf, combatOf, combatStart, countingFight, creatureToken, deadCreature, joinedClock, liesOnCreature, planeOf, timeUp,
-  worldTimeOf} from "./foundry-v14-creature-tokens.mjs";
+  movedPlace, turnPlace, worldTimeOf} from "./foundry-v14-creature-tokens.mjs";
 import type {LastingClock} from "./foundry-v14-creature-tokens.mjs";
 
 /**
@@ -78,7 +78,8 @@ interface SummonFlag extends LastingClock {casterUuid: string; kind: string; rou
   castLevel?: number;
   /** A copy (`summon.copyTarget`): the creature it copies. Its Token stands for its own linked world Actor. */
   of?: string}
-interface Combatant {id: string; tokenId?: string | null; sceneId?: string | null; initiative?: number | null; roundJoined?: number}
+interface Combatant {id: string; tokenId?: string | null; sceneId?: string | null; initiative?: number | null; roundJoined?: number;
+  flags?: NonNullable<Parameters<typeof turnPlace>[0]["flags"]>}
 interface Combat {
   id: string; round: number; turn: number | null; started?: boolean;
   combatant?: {id?: string; sceneId?: string | null} | null; turns?: Array<{id?: string}> | null;
@@ -1025,9 +1026,12 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     // shortcut: a creature tied with the caster but sorted after it still goes before its mount; fine for whole-number initiative.
     const behind = (index: number) => ((initiative === "summoner") && (typeof casterCombatant.initiative === "number"))
       ? casterCombatant.initiative - ((index + 1) / 1000) : null;
+    // Behind a caster that took another's place in the order (turnPlace), it stands there too, not where its number would.
+    const placed = (own: number | null, index: number) => (((own !== null) && movedPlace(casterCombatant))
+      ? {flags: {wildpath: {turnPlace: {own, initiative: turnPlace(casterCombatant).initiative! - ((index + 1) / 1000)}}}} : {});
     const created = (await combat.createEmbeddedDocuments?.("Combatant", tokens.map((token, index) => ({tokenId: token.id,
       sceneId: casterToken.parent?.id, actorId: token.actorId ?? null, hidden: token.hidden ?? false,
-      initiative: behind(index)})))) as Combatant[] | undefined;
+      initiative: behind(index), ...placed(behind(index), index)})))) as Combatant[] | undefined;
     const [first, ...rest] = created ?? [];
     if ( (initiative !== "own") || !first ) return;
     await combat.rollInitiative?.([first.id]);

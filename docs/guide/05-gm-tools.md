@@ -231,6 +231,8 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 **Starting a combat.** If a creature has no initiative yet, **Start Combat** names it and asks: **Roll and start**, **Start anyway**, or **Cancel**.
 
+**Choosing who goes next.** With the setting **Allies next to each other choose who goes next** on, you can press **Go next** under any creature in a frame, your monsters too. Initiative numbers don't change. A creature hidden from the players between two of them doesn't part their group and keeps its own place, so nothing tells them it is there. Roll or type a new initiative for a creature, and it stands by that number again.
+
 **If your page reloads.** A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. The same message comes when another GM takes over in the middle of it. If the current creature's turn never started, it starts once your page is back.
 
 **With no GM connected,** a turn doesn't pass: whoever presses Next Turn is told that a GM must be connected.

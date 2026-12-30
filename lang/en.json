@@ -40,6 +40,10 @@
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
       },
+      "SharedTurns": {
+        "Name": "Allies next to each other choose who goes next",
+        "Hint": "On: creatures of one side that stand next to each other in the turn order, players' or monsters', have a joined frame and a Go next button there, as in Baldur's Gate 3. Each still takes one whole turn a round. Off: the order stays as rolled."
+      },
       "ExhaustionAtZero": {
         "Name": "Exhaustion at 0 Hit Points",
         "Hint": "A house rule, on by default. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
@@ -746,6 +750,8 @@
       "FocusHint": "Then use Tab to move, Enter to go to a creature and Escape to leave.",
       "Round": "Round {round}",
       "EndTurn": "End Turn",
+      "GoNext": "Go next",
+      "GoNextFor": "Go next: {name}",
       "EndTurnAsk": "Action unspent. End turn?",
       "Unspent": "Unspent: {list}",
       "MovementLeft": "{feet} ft of movement"
@@ -3307,6 +3313,8 @@
       "CutTurnStart": "The start of {name}'s turn was cut off when the GM's page reloaded or closed, or another GM took over. Nothing is run again. Check by hand what is missing: recharge rolls, damage from conditions, areas it stands in, other effects at the start of its turn, summons that run out, and its death save.",
       "CutTurnEnd": "The end of {name}'s turn was cut off when the GM's page reloaded or closed, or it never ran because no GM was connected. Nothing is run again. Check by hand what is missing: areas it stands in, repeated saves and other effects at the end of its turn.",
       "MissedTurnStart": "The start of {name}'s turn did not run when the turn passed to it. It runs now.",
+      "GoNextRefused": "The turn order has not changed: that creature can't go next now.",
+      "GoNextNeedsGM": "The turn order has not changed: a GM must be connected.",
       "TurnNeedsGM": "The turn has not passed: a GM must be connected to run it.",
       "InitiativeMissingTitle": "Initiative not rolled",
       "InitiativeMissing": "Without initiative: {names}. A creature that rolls after combat starts can lose its first turn.",

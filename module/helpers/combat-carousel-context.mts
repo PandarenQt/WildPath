@@ -1,3 +1,4 @@
+import {goNext, turnFrames} from "../adapters/foundry-v14-turn-groups.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 
 /**
@@ -52,12 +53,15 @@ export function sharedLeads(stems: readonly string[]): string[] {
   });
 }
 
-export function combatCarouselContext({combat, isGM=false, conditions=[]}: {combat: CarouselCombat; isGM?: boolean;
-  conditions?: readonly ConditionDefinition[]}) {
+export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null}: {combat: CarouselCombat; isGM?: boolean;
+  sharedFor?: Parameters<typeof turnFrames>[1] | null; conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
   const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
+  // With shared turns on, for the user they are drawn for: each group's frame, over the turns this user sees, and who may go next.
+  const seen = combat.turns.filter(combatant => isGM || !(combatant.hidden || (combatant.visible === false)));
+  const frames = sharedFor ? turnFrames(seen as never, sharedFor) : null;
   const turns = combat.turns.flatMap((combatant, index) => {
-    if ( !isGM && (combatant.hidden || (combatant.visible === false)) ) return [];
+    if ( !seen.includes(combatant) ) return [];
     const actor = combatant.actor ?? null;
     const health = actor?.system?.resources?.health;
     const owned = isGM || (actor?.isOwner === true);
@@ -69,6 +73,8 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
       active: index === current,
       defeated: !!combatant.defeated,
       hidden: !!combatant.hidden,
+      frame: frames?.get(combatant.id) ?? null,
+      canGoNext: sharedFor ? (goNext(combat as never, combatant.id, sharedFor) !== null) : false,
       health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
         percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
       conditions: activeEffectViews(actor?.effects ?? [], conditions)

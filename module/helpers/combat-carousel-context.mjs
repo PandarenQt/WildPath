@@ -1,3 +1,4 @@
+import { goNext, turnFrames } from "../adapters/foundry-v14-turn-groups.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
 /** What the creature whose turn it is has not spent, for the End Turn button: its Action, Bonus Action and movement (feet). */
 export function unspentOnTurn(actor) {
@@ -30,11 +31,14 @@ export function sharedLeads(stems) {
         return (rests.filter(other => other === rest).length > 1) ? "" : lead;
     });
 }
-export function combatCarouselContext({ combat, isGM = false, conditions = [] }) {
+export function combatCarouselContext({ combat, isGM = false, conditions = [], sharedFor = null }) {
     // A combat not begun (round 0, no turn) shows its first round and creature.
     const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
+    // With shared turns on, for the user they are drawn for: each group's frame, over the turns this user sees, and who may go next.
+    const seen = combat.turns.filter(combatant => isGM || !(combatant.hidden || (combatant.visible === false)));
+    const frames = sharedFor ? turnFrames(seen, sharedFor) : null;
     const turns = combat.turns.flatMap((combatant, index) => {
-        if (!isGM && (combatant.hidden || (combatant.visible === false)))
+        if (!seen.includes(combatant))
             return [];
         const actor = combatant.actor ?? null;
         const health = actor?.system?.resources?.health;
@@ -47,6 +51,8 @@ export function combatCarouselContext({ combat, isGM = false, conditions = [] })
                 active: index === current,
                 defeated: !!combatant.defeated,
                 hidden: !!combatant.hidden,
+                frame: frames?.get(combatant.id) ?? null,
+                canGoNext: sharedFor ? (goNext(combat, combatant.id, sharedFor) !== null) : false,
                 health: owned && health && Number(health.max) > 0 ? { value: Number(health.value) || 0, max: Number(health.max),
                     percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100) } : null,
                 conditions: activeEffectViews(actor?.effects ?? [], conditions)

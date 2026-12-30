@@ -79,6 +79,25 @@ repeated save, an area's save) holds the turn until it is answered, or the GM an
 Inspector (Shift+I). Previous Turn does not wait, but it is no way out: an advance after it still waits for the older work.
 An advance that uses neither (a Combatant deleted on its turn, a macro updating the Combat) does not wait.
 
+**Shared turns (2026-12-30).** A house rule after Baldur's Gate 3, the `sharedTurns` world setting (off by default): creatures of
+one side next to each other in the turn order choose who of them goes next (`foundry-v14-turn-groups.mts`). One Combatant is
+current at a time and each has one whole turn a round, so every rule that asks whose turn it is stays as it is.
+- **The group** (`turnGroup`) is worked out when asked and never stored: the neighbours of one side (`sideOf`, as a place's
+  rules), whatever their distance. A creature of no side (neutral, secret) parts it; the defeated do not.
+- **Hidden creatures.** The group is that of the user asking: one hidden from them, by the GM or by its plane, is passed over and
+  keeps its own place, so no frame, button or refusal tells of it. The GM's groups pass over a hidden creature of the other side and
+  take in one of the same side.
+- **The place** is a sort key on the Combatant, `flags.wildpath.turnPlace: {own, initiative, id}` (optional), read by
+  `WildPathCombat#_sortCombatants` (`turnPlace`): another's initiative and id, void once `own` is no longer its initiative. `initiative` itself is
+  not written: ties could not trade, and mounts, summons and shared rolls go by it. Members trade the places they have among
+  themselves, only those still to come this round, so nobody passes the running turn and nobody else moves. It lasts into the
+  next rounds; a fight begun again clears it. Trading Initiative (`swapInitiative`) trades the places too, and a summon
+  that stands behind its caster takes a place behind the caster's.
+- **Mounts.** A controlled mount goes by its rider's place (`leadOf`), so they move as one, and not once the mount's turn has begun.
+- **Asking.** `Combat#goNext(id)` has the active GM's client judge and write it (the `wildpath.goNext` query; Foundry vouches for the
+  user): a GM, the creature's owner, or the owner of the group's running creature may. No turn event runs, and an advance waits for the write.
+- **Not yet:** taking over from an ally who has not done anything on its turn, so who starts a round can't be changed in that round.
+
 **Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
 nothing there can come before the turn ends. An Action Item with `flags.wildpath.turnEndOffer: true` is instead offered
 by the `WildPathCombat#nextTurn` override, on the client ending the turn (the carousel and Foundry's tracker both call

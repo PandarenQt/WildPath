@@ -934,6 +934,16 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   background: none; color: inherit; font: inherit; cursor: pointer;
 }
 #wildpath-combat-carousel .carousel-turn.active { border-color: var(--wp-hud-accent); background: color-mix(in srgb, var(--wp-hud-accent) 15%, transparent); }
+/* Shared turns: one frame around the creatures that choose who of them goes next, over the 4px gap between their tiles. */
+#wildpath-combat-carousel .carousel-turns:has(.shared) { padding: 4px; }
+#wildpath-combat-carousel .carousel-turn.shared { position: relative; }
+#wildpath-combat-carousel .carousel-turn.shared::before { content: ""; position: absolute; inset: -5px -6px -5px -2px; pointer-events: none;
+  border: solid var(--wp-hud-muted); border-width: 1px 0; }
+#wildpath-combat-carousel .carousel-turn.shared-first::before { left: -5px; border-left-width: 1px; border-radius: 6px 0 0 6px; }
+#wildpath-combat-carousel .carousel-turn.shared-last::before { right: -5px; border-right-width: 1px; border-radius: 0 6px 6px 0; }
+#wildpath-combat-carousel .carousel-turn > .turn-next { border: 1px solid var(--wp-hud-muted); border-radius: 4px; font-size: 0.65rem; line-height: 1.4;
+  white-space: nowrap; }
+#wildpath-combat-carousel .carousel-turn > .turn-next:hover { border-color: var(--wp-hud-accent); }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }
@@ -1091,7 +1101,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
-  .wildpath.actor button.row-name { min-height: 24px; }
+  .wildpath.actor button.row-name, #wildpath-combat-carousel .turn-next { min-height: 24px; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
@@ -1102,7 +1112,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
-  #wildpath-combat-carousel .carousel-next { min-height: 44px; }
+  #wildpath-combat-carousel :is(.carousel-next, .turn-next) { min-height: 44px; }
   /* A number that explains itself is a word in a pill or a skill's line: 44px would make the pill a disc. */
   .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll):not(.explained),
   .wildpath.actor-sheet :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }

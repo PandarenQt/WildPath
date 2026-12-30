@@ -51,6 +51,13 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
+**Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies who stand next to each other in the turn order share a frame at the top of the screen. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
+
+- You can press it for your own creature at any time, and for an ally in your frame while it is your turn.
+- Each creature still takes one whole turn a round, and a turn that has begun is finished first. A mount and its rider go together.
+- The order you choose stays for the next rounds, and you can change it again. Whoever stands first in the round starts it.
+- A creature that is neither side's, or an enemy between you, parts the group.
+
 **Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.
 
 **Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.

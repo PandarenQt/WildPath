@@ -97,6 +97,7 @@ Hooks.once("init", () => {
   CONFIG.ActiveEffect.documentClass = WildPathActiveEffect;
   CONFIG.Combat.documentClass = WildPathCombat;
   WildPathCombat.registerTurnWorkQuery();
+  WildPathCombat.registerGoNextQuery();
   CONFIG.Combatant.documentClass = WildPathCombatant;
   CONFIG.Token.documentClass = WildPathTokenDocument;
   // Foundry's vision reads Blinded by its own id; WildPath's condition is `blinded`. Blindsight is a detection mode.
@@ -263,6 +264,10 @@ Hooks.once("init", () => {
 
   // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
   setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (off by default): creatures of one side next to each other in the turn order choose who goes next
+  // (Combat#goNext). The turn order at the top is drawn again when it changes (updateSetting, registerCombatCarousel).
+  setting("sharedTurns", {type: Boolean, default: false});
 
   // House rules (normal by default): Exhaustion on dropping to 0 Hit Points and what a death save must reach
   // (foundry-v14-dying), and how many Short Rests a creature may take between two Long Rests (Actor#restBenefits; 0: any).

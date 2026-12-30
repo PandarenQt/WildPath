@@ -229,6 +229,8 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
   - A portrait pans to its Token, if the user can see it, and selects it for an owner.
   - **End Turn** shows to the GM and to the owner of the creature whose turn it is. It calls Foundry's
     `Combat#nextTurn`, so turn order and WildPath's turn automation stay Foundry's.
+  - With shared turns on (combat-timeline.md), a frame joins the tiles of a group (`turnFrames`, over the turns this user sees), and **Go next**
+    shows on each creature this user may have go next.
 - **From the keyboard** (`applications/hud-focus.mts`): Shift+B goes to the action bar, Shift+O to the turn order's current
   creature, Shift+N presses End Turn; each can be changed in Configure Controls. Tab, Enter and Escape work from there.
 

@@ -190,6 +190,13 @@ test("summons join their caster's combat with one Initiative roll of their own, 
   await cast({count: 1, initiative: "summoner"});
   assert.deepEqual(calls.filter(call => call[0] !== "delete").map(call => [call[0], call[2]?.map(entry => entry.initiative)]),
     [["create", [11.999]]]);
+  // Its caster took another's place in the order (shared turns): behind it there, not where its number would be.
+  const [caster] = combatants;
+  caster.flags = {wildpath: {turnPlace: {own: 12, initiative: 7, id: "ally"}}};
+  calls.length = 0;
+  await cast({count: 1, initiative: "summoner"});
+  assert.deepEqual(calls.find(call => call[0] === "create")[2][0].flags, {wildpath: {turnPlace: {own: 11.999, initiative: 6.999}}});
+  delete caster.flags;
   // A summon that never acts (an Arcane Eye: its Move is its summoner's) gets no combat turn.
   calls.length = 0;
   wolf.items = [{type: "action", system: {definition: {controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}}];
