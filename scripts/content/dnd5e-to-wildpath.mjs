@@ -5611,7 +5611,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const carrying = carried ? (definition.effects ?? []).filter(effect => (effect.type === "effect") && carried.ruleFor(effect)) : [];
     if ( carrying.length ) {
       definition = bindSlot({...definition, effects: definition.effects.map(effect => (carrying.includes(effect)
-        ? {...effect, ruleElements: [...(effect.ruleElements ?? []), carried.ruleFor(effect)]} : effect))});
+        ? {...effect, ruleElements: [...(effect.ruleElements ?? []), carried.ruleFor(effect), ...lightRule(wreathingLight(plainText(document)))]} : effect))});
       if ( carried.activity ) folded.add(carried.activity);
       notes.push(...carried.notes);
       carried = null;
@@ -6812,6 +6812,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( granted.length ) for ( const effect of bindingEnchant.effects ) effect.grantedActions = [...(effect.grantedActions ?? []), ...structuredClone(granted)];
     items.splice(0, items.length, ...items.filter(item => !moved.includes(item)));
   }
+  withWeaponLight(document, items, bindingEnchant, {img, description, source});
   // What it carries otherwise is used only while its binding gives its benefits: requiresContext's `enchantments.<key>`
   // (Q43 (c)), as is what a weapon whose binding needs attunement carries (an Oathbow's Swear Oath). Gear's own Item gates
   // its granted Actions already.
@@ -11731,6 +11732,8 @@ const EFFECTS_BY_HAND = Object.freeze({
   // One per caster (`replacesEarlier`): another's cast on the same creature leaves this one's.
   "hunters-mark": {slug: "hunters-mark", replacesEarlier: true, bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
     structuredClone(HUNTERS_MARK_DIE))]},
+  // "Until the spell ends, the target sheds Bright Light in a 5-foot radius", beside dnd5e's changes.
+  "shining-smite": {extraRules: [{schemaVersion: 1, id: "shining-smite-light", type: "GrantLight", data: {bright: 5, dim: 5}}]},
   // A Stars druid's form is the `starry-form` status (Full of Stars reads it).
   "starry-form": {slug: "starry-form"},
   // Rage's effect is the `raging` status (Frenzy reads it).
@@ -12897,8 +12900,62 @@ function stormChoice(document, damage) {
  * its later turns' use (laterTurnUse) requires, not begun this combat turn (`startedThisTurn`), as Telekinesis (Again)'s.
  */
 function laterTurnMarker(document, duration) {
+  const light = shiningMote(plainText(document));
   return {type: "effect", name: document.name, slug: identifierOf(document), ...(document.img ? {img: document.img} : {}),
-    appliesTo: "source", ...(duration ? {duration} : {}), concentration: true, ruleElements: []};
+    appliesTo: "source", ...(duration ? {duration} : {}), concentration: true,
+    ruleElements: lightRule(light)};
+}
+/**
+ * What its light (boundLight, buttonLight) adds to a magic weapon's Items:
+ * - A Flame Tongue's binding sheds it, and gives the Bonus Action that puts the flames out. Its Item put away stops both.
+ *   shortcut: taken up again it is still ablaze; upgrade when a binding can end with its Item put away.
+ * - A Frost Brand's binding gives a free toggle for its light, as nothing says how cold a place is.
+ * - A Rod of Lordly Might's Button 1 is a Bonus Action used again to end it; an attack in another button's form ends it too.
+ */
+function withWeaponLight(document, items, binding, {img, description, source}) {
+  if ( document.type !== "weapon" ) return;
+  const slug = slugify(document.name);
+  const made = (key, name, definition) => ({name: `${document.name} (${name})`, type: "action", img, system: {description, ruleElements: [],
+    definition: {schemaVersion: 1, id: `action:srd-${slug}-${key}`, tags: ["magical"], range: {type: "self"}, targeting: {type: "self"}, ...definition,
+      label: `${document.name} (${name})`}}});
+  const lit = (name, light, rest) => ({effects: [{id: "effect-1", type: "effect", name, slug: `${slug}-light`, img, toggle: true, ruleElements: lightRule(light), ...rest}]});
+  const bonus = {allOf: [{capability: "bonus-action", amount: 1}]};
+  const bound = binding ? boundLight(plainText(document)) : null;
+  for ( const effect of bound ? binding.effects : [] ) {
+    if ( !bound.cold ) effect.ruleElements.push(...lightRule(bound.light));
+    effect.grantedActions = [...(effect.grantedActions ?? []), bound.cold
+      ? made("light", "Light in the Cold", {costs: {allOf: []}, ...lit(document.name, bound.light, {endsWhen: "itemGone"})})
+      : made("extinguish", "Extinguish", {costs: bonus, ends: {enchantments: [binding.key]}})];
+  }
+  const button = buttonLight(plainText(document));
+  if ( !button ) return;
+  const forms = items.filter(item => /\bButton [2-9]\b/u.test(item.name)).map(item => `id:${item.system.definition.id}`);
+  const id = stableId(`${document._id}:button-1`);
+  const action = made("button-1", "Button 1", {costs: bonus, ...lit("Fiery Blade", button, {endsWhen: ["itemGone", {when: "acts", actions: {tagsAny: forms}}]})});
+  items.push({_id: id, _key: `!items!${id}`, ...action, system: {active: true, ...action.system}, flags: {wildpath: {source, conversion: {notes: []}}}});
+}
+const lightRule = data => (data ? [{schemaVersion: 1, id: "light", type: "GrantLight", data}] : []);
+/** The light the words `before` lead to: "<before> Bright Light in a 10-foot radius and Dim Light for an additional 10 feet", else null. */
+const lightAfter = (before, text) => {
+  const [found, bright, more] = new RegExp(`${before} Bright Light in an? (\\d+)-foot radius and Dim Light for an additional (\\d+) feet\\b`, "iu").exec(text) ?? [];
+  return found ? {bright: Number(bright), dim: Number(bright) + Number(more)} : null;
+};
+/** "flames wreathe your body for the duration, shedding ..." (Fire Shield): the light of whichever shield its caster has. */
+export const wreathingLight = text => lightAfter("\\bwreathe your body for the duration, shedding", text);
+/**
+ * A weapon's light while its command lasts, `{light, cold?}`: "a command word to cause flames to engulf ... These flames shed
+ * ..." (Flame Tongue: its binding's), or `cold` "In freezing temperatures, the weapon sheds ..." (Frost Brand).
+ */
+export function boundLight(text) {
+  const [flames, cold] = [lightAfter("\\bcommand word to cause flames\\b[^.]*\\. These flames shed", text), lightAfter("\\bIn freezing temperatures, the weapon sheds", text)];
+  return flames ? {light: flames} : (cold ? {light: cold, cold: true} : null);
+}
+/** "Button 1. A fiery blade sprouts ... The flames shed ..." (Rod of Lordly Might): the light of that button's blade, else null. */
+export const buttonLight = text => lightAfter("\\bButton 1\\. A fiery blade sprouts\\b[^.]*\\. The flames shed", text);
+/** "a mote of brilliant radiance shines above you. It sheds Bright Light in a 30-foot radius ... This light is sunlight" (Sunbeam): its caster's light, else null. */
+export function shiningMote(text) {
+  const [found, bright, more, sunlight] = /\bshines (?:above you|in your hand)\. It sheds Bright Light in an? (\d+)-foot radius and Dim Light for an additional (\d+) feet\.?( This light is sunlight\b)?/iu.exec(text) ?? [];
+  return found ? {bright: Number(bright), dim: Number(bright) + Number(more), ...(sunlight ? {sunlight: true} : {})} : null;
 }
 /**
  * "you descend at a rate of 30 feet per round until you land" (Winged Boots), "the target descends 60 feet per round ... until

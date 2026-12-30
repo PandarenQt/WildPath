@@ -68,6 +68,15 @@
             },
             {
               "schemaVersion": 1,
+              "id": "shining-smite-light",
+              "type": "GrantLight",
+              "data": {
+                "bright": 5,
+                "dim": 5
+              }
+            },
+            {
+              "schemaVersion": 1,
               "id": "marked",
               "type": "RollMode",
               "data": {
@@ -143,9 +152,7 @@
         "castBy": "Necklace of Prayer Beads"
       },
       "conversion": {
-        "notes": [
-          "unread: its light, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

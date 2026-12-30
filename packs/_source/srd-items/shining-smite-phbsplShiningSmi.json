@@ -64,6 +64,15 @@
             },
             {
               "schemaVersion": 1,
+              "id": "shining-smite-light",
+              "type": "GrantLight",
+              "data": {
+                "bright": 5,
+                "dim": 5
+              }
+            },
+            {
+              "schemaVersion": 1,
               "id": "marked",
               "type": "RollMode",
               "data": {
@@ -211,9 +220,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its light, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

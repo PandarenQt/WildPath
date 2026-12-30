@@ -1820,6 +1820,11 @@ grant's, does not count.
   with an Action that puts a lit effect on their user for their hours. A Torch, which dnd5e gives only its attack,
   gets a "Torch (Light)" Action; a Torch or Candle is lit with a Bonus Action (a Tinderbox, 2024), a Lamp or Lantern
   with its own cost and fuel. A Tinderbox's own use is narrative.
+- Spells and magic items whose text gives a light (2026-12-30): Fire Shield (either shield), Shining Smite (on the creature
+  hit), Sunbeam's mote (sunlight, `shiningMote`), a Mace of Disruption while held (its own gear now). A Flame Tongue's
+  binding sheds it and gives an Extinguish Action; a Frost Brand's gives a free toggle for its light in the cold; a Rod of
+  Lordly Might has a Button 1 Action, ended by an attack in another button's form (`withWeaponLight`). shortcut: a Flame
+  Tongue put away and taken up again is still ablaze.
 - Live (14.369): lighting a Torch gave its character's Token Bright 20 ft and Dim 40 ft on a dark Scene.
 - A converted creature's passive trait that "sheds Bright Light in an N-foot radius and Dim Light for an additional M
   feet" (a Fire Elemental's Illumination) is a `GrantLight` on that feature, so a creature transformed into it sheds it

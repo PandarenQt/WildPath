@@ -71,6 +71,53 @@
                     "weapon:{{host}}"
                   ]
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "light",
+                "type": "GrantLight",
+                "data": {
+                  "bright": 40,
+                  "dim": 80
+                }
+              }
+            ],
+            "grantedActions": [
+              {
+                "name": "Flame Tongue (Extinguish)",
+                "type": "action",
+                "img": "icons/weapons/swords/greatsword-crossguard-flanged-red.webp",
+                "system": {
+                  "description": "<p><em>Weapon (Any Melee Weapon), Rare (Requires Attunement)</em></p><p>While holding this magic weapon, you can take a Bonus Action and use a command word to cause flames to engulf the <span class=\"no-break\">damage</span>-dealing part of the weapon. These flames shed Bright Light in a 40-foot radius and Dim Light for an additional 40 feet. While the weapon is ablaze, it deals an extra 2d6 Fire damage on a hit. The flames last until you take a Bonus Action to issue the command again or until you drop, stow, or sheathe the weapon.</p><p></p>",
+                  "ruleElements": [],
+                  "definition": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-flame-tongue-extinguish",
+                    "tags": [
+                      "magical"
+                    ],
+                    "range": {
+                      "type": "self"
+                    },
+                    "targeting": {
+                      "type": "self"
+                    },
+                    "costs": {
+                      "allOf": [
+                        {
+                          "capability": "bonus-action",
+                          "amount": 1
+                        }
+                      ]
+                    },
+                    "ends": {
+                      "enchantments": [
+                        "flame-tongue"
+                      ]
+                    },
+                    "label": "Flame Tongue (Extinguish)"
+                  }
+                }
               }
             ]
           }
@@ -94,9 +141,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its light, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

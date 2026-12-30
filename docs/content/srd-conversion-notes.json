@@ -385,14 +385,8 @@
   "Fire Elemental [mmFireElemental0]": [
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
-  "Fire Shield [phbsplFireShield]": [
-    "unread: its light, which its text names, is by hand"
-  ],
   "Fire Storm [phbsplFireStorm0]": [
     "area: each of its Cubes touching another is by hand"
-  ],
-  "Flame Tongue [dmgFlameTongue00]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Flames [dmgDmtFlames0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -416,9 +410,6 @@
   "Freezing Sphere [phbsplOtilukesFr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "\"Freeze Water\" is passive or triggered: not automated"
-  ],
-  "Frost Brand [dmgFrostBrand000]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Gaseous Form [phbsplGaseousFor]": [
     "effect: \"Gaseous Form\" change img (override) not converted"
@@ -603,9 +594,6 @@
   "Locate Object [phbsplLocateObje]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
-  ],
-  "Mace of Disruption [dmgMaceOfDisrupt]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Mace of Terror [dmgMaceOfTerror0]": [
     "effect: the move away on its turns is by hand"
@@ -849,9 +837,6 @@
   "Rod of Alertness [dmgRodOfAlertnes]": [
     "area: what else its description says is by hand"
   ],
-  "Rod of Lordly Might [dmgRodOfLordlyMi]": [
-    "unread: its light, which its text names, is by hand"
-  ],
   "Rod of Rulership [dmgRodOfRulershi]": [
     "effect: its end if \"commanded to do something contrary to its nature\" is by hand"
   ],
@@ -910,9 +895,6 @@
   ],
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"
-  ],
-  "Shining Smite [phbsplShiningSmi]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Shrieker Fungus [mmShriekerFungus]": [
     "Shriek: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -991,9 +973,6 @@
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
-  ],
-  "Sunbeam [phbsplSunbeam000]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Supreme Sneak [phbrgeSupremeSne]": [
     "silent: its text names a rule that is not converted (by hand)"

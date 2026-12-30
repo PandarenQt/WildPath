@@ -102,6 +102,15 @@
                   ]
                 }
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "light",
+              "type": "GrantLight",
+              "data": {
+                "bright": 10,
+                "dim": 20
+              }
             }
           ],
           "duration": {
@@ -178,6 +187,15 @@
                     }
                   ]
                 }
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "light",
+              "type": "GrantLight",
+              "data": {
+                "bright": 10,
+                "dim": 20
               }
             }
           ],
@@ -307,9 +325,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its light, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }
