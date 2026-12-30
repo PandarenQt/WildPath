@@ -77,7 +77,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ankylosaurus | actors24 | Ankylosaurus (2 items) | — |
 | Antilife Shell | spells24 | Antilife Shell (automated) | — |
 | Antimagic Field | spells24 | Antimagic Field (automated) | Antimagic Field: a class or species feature's Magic action used in it or on a creature in it, teleporting into it, planar travel and portals, a creature that appears in it until it enters it again, a magic weapon used from outside against a creature in it, an aura's rules crossing its edge (in from outside, or out from a creature in it), transformations, worn magic armor's and a magic Shield's own rules, and a lasting area's light, obscurement and terrain in it are by hand |
-| Antipathy/Sympathy | spells24 | Antipathy/Sympathy (Cast) (automated) | effect: "Antipathy" marks its creature only; its rules are by hand; effect: "Sympathy" marks its creature only; its rules are by hand; "Antipathy Save" is passive or triggered: not automated; "Sympathy Save" is passive or triggered: not automated |
+| Antipathy/Sympathy | spells24 | Antipathy/Sympathy (Cast) (automated) | Cast: a kind narrower than a creature type (red dragons, goblins) is by hand |
 | Antitoxin | equipment24 | Antitoxin (automated) | — |
 | Ape | actors24 | Ape (4 items) | — |
 | Apparatus of the Crab | equipment24 | Apparatus of the Crab (gear), Apparatus of the Crab (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |

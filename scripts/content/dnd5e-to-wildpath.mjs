@@ -12537,6 +12537,8 @@ const IN_A_HOST = "magic-jar-possessing";
 // More than 100 feet away: a possession's `form.distance`, or the distance `form.dropped` carries. Unmeasured (null: no
 // Token, a gridless Scene) is not far, the distance's own shortcut.
 const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
+// A repeated save asked only more than 120 feet from what gave its effect (Antipathy/Sympathy; the same shortcut).
+const FAR_FROM_GIVER = Object.freeze({atLeast: {path: "giverDistance", value: 121}});
 
 /**
  * Actions whose 2024 text the converter writes, by `<identifier>/<activity name>`: the definition dnd5e's activity
@@ -12714,6 +12716,40 @@ const ACTIONS_BY_HAND = Object.freeze({
   // Magic action carries no `magical` tag (as for Befuddled), a creature that appears in the field gets nothing until it
   // enters, and an aura's rules cross its edge; all are in the note, until a Magic action is tagged and a Token's
   // creation counts as entering.
+  // 2024 Antipathy/Sympathy (its two saves are passive activities): the effect chosen lies on the target and carries a
+  // 120-foot area around it, so the target gives whatever it does. A creature of the chosen type coming within it saves:
+  // Frightened and driven away, or Charmed and drawn in, the save repeated as its turn ends farther than that away (and as
+  // the target damages it: Sympathy), until the spell ends on its target. A success, then or later, is a minute's immunity;
+  // one already affected is not asked again. shortcut: the kind is a creature type; upgrade when a choice can name a kind.
+  "antipathy-sympathy/Cast": {folds: ["Antipathy Save", "Sympathy Save"], dropNotes: / marks its creature only; its rules are by hand$/u,
+    definition: definition => {
+      const laid = (slug, conditionId, move, name, asks={}) => {
+        const id = `${definition.id}:${slug}`;
+        const unaffected = {schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {tagsAll: [`id:${id}`]}}};
+        const immune = {id: "effect-1", type: "effect", name: `${capitalize(slug)}: immune`, duration: {value: 1, units: "minutes"}, ruleElements: [unaffected]};
+        const lasting = endings => ({saveOutcomePolicy: "failure", repeatSave: "turnEnd", ...(asks.damageFrom ? {repeatOnDamage: true} : {}),
+          metadata: {endsWhen: [{when: "statusEnds", of: "source", status: slug}, ...endings],
+            repeatSave: {when: asks.when ?? FAR_FROM_GIVER, ...(asks.damageFrom ? {damageFrom: asks.damageFrom} : {})}}});
+        return {slug, ruleElements: [{schemaVersion: 1, id: slug, type: "CarriedArea", data: {label: capitalize(slug), area: {shape: "emanation",
+          size: {value: 120, unit: "ft"}, persistence: {triggers: [{on: ["area.entered"], action: {schemaVersion: 1, id, label: capitalize(slug),
+            costs: {allOf: []}, tags: structuredClone(definition.tags), targeting: {type: "single", required: true, count: 1,
+              eligible: {equals: {path: "actor.system.details.type", value: "{{creature-type}}"}}},
+            save: {ability: "wits", dc: {valueExpression: structuredClone(SPELL_DC), fromSource: true}},
+            effects: [{id: "effect-1", type: "condition", conditionId, ...lasting([])},
+              {id: "effect-2", type: "effect", name, slug: slugify(name), img: "icons/svg/wingfoot.svg", ...lasting([{when: "statusEnds", status: conditionId}]),
+                ruleElements: [{schemaVersion: 1, id: "moves", type: "Compel", predicate: {hasCondition: conditionId}, data: {move, forced: true}}, unaffected,
+                  {schemaVersion: 1, id: "immune-once-saved", type: "Trigger", data: {kind: "automation", event: "effect.ended",
+                    triggerPredicate: {equals: {path: "event.data.endedBy", value: "repeatSave"}},
+                    action: {schemaVersion: 1, id: `${id}:immune`, label: capitalize(slug), costs: {allOf: []}, effects: [immune]}}}]},
+              {...immune, id: "effect-3", saveOutcomePolicy: "success"}]}}]}}}}]};
+      };
+      const rules = {Antipathy: laid("antipathy", "frightened", "away", "Driven Away"),
+        Sympathy: laid("sympathy", "charmed", "toward", "Drawn In",
+          {when: {any: [{equals: {path: "damagedByGiver", value: true}}, FAR_FROM_GIVER]}, damageFrom: "giver"})};
+      return {...definition, effects: definition.effects.map(effect => ({...effect, ...rules[effect.name]})),
+        configuration: [...definition.configuration, {id: "creature-type", type: "select-one", label: "WILDPATH.PROMPT.CreatureType", required: true,
+          options: CREATURE_TYPES.map(type => ({id: type, label: `WILDPATH.CREATURE_TYPES.${capitalize(type)}`, value: type})), effects: [{type: "bindChoice"}]}]};
+    }, notes: ["Cast: a kind narrower than a creature type (red dragons, goblins) is by hand"]},
   "antimagic-field/": {folds: [], definition: definition => {
     const held = (id, name, slug, img, ruleElements) => ({id: "effect-1", type: "effect", name, slug, img,
       metadata: {endsWhen: "leavesArea"}, ruleElements: ruleElements.map(([rule, type, data]) => ({schemaVersion: 1, id: `${id}.${rule}`, type, data}))});

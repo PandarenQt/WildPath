@@ -761,7 +761,7 @@ text names ("with disadvantage if the tarrasque is within line of sight") is a b
 is one instance of damage: an Action plans one per hit on a creature, all its damage types together, so a creature two
 of one Action's attacks hit (Scorching Ray) repeats the save twice. A condition's damage at turn start (Bleeding) is an
 authority Action (`turnDamage`) and repeats it too. The Builder's rows do not edit it. Not yet checked in live Foundry.
-With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song); the dying
+With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song), with `"giver"` only that damage does (Sympathy); the dying
 adapter names who dealt it (`event.data.damagerRef`, an actor's uuid, absent for damage of nobody's Action).
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).

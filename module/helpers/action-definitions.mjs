@@ -3288,10 +3288,10 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified) or, without it, leaving its
     // effects with no more saves (Contagion). `persists: true`: no save ends it, and each failure gives `failed`.
     const counted = effect.metadata?.repeatSave;
-    // The predicate it is repeated only while (repeatSaveGroups: `sourceOutOfSight`).
+    // The predicate it is repeated only while (repeatSaveGroups: `sourceOutOfSight`, `giverDistance`).
     if ( counted?.when != null ) validatePredicate(counted.when, `${path}.metadata.repeatSave.when`, errors);
-    if ( ![undefined, "others"].includes(counted?.damageFrom) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.damageFrom`,
-      "A repeated save's damageFrom is others."));
+    if ( ![undefined, "others", "giver"].includes(counted?.damageFrom) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.damageFrom`,
+      "A repeated save's damageFrom is others or giver."));
     for ( const key of ["successes", "failures"] ) {
       if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.${key}`,

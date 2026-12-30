@@ -359,7 +359,7 @@ interface RepeatTally {successes?: number; failures?: number}
  * (`metadata.repeatSave`: timing, onDamage, ability, DC) when it was applied. The damage of the Action that gave an effect,
  * or that a reaction giving it answered (`resolutionId`, named in its `metadata.resolutionIds`), repeats nothing, as it
  * ends no `endsWhen: "damaged"` effect. One with a `when` (Fear: only out of its giver's sight) is repeated only while that
- * predicate holds on `facts` of its effect; `damageFrom: "others"`, not for damage its giver dealt (a Harpy's song). An Action may ask for the saves of `now` (effect ids) at once, whatever their timing.
+ * predicate holds on `facts` of its effect; `damageFrom: "others"`, not for damage its giver dealt (a Harpy's song), `"giver"`, only for that (Sympathy). An Action may ask for the saves of `now` (effect ids) at once, whatever their timing.
  */
 export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType: string, resolutionId: unknown = null,
   facts: (effect: RepeatSaveEffect) => Data = () => ({}), now: readonly string[] | null = null) {
@@ -377,7 +377,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
     if ( effect.disabled || !repeat || (now ? !now.includes(effect.id) : damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
       || !Number.isFinite(Number(repeat.dc)) || sourceSuppressed(effect)
       || (!now && repeat.when && !evaluatePredicate(repeat.when as never, facts(effect)).ok)
-      || (damaged && (repeat.damageFrom === "others") && facts(effect).damagedByGiver) ) continue;
+      || (damaged && repeat.damageFrom && ((repeat.damageFrom === "giver") !== Boolean(facts(effect).damagedByGiver))) ) continue;
     // Rows of one Action with saves of their own (a row's own repeatSave ability or DC) are saves of their own.
     const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
     // A save its creature's damage brought is tagged so (`repeat:damaged`: Hideous Laughter's Advantage on it).
@@ -886,8 +886,11 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     if ( type === "turn.ended" ) await suffocate(actor as SuffocatingActor, token, legacyRules() ? dropToZero : null);
     // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
     for ( const group of repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
-      type, data.resolutionId, effect => ({sourceOutOfSight: effectSourceOutOfSight(token as never, effect as never),
-        damagedByGiver: Boolean(data.damagerRef) && ((effectGiverActor as (effect: unknown) => {uuid?: string} | null)(effect)?.uuid === data.damagerRef)}),
+      type, data.resolutionId, effect => {
+        const giver = (effectGiverActor as (effect: unknown) => {uuid?: string} | null)(effect);
+        return {sourceOutOfSight: effectSourceOutOfSight(token as never, effect as never), giverDistance: giver ? distanceFrom(token)(giver) : undefined,
+          damagedByGiver: Boolean(data.damagerRef) && (giver?.uuid === data.damagerRef)};
+      },
       (type === SAVE_NOW) ? data.effectIds as string[] : null) ) {
       const rollOnSelf = async (kind: string, itsDefinition: Data) => {
         const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,

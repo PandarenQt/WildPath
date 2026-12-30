@@ -527,6 +527,7 @@
       "UpcastDamage": "Higher slot adds damage to",
       "InStorm": "Outdoors in a storm",
       "CreatureTypes": "Creature types",
+      "CreatureType": "Creature type",
       "HitPointDice": "Hit Point Dice",
       "HoursRead": "Hours read"
     },

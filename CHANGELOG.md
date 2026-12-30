@@ -79,6 +79,7 @@
 - Dissonant Whispers makes the target run away at once with its Reaction, if it has one. The GM is asked first.
 - Compulsion gives its caster a Bonus Action that sends the Charmed creatures in one of eight directions. Each moves on its next turn and then repeats the save.
 - A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.
+- Antipathy/Sympathy works by itself: you choose a creature type as you cast it, and creatures of that type that come within 120 feet of the target save or are driven away or drawn in on their turns. Those that save are immune for 1 minute. Import the spell again, or use Refresh items.
 - Boon of Irresistible Offense deals extra damage equal to the score you raised with it, not the higher of Strength and Dexterity. For a feat you took before this was recorded, it is still the higher one.
 
 **For homebrew**

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {abilityTestRules, activityText, behaviorRows, convertItem, endsWhenIncapacitated, noOpportunityWhile, oneThingWhile, turnEndRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";
 import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
-import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {normalizeActionDefinition, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
@@ -518,6 +519,28 @@ test("a Harpy's Luring Song lasts while it concentrates, on Humanoids and Giants
   const {id: _given, ...given} = data.action.effects[0];
   const {id: _first, saveOutcomePolicy: _policy, ...first} = immune;
   assert.deepEqual(given, first);
+});
+
+test("Antipathy/Sympathy: the target carries the area, whose chosen type of creature saves, is moved and is freed with the spell", () => {
+  const definition = srd("srd-items", "antipathy-sympathy-cast-phbsplAntipathyS");
+  assert.equal(validateActionDefinition(definition).ok, true);
+  const {effectiveDefinition} = resolveActionConfiguration({definition, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.8", value: 1, max: 1}]},
+    choices: {"spell-slot": "spell-slot.8", "effect-choice": "effect-option-2", "creature-type": "dragon"}}).configuration;
+  assert.deepEqual(effectiveDefinition.effects.map(({slug}) => slug), ["sympathy"]);
+  const [rule] = effectiveDefinition.effects[0].ruleElements;
+  assert.deepEqual(validateCarriedArea(rule), {ok: true, errors: []});
+  const {action} = rule.data.area.persistence.triggers[0];
+  assert.deepEqual(action.targeting.eligible, {equals: {path: "actor.system.details.type", value: "dragon"}});
+  assert.equal(action.save.dc.fromSource, true, "its caster's DC, frozen as the effect lands");
+  const [charmed, drawn, immune] = action.effects;
+  assert.deepEqual([charmed.conditionId, charmed.metadata.endsWhen, charmed.repeatOnDamage, charmed.metadata.repeatSave.damageFrom],
+    ["charmed", [{when: "statusEnds", of: "source", status: "sympathy"}], true, "giver"]);
+  assert.deepEqual(drawn.ruleElements[0].data, {move: "toward", forced: true});
+  // One it holds is not asked again; one that saved is left alone for a minute.
+  assert.deepEqual(drawn.ruleElements[1], immune.ruleElements[0]);
+  assert.deepEqual([immune.saveOutcomePolicy, immune.duration], ["success", {value: 1, units: "minutes"}]);
+  const antipathy = definition.effects[0].ruleElements[0].data.area.persistence.triggers[0].action.effects;
+  assert.deepEqual([antipathy[0].conditionId, antipathy[0].repeatOnDamage, antipathy[1].ruleElements[0].data], ["frightened", undefined, {move: "away", forced: true}]);
 });
 
 test("Irresistible Dance gives its creature an Action repeating the save at its caster's DC, a success ending all of it", async () => {

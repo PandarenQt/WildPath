@@ -39,24 +39,494 @@
           "type": "effect",
           "name": "Antipathy",
           "img": "icons/magic/control/modfiy-luck-fortune-red.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "antipathy",
+              "type": "CarriedArea",
+              "data": {
+                "label": "Antipathy",
+                "area": {
+                  "shape": "emanation",
+                  "size": {
+                    "value": 120,
+                    "unit": "ft"
+                  },
+                  "persistence": {
+                    "triggers": [
+                      {
+                        "on": [
+                          "area.entered"
+                        ],
+                        "action": {
+                          "schemaVersion": 1,
+                          "id": "action:srd-antipathy-sympathy-cast:antipathy",
+                          "label": "Antipathy",
+                          "costs": {
+                            "allOf": []
+                          },
+                          "tags": [
+                            "spell"
+                          ],
+                          "targeting": {
+                            "type": "single",
+                            "required": true,
+                            "count": 1,
+                            "eligible": {
+                              "equals": {
+                                "path": "actor.system.details.type",
+                                "value": "{{creature-type}}"
+                              }
+                            }
+                          },
+                          "save": {
+                            "ability": "wits",
+                            "dc": {
+                              "valueExpression": {
+                                "type": "add",
+                                "terms": [
+                                  {
+                                    "type": "constant",
+                                    "value": 8
+                                  },
+                                  {
+                                    "type": "proficiency-bonus"
+                                  },
+                                  {
+                                    "type": "spellcasting-modifier"
+                                  }
+                                ]
+                              },
+                              "fromSource": true
+                            }
+                          },
+                          "effects": [
+                            {
+                              "id": "effect-1",
+                              "type": "condition",
+                              "conditionId": "frightened",
+                              "saveOutcomePolicy": "failure",
+                              "repeatSave": "turnEnd",
+                              "metadata": {
+                                "endsWhen": [
+                                  {
+                                    "when": "statusEnds",
+                                    "of": "source",
+                                    "status": "antipathy"
+                                  }
+                                ],
+                                "repeatSave": {
+                                  "when": {
+                                    "atLeast": {
+                                      "path": "giverDistance",
+                                      "value": 121
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "id": "effect-2",
+                              "type": "effect",
+                              "name": "Driven Away",
+                              "slug": "driven-away",
+                              "img": "icons/svg/wingfoot.svg",
+                              "saveOutcomePolicy": "failure",
+                              "repeatSave": "turnEnd",
+                              "metadata": {
+                                "endsWhen": [
+                                  {
+                                    "when": "statusEnds",
+                                    "of": "source",
+                                    "status": "antipathy"
+                                  },
+                                  {
+                                    "when": "statusEnds",
+                                    "status": "frightened"
+                                  }
+                                ],
+                                "repeatSave": {
+                                  "when": {
+                                    "atLeast": {
+                                      "path": "giverDistance",
+                                      "value": 121
+                                    }
+                                  }
+                                }
+                              },
+                              "ruleElements": [
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "moves",
+                                  "type": "Compel",
+                                  "predicate": {
+                                    "hasCondition": "frightened"
+                                  },
+                                  "data": {
+                                    "move": "away",
+                                    "forced": true
+                                  }
+                                },
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune",
+                                  "type": "Unaffected",
+                                  "data": {
+                                    "actions": {
+                                      "tagsAll": [
+                                        "id:action:srd-antipathy-sympathy-cast:antipathy"
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune-once-saved",
+                                  "type": "Trigger",
+                                  "data": {
+                                    "kind": "automation",
+                                    "event": "effect.ended",
+                                    "triggerPredicate": {
+                                      "equals": {
+                                        "path": "event.data.endedBy",
+                                        "value": "repeatSave"
+                                      }
+                                    },
+                                    "action": {
+                                      "schemaVersion": 1,
+                                      "id": "action:srd-antipathy-sympathy-cast:antipathy:immune",
+                                      "label": "Antipathy",
+                                      "costs": {
+                                        "allOf": []
+                                      },
+                                      "effects": [
+                                        {
+                                          "id": "effect-1",
+                                          "type": "effect",
+                                          "name": "Antipathy: immune",
+                                          "duration": {
+                                            "value": 1,
+                                            "units": "minutes"
+                                          },
+                                          "ruleElements": [
+                                            {
+                                              "schemaVersion": 1,
+                                              "id": "immune",
+                                              "type": "Unaffected",
+                                              "data": {
+                                                "actions": {
+                                                  "tagsAll": [
+                                                    "id:action:srd-antipathy-sympathy-cast:antipathy"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "effect-3",
+                              "type": "effect",
+                              "name": "Antipathy: immune",
+                              "duration": {
+                                "value": 1,
+                                "units": "minutes"
+                              },
+                              "ruleElements": [
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune",
+                                  "type": "Unaffected",
+                                  "data": {
+                                    "actions": {
+                                      "tagsAll": [
+                                        "id:action:srd-antipathy-sympathy-cast:antipathy"
+                                      ]
+                                    }
+                                  }
+                                }
+                              ],
+                              "saveOutcomePolicy": "success"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ],
           "duration": {
             "value": 864000,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "slug": "antipathy"
         },
         {
           "id": "effect-2",
           "type": "effect",
           "name": "Sympathy",
           "img": "icons/magic/control/modfiy-luck-fortune-gray.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "sympathy",
+              "type": "CarriedArea",
+              "data": {
+                "label": "Sympathy",
+                "area": {
+                  "shape": "emanation",
+                  "size": {
+                    "value": 120,
+                    "unit": "ft"
+                  },
+                  "persistence": {
+                    "triggers": [
+                      {
+                        "on": [
+                          "area.entered"
+                        ],
+                        "action": {
+                          "schemaVersion": 1,
+                          "id": "action:srd-antipathy-sympathy-cast:sympathy",
+                          "label": "Sympathy",
+                          "costs": {
+                            "allOf": []
+                          },
+                          "tags": [
+                            "spell"
+                          ],
+                          "targeting": {
+                            "type": "single",
+                            "required": true,
+                            "count": 1,
+                            "eligible": {
+                              "equals": {
+                                "path": "actor.system.details.type",
+                                "value": "{{creature-type}}"
+                              }
+                            }
+                          },
+                          "save": {
+                            "ability": "wits",
+                            "dc": {
+                              "valueExpression": {
+                                "type": "add",
+                                "terms": [
+                                  {
+                                    "type": "constant",
+                                    "value": 8
+                                  },
+                                  {
+                                    "type": "proficiency-bonus"
+                                  },
+                                  {
+                                    "type": "spellcasting-modifier"
+                                  }
+                                ]
+                              },
+                              "fromSource": true
+                            }
+                          },
+                          "effects": [
+                            {
+                              "id": "effect-1",
+                              "type": "condition",
+                              "conditionId": "charmed",
+                              "saveOutcomePolicy": "failure",
+                              "repeatSave": "turnEnd",
+                              "repeatOnDamage": true,
+                              "metadata": {
+                                "endsWhen": [
+                                  {
+                                    "when": "statusEnds",
+                                    "of": "source",
+                                    "status": "sympathy"
+                                  }
+                                ],
+                                "repeatSave": {
+                                  "when": {
+                                    "any": [
+                                      {
+                                        "equals": {
+                                          "path": "damagedByGiver",
+                                          "value": true
+                                        }
+                                      },
+                                      {
+                                        "atLeast": {
+                                          "path": "giverDistance",
+                                          "value": 121
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "damageFrom": "giver"
+                                }
+                              }
+                            },
+                            {
+                              "id": "effect-2",
+                              "type": "effect",
+                              "name": "Drawn In",
+                              "slug": "drawn-in",
+                              "img": "icons/svg/wingfoot.svg",
+                              "saveOutcomePolicy": "failure",
+                              "repeatSave": "turnEnd",
+                              "repeatOnDamage": true,
+                              "metadata": {
+                                "endsWhen": [
+                                  {
+                                    "when": "statusEnds",
+                                    "of": "source",
+                                    "status": "sympathy"
+                                  },
+                                  {
+                                    "when": "statusEnds",
+                                    "status": "charmed"
+                                  }
+                                ],
+                                "repeatSave": {
+                                  "when": {
+                                    "any": [
+                                      {
+                                        "equals": {
+                                          "path": "damagedByGiver",
+                                          "value": true
+                                        }
+                                      },
+                                      {
+                                        "atLeast": {
+                                          "path": "giverDistance",
+                                          "value": 121
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "damageFrom": "giver"
+                                }
+                              },
+                              "ruleElements": [
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "moves",
+                                  "type": "Compel",
+                                  "predicate": {
+                                    "hasCondition": "charmed"
+                                  },
+                                  "data": {
+                                    "move": "toward",
+                                    "forced": true
+                                  }
+                                },
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune",
+                                  "type": "Unaffected",
+                                  "data": {
+                                    "actions": {
+                                      "tagsAll": [
+                                        "id:action:srd-antipathy-sympathy-cast:sympathy"
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune-once-saved",
+                                  "type": "Trigger",
+                                  "data": {
+                                    "kind": "automation",
+                                    "event": "effect.ended",
+                                    "triggerPredicate": {
+                                      "equals": {
+                                        "path": "event.data.endedBy",
+                                        "value": "repeatSave"
+                                      }
+                                    },
+                                    "action": {
+                                      "schemaVersion": 1,
+                                      "id": "action:srd-antipathy-sympathy-cast:sympathy:immune",
+                                      "label": "Sympathy",
+                                      "costs": {
+                                        "allOf": []
+                                      },
+                                      "effects": [
+                                        {
+                                          "id": "effect-1",
+                                          "type": "effect",
+                                          "name": "Sympathy: immune",
+                                          "duration": {
+                                            "value": 1,
+                                            "units": "minutes"
+                                          },
+                                          "ruleElements": [
+                                            {
+                                              "schemaVersion": 1,
+                                              "id": "immune",
+                                              "type": "Unaffected",
+                                              "data": {
+                                                "actions": {
+                                                  "tagsAll": [
+                                                    "id:action:srd-antipathy-sympathy-cast:sympathy"
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "effect-3",
+                              "type": "effect",
+                              "name": "Sympathy: immune",
+                              "duration": {
+                                "value": 1,
+                                "units": "minutes"
+                              },
+                              "ruleElements": [
+                                {
+                                  "schemaVersion": 1,
+                                  "id": "immune",
+                                  "type": "Unaffected",
+                                  "data": {
+                                    "actions": {
+                                      "tagsAll": [
+                                        "id:action:srd-antipathy-sympathy-cast:sympathy"
+                                      ]
+                                    }
+                                  }
+                                }
+                              ],
+                              "saveOutcomePolicy": "success"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ],
           "duration": {
             "value": 864000,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "slug": "sympathy"
         }
       ],
       "configuration": [
@@ -121,6 +591,89 @@
               }
             }
           ]
+        },
+        {
+          "id": "creature-type",
+          "type": "select-one",
+          "label": "WILDPATH.PROMPT.CreatureType",
+          "required": true,
+          "options": [
+            {
+              "id": "aberration",
+              "label": "WILDPATH.CREATURE_TYPES.Aberration",
+              "value": "aberration"
+            },
+            {
+              "id": "beast",
+              "label": "WILDPATH.CREATURE_TYPES.Beast",
+              "value": "beast"
+            },
+            {
+              "id": "celestial",
+              "label": "WILDPATH.CREATURE_TYPES.Celestial",
+              "value": "celestial"
+            },
+            {
+              "id": "construct",
+              "label": "WILDPATH.CREATURE_TYPES.Construct",
+              "value": "construct"
+            },
+            {
+              "id": "dragon",
+              "label": "WILDPATH.CREATURE_TYPES.Dragon",
+              "value": "dragon"
+            },
+            {
+              "id": "elemental",
+              "label": "WILDPATH.CREATURE_TYPES.Elemental",
+              "value": "elemental"
+            },
+            {
+              "id": "fey",
+              "label": "WILDPATH.CREATURE_TYPES.Fey",
+              "value": "fey"
+            },
+            {
+              "id": "fiend",
+              "label": "WILDPATH.CREATURE_TYPES.Fiend",
+              "value": "fiend"
+            },
+            {
+              "id": "giant",
+              "label": "WILDPATH.CREATURE_TYPES.Giant",
+              "value": "giant"
+            },
+            {
+              "id": "humanoid",
+              "label": "WILDPATH.CREATURE_TYPES.Humanoid",
+              "value": "humanoid"
+            },
+            {
+              "id": "monstrosity",
+              "label": "WILDPATH.CREATURE_TYPES.Monstrosity",
+              "value": "monstrosity"
+            },
+            {
+              "id": "ooze",
+              "label": "WILDPATH.CREATURE_TYPES.Ooze",
+              "value": "ooze"
+            },
+            {
+              "id": "plant",
+              "label": "WILDPATH.CREATURE_TYPES.Plant",
+              "value": "plant"
+            },
+            {
+              "id": "undead",
+              "label": "WILDPATH.CREATURE_TYPES.Undead",
+              "value": "undead"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
       "metadata": {
@@ -154,8 +707,7 @@
       },
       "conversion": {
         "notes": [
-          "effect: \"Antipathy\" marks its creature only; its rules are by hand",
-          "effect: \"Sympathy\" marks its creature only; its rules are by hand"
+          "Cast: a kind narrower than a creature type (red dragons, goblins) is by hand"
         ]
       }
     }

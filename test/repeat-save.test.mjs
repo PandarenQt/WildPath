@@ -51,6 +51,13 @@ test("a save repeated as its creature takes damage (Dominate Person) answers dam
   // A Harpy's song: damage "from a source other than the harpy".
   const sung = [effect("sung", "action:song", "s", {...save, onDamage: true, damageFrom: "others"})];
   assert.deepEqual([true, false].map(damagedByGiver => repeatSaveGroups(sung, "damage.taken", null, () => ({damagedByGiver})).length), [0, 1]);
+  // Sympathy: only damage from the target, or far from it as the turn ends.
+  const drawn = [effect("drawn", "action:sympathy", "s", {...save, timing: "turnEnd", onDamage: true, damageFrom: "giver",
+    when: {any: [{equals: {path: "damagedByGiver", value: true}}, {atLeast: {path: "giverDistance", value: 121}}]}})];
+  const asked = (event, facts) => repeatSaveGroups(drawn, event, null, () => facts).length;
+  assert.deepEqual([asked("damage.taken", {damagedByGiver: true, giverDistance: 5}), asked("damage.taken", {damagedByGiver: false, giverDistance: 200}),
+    asked("turn.ended", {damagedByGiver: false, giverDistance: 120}), asked("turn.ended", {damagedByGiver: false, giverDistance: 125}),
+    asked("turn.ended", {damagedByGiver: false})], [1, 0, 0, 1, 0]);
 
   const dominate = {schemaVersion: 1, id: "action:dominate", label: "Dominate Person", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 15}},
