@@ -94,6 +94,10 @@ in the capture phase only while something is hidden, so Foundry's own Escape wor
 as a bar beside its number, anything else as a number. `lacks` names the counters an
 Action or slot can't be used for want of (`INSUFFICIENT_RESOURCE` only), which the bar marks while it is pointed at.
 
+**What a button takes (2026-12-30).** `takes` marks each button with the turn counter it spends now (a Bonus Action the Action
+pays for is marked as an Action), else what its cost asks: its controller's cost where it has one. Null for a pool's or
+movement only.
+
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
 walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;

@@ -91,6 +91,7 @@ function slotChoices(item, actor, cost, unpaid) {
 const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
 /** The shape of each turn counter's uses on the bar; every other counter's is a square. */
 const TURN_ICONS = { "economy.action": "fa-circle", "economy.bonus-action": "fa-triangle", "economy.reaction": "fa-diamond" };
+const takesView = (kind) => kind && { kind, icon: TURN_ICONS[`economy.${kind}`] ?? "fa-circle", label: ECONOMY_LABELS[`economy.${kind}`] ?? "WILDPATH.BUILDER.Costs.Free" };
 /** The most uses a counter shows one by one; more are a number. */
 const PIPS_AT_MOST = 4;
 /** How a counter shows beside its number: its uses one by one when they are few (a full one is left), movement as a bar. */
@@ -232,11 +233,26 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     // Every counter it may be paid with, usable or not: what choosing a counter shows. Not one whose own rule keeps it from
     // paying for this (Haste's extra Action).
     const pays = economyResourcesFromActorResources((controller ?? actor).system ?? {});
+    // The capabilities its button's own cost asks for: its controller's cost where it has one.
+    const askedBy = (action) => {
+        const own = controller ? actionDefinitionActivationCost({ costs: rawDefinition(action)?.controllerCosts }) : null;
+        const paid = [...(own?.allOf ?? []), ...(own?.anyOf ?? []).flat()].map(({ capability }) => capability);
+        return { own: paid, any: paid.length ? paid : (action.cost?.branches ?? []).flat().map(({ capability }) => capability) };
+    };
+    // What of the turn it takes, for its button's mark: the counter it spends now, else what its cost asks; `free` for
+    // nothing at all, null for only a pool's or movement.
+    const takes = (action, spent) => {
+        const { any } = askedBy(action);
+        if (!any.length || (action.enabled && !controller && action.payment?.defaultOptionId && !spent.length))
+            return "free";
+        const paid = spent.length ? any.filter(capability => pays.some(({ id, paymentCapabilities }) => spent.includes(id) && paymentCapabilities.includes(capability))) : any;
+        const turn = ["action", "bonus-action", "reaction"];
+        return turn.find(kind => spent.includes(`economy.${kind}`)) ?? turn.find(kind => paid.includes(kind)) ?? null;
+    };
     const costsOf = (action, spent) => {
         const raw = rawDefinition(action);
-        const own = controller ? actionDefinitionActivationCost({ costs: raw?.controllerCosts }) : null;
-        const asked = new Set(own ? [...(own.allOf ?? []), ...(own.anyOf ?? []).flat()].map(({ capability }) => capability)
-            : [...(action.cost?.branches ?? []).flat().map(({ capability }) => capability),
+        const asked = new Set(controller ? askedBy(action).own
+            : [...askedBy(action).any,
                 ...choiceCapabilities(spellLevel(raw) === null ? raw : definitionOf(items.get(action.id ?? ""), { actorSystem: actor.system }).definition)]);
         const kept = new Set((action.payment?.failures ?? []).flatMap(({ code, resourceId }) => ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
         return [...new Set([...pays.filter(({ id, paymentCapabilities }) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({ id }) => id), ...spent])];
@@ -328,6 +344,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             // What it spends, its cheapest slot included: resource ids, joined by spaces.
             spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
             costs: costsOf(action, cost).join(" "),
+            takes: takesView(takes(action, cost)),
             // The counters it can't be used for want of; a vehicle's own aren't shown.
             lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
             // A spell whose only choice is its slot: one button per slot level its creature has.

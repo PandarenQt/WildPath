@@ -1174,3 +1174,31 @@ test("an Action that can't be paid names the counters it lacks, for the bar to m
   hero.forbiddingRule = () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"});
   assert.deepEqual(lacks(), {Strike: "", Kick: "ki", Jab: ""});
 });
+
+test("each bar button is marked with what of the turn it takes: the counter it spends now, free, or nothing for a pool's", () => {
+  const costing = (id, cost) => ({...action(id, "action"), system: {getActivationCost: () => cost}});
+  const ask = capability => ({capability, amount: 1});
+  const items = [action("Strike", "action"), action("Jab", "bonus-action"), action("Shield", "reaction"), action("Kick", "ki"),
+    costing("Talk", {allOf: []}), costing("Either", {anyOf: [[ask("bonus-action")], [ask("ki")]]})];
+  const hero = {...creature(), items};
+  const marks = () => Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions)
+    .map(({id, takes}) => [id, takes && [takes.kind, takes.icon, takes.label]]));
+  assert.deepEqual(marks(), {Strike: ["action", "fa-circle", "WILDPATH.RESOURCES.Action"], Jab: ["bonus-action", "fa-triangle", "WILDPATH.RESOURCES.BonusAction"],
+    Shield: ["reaction", "fa-diamond", "WILDPATH.RESOURCES.Reaction"], Kick: null, Talk: ["free", "fa-circle", "WILDPATH.BUILDER.Costs.Free"], Either: null},
+    "Either is paid with Ki while it has some");
+  hero.system.pools[0].value = 0;
+  assert.equal(marks().Either[0], "bonus-action");
+  Object.assign(hero.system.resources, {action: {value: 0, max: 1}, bonus: {value: 0, max: 1}});
+  const spent = marks();
+  assert.deepEqual([spent.Strike[0], spent.Jab[0], spent.Either[0]], ["action", "bonus-action", "bonus-action"], "a greyed one keeps its mark");
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /aria-label="\{\{action\.label\}\}\{\{#if action\.takes\}\} \(\{\{localize action\.takes\.label\}\}\)/u);
+});
+
+test("a controlled creature's Action is marked with what it costs its controller, a vehicle's own with its own cost", () => {
+  const own = {allOf: [{capability: "action", amount: 1}]};
+  const roll = {...action("Roll", "action"), system: {getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}};
+  const ram = {...action("Ram", "action"), system: {getActivationCost: () => own, definition: {costs: own}}};
+  const [first, second] = actionBarContext({actor: {...creature(), items: [ram, roll]}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups.flatMap(group => group.actions);
+  assert.deepEqual([first, second].map(({id, takes, costs}) => [id, takes.kind, costs]).sort(), [["Ram", "action", ""], ["Roll", "bonus-action", "economy.bonus-action"]]);
+});

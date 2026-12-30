@@ -79,8 +79,8 @@
             <span class="bar-entry" data-costs="{{action.costs}}">
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}" data-lacks="{{action.lacks}}"
                     {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by need=action.reason.need left=action.reason.left}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
-                    aria-label="{{action.label}}">
-              <img src="{{action.img}}" alt="" width="28" height="28">
+                    aria-label="{{action.label}}{{#if action.takes}} ({{localize action.takes.label}}){{/if}}">
+              <span class="bar-icon"><img src="{{action.img}}" alt="" width="28" height="28">{{#if action.takes}}<i class="bar-takes takes-{{action.takes.kind}} {{#if (eq action.takes.kind "free")}}fa-regular{{else}}fa-solid{{/if}} {{action.takes.icon}}" inert></i>{{/if}}</span>
               <span class="bar-action-label">{{action.label}}</span>
               {{#if action.odds}}<span class="bar-odds">{{action.odds.badge}}</span>{{/if}}
             </button>

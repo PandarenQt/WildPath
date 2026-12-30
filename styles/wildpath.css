@@ -27,6 +27,9 @@
   --wp-hud-text: #f2e8d5;
   --wp-hud-muted: rgba(242, 232, 213, 0.7);
   --wp-hud-accent: #e0b44c;
+  --wp-hud-action: #7fd18b;
+  --wp-hud-bonus: #ff9f68;
+  --wp-hud-reaction: #c3a6ff;
   --wp-hud-health: #4caf50;
   --wp-hud-health-track: #5a1e1e;
   font-family: var(--font-body, sans-serif);
@@ -796,6 +799,12 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 /* Few uses one by one: full ones are left, hollow ones spent. No wider than the number they stand for. */
 #wildpath-action-bar .bar-pips { display: inline-flex; gap: 2px; font-size: 7px; }
 #wildpath-action-bar .bar-pips i { --fa-width: auto; }
+/* What of the turn an Action takes, on its icon's corner: the colour and shape of that counter's marks; a ring is free. */
+#wildpath-action-bar .bar-icon { position: relative; flex: none; display: flex; }
+#wildpath-action-bar .bar-takes { --fa-width: auto; position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 4px; background: var(--wp-hud-bg); font-size: 9px; line-height: 1; }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-circle:not(.takes-free) { color: var(--wp-hud-action); }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-triangle { color: var(--wp-hud-bonus); }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-diamond { color: var(--wp-hud-reaction); }
 /* Movement: what is left, and in gold the part a planned path takes of it. */
 #wildpath-action-bar .bar-meter { width: 40px; height: 6px; border: 1px solid var(--wp-hud-muted); border-radius: 3px;
   background: linear-gradient(to right, var(--wp-hud-text) min(var(--after, 100%), var(--left)), var(--wp-hud-accent) 0 var(--left), transparent 0); }

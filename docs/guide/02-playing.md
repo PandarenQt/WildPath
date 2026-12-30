@@ -7,6 +7,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
 - **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
   A counter of four or fewer shows a mark for each: filled is left, hollow is spent. Movement has a bar as well.
+  Each Action's icon has the same mark on its corner: a circle takes your Action, a triangle your Bonus Action, a diamond your Reaction, and a ring is free. No mark means it takes only a pool such as Ki, or movement.
   While you drag your Token, the movement counter shows what the path leaves you: 30 → 15. Below 0 is too far.
   Click a counter to show only the Actions that spend it, also those you can't use now. Click it again or press Escape to show all.
   Hover an Action or a spell slot button and the counters it would spend are outlined. The ones it lacks get a dashed edge.
