@@ -555,6 +555,26 @@ test("a turn end counts in the turn that ended, not the one Foundry has already 
   assert.equal(targetActor.system.resources.health.value, 16, "moved back in on the next creature's turn, a new turn");
 });
 
+test("an area's once a turn goes by whose turn it is, not its place in the order", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t, {on: ["area.entered", "turn.ended"]});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  const enter = () => areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  game.combat.combatant = {id: "target"};
+  await enter();
+  game.combat.turn = 1;
+  await enter();
+  assert.equal(targetActor.system.resources.health.value, 20, "a mount joined ahead: the same turn");
+  Object.assign(game.combat, {turn: 2, combatant: {id: "next"}});
+  await areas.onTurn("turn.ended", {combatant: {id: "target", token: targetToken, combat: game.combat}, context: {round: 1, turn: 1}});
+  assert.equal(targetActor.system.resources.health.value, 20, "as that turn ends");
+  await enter();
+  assert.equal(targetActor.system.resources.health.value, 16, "the next creature's turn");
+  game.combat.combatant = {id: "other"};
+  await enter();
+  assert.equal(targetActor.system.resources.health.value, 12, "another creature in the same place");
+});
+
 test("a hidden area (a set trap) is seen by GMs only until it springs, then by everyone", async t => {
   const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], persistence: {hidden: true}});
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});

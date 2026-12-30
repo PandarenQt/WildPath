@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {drawnThisTurn, recordAttackTurn, recordDrawnTurn, recordMagicTurn} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {combatTurnKey, requiresContext, tooLongForCombat, turnFacts} from "../module/helpers/combat.mjs";
+import {combatTurnKey, encounterTurnKey, requiresContext, tooLongForCombat, turnFacts} from "../module/helpers/combat.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const game = {combat: {id: "combat-1", started: true, round: 2, turn: 0}};
@@ -118,6 +118,17 @@ test("a mount joining ahead of its rider moves the turn's place, not the turn: t
   const ended = round => turnFacts(rider, {game: world, at: {round, turn: 1, combatantId: "r"}}).attackedThisTurn;
   assert.deepEqual([ended(1), ended(2)], [true, false], "as it ends, the combat gone on");
   assert.equal(requiresContext(rider, {game: world}).attackedThisTurn, false, "the next turn");
+});
+
+test("a move's turn (encounterTurnKey) is its Combatant's: a mount joining ahead keeps it, another creature in the same place has its own", () => {
+  const [hero, foe] = [{id: "h", actor: {uuid: "Actor.hero"}}, {id: "f", actor: {uuid: "Actor.foe"}}];
+  const combat = {id: "c", started: true, round: 1, turn: 0, combatant: hero, combatants: [hero, foe]};
+  const key = () => encounterTurnKey(hero.actor, {game: {combats: [combat]}});
+  const own = key();
+  combat.turn = 1;
+  assert.equal(key(), own, "a mount joined ahead");
+  Object.assign(combat, {turn: 0, combatant: foe});
+  assert.notEqual(key(), own, "another creature in its place");
 });
 
 test("a spell's marker begun this combat turn (startedThisTurn): Telekinesis (Again) only on later turns (Q38)", () => {

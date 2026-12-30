@@ -1,3 +1,4 @@
+import {turnKeyOf} from "../helpers/combat.mjs";
 import {combatCarouselContext, unspentOnTurn} from "../helpers/combat-carousel-context.mjs";
 import {followKeyboardFocus} from "./hud-focus.mjs";
 
@@ -23,9 +24,6 @@ const globals = globalThis as unknown as Globals;
 const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications.api;
 /** A second click this soon after the question is a double click (or a held Enter), not an answer. */
 const DOUBLE_CLICK_MS = 400;
-
-/** One turn of one combat. */
-const turnOf = (combat: CarouselCombat) => `${combat.id}|${combat.round}|${combat.turn}`;
 
 /**
  * The in-play combat carousel (M6): the viewed combat's turn order across the top of the screen while it runs.
@@ -55,7 +53,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const {action, bonus, movement} = context.unspent;
     const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
       movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", {feet: movement}) : ""].filter(Boolean);
-    return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnOf(combat)),
+    return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnKeyOf(combat)),
       unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: new Intl.ListFormat(i18n.lang, {type: "unit"}).format(left)}) : ""};
   }
 
@@ -75,7 +73,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
     const combat = globals.game.combat;
-    const turn = combat?.started ? turnOf(combat) : null;
+    const turn = combat?.started ? turnKeyOf(combat) : null;
     if ( turn === this.#scrolledTo ) return;
     this.#scrolledTo = turn;
     const strip = this.element.querySelector<HTMLElement>(".carousel-turns");
@@ -100,7 +98,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const combat = globals.game.combat;
     if ( !combat ) return;
     if ( this.#asks(combat) ) {
-      const turn = turnOf(combat);
+      const turn = turnKeyOf(combat);
       if ( this.#asked?.turn !== turn ) {
         this.#asked = {turn, at: Date.now()};
         return void await this.render();

@@ -74,6 +74,11 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   t.mock.timers.tick(500);
   await click();
   assert.equal(ended, 1, "the new turn asks again");
+  // The next creature slid into the place of one that left: its own turn, asked about again.
+  await click();
+  fight.combatant = {...hero, id: "heroine"};
+  assert.equal(await asking(), false);
+  fight.combatant = hero;
   // Nothing to ask: no Action left (whatever else is), a GM, the setting off.
   fight.round = 3;
   resources.action.value = 0;

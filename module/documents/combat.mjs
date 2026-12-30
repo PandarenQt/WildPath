@@ -4,7 +4,7 @@ import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
-import {MOUNT_AHEAD, getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
+import {MOUNT_AHEAD, getCombatTurnStartLifecycleEvents, turnKeyOf} from "../helpers/combat.mjs";
 import {controllersOfToken} from "../helpers/related-creatures.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 
@@ -72,7 +72,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async #turnSettled() {
     if ( this.#waiting ) return false;
-    const {round, turn} = this;
+    const now = turnKeyOf(this);
     const activeGM = () => globalThis.game?.users?.activeGM ?? null;
     const gm = activeGM();
     let settled = true;
@@ -92,7 +92,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       clearTimeout(notice);
       this.#waiting = false;
     }
-    if ( (this.round !== round) || (this.turn !== turn) ) return false;
+    if ( turnKeyOf(this) !== now ) return false;
     if ( !settled ) tell("warn", activeGM() ? "TurnWorkHeld" : "TurnNeedsGM");
     return settled;
   }
@@ -132,7 +132,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async nextTurn(...args) {
     if ( this.#offering || !(await this.#turnSettled()) ) return this;
-    const {round, turn} = this;
+    const now = turnKeyOf(this);
     const actor = this.started ? (this.combatant?.actor ?? null) : null;
     if ( actor?.isOwner ) {
       this.#offering = true;
@@ -144,7 +144,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       } finally {
         this.#offering = false;
       }
-      if ( used || (this.round !== round) || (this.turn !== turn) ) return this;
+      if ( used || (turnKeyOf(this) !== now) ) return this;
     }
     return super.nextTurn(...args);
   }

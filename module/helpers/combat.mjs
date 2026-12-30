@@ -35,8 +35,14 @@ const encountersOf = (actor, game) => !actor ? [] : [...(game?.combats ?? [])].f
 
 /** Whose turn it is in the encounters a creature moves in, to tell whether a turn has passed there; "" outside one. */
 export function encounterTurnKey(actor, {game=globalThis.game}={}) {
-  return encountersOf(actor, game).map(({id, round, turn}) => `${id}.${round}.${turn}`).join();
+  return encountersOf(actor, game).map(turnKeyOf).join();
 }
+
+/**
+ * One turn of a combat as a key (combat, round, whose turn). By the Combatant, not its place: one joining or leaving ahead of
+ * it (a mount) moves its place within the same turn, and another creature in the same place has a turn of its own.
+ */
+export const turnKeyOf = combat => `${combat.id}:${combat.round}:${combat.combatant?.id ?? combat.turn ?? 0}`;
 
 /**
  * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
@@ -122,12 +128,11 @@ export function fightOf(actor, game=globalThis.game) {
 }
 
 /**
- * The turn of the fight `actor` goes by (fightOf), as a key (combat, round, whose turn); null outside a started combat. By
- * the Combatant, not its place: one joining or leaving ahead of it (a mount) moves its place within the same turn.
+ * The turn of the fight `actor` goes by (fightOf), as a key (turnKeyOf); null outside a started combat.
  */
 export function combatTurnKey(actor, game=globalThis.game) {
   const combat = fightOf(actor, game);
-  return combat ? `${combat.id}:${combat.round}:${combat.combatant?.id ?? combat.turn ?? 0}` : null;
+  return combat ? turnKeyOf(combat) : null;
 }
 
 /**

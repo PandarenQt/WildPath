@@ -23,6 +23,7 @@ import { attunementLets, endsOn, hostedRules, itemCounts, itemEndings } from "..
 import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
+import { turnKeyOf } from "../helpers/combat.mjs";
 import { evaluateValueExpression, fillContextPaths, selectTableRows } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
@@ -639,7 +640,7 @@ export function parentAreaOf(scene, regionId) {
 }
 /** A once-per-turn key: the current combat turn, or null outside combat (no limit). */
 export function turnKey(combat) {
-    return combat ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
+    return combat ? turnKeyOf(combat) : null;
 }
 /**
  * Applies a lasting area's triggers to a creature. Each trigger's Action resolves through the authority with
@@ -2191,7 +2192,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!token?.parent?.regions)
             return [];
         const combat = combatant?.combat;
-        const key = (combat && (context?.round != null)) ? turnKey({ id: combat.id, round: context.round, turn: context.turn })
+        const key = (combat && (context?.round != null)) ? turnKey({ id: combat.id, round: context.round, turn: context.turn, combatant })
             : turnKey(combat ?? game.combat);
         const applied = [];
         const closing = [];

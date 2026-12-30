@@ -146,8 +146,9 @@ A lasting area's rounds, and a summoned creature's, pass by world time outside a
 `game.combat` is the combat a client's tracker shows, so it differs between clients and may be another fight or none.
 `fightOf(actor)` (helpers/combat.mjs) gives the started combat a creature's turns are read from: the one it is a Combatant
 of (the viewed one first, when it is in several), else its controller's, else the viewed one for a creature in no fight.
-`combatTurnKey(actor)` is that fight's turn as a key (combat, round, the running Combatant's id, so a mount joining ahead of
-its rider starts no new turn); every once-a-turn record (`flags.wildpath.onceUsed`, `attackTurn`,
+`combatTurnKey(actor)` is that fight's turn as a key (`turnKeyOf`: combat, round, the running Combatant's id, so a mount joining
+ahead of its rider starts no new turn, and another creature in the same place has its own). A move's undo, an area's once a turn,
+the carousel and the advance itself compare `turnKeyOf` too; every once-a-turn record (`flags.wildpath.onceUsed`, `attackTurn`,
 `slotSpellTurn`, `quickenedTurn`, `magicTurn`, `drawnTurn`, `portentTurn`) is written and read with it, and `requiresContext`,
 long uses, spent ammunition and a Trigger's `ownTurn` read the same fight. An effect's `start`
 (condition-effect-commit-resolver.mjs) is on the combat its source or bearer fights in. New rules code asks these, not
