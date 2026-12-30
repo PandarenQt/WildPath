@@ -1330,6 +1330,9 @@
       "OffLine": "That space isn't straight toward or away from you.",
       "Blocked": "Something is in the way to that space.",
       "NotSeen": "You can't see that space.",
+      "SteppedOut": "{name} moves to the nearest free space.",
+      "Held": "{name} isn't pushed: something is in the way.",
+      "Short": "{name} is pushed only {feet} ft: something is in the way.",
       "Impact": "Impact",
       "Direction": "Random direction (1 is up, then clockwise)"
     },

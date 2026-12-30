@@ -14,6 +14,8 @@
 - Fixed: an Action whose choice you must make asks for it, and says how many to pick. Before, picking nothing gave every option for free. A choice you need not make can be left at nothing.
 - Fixed: a double click on End concentration no longer opens a second window that asks for a GM.
 - The window that asks before an Action without a target says you can still aim at an area, when it offers that.
+- The chat says when a push away moves a creature less far than it should, or not at all, because something is in the way, and when a wall or barrier moves a creature out of its space.
+- Fixed: Cutting Words and other reactions to a creature's damage roll are no longer offered for damage nobody deals, such as Burning or a fall.
 - Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.

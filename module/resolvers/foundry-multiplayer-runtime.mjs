@@ -1717,7 +1717,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const scene = sourceToken?.parent ?? null;
   const reactions = scene ? foundryActionReactionServices({game, scene, token: sourceToken, prepareSave: preparedSaveInput,
     casting: castsWithSlot(configured?.selectedPaymentPlan, configured?.effectiveDefinition?.tags),
-    supplied: game?.wildpath?.reactionServices?.({intent, scene, token: sourceToken, resolutionKind: "action", turned: turns}) ?? {}}) : null;
+    supplied: game?.wildpath?.reactionServices?.({intent, scene, token: sourceToken, resolutionKind: "action", turned: turns, sourceless}) ?? {}}) : null;
   for ( const [key, document] of Object.entries(reactions?.actorDocuments ?? {}) ) {
     if ( targetActors[key] && (targetActors[key] !== document) ) delete targetActors[key];
     else targetActors[key] = document;

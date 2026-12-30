@@ -453,6 +453,26 @@ test("stepOut moves a creature to the nearest free space beside an area's fields
   assert.equal(warned.mock.callCount(), 1, "with nothing to tell the GM");
 });
 
+test("a push held back or cut short by a barrier, and a creature moved out of an area, are told in chat; a hidden one is someone", async t => {
+  const told = [];
+  setGlobals(t, {ChatMessage: {create: async ({content}) => told.push(content)}, foundry: {utils: {escapeHTML: text => text}},
+    game: {i18n: {localize: key => key.split(".").at(-1), format: (key, {name, feet=""}) => [key.split(".").at(-1), name, feet].join(" ").trim()}}});
+  const shove = async (at, {distance=15, hidden=false, toward=false}={}) => {
+    const world = scene([["caster", 1000, 1000], ["orc", at, 1000]], {wallX: 1300});
+    Object.assign(world.tokens.get("orc"), {name: "Orc", hidden});
+    await resolvePush(world, {actionDefinition: {push: {distance, toward}}, targets: [{tokenId: "orc"}]});
+    return told.splice(0).join("");
+  };
+  assert.equal(await shove(1200), "<p>Held Orc</p>");
+  assert.equal(await shove(1100), "<p>Short Orc 5</p>");
+  assert.equal(await shove(1200, {hidden: true}), "<p>Held Someone</p>");
+  assert.equal(await shove(1100, {distance: 5}), "", "all the way");
+  assert.equal(await shove(1200, {toward: true}), "", "a pull ends against its puller");
+  const caught = scene([["caught", 1100, 1000]]).tokens.get("caught");
+  await stepOut(Object.assign(caught, {name: "Orc"}), [{x: 10, y: 11}], "forced");
+  assert.deepEqual(told, ["<p>SteppedOut Orc</p>"]);
+});
+
 test("push.out steps each creature its push gates out of the Action's own area to the nearest free space, its caster too", async () => {
   // A fissure two fields wide: rows 8 to 12 of columns 10 and 11 (a field {x, y} is the offset {i: x, j: y}).
   const fissure = [8, 9, 10, 11, 12].flatMap(i => [10, 11].map(j => ({x: i, y: j})));

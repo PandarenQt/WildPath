@@ -1205,6 +1205,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
 - `movedToward` (lane "economy"): the feet it has moved straight toward the source this turn (rule-elements.md), so
   `toTarget.{self}.movedToward` at least 20 is a charge on the creature it hit.
 
+A `damage.applied` of a `sourceless` Action (a condition's damage, a fall) has no `toSource`: it is no creature's damage roll, so
+Cutting Words is not offered for a Burning creature's turn. Reactions on the hurt creature itself still are.
+
 Beside `targetType` and `sourceType` stand `targetSubtype` and `sourceSubtype` (`system.details.subtype`), and `round`, the
 round of the source's started combat (null outside one). `targetSpecies` (2026-12-28, `speciesFacts`) is the target's species as
 `{<word>: true}`: its species Items' identifiers and names, the sheet's ancestry text and a stat block's subtype, whole and

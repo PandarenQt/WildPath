@@ -87,6 +87,8 @@ interface ProviderContext {
   readonly token?: TokenLike | null;
   /** The Action's own turns to hostility (hostileTurns: a neutral creature it attacks, or attacking), before they are recorded. */
   readonly turned?: readonly HostileTurn[] | null;
+  /** Nobody deals its damage (`metadata.sourceless`: a condition's, a fall's), though it runs on the creature it hurts. */
+  readonly sourceless?: boolean;
 }
 
 const MOVEMENT_EVENT = "movement.transition-proposed";
@@ -276,7 +278,9 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         round: combat?.started ? (combat.round ?? null) : null,
         // Whether it is the source's own turn there ("when a creature hits on its turn"), null outside one.
         sourceTurn: combat?.started ? Boolean(ownTurnCombat(sourceToken as never)) : null,
-        toSource: withElsewhere(relationsToSource(scene, event, {turns}), scene, sourceToken, elsewhere), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
+        // Damage nobody deals has no creature to see or be hostile to (Cutting Words' "a creature makes a damage roll").
+        toSource: (context.sourceless && (event?.type === "damage.applied")) ? {}
+          : withElsewhere(relationsToSource(scene, event, {turns}), scene, sourceToken, elsewhere), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
         toArea: relationsToArea(scene, event),
         targetFrom, redirectable, reachBarred, eligible,
         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)

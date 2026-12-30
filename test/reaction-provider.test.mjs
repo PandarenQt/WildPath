@@ -199,6 +199,21 @@ test("2024: being pushed or teleported out of reach provokes no Opportunity Atta
   assert.equal(evaluatePredicate(trigger.predicate, leaving("teleport")).ok, false, "teleported out");
 });
 
+test("damage nobody deals (a condition's, a fall's) is no creature's damage roll to a reaction that needs to see who deals it", () => {
+  const cutting = {id: "cutting", name: "Cut", type: "action", system: {active: true, definition: {costs: {allOf: []}}, ruleElements: [{schemaVersion: 1,
+    id: "reaction", type: "Trigger", data: {kind: "reaction", event: "damage.applied", match: {phase: "before", notSourceTokenId: "{self}"},
+      triggerPredicate: {equals: {path: "toSource.{self}.hostile", value: true}}}}]}};
+  const at = (id, disposition, items=[]) => ({...token(id, disposition, items), x: 0, y: 0, width: 1, height: 1, elevation: 0});
+  const scene = {grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [at("bard", 1, [cutting]), at("orc", -1)]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  const offered = sourceless => {
+    const {reactions} = createFoundryReactionProvider({resolve: () => null})({scene, token: scene.tokens[1], sourceless});
+    const trigger = reactions.triggers.find(entry => entry.id.includes("cutting"));
+    return evaluatePredicate(trigger.predicate, reactions.context({event: {type: "damage.applied", source: {tokenId: "orc"}, targets: [{tokenId: "orc"}]}})).ok;
+  };
+  assert.deepEqual([offered(false), offered(true)], [true, false]);
+});
+
 test("2024: only a creature it can see provokes its Opportunity Attack", async () => {
   const at = (id, disposition, x) => ({...token(id, disposition), x, y: 0, width: 1, height: 1, elevation: 0,
     actor: {...token(id, disposition).actor, statuses: new Set(), system: {senses: {}}}});

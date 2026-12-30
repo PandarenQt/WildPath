@@ -1,6 +1,7 @@
 import {boxesOverlap, centreOf, spacesOf, standingAt, tokenBox} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {outcomeTargets, pushDistance, pushFeet, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
 import {castLevelOf} from "../helpers/action-definitions.mjs";
 import {foundryOffsetToGridField, foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -289,6 +290,15 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
   return stopped ? {ok: false, key: "WILDPATH.PUSH.Blocked"} : landing;
 }
 
+/** One chat line for each creature a barrier moved, or held back from a push; one hidden from the players is "someone". */
+async function tellMoved(told: readonly (readonly [token: {name?: string; hidden?: boolean; unseen?: boolean}, key: string, data?: Record<string, unknown>])[]) {
+  const {ChatMessage, foundry, game} = globalThis as unknown as {ChatMessage?: {create?(data: Data): Promise<unknown>};
+    foundry: {utils: {escapeHTML(text: string): string}}; game?: {i18n: {localize(key: string): string; format(key: string, data: Data): string}}};
+  if ( !told.length || !game || !ChatMessage?.create ) return;
+  await ChatMessage.create({content: told.map(([token, key, data={}]) => `<p>${foundry.utils.escapeHTML(game.i18n.format(`WILDPATH.PUSH.${key}`,
+    {name: isUnnamed(token) ? game.i18n.localize("WILDPATH.REACTIONS.Event.Someone") : (token.name ?? ""), ...data}))}</p>`).join("")});
+}
+
 /**
  * Moves `token` out of `fields` (an area's GridFields) to the nearest free space beside it whose footprint lies wholly
  * outside them and no wall stands between (a creature a new wall appears on: "pushed to one side"), as a Blink of
@@ -314,6 +324,7 @@ export async function stepOut(token: TeleportToken & {name?: string}, fields: re
     return null;
   }
   await blink(token, landing, movementKind);
+  await tellMoved([[token, "SteppedOut"]]);
   return landing;
 }
 
@@ -445,6 +456,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       .sort((a, b) => (spec.toward ? 1 : -1) * (distanceOf(a) - distanceOf(b)));
     const lifts = (token: PushToken) => (Number(spec.up) > 0) && !saved.has(token.id) && !mountOf(token as never);
     const moved = [];
+    const heldBack: Parameters<typeof tellMoved>[0][number][] = [];
     const impacts: Array<[PushImpact, Parameters<typeof collide>[1]]> = [];
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
     // trigger ran it (`parentArea`: a fissure's edge).
@@ -505,18 +517,24 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         moved.push(token);
       }
       const stop = stopped as {origin: Point; destination: Point; position: Point} | null;
-      if ( !spec.impact || !stop ) continue;
+      if ( !stop ) continue;
+      // Whole fields, or whole feet without a grid.
+      const unit = scene.grid.isGridless ? gridDistance : 1;
+      const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
+      // shortcut: a pull ends against its puller, and an aimed push where it was aimed, so neither is told; tell them when a table asks.
+      if ( !spec.toward && !aimed && !spec.self && (walked < fields) ) {
+        heldBack.push(walked ? [token, "Short", {feet: walked * gridDistance}] : [token, "Held"]);
+      }
+      if ( !spec.impact ) continue;
       const spaces = new Set((token.getOccupiedGridSpaceOffsets?.(stop.position) ?? []).map(key));
       const inWay = inTheWay(scene, token);
       const struck = [...inWay.filter(other => spacesOf(other).some(offset => spaces.has(key(offset)))),
         ...overlapping(scene, token, inWay)(stop.position)];
       // The Scene's edge, or a lasting area's, is nothing to run into.
       if ( !struck.length && !collides(stop.origin, stop.destination, {type: "move"}) ) continue;
-      // Whole fields, or whole feet without a grid.
-      const unit = scene.grid.isGridless ? gridDistance : 1;
-      const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
       impacts.push([spec.impact, {source, token, struck, left: Math.min((fields - walked) * gridDistance, pushed), state}]);
     }
+    await tellMoved(heldBack);
     // Lifted where the push left them, but a rider only with its mount, off which it could not fall; one with no Fly Speed, or that can't use it now, falls from there.
     // shortcut: no ceiling stops it; upgrade with the Scene's floors (senses-and-cover.md "Floors") when a low room matters.
     const lifted = tokens.filter(lifts);

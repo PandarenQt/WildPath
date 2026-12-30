@@ -1808,7 +1808,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
     sanitized `intent.push.point` and passes `options.pushTo` (the Token and its landing's top-left).
   - The creature then walks there as any push does, a field at a time toward the landing, stopped by walls, creatures,
     the Scene's edge and a lasting area's `bars` judging forced moves (above), and stops on the landing (`forcedDestination`'s opt-in `until`; every other push is
-    unchanged). A reaction's `pushReduction` still shortens it. Only the aimed creature moves, and only when it
+    unchanged). A push away held back or cut short, and a creature stepped out of an area (`stepOut`), are told in chat (`tellMoved`), as its
+    card is written before anybody moves. A reaction's `pushReduction` still shortens it. Only the aimed creature moves, and only when it
     failed (or was hit); without a landing nobody moves.
   - `pushLanding` walks that same way first (`forcedDestination` with `forcedStepBlocker`), so a landing a creature or
     wall on the straight way would stop it short of is refused (`WILDPATH.PUSH.Blocked`) instead of accepted and then
