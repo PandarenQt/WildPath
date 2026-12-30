@@ -164,6 +164,8 @@ its mastery (`helpers/weapon-mastery.mts`), applied automatically:
   used in addition to the weapon's own (Battering Roots) is not built: `attack.mastery` names one mastery, so two
   follow-ups would need it to name several; its dnd5e bonus-mastery note stays.
 - The attack's chat card now comes before its follow-ups' cards (a Topple, a Graze, a fall, a death save).
+- Topple and Graze follow a reaction's attack too (an Opportunity Attack; 2026-12-30, `afterReactionCompleted`). The move
+  or Action it answers does not wait for them.
 
 Live (two browsers): the QA Fighter (Might 16, level 6) Sapped the Bandit Captain with a Longsword, and the
 Captain's Scimitar then rolled `2d20kl` and Sapped ended. A Rapier hit Vexed it; the Fighter's next attack rolled

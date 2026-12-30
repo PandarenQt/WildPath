@@ -104,6 +104,8 @@ test("a companion's levels come out of what its master's limit has left; the sam
     return parent; };
   globalThis.game.scenes = [scene("one"), scene("two")];
   assert.equal(companionLimitOf(master).used, 0.5);
+  master.flags = {wildpath: {gearControls: ["Actor.wolf"]}};
+  assert.equal(companionLimitOf(master).used, 0, "Tokens of a creature its gear controls are lent too");
 });
 
 test("a level over the limit stops a player and only warns the GM", async t => {

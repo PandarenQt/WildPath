@@ -2433,7 +2433,7 @@ export const COMPLETION_STEPS = Object.freeze({
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
 export async function afterReactionCompleted({resolutionId, state: settled, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
-  falling, pushes, summons, steps=COMPLETION_STEPS}) {
+  falling, pushes, summons, masteries, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // A state's parts are frozen, and Foundry writes into the data a document is made from.
   const state = structuredClone(settled);
@@ -2450,6 +2450,8 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   const dropped = await dying.droppedBy({state});
   // What its push drives into something is hurt apart, as its parent waits for it here.
   await pushes.afterResolution({state, apart: true});
+  // Nor is a mastery that follows its attack (an Opportunity Attack's Graze or Topple) waited for.
+  masteries.afterResolution({state}).catch(error => logger.warn("Wild Path | A weapon mastery failed", error));
   // What its `ends` ends on its own targets, which its parent never reads.
   await steps.endEffectsOnTargets({options: {actor}, state}, endings);
   // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).

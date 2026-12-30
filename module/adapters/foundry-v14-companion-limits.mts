@@ -23,7 +23,9 @@ const baseOf = (creature: CompanionLike) => creature.token?.actorId ?? creature.
  * creature the Scene with the subject counts, else the one with the most.
  */
 function countedCompanions(master: CompanionLike, subject: CompanionLike | null): CompanionLike[] {
-  const lent = (creature: CompanionLike) => (master.flags?.wildpath?.gearControls?.includes(creature.uuid) ?? false)
+  // An unlinked Token takes on the control its world Actor was given, and only that Actor is noted.
+  const byGear = (uuid: string) => master.flags?.wildpath?.gearControls?.includes(uuid) ?? false;
+  const lent = (creature: CompanionLike) => byGear(creature.uuid) || byGear(`Actor.${creature.token?.actorId}`)
     || [...(creature.effects ?? [])].some(effect => !effect.disabled && (effect.flags?.wildpath?.controlRef === master.uuid));
   const all = (companionsOf(master) as CompanionLike[]).filter(creature => (creature.uuid !== subject?.uuid) && !lent(creature));
   const creatures = new Map<string, Map<string, CompanionLike[]>>();

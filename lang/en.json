@@ -1163,7 +1163,7 @@
       "Origin": "{name}",
       "Confirm": "Confirm",
       "Nothing": "Nothing to choose at this level.",
-      "Closed": "{name} was not added, because its choices were closed.",
+      "Closed": "{name} was not added.",
       "SubclassNoClass": "{name} is a subclass of the class {class}, which {actor} does not have. Add the class first.",
       "SubclassTwice": "{actor} already has {name}.",
       "SwapTitle": "Replace {old}",

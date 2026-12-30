@@ -364,7 +364,8 @@ through one helper (`relatedCreature`, module/helpers/related-creatures.mjs) ins
   summon links), `companion` (those it controls that are no summons: `system.companion`), `controller` (those that control
   it), and `bonded` (the other creature of an effect with `metadata.bond: true`, for its giver and its bearer alike). There
   can be several: a predicate asks for any one of them (`not` around it: none), a value reads the first. A dead creature still
-  counts; ask for `missingCondition: "dead"`. Read as a roll is made, too. shortcut: each read looks through the world's
+  counts; ask for `missingCondition: "dead"`. Read as a roll is made, too: a Speed that asks for one is a prepared number, and
+  waits for its own creature's next update. shortcut: each read looks through the world's
   creatures; keep them by `rulesVersion` if a world with many such rules shows it.
 - `bearer` (2026-12-29): the creature whose aura gives the rule ("Aura" below); none outside an aura.
 

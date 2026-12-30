@@ -51,6 +51,8 @@
 - The GM and a creature's owners are told in chat when a disease or curse starts to show, and when it kills.
 - Perfect Focus and Superior Inspiration give their uses back. Before, they were refused as a broken Action.
 - A Trigger that an unidentified item gives to a summoned creature goes by the name players know the item by.
+- An Opportunity Attack's Graze and Topple now work. Before, only attacks on your own turn had them.
+- A class, species or feat that is refused is now just said not to be added. Before, the notice always blamed closed choices.
 
 **For homebrew**
 

@@ -86,9 +86,11 @@ test("a completed reaction runs every step of its own once, each finished before
   const state = {sourceEvent, actionDefinition: {tags: ["spell"]}};
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
-    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "grantRests", "pushes.afterResolution",
+    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "grantRests", "masteries.afterResolution", "pushes.afterResolution",
     "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportHealed", "reportReached", "reportTests", "summons.onDamaged"]);
-  assert.deepEqual(run.early, []);
+  assert.deepEqual(run.early.filter(entry => !entry.endsWith("during masteries.afterResolution")), [],
+    "an Opportunity Attack's Graze or Topple is not waited for: the Action it answers waits meanwhile");
+  assert.deepEqual(run.argsOf("masteries.afterResolution"), [{state}]);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
 
   run.inOrder("areas.reach", "pushes.afterResolution");
