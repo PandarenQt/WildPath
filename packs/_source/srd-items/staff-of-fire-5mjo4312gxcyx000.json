@@ -41,9 +41,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "area: what one side of it does up to 10 feet away is by hand"
-        ]
+        "notes": []
       },
       "grants": [
         "dmgStaffOfFire00",

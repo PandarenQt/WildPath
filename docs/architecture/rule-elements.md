@@ -1180,6 +1180,8 @@ amounts of the Action it runs:
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
 - `damage.taken`: what the creature took, after defenses. The event's tags are the Action's own (`definition.tags`). Damage
+  from a save its creature failed is also tagged `failed-save` (2026-12-30: a Helm of Brilliance's d20 after Fire damage "as a
+  result of failing a saving throw against a spell"), `tagsAll: ["spell", "failed-save"]`. Damage
   passed on to another creature (2026-12-28, Warding Bond: "you take the same amount of damage") is such a Trigger on the
   bond's effect with `actsFor: "giver"`, dealing `event.data.damage` untyped; its Action is tagged `shared-damage` and its
   `match` refuses that tag, so two creatures bonded to each other do not pass one hit back and forth.
@@ -2837,6 +2839,8 @@ modes apply in this order (`abilityScoreAfter`):
 | `downgrade` | at most `value` | Wish's stress, Strength 3 |
 | `override` | set to `value` | Feeblemind |
 
+- **Fatal at 0 (2026-12-30).** `fatal: true`: an Action that gives its creature an effect while the score it changes is 0 kills
+  it (a Shadow's Draining Swipe: "The target dies if this reduces that score to 0"), after the Action, among its killed.
 - **On the creature.** The actor's data applies them first in derived data, so hit points, saves, AC, attacks and
   every modifier read the new score.
 - **Each pass from source.** Each preparation starts each score from its stored value (`ability.base`). A Wild

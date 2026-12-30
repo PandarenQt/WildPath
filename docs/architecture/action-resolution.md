@@ -152,6 +152,9 @@ action-configuration.md).
   whole-hit halving, reductions (a reaction's too), Damage Threshold and ceiling leave it alone, and a damage penalty comes
   off the other parts. Vulnerability still applies, Temporary Hit Points and wards still take it first, and it counts
   toward the threshold the hit's other damage must reach. What its dealer's own rules or a save make of it is as ever.
+- **`toZero: true`** on a damage component (2026-12-30): its creature "drops to 0 Hit Points" (a Sea Hag's Death Glare): it takes
+  all the Hit Points and Temporary Hit Points it has, `unreducible`, whatever the component's expression. A `predicate` says
+  whom: `{atMost: {path: "actorSystem.resources.health.value", value: 20}}`. What keeps a creature up at 0 still does.
 - **The runtime** registers the acting creature like a target (its snapshot, damage profile, commit key and
   concentration state, given even when it concentrates on nothing yet if the Action starts a concentration) when the
   Action has `sourceDamage` or a choice that adds some. `sourceDamage` is a persisted Action schema field

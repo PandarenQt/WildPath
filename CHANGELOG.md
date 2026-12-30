@@ -85,6 +85,11 @@
 - Befuddlement repeats its save every 30 days. Greater Restoration and Heal end it, and Lesser Restoration ends the sneezing of the Dust of Sneezing and Choking.
 - Spare the Dying's range grows with your level.
 - A repeated save counts as made against the creature that gave the effect.
+- A Sea Hag's Death Glare drops a creature with 20 Hit Points or fewer to 0. A creature whose Strength a Shadow drains to 0 dies.
+- While Slowed by the spell, a spell with a Somatic component fails on a d20's 16 or higher.
+- Wall of Fire asks which side burns: creatures that end their turn within 10 feet of that side take its damage.
+- The Helm of Brilliance rolls its d20 when its wearer takes Fire damage from a failed save against a spell, and explodes on a 1. Its Explosive Emanation button is gone.
+- The Collapsing Roof trap falls once, on everyone beneath it, and leaves Difficult Terrain.
 
 **For homebrew**
 
@@ -167,6 +172,8 @@
 - An item's rules, Actions and formulas can depend on its stage.
 - Items can have a recipe: components, an ability, skill or tool check, and their own days and cost. "Craft for a character" takes the components and rolls the check.
 - New item fields for stages, recipes and harvests, on the item sheet and in authored rules.
+- A damage part can drop its creature to 0 Hit Points (`toZero`), and an ability score rule can be fatal when it leaves the score at 0 (`fatal`).
+- A Trigger on damage taken can ask that it came from a failed save (the tag `failed-save`).
 
 ## 1.0.0 (2026-12-29)
 

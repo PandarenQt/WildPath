@@ -514,6 +514,20 @@ test("a reaction's damage and healing run the dying rules: a character falls Unc
   assert.deepEqual(hero.effects, [], "healed by a reaction, it wakes");
 });
 
+test("damage from a failed save tells its Triggers so (`failed-save`), a success's half not", async t => {
+  const tags = [];
+  setGlobals(t, {game: {wildpath: {automation: {dispatch: async (type, data) => { tags.push(data.tags); }}}}});
+  const wearer = creature({type: "npc", health: 90});
+  wearer.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}}];
+  const target = {actorRef: wearer.uuid, tokenId: "helm"};
+  const plan = {type: "durabilityDamage", target, plan: {...damage(90, 9, 93), metadata: {damageResult: {byDamageType: {fire: 9}}}}};
+  const dying = dyingRules();
+  for ( const saveResolution of [{failures: [{target}]}, {successes: [{target}], failures: []}, null] ) {
+    await dying.afterResolution({options: {targetActors: {"token:helm": wearer}}, state: {actionDefinition: {tags: ["spell"]}, mutationPlans: [plan], results: {saveResolution}}});
+  }
+  assert.deepEqual(tags, [["spell", "failed-save"], ["spell"], ["spell"]]);
+});
+
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async t => {
   const dispatched = [];
   const tokens = [];

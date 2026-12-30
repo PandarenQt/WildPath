@@ -646,6 +646,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     await stabilizeTargets({options, state});
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
+    // Who failed its save, for a Trigger on the damage that asks (`failed-save`: a Helm of Brilliance).
+    const failedRefs = (((state?.results as Data | undefined)?.saveResolution as {failures?: Array<{target?: Data}>} | undefined)?.failures ?? [])
+      .map(result => refsOf(result.target ?? {}));
+    const definition = (state?.actionDefinition as Data | undefined) ?? null;
+    const failing = definition && {...definition, tags: [...((definition.tags as string[] | undefined) ?? []), "failed-save"]};
     const dropped = new Set<string>();
     // A ward one of its hits used is still on its creature (endEffectsAfterAction ends it), but answers no second hit.
     const spentWards = ((state?.results as {zeroHp?: Data[]} | undefined)?.zeroHp ?? []).filter(record => record.kept && record.effectUuid)
@@ -676,7 +681,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
         rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, spentWards, killed, dropped,
-        apart: !options, definition: (state?.actionDefinition as Data | undefined) ?? null, resolutionId: (state?.id as string | undefined) ?? null,
+        apart: !options, definition: failedRefs.some(refs => sameTargetRefs(refsOf(target), refs)) ? failing : definition, resolutionId: (state?.id as string | undefined) ?? null,
         damagerRef: (state?.source as {actorRef?: string | null} | undefined)?.actorRef ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
         // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.

@@ -279,9 +279,10 @@ test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, F
     assert.deepEqual(rows(prefix), [NONMAGICAL], prefix);
   }
   assert.equal(lastCharges(srdItem("ring-of-three-wishes-wish"))[0].data.action.draw, undefined, "the Ring's with no roll");
-  for ( const prefix of ["staff-of-power-retributive-strike", "staff-of-the-magi-retributive-strike", "helm-of-brilliance-explosive-emanation"] ) {
+  for ( const prefix of ["staff-of-power-retributive-strike", "staff-of-the-magi-retributive-strike"] ) {
     assert.deepEqual(srdItem(prefix).system.definition.effects.at(-1), DESTROYED, prefix);
   }
+  assert.deepEqual(ruleOf(srdItem("helm-of-brilliance-dmg"), "explosive-emanation").data.action.effects, [DESTROYED]);
   assert.equal(ruleOf(srdItem("staff-of-the-magi-spell-absorption"), "staff-of-the-magi-overfill").data.around.radius, 30);
   assert.deepEqual(srdItem("staff-of-the-magi-spell-absorption").flags.wildpath.conversion.notes,
     ["reaction: what its explosion does to its user is by hand"]);

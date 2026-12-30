@@ -117,11 +117,11 @@ const cloud = text => spell("Cloud", text, {a: activity("save", {save: {ability:
   damage: {onSave: "half", parts: [{number: 5, denomination: 8, bonus: "", types: ["poison"]}]}})},
 {target: {template: {type: "sphere", size: "20", units: "ft"}, affects: {}}, duration: {value: "10", units: "minute"}});
 
-test("an area moving away from its caster each turn start drifts on its clock, the rest of its text by hand (Cloudkill, Incendiary Cloud)", () => {
+test("an area moving away from its caster each turn start drifts on its clock (Cloudkill), a chosen direction by hand (Incendiary Cloud)", () => {
   const converted = cloud(CLOUD);
   const {persistence} = converted.items[0].system.definition.area;
   assert.deepEqual([persistence.clock, persistence.triggers.map(trigger => trigger.on)], [{drift: {distance: 10}}, [["area.entered", "turn.ended"]]]);
-  assert.deepEqual(converted.notes, [BY_HAND]);
+  assert.deepEqual(converted.notes, []);
   valid(converted.items[0].system.definition);
   // "in a direction you choose": straight away (Q150 (b) default), any other by hand.
   const chosen = cloud(CLOUD.replace("away from you at", "away from you in a direction you choose at"));
@@ -137,7 +137,7 @@ const WAVE = "<p>A wall of water springs into existence at a point you choose wi
   + "any creatures in it, moves 50 feet away from you. Any Huge or smaller creature inside the wall or whose space the wall enters when it moves "
   + "must succeed on a Strength saving throw or take 5d10 Bludgeoning damage. A creature can take this damage only once per round. At the end of "
   + "the turn, the wall's height is reduced by 50 feet, and the damage the wall deals on later rounds is reduced by 1d10. When the wall reaches 0 "
-  + "feet in height, the spell ends.</p>";
+  + "feet in height, the spell ends. A creature caught in the wall can move by swimming.</p>";
 
 test("a wall that drifts carrying the creatures in it sinks and hits for a die less each turn (Tsunami)", () => {
   const converted = spell("Wave", WAVE, {
@@ -174,7 +174,7 @@ test("an item's drifting cloud keeps the gap of the uses it spends: they are cha
       save: {ability: ["con"], dc: {calculation: "", formula: "15"}},
       damage: {onSave: "half", parts: [{number: 5, denomination: 8, bonus: "", types: ["poison"]}]}})}}});
   assert.deepEqual(wand.items[1].system.definition.area.persistence.clock, {drift: {distance: 10}});
-  assert.deepEqual(wand.notes, ["consumption: itemUses @item.uses.value not converted", BY_HAND]);
+  assert.deepEqual(wand.notes, ["consumption: itemUses @item.uses.value not converted"]);
 });
 
 test("an emanation growing each minute to a maximum grows by its clock, not a size its user picks (Eversmoking Bottle)", () => {

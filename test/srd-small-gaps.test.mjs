@@ -9,6 +9,8 @@ import {resolveActionConfiguration} from "../module/helpers/action-configuration
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {repeatSaveDefinition, repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {saveContext} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {answerRoll} from "./fixtures/roll-reply.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 // SRD rules that were by hand until 2026-12-30, each read from its converted pack entry.
@@ -121,4 +123,23 @@ test("Befuddlement: its save is repeated every 30 days", () => {
   const {data} = byId(effect.ruleElements, "befuddlement-repeats");
   assert.deepEqual([data.event, data.every, data.action.ends], ["time.elapsed", {value: 30, units: "days"}, {tags: ["spell:befuddlement"], instead: {repeatSave: true}}]);
   assert.deepEqual(effect.metadata, {tags: ["ended-by:greater-restoration", "ended-by:heal", "ended-by:wish"], repeatSave: {}});
+});
+
+test("Helm of Brilliance: a d20's 1 strikes who fails and destroys it, any other number does nothing", () => {
+  const {system: {ruleElements}} = srdItem("helm-of-brilliance-dmg");
+  const {action} = byId(ruleElements, "explosive-emanation").data;
+  const used = natural => {
+    let {state} = planStagedActionResolution({id: `resolution:helm-${natural}`, action: {id: "helm", type: "action", name: "Helm", system: {definition: action}},
+      actorSystem: {resources: {}, pools: ["diamond", "ruby", "fire-opal", "opal"].map((key, index) => ({id: `helm-of-brilliance-${key}`, value: index + 1, max: 40}))},
+      source: {actorId: "wearer"}, targets: [{id: "orc", actorId: "orc", tokenId: "orc-token"}]});
+    const asked = [];
+    while ( state.pendingRequests?.length ) {
+      asked.push(state.pendingRequests[0].payload?.rollKind ?? state.pendingRequests[0].type);
+      state = answerRoll(state, {natural: asked.length === 1 ? natural : 2, total: asked.length === 1 ? natural : 2}).state;
+    }
+    return {asked: asked.length, damage: state.results.damageResolution?.results?.map(result => result.total) ?? [],
+      destroyed: (state.results.itemOutcomes ?? []).length, errors: state.errors};
+  };
+  assert.deepEqual(used(1), {asked: 2, damage: [10], destroyed: 1, errors: []});
+  assert.deepEqual(used(2), {asked: 1, damage: [], destroyed: 0, errors: []});
 });

@@ -62,7 +62,6 @@ const RULES = [
   [/^drain: its Hit Point maximum drains stay/, () => "drain: restored once its condition ends (by hand)"],
   [/^drain: what a Hit Point maximum of 0 does/, () => "drain: a Hit Point maximum of 0 (by hand)"],
   [/^area: what else its description says/, () => "area: what else its text says (by hand)"],
-  [/^area: what one side of it does up to/, () => "area: what one side of a wall does past it (by hand)"],
   [/^area: each of its \w+ touching another/, () => "area: its several areas touching each other (by hand)"],
   [/^area: its caster's choice /, () => "area: its caster's choice of whom it affects (by hand)"],
   [/^summon: its Bonus Action should be its summoner's/, () => "summon: its Bonus Action is its own, not its summoner's (by hand)"],

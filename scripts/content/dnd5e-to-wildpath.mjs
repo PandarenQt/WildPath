@@ -5394,7 +5394,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document)}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document),
+      rubble: /\bRubble from the collapse turns the trapped area into\b/iu.test(plainText(document))}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
@@ -5860,7 +5861,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A drift is its movement only: what its text says of the creatures in it (Tsunami's Athletics check to move, its fall)
     // and a direction other than straight away from its caster ("in a direction you choose", Q150 (b) default) are by hand.
-    if ( lasting?.area.persistence.clock?.drift ) addAreaByHand(notes);
+    if ( lasting?.area.persistence.clock?.drift && /\bin a direction you choose\b|\bcaught in the wall\b/iu.test(plainText(document)) ) addAreaByHand(notes);
     // Or the repeated save of an effect it gives, whose failure deals damage (Weird's End of Turn Save: repeatDamage).
     if ( repeatActivity && !shedding && !lasting && definition.effects?.some(effect => effect.repeatDamage) ) folded.add(repeatActivity);
     // Or a passive damage of a counted repeat's dice (Burnt Othur Fumes' Successive Failed Save Damage: countedRepeat).
@@ -5878,7 +5879,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const ending = lasting.area.persistence.concentration ? null : sourceIncapacitatedEnding(plainText(document));
       definition = ending ? {...lasting, area: {...lasting.area, persistence: {...lasting.area.persistence, endsWhen: ending}}} : lasting;
       const side = ONE_SIDE_REACHES.exec(plainText(document));
-      if ( side ) notes.push(`area: what one side of it does up to ${side[1]} feet away is by hand`);
+      if ( side ) definition = withHotSide(definition, Number(side[1]));
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
       // A ward's text past its bars (Hallow's Extra Effect, Magic Circle's teleport save) and a one-sided area's past its
       // terrain are by hand, unless that is its caster's extra damage in it (Conjure Minor Elementals: sourceRules); the
@@ -5986,6 +5987,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       action: {...trigger.action, tags: [...new Set([...(trigger.action.tags ?? []), ...identity])]}} : trigger))});
     const tagged = area => ({...area, persistence: taggedTriggers(area.persistence)});
     if ( spell && definition.area?.persistence?.triggers?.length ) definition = {...definition, area: tagged(definition.area)};
+    const margin = definition.area?.persistence?.margin;
+    if ( spell && margin ) definition = {...definition, area: {...definition.area, persistence: {...definition.area.persistence,
+      margin: {...margin, persistence: taggedTriggers(margin.persistence)}}}};
     const sections = definition.area?.persistence?.sections;
     if ( spell && sections?.leaves?.triggers?.length ) definition = {...definition, area: {...definition.area,
       persistence: {...definition.area.persistence, sections: {...sections, leaves: taggedTriggers(sections.leaves)}}}};
@@ -9976,6 +9980,19 @@ function addAreaByHand(notes) {
   if ( !notes.includes(AREA_BY_HAND) ) notes.push(AREA_BY_HAND);
 }
 /** "One side of the wall, selected by you ..., deals 5d8 Fire damage to each creature that ends its turn within 10 feet of that side" (Wall of Fire): the feet. */
+/**
+ * Its triggers as a turn ends on the margin of the side its user picks (areas.md "What is near an area"), which covers the
+ * wall itself too: a creature there or in the wall takes the damage once.
+ */
+function withHotSide(definition, distance) {
+  const {persistence} = definition.area;
+  const ends = trigger => trigger.on.includes("turn.ended");
+  return {...definition,
+    area: {...definition.area, persistence: {...persistence, triggers: persistence.triggers.filter(trigger => !ends(trigger)),
+      margin: {distance, side: "{{side}}", persistence: {oncePerTurn: false, triggers: persistence.triggers.filter(ends)}}}},
+    configuration: [...(definition.configuration ?? []), {id: "side", type: "select-one", label: "Side that burns", required: true,
+      options: [["caster", "Your side"], ["other", "The far side"]].map(([id, label]) => ({id, label, value: id})), effects: [{type: "bindChoice"}]}]};
+}
 const ONE_SIDE_REACHES = /\bOne side of the wall\b[^.]*?\bwithin (\d+) feet of that side\b/iu;
 const EACH_TURN_START = /\bat the start of each of your turns\b/iu;
 /**
@@ -12623,12 +12640,11 @@ const ACTIONS_BY_HAND = Object.freeze({
   // 2024 Helm of Brilliance's Taking Fire Damage: "Each creature within a 60-foot Emanation originating from you must succeed
   // on a DC 17 Dexterity saving throw or be struck by a beam, taking Radiant damage equal to the number of gems in the helm"
   // (its gem pools: TEXT_POOLS), none on a success, where dnd5e asks for the count (`@scaling`). "and is then destroyed":
-  // the helm, as it is used (destroysOwn). Its d20 is by hand (Q92 (c): the damage event lacks its source).
+  // the helm (destroysOwn). withTextPools makes it its gear's own Trigger, on the d20 (`onFire`).
   "helm-of-brilliance/Explosive Emanation": {folds: [], dropNotes: /^(?:damage 1: |rolled \(save\); )/u, definition: definition => ({...definition,
     range: {type: "self"}, targeting: {type: "area"}, area: {shape: "emanation", size: {value: 60, unit: "ft"}},
     damage: [{id: "damage-1", expression: {type: "add", terms: textPoolIds("helm-of-brilliance").map(resource => ({type: "resource-current", resource}))},
-      damageType: "radiant", saveOutcomePolicy: {success: "none", failure: "full"}}], effects: [destroysOwn()]}),
-  notes: ["Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"]},
+      damageType: "radiant", saveOutcomePolicy: {success: "none", failure: "full"}}], effects: [destroysOwn()]})},
   // 2024 Holy Nimbus, a level 20 feature, so its Aura of Protection is the 30-foot one, inactive while Incapacitated:
   // Advantage on saves a Fiend or an Undead forces, Radiant damage to an enemy starting its turn in the aura, sunlight.
   "holy-nimbus/Holy Nimbus": {folds: [], definition: ({damage, ...definition}) => ({...definition, range: {type: "self"}, targeting: {type: "self"},
@@ -12883,8 +12899,7 @@ const ACTIVATIONS_BY_HAND = Object.freeze({"bag-of-beans/Dump Beans": "action", 
   "sword-of-life-stealing/Sword of Life Stealing": "free", "sword-of-sharpness/Sword of Sharpness": "free",
   // Pipes of the Sewers' swaying, the separate Action its piper takes while playing (Q18 6; ACTIONS_BY_HAND).
   "pipes-of-the-sewers/Sway Rats": "free",
-  // A Helm of Brilliance's emanation "is then destroyed": it happens once.
-  "helm-of-brilliance/Explosive Emanation": {type: "free", uses: {max: "1", recovery: []}}});
+  "helm-of-brilliance/Explosive Emanation": "free"});
 
 /**
  * Pools a magic item's text keeps that its dnd5e data does not, by identifier: each `{key: [label, dice]}` a pool of that
@@ -12899,7 +12914,7 @@ const TEXT_POOLS = Object.freeze({
   "helm-of-brilliance": {pools: {diamond: ["Diamonds", "1d10"], ruby: ["Rubies", "2d10"], "fire-opal": ["Fire Opals", "3d10"],
     opal: ["Opals", "4d10"]},
   spends: {"Prismatic Spray": "diamond", "Wall of Fire": "ruby", Fireball: "fire-opal", Daylight: "opal"},
-  needs: {"Diamond Light": "diamond", "Ruby Resistance": "ruby", "Fire Opal Flames": "fire-opal"}}
+  needs: {"Diamond Light": "diamond", "Ruby Resistance": "ruby", "Fire Opal Flames": "fire-opal"}, onFire: "Explosive Emanation"}
 });
 
 /** The pool ids of an item's TEXT_POOLS row. */
@@ -12936,6 +12951,18 @@ function withTextPools(document, items) {
     const needed = Object.entries(row.needs).find(([name]) => item.name === `${document.name} (${name})`)?.[1];
     if ( needed ) definition.requires = also(definition.requires, needed);
   }
+  const at = items.findIndex(item => row.onFire && (item.name === `${document.name} (${row.onFire})`));
+  if ( at < 0 ) return;
+  // "Roll 1d20 if you ... take Fire damage as a result of failing a saving throw against a spell. On a roll of 1, ...".
+  const [{system: {definition: {save, damage, effects, tags}}}] = items.splice(at, 1);
+  const parts = [...damage, ...effects].map(part => part.id);
+  gear.system.ruleElements.push({schemaVersion: 1, id: slugify(row.onFire), type: "Trigger", data: {kind: "automation", event: "damage.taken",
+    match: {tagsAll: ["spell", "failed-save"]}, triggerPredicate: {equals: {path: "event.data.damageTaken.fire", value: true}},
+    around: {radius: 60, affects: "others"}, action: {schemaVersion: 1, id: `action:${identifier}-${slugify(row.onFire)}`, label: document.name,
+      costs: {allOf: []}, tags, save: {...save, id: "struck"}, damage, effects, draw: {choiceId: "roll", formula: "1d20"},
+      configuration: [{id: "roll", type: "option", label: document.name, required: true,
+        options: [{id: "roll-1", label: "1", range: [1, 1]}, {id: "roll-2-20", label: "2-20", range: [2, 20]}],
+        effects: [{type: "keepEffect", effectIds: ["struck", ...parts], keep: {"roll-1": ["struck", ...parts], "roll-2-20": []}}]}]}}});
 }
 
 /**
@@ -13223,11 +13250,17 @@ function withPitFall(definition, text) {
  * shortcut: a DMG trap tier re-arms.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}, rubble=false}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
+  // A Collapsing Roof: the first creature brings it down on each one beneath, and its rubble stays, Difficult Terrain.
+  const lies = {duration: null, concentration: false};
+  if ( rubble ) return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs, range,
+    targeting: {type: "area"}, area: {...area, persistence: {...lies, ...(hidden ? {hidden: true, ...finding} : {}),
+      budget: {springs: 1, leaves: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {duration: null, difficultTerrain: {types: []},
+        triggers: [{on: ["area.created"], action: sprung}]}}}, triggers: [{on}]}}};
   return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
     range, targeting: {type: "area"}, area: {...area,
       persistence: {duration: null, concentration: false, ...(hidden ? {hidden: true, ...finding} : {}), ...(terrain ? {difficultTerrain: terrain} : {}),

@@ -598,6 +598,11 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         await stabilizeTargets({ options, state });
         const hits = state?.results?.attackResolution?.hits ?? [];
         const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
+        // Who failed its save, for a Trigger on the damage that asks (`failed-save`: a Helm of Brilliance).
+        const failedRefs = (state?.results?.saveResolution?.failures ?? [])
+            .map(result => refsOf(result.target ?? {}));
+        const definition = state?.actionDefinition ?? null;
+        const failing = definition && { ...definition, tags: [...(definition.tags ?? []), "failed-save"] };
         const dropped = new Set();
         // A ward one of its hits used is still on its creature (endEffectsAfterAction ends it), but answers no second hit.
         const spentWards = (state?.results?.zeroHp ?? []).filter(record => record.kept && record.effectUuid)
@@ -631,7 +636,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             if (await afterPlans(actor, [entry], { critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
                 rescue: entry.plan?.zeroHpUnchecked === true, spentWards, killed, dropped,
-                apart: !options, definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
+                apart: !options, definition: failedRefs.some(refs => sameTargetRefs(refsOf(target), refs)) ? failing : definition, resolutionId: state?.id ?? null,
                 damagerRef: state?.source?.actorRef ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.

@@ -150,12 +150,6 @@
   "Clone [phbsplClone00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Cloudkill [phbsplCloudkill0]": [
-    "area: what else its description says is by hand"
-  ],
-  "Collapsing Roof [dmgCollapsingRoo]": [
-    "unread: its Difficult Terrain, which its text names, is by hand"
-  ],
   "Comet [dmgDmtComet00000]": [
     "\"Card Effect: Start\" is passive or triggered: not automated",
     "\"Card Effect: Resolve\" is passive or triggered: not automated"
@@ -468,9 +462,6 @@
   "Heat Metal [phbsplHeatMetal0]": [
     "save: the held object dropped on a failure is by hand",
     "concentration: its caster concentrates; what it sustains is by hand"
-  ],
-  "Helm of Brilliance [dmgHelmOfBrillia]": [
-    "Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"
   ],
   "Heroes' Feast [phbsplHeroesFeas]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -1006,9 +997,6 @@
   ],
   "Vorpal Sword [dmgVorpalSword00]": [
     "hit rider: whether a creature has a head, needs it, is too big or immune to losing it, and its Legendary Resistance, are its chooser's (by hand)"
-  ],
-  "Wall of Fire [phbsplWallofFire]": [
-    "area: what one side of it does up to 10 feet away is by hand"
   ],
   "Wall of Force [phbsplWallofForc]": [
     "not automated (utility): using it spends its cost; its description says the rest",
