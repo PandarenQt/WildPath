@@ -45,7 +45,7 @@ import {onFoundryV14MoveToken, onFoundryV14PauseToken, onFoundryV14StopToken, re
 import WildPathTokenDocument from "../module/documents/token.mjs";
 import {createAutomationEvent, createReactionTrigger} from "../module/helpers/automation-events.mjs";
 import {createBuiltinEconomyResource} from "../module/helpers/action-economy.mjs";
-import {createMultiplayerActionCoordinator, answerPendingRequestLocally} from "../module/resolvers/multiplayer-action-coordinator.mjs";
+import {createMultiplayerActionCoordinator, answerPendingRequestLocally, REACTION_NOTICE_MS} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createActionReactionChildState, createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {updateResolutionState} from "../module/helpers/resolution-state.mjs";
@@ -731,6 +731,29 @@ for ( const kind of [null, "forced"] ) test(`a ${kind ?? "voluntary"} move into 
   assert.equal(fixture.actor.system.resources.movement.value, 25, "the remaining movement is kept");
   assert.equal(progressOf(fixture, root).status, "interrupted");
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area");
+});
+
+test("the GM is told soon which creature's reaction a move waits for, once, and not once it was answered", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const move = async () => {
+    const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+    const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
+    await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
+    const approval = withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), {}));
+    for ( let turn = 0; (turn < 200) && !latestReactionRequest(fixture); turn++ ) await Promise.resolve();
+    return {fixture, approval};
+  };
+  const {fixture} = await move();
+  t.mock.timers.tick(REACTION_NOTICE_MS - 1);
+  assert.deepEqual(fixture.waitingTold, []);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(60_000);
+  assert.equal(fixture.waitingTold.length, 1);
+  assert.deepEqual([fixture.waitingTold[0][0], fixture.waitingTold[0][1].map(reactor => reactor.actorId)], [[PLAYER.id], ["reactor-0"]]);
+  const answered = await move();
+  await answered.fixture.playerTransport.send(reactionResponse(latestReactionRequest(answered.fixture), "decline"));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(answered.fixture.waitingTold, []);
 });
 
 test("a jump's steps are told as in the air until the one that lands", async () => {
@@ -1458,9 +1481,10 @@ function createMovementRuntimeFixture({
   const semanticEvents = {player: [], gm: []};
   // What each authority hands its client to tell its user (the runtime's notify).
   const notices = {player: [], gm: []};
+  const waitingTold = [];
   const pauseAdapter = createFoundryV14ReactionPauseAdapter();
   const coordinator = reactionServices ? createMultiplayerActionCoordinator({userId: GM.id,
-    users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport}) : null;
+    users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport, onWaiting: (...told) => waitingTold.push(told)}) : null;
   coordinator?.register();
   const playerAuthority = createMultiplayerMovementAuthority({
     ...authorityOptions,
@@ -1504,7 +1528,7 @@ function createMovementRuntimeFixture({
     gmAuthority,
     persistence,
     semanticEvents,
-    notices,
+    notices, waitingTold,
     warnings: [],
     coordinator,
     playerTransport,

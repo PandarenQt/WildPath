@@ -3362,6 +3362,7 @@
       "SceneUnits": "Wild Path counts distances in feet, but this scene's grid is in \"{units}\". In the scene's grid settings, use ft: a 1.5 m square is 5 ft.",
       "DismountNoRoom": "Wild Path: no free space beside the mount for {name}. Move its Token by hand.",
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
+      "WaitingOnReaction": "Waiting for {users} to answer for {names}. Press Shift+I to answer for them.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
       "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over, wear down or change the stage of {item} (no Item to act on, an Item without stages, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",

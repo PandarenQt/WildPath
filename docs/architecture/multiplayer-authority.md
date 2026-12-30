@@ -151,7 +151,8 @@ answers is not timed out. The GM answers in their place instead.
   through a per-request override, so the GM gets the same prompt, or rolls digitally.
 - **The GM is told.** A request still waiting on another user 20 seconds after it was sent (`WAITING_NOTICE_MS`)
   shows the GM one notice with the user's name. Requests sent together share it; one sent again (a reload, a pass
-  back) counts anew. It is only a notice: nothing times out.
+  back) counts anew. It is only a notice: nothing times out. A reaction holds up the table, so it is told after 5 seconds
+  (`REACTION_NOTICE_MS`, 2026-12-30), with the creature that may react. Only GMs read it, so a hidden one is named too.
 - **The Player** is sent `REQUEST_ANSWERED_BY_GM`. Their client closes the open prompt and shows "The GM
   answered this for you."
 - **A late answer** from them is refused, because they are no longer the expected chooser.

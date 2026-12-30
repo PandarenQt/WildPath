@@ -241,7 +241,14 @@ export function registerFoundryV14MultiplayerResolution({
     activeGMUserId: () => game.users?.activeGM?.id ?? null,
     transport,
     onClientReady: userId => setPassBackAvailable(userId, true),
-    onWaiting: userIds => gmNotice("WILDPATH.NOTICE.WaitingOn", {users: userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ")}),
+    // Told to GMs only, so a hidden creature may be named.
+    onWaiting: (userIds, reactors=[]) => {
+      const users = userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ");
+      const names = reactors.map(({actorId, tokenId}) => [...(game.scenes ?? [])].map(scene => scene.tokens?.get?.(tokenId)).find(Boolean)?.name
+        ?? game.actors?.get?.(actorId)?.name).filter(Boolean);
+      if ( names.length ) gmNotice("WILDPATH.NOTICE.WaitingOnReaction", {users, names: [...new Set(names)].join(", ")});
+      else gmNotice("WILDPATH.NOTICE.WaitingOn", {users});
+    },
     promptPorts,
     rollProviders,
     rollContext,
