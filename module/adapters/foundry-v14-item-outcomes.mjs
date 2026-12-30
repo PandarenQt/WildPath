@@ -19,7 +19,7 @@ import { isUnnamed } from "../helpers/entity-refs.mjs";
 import { itemStage, nextStage } from "../helpers/item-stages.mjs";
 import { normalizeRuleElementType } from "../helpers/rule-elements.mjs";
 import { magicalItem } from "../helpers/action-definitions.mjs";
-import { weaponForms } from "../helpers/combat-statistics.mjs";
+import { weaponForms, weaponUsed } from "../helpers/combat-statistics.mjs";
 import { normalizeTargetRef } from "../helpers/target-contexts.mjs";
 import { creatureToken } from "./foundry-v14-creature-tokens.mjs";
 /** Its GrantResource rules and the pool id each grants. */
@@ -150,7 +150,7 @@ export function owningItem(actor, start) {
  */
 function useCarrier(actor, options, state) {
     if (options?.item || options?.action)
-        return options.item ?? options.action ?? null;
+        return options.item ?? weaponUsed(actor, options.action) ?? null;
     const id = /^reaction:[^:]*:([^:]+):/.exec(String(state?.metadata?.triggerId ?? ""))?.[1];
     if (!id)
         return null;

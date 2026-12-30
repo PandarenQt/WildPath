@@ -28,6 +28,17 @@
         "Name": "Dip weapons (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: within 10 feet of fire or poison, Dip coats a weapon as a Bonus Action. Fire adds 1d4 Fire damage for 3 turns, poison 1d4 Poison for 10. Water washes it off. Off: there is no Dip."
       },
+      "WeaponActions": {
+        "Name": "Weapon actions (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. A creature gets extra attacks with each weapon it is proficient with, by the kind of weapon: a cut that bleeds, a blow that knocks Prone, a sweep. Each works once per Short Rest. They are small buttons beside the weapon on the action bar.",
+        "Off": "Off",
+        "Characters": "Characters only",
+        "All": "Characters and monsters"
+      },
+      "Surfaces": {
+        "Name": "Surfaces (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: water, ice, grease, oil, webs and burning ground on the map change when they are hit. Fire lights grease, oil and webs, melts ice and boils water to steam. Cold freezes water, lightning electrifies it, and water puts out fire. Water makes creatures Wet. The GM can paint surfaces with a tool in the Token controls. Off: such areas do only what their spell says."
+      },
       "CampSupplies": {
         "Name": "Camp supplies for a Long Rest (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3: the camp supplies each character uses for a Long Rest. 10 each is the game's 40 for a party of four. A day's food counts 10, and gear can have its own value on its sheet. With too few, none are used and the rest is partial: Hit Points, spell slots and other resources come back up to half their maximum. 0: off."
@@ -434,6 +445,7 @@
         "Invisible2014": "Your attacks have advantage; attacks against you have disadvantage.",
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
+        "Wet": "Resistance to Fire damage and Vulnerability to Cold and Lightning damage. You can't burn.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",
         "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover. They don't see you without Ethereal Sight, See Invisibility or Truesight.",
         "Trapped": "You are held away from the scene: you can't act, and only the one holding you can reach you.",
@@ -450,6 +462,7 @@
         "Burning": "Burning Turn Damage"
       },
       "Burning": "Burning",
+      "Wet": "Wet",
       "Cursed": "Cursed",
       "Ethereal": "Ethereal",
       "Trapped": "Trapped",
@@ -1715,6 +1728,7 @@
         "TooFew": "{name}: needs {need}, {left} left",
         "NoResource": "No {name} to spend",
         "LoadingShot": "Loading: this weapon fires once with each Action",
+        "CantRush": "Can't rush while Prone or while Speed is 0",
         "SlotThisTurn": "Already used a spell slot this turn",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
@@ -2772,6 +2786,8 @@
           "enemies": "The user's enemies",
           "allies": "The user and allies"
         },
+        "Surface": "Surface",
+        "NoSurface": "None",
         "Obscures": "Obscures",
         "Obscured": {
           "NotSet": "Not at all",
@@ -3750,6 +3766,47 @@
       "Left": "Left over: {coins}.",
       "Failed": "The coins couldn't be shared (see the console). Nobody got any.",
       "FailedUndo": "Sharing the coins failed partway and couldn't be undone (see the console). The GM must check each purse."
+    },
+    "WEAPONACTION": {
+      "Bleed": "Bleeding Cut",
+      "Sweep": "Wide Sweep",
+      "Butt": "Butt Strike",
+      "Floor": "Knock Down",
+      "Jar": "Jarring Blow",
+      "Gap": "Find the Gap",
+      "Rush": "Rush In",
+      "Slip": "Strike and Slip",
+      "Drag": "Drag In",
+      "Pin": "Pinning Shot",
+      "Pierce": "Shoot Through",
+      "ShakenGuard": "Shaken Guard",
+      "Jarred": "Jarred",
+      "GuardOpen": "Guard Open",
+      "Slipping": "Slipping Away",
+      "Pinned": "Pinned"
+    },
+    "SURFACE": {
+      "Title": "Paint a surface",
+      "Hint": "Choose a surface, then click where it lies. Each click paints one more. Press Esc to stop. To remove one, delete its Region.",
+      "surface": "Surface",
+      "size": "Width (ft)",
+      "rounds": "Rounds",
+      "RoundsHint": "Leave empty to keep it until it is removed.",
+      "Paint": "Paint",
+      "NotActive": "Only the GM running the game can paint surfaces. Ask the other GM.",
+      "Turns": "{from} turns into {to}.",
+      "Gone": "{name} is gone.",
+      "Painted": "On the ground now: {name}.",
+      "Kind": {
+        "Fire": "Burning ground",
+        "Water": "Water",
+        "Ice": "Ice",
+        "Electrified": "Electrified water",
+        "Steam": "Steam",
+        "Grease": "Grease",
+        "Oil": "Oil",
+        "Web": "Web"
+      }
     },
     "OBJECT": {
       "Title": "Place an Object",

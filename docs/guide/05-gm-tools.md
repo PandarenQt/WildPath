@@ -85,7 +85,7 @@ A Scene the players see between fights: its art, the party, and buttons to what 
 2. Activate the Scene. Drag Scenes, journals, journal pages, actors, items, tables or macros from the sidebar onto the dark strip: each becomes a button. Drop one again to move it last; the cross removes it.
 3. Link several landing pages to each other to make sub-pages. For a clickable map, untick **Show the party** and use Foundry's own map pins.
 
-- The party is every player character, in the order of your Actors sidebar. Clicking one opens its sheet for those who may see it. Hit Points show only to the owner and to you.
+- The party is every player character, in the order of your Actors sidebar. Clicking one opens its sheet for those who may see it. Hit Points and what it concentrates on show only to the owner and to you.
 - Players get buttons only for what they have permission to open. A dashed button is one that some players don't see.
 - The page steps aside while a Token is selected or a combat runs.
 
@@ -175,6 +175,10 @@ To travel by ship, drop the characters on the vehicle's sheet to bring them aboa
 Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. One that still holds gear stays instead, so the characters can search it. A door drawn on the map stays shut: open it yourself. The object stays among your Actors in the **Objects** folder (you may rename it), to drag out again. To clear them all, use **Delete All** on that folder.
 
 **Locks.** The same window can lock the object. Type a DC to pick it, a DC to force it, the name of the item that is its key, or any of them. A magical seal raises both DCs by the number you type, or shuts the lock completely when you type none, and the key does not work until magic silences the seal. A creature within 5 feet then sees the ways to open it among its common actions. Success also opens a door drawn on the map under the object.
+
+## Paint a surface
+
+With the **Surfaces** setting on, this tool in the Token controls puts water, ice, grease, oil, webs, steam, electrified water or burning ground on the map without a spell. Choose the surface, its width and how many rounds it stays (leave Rounds empty to keep it), then click where it lies. Each click adds one more; press Esc to stop. A surface you paint changes the ones under it: water puts out burning ground, and fire lights grease. To remove one, delete its Region on the Regions layer. Turning the setting off changes nothing that already lies there. The GM running the game paints: a second GM is told so.
 
 ## Share Coins
 

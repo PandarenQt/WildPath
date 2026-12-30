@@ -58,7 +58,7 @@ for ( const [health, offered, free, extra] of [[6, false, false], [7, true, fals
 // One Reaction pays once in an Action, whichever option takes it first; a second Reaction pays for the reaction too.
 for ( const [kind, flags, half] of [
   ["a failed save made a success (Ring of Evasion)", {testOffer: {tests: ["save"], succeed: true, reaction: true}}, true],
-  ["Advantage on the save before its d20", {rollModeOffer: {tests: ["save"], side: "self", add: "advantage", pool: "reaction"}}, false]
+  ["Advantage on the save before its d20", {reactionPolicy: "matters", rollModeOffer: {tests: ["save"], side: "self", add: "advantage", pool: "reaction"}}, false]
 ] ) for ( const reactions of [1, 2] ) test(`a creature whose Reaction paid for ${kind} is ${(reactions === 1) ? "not " : ""}asked for a reaction to the damage with ${reactions} Reaction${(reactions === 1) ? "" : "s"}`, async t => {
   const {gm, player, intent, offers, sourceActor, targetActor, targetSource, action} = counterattackFixture(t, {event: "damage.applied", decision: "option-0"});
   delete action.system.definition.attack;
@@ -1014,6 +1014,8 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mod
   assert.deepEqual([roll("save")?.options.length, roll("attack"), roll("check")], [1, null, null]);
   setTo("disadvantage", false);
   assert.deepEqual(["save", "attack", "check"].map(test => roll(test).options.map(option => option.counters)), [[true], [true], [true]]);
+  setTo(undefined, false);
+  assert.deepEqual(roll("save").options.map(option => option.counters), [true], "only against the opposite mode until it is set");
   setTo("matters", false);
   bearerAt("lucky-ally", 6, {offer: LUCKY, disposition: targetToken.disposition, statuses: []});
   const foeLucky = bearerAt("lucky-foe", 8, {offer: LUCKY, statuses: []});
@@ -1089,8 +1091,11 @@ test("Lucky end to end: an attack on its creature is asked before the d20, which
     {tests: ["attack"], side: "both", targeted: true, add: "disadvantage", pool: "lucky"}];
   const prepareTarget = actor => {
     actor.system.pools = [{id: "lucky", label: "Lucky", value: 2, max: 3}];
-    actor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
+    actor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY, ...(reactionPolicy ? {reactionPolicy} : {})}}}];
   };
+  let reactionPolicy = null;
+  assert.equal((await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget})).state.pendingRequests[0].type, "roll", "not asked until it could cancel something");
+  reactionPolicy = "matters";
   const attacking = await plannedWithConditions(meleeStrikeDefinition(), {prepareTarget});
   const [asked] = attacking.state.pendingRequests;
   const value = asked.payload.options[0]?.value;

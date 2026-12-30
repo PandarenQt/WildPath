@@ -149,6 +149,7 @@
               },
               "fields": "reached",
               "leaves": {
+                "surface": "fire",
                 "duration": {
                   "unit": "round",
                   "value": 1
@@ -187,7 +188,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "surface": "web"
         }
       },
       "metadata": {

@@ -11,6 +11,7 @@ import { damageTypeKey } from "./damage-type-label.mjs";
 import { isDying } from "./death-saves.mjs";
 import { shownName, sourceRefDocument } from "./effect-sources.mjs";
 import { bonusJumpDistance, canJump } from "../adapters/foundry-v14-jump.mjs";
+import { weaponAction, weaponActionsSetting } from "./weapon-actions.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
 /** Its definition at its own costs, whatever its creature has readied (withReadiedCost). */
@@ -411,8 +412,11 @@ function holdGiver(effect) {
     const giver = (ref ? sourceRefDocument(ref) : null);
     return (giver?.actor ?? giver);
 }
-/** An Action ref naming a common action, `common:<id>`; its id, or null. */
+/** An Action ref naming a common action, `common:<id>`, or a weapon's (`common:weapon:<row>:<Item id>`); its id, or null. */
 export function commonActionId(ref) {
+    const weapon = /^common:(weapon:[\w-]+:[\w-]+)$/.exec(String(ref ?? ""));
+    if (weapon)
+        return weapon[1];
     const match = /^common:([a-z]+)$/.exec(String(ref ?? ""));
     return match && COMMON_ACTION_IDS.includes(match[1]) ? match[1] : null;
 }
@@ -424,7 +428,8 @@ export function commonActionRules(settings) {
     catch (_error) {
         return false;
     } };
-    return { bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons") };
+    return { bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons"),
+        weaponActions: weaponActionsSetting(settings) };
 }
 /** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
 export const reactionMove = (label) => ({ id: "common-readymove", type: "action", name: label, system: { definition: { schemaVersion: 1, id: "common:readymove", label,
@@ -434,12 +439,14 @@ export const reactionMove = (label) => ({ id: "common-readymove", type: "action"
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`); with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
+ * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`), a weapon's (`weapon:<row>:<Item id>`, weapon-actions.mts) `weaponActions`; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, helpRevives = false, bonusJump = false, dipWeapons = false, dips = [], legacyRules = false, target = null, disarms = false, lock = null, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, helpRevives = false, bonusJump = false, dipWeapons = false, dips = [], weaponActions = "off", legacyRules = false, target = null, disarms = false, lock = null, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
+    if (id.startsWith("weapon:"))
+        return weaponAction(actor, id, { localize, whose: weaponActions });
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {

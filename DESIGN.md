@@ -412,6 +412,8 @@ Tactile and confident: a control you press.
   rows rather than spreading under the sidebar.
 - A toggle for the creature itself (Knock out) follows the turn's counters, tinted Lantern Gold while pressed.
 - Spell slot buttons sit beside a spell; a level that can't be used now is dashed and at 45% opacity, and its tooltip says why.
+- Weapon actions sit beside their weapon like slot buttons, each a 16px picture named in its tooltip. Their uses have no counter: a used one is
+  dashed and dimmed.
 - Odds chips are small dark badges.
 - A reaction setting whose feature has no button is that feature's 20px picture beside the policy icon, among the Reactions.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.

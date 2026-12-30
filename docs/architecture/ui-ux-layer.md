@@ -347,7 +347,7 @@ Live (two browsers, 14.369):
 - **Who:** `partyMembers` (the party a Party Rest, the landing page and XP use), in the sidebar's order. Below each, the creatures on the viewed Scene it
   controls (`system.companion.controllers`) that this user owns.
 - **Disclosure:** as the carousel and the landing page. Names, portraits and conditions are everyone's; Hit Points, death saves and
-  concentration (its marker among the effects too) only the owner's and the GM's. A creature of an unlinked Token has that Token's name.
+  concentration (its marker among the effects too) only the owner's and the GM's. The turn order alone shows an ally's concentration (owner, 2026-12-30). A creature of an unlinked Token has that Token's name.
 - **Concentration** comes from the creature's own markers (`ownConcentrationViews`), so no other creature is asked.
 - **Updates:** the list of creatures is kept (`roster`) and looked for again only when who is in it may have changed: an Actor made, deleted, given or
   taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs.

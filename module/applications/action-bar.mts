@@ -3,6 +3,7 @@ import type {KnownDefenses, OddsEntry, Reason} from "../helpers/action-bar-conte
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction, commonActionRules} from "../helpers/common-actions.mjs";
+import {weaponActionIds} from "../helpers/weapon-actions.mjs";
 import {asksBeforeRolls, REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {chooseRollAsk} from "./roll-ask.mjs";
 import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
@@ -42,7 +43,7 @@ interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; a
   setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
 /** An Action's or a slot's button as last drawn (`actionBarContext`). */
 interface ShownSlot {optionId: string; label: string; labelData?: Data; reason?: Reason}
-interface ShownAction {id: string | null; label: string; enabled: boolean; reason?: Reason; slots?: ShownSlot[] | null}
+interface ShownAction {id: string | null; label: string; enabled: boolean; reason?: Reason; slots?: ShownSlot[] | null; weaponActions?: ShownAction[]}
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass;
     DialogV2: {confirm(options: Data): Promise<boolean | null>}}};
@@ -151,7 +152,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Foundry reads a counter's tooltip as HTML: the names in it are escaped, those on the button are not.
     for ( const {cap} of context.resources ) if ( cap ) Object.assign(cap, {tooltipName: escapeHTML(cap.name), tooltipBy: escapeHTML(cap.by)});
     this.#shown = {actions: new Map(context.groups.flatMap(group => (group.actions as unknown as ShownAction[])
-      .map(action => [shownKey((group as {actorUuid?: string}).actorUuid, action.id), action]))), conditions: context.conditions};
+      .flatMap(action => [action, ...(action.weaponActions ?? [])]).map(action => [shownKey((group as {actorUuid?: string}).actorUuid, action.id), action]))), conditions: context.conditions};
     // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
     const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
     this.#ends = concentration ? i18n.format("WILDPATH.CONCENTRATION.Ends", {name: concentration.name}) : null;
@@ -278,8 +279,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     if ( slot && reason ) return actionTip(said);
     const {ok, definition} = actionDefinitionFromAction(item as never, {actorSystem: host.system as never}) as {ok: boolean; definition?: unknown};
     const description = descriptionOf(item as Parameters<typeof descriptionOf>[0]);
-    // What an unidentified one does is not its player's to know.
-    if ( !ok || (!user?.isGM && (unidentifiedName(item) !== null)) ) return actionTip({...said, description});
+    // What an unidentified one does is not its player's to know, nor what a weapon action does with it.
+    const {weaponItem} = item as {weaponItem?: string};
+    const told = weaponItem ? host.items.get(weaponItem) : item;
+    if ( !ok || (!user?.isGM && (unidentifiedName(told) !== null)) ) return actionTip({...said, description});
     const asked = {definition, actorSystem: foundryActorSystemSnapshot(host as never), ...(choiceId ? {choices: {[choiceId]: {paymentOptionId: optionId}}} : {})};
     const lines = (actionLines as unknown as (options: Data) => Array<[string, string]>)({...asked,
       numbers: (castLevel: number | null) => actionNumbers(host, definition, item, {castLevel})});
@@ -348,7 +351,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const dips = rules.dipWeapons ? dipsNear(token as never) : [];
     // Mount: only while its first target is a creature it may ride.
     const mountable = mayMount(token as never, [...(globals.game.user?.targets ?? [])][0]?.document as never);
-    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
+    return [...COMMON_ACTION_IDS, ...weaponActionIds(actor, rules.weaponActions)].map(id => commonAction(actor, id, {localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
       riding: mountOf(token) !== null})).filter(action => action !== null);
   }
 

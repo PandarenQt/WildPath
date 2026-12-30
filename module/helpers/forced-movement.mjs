@@ -64,11 +64,12 @@ export function brokenConcentrationTargets(state) {
 }
 /**
  * Who a part an Action's roll gates acts on (a push, a fall): its failed saves (its successes, `on: "success"`), else
- * its hits, else (no roll at all: a Roper's Reel) its targets.
+ * its hits, else (no roll at all: a Roper's Reel) its targets. A save only those hit make (`save.onHit`) gates only a part
+ * that says `on`: any other is the hit's own (the Push mastery's beside it).
  */
 export function rolledTargets(state, definition, on) {
     const results = (state.results ?? {});
-    if (definition.save)
+    if (definition.save && (on || !(definition.save.onHit && definition.attack)))
         return outcomeTargets(state, definition, on ?? "failure");
     if (definition.attack)
         return (results.attackResolution?.hits ?? []).map(entry => entry.target);

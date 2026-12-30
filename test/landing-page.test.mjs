@@ -17,9 +17,9 @@ const documents = {
 };
 documents["JournalEntry.secret.JournalEntryPage.p"] = {documentName: "JournalEntryPage", name: "Page", testUserPermission: allows("OBSERVER"),
   parent: documents["JournalEntry.secret"]};
-const context = (user, {landing={}, party=[]}={}) => landingPageContext({user, party, players: [PLAYER],
+const context = (user, {landing={}, party=[], ...more}={}) => landingPageContext({user, party, players: [PLAYER],
   scene: {name: "Goblin ambush camp", navName: "Camp", flags: {wildpath: {landing: {enabled: true, ...landing}}}},
-  resolve: uuid => documents[uuid] ?? null, packVisible: pack => pack === "open", icon: type => type});
+  resolve: uuid => documents[uuid] ?? null, packVisible: pack => pack === "open", icon: type => type, ...more});
 
 test("only a Scene marked for it is a landing page", () => {
   assert.equal(landingOf(null), null);
@@ -48,6 +48,13 @@ test("the party: in sidebar order, its classes, and Hit Points only for the owne
     [["Ash", "Fighter 5 / Wizard 2", 25, true], ["Bryn", "", null, true], ["Cor", "", null, false]]);
   assert.deepEqual(context(GM, {party}).party.map(member => member.health?.value), [5, 5, 5]);
   assert.deepEqual(context(PLAYER, {party, landing: {party: false}}).party, []);
+});
+
+test("what an ally concentrates on shows to its owner and the GM only", () => {
+  const marker = {id: "m", img: "aura.svg", name: "Concentrating: Bless", flags: {wildpath: {conditionEffect: {concentration: {}}}}};
+  const party = [hero("Ash", "OWNER", {effects: [marker]}), hero("Bryn", "OBSERVER", {effects: [marker]})];
+  const shown = user => context(user, {party, concentrationsOf: () => [{markers: ["m"]}]}).party.map(({conditions}) => conditions.length);
+  assert.deepEqual([shown(PLAYER), shown(GM)], [[1, 0], [1, 1]]);
 });
 
 test("a player gets buttons only for what they may open; the GM sees which those are not", () => {

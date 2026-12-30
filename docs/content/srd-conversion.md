@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1160 automated, 155 manual, 232 features. Creatures: 383.
+Items: 1162 automated, 153 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -348,7 +348,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Crab | actors24 | Crab (3 items) | — |
 | Crawler Mucus | equipment24 | Crawler Mucus (automated) | — |
 | Create Food and Water | spells24 | Create Food and Water (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Create or Destroy Water | spells24 | Create or Destroy Water (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Create or Destroy Water | spells24 | Create or Destroy Water (automated) | area: it rains; filling a container and destroying water or fog are by hand |
 | Create Undead | spells24 | Create Undead (Animate Corpses) (automated), Create Undead (Reassert Control) (manual), Create Undead (Mentally Command) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Creation | spells24 | Creation (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Criminal | origins24 | Criminal (background) | — |
@@ -1052,13 +1052,13 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Octopus | actors24 | Octopus (5 items) | Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand |
 | Ogre | actors24 | Ogre (4 items) | — |
 | Ogre Zombie | actors24 | Ogre Zombie (3 items) | — |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
-| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
+| Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand |
 | Oil of Etherealness | equipment24 | Oil of Etherealness (automated) | — |
 | Oil of Sharpness | equipment24 | Oil of Sharpness (Apply Oil to Weapon) (automated), Oil of Sharpness (Apply Oil to Ammunition) (automated) | — |
 | Oil of Slipperiness | equipment24 | Oil of Slipperiness: Freedom of Movement (automated), Oil of Slipperiness: Grease (automated) | — |
@@ -1644,7 +1644,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Water (Pint) | equipment24 | Water (Pint) (gear) | — |
 | Water Breathing | spells24 | Water Breathing (automated) | effect: "Water Breathing" marks its creature (narrative) |
 | Water Elemental | actors24 | Water Elemental (6 items) | — |
-| Water Ring of Elemental Command | equipment24 | Water Ring of Elemental Command (gear), Water Ring of Elemental Command (Elemental Compulsion) (automated), Water Ring of Elemental Command: Create or Destroy Water (manual), Water Ring of Elemental Command: Ice Storm (automated), Water Ring of Elemental Command: Tsunami (automated), Water Ring of Elemental Command: Wall of Ice (automated), Water Ring of Elemental Command: Wall of Ice (Create Panels) (automated), Water Ring of Elemental Command: Water Walk (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost; area: what else its description says is by hand; concentration: nothing it sustains was converted; effect: "Water Walking" marks its creature (narrative) |
+| Water Ring of Elemental Command | equipment24 | Water Ring of Elemental Command (gear), Water Ring of Elemental Command (Elemental Compulsion) (automated), Water Ring of Elemental Command: Create or Destroy Water (automated), Water Ring of Elemental Command: Ice Storm (automated), Water Ring of Elemental Command: Tsunami (automated), Water Ring of Elemental Command: Wall of Ice (automated), Water Ring of Elemental Command: Wall of Ice (Create Panels) (automated), Water Ring of Elemental Command: Water Walk (automated) | area: it rains; filling a container and destroying water or fog are by hand; activation: 1 minute is not an action-economy cost; area: what else its description says is by hand; concentration: nothing it sustains was converted; effect: "Water Walking" marks its creature (narrative) |
 | Water Walk | spells24 | Water Walk (automated) | effect: "Water Walking" marks its creature (narrative) |
 | Water, fresh (Pint) | equipment24 | Water, fresh (Pint) (gear) | — |
 | Water, salt (Pint) | equipment24 | Water, salt (Pint) (gear) | "Consume" is passive or triggered (narrative): not automated |

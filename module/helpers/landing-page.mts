@@ -33,9 +33,10 @@ export function landingSceneChanges(scene: LandingScene | null, changes: Pick<La
 const opens = (document: LinkedDocument, user: User): boolean => !document.testUserPermission
   || (document.testUserPermission(user, "LIMITED") && (!document.parent || opens(document.parent, user)));
 
-export function landingPageContext({scene, party, user, players=[], resolve, packVisible=() => false, icon=() => "", conditions=[]}: {
+export function landingPageContext({scene, party, user, players=[], resolve, packVisible=() => false, icon=() => "", conditions=[], concentrationsOf=() => []}: {
   scene: LandingScene; party: LandingActor[]; user: User; players?: User[]; resolve(uuid: string): LinkedDocument | null;
-  packVisible?(pack: string): boolean; icon?(type: string): string; conditions?: Array<{id: string; name: string; img: string}>}) {
+  packVisible?(pack: string): boolean; icon?(type: string): string; conditions?: Array<{id: string; name: string; img: string}>;
+  concentrationsOf?(actor: LandingActor): ReadonlyArray<{markers: readonly string[]}>}) {
   const landing = landingOf(scene) ?? {};
   const isGM = user.isGM === true;
   return {
@@ -51,7 +52,9 @@ export function landingPageContext({scene, party, user, players=[], resolve, pac
       return {uuid: actor.uuid, name: actor.name, img: actor.img ?? null, opens: isGM || actor.testUserPermission(user, "LIMITED"),
         classes: [...actor.items].filter(item => item.type === "class").map(item => `${item.name} ${item.system?.levels ?? 1}`).join(" / "),
         health: (owned && (max > 0)) ? {value, max, percent: Math.round(Math.min(Math.max(value / max, 0), 1) * 100)} : null,
-        conditions: (activeEffectViews as (effects: Iterable<unknown>, conditions: unknown[]) => unknown[])(actor.effects ?? [], conditions)};
+        // What an ally concentrates on shows in the turn order alone, not here or in the party frame (owner, 2026-12-30).
+        conditions: (activeEffectViews as (effects: Iterable<unknown>, conditions: unknown[], options: object) => unknown[])(actor.effects ?? [], conditions,
+          {without: owned ? [] : concentrationsOf(actor).flatMap(({markers}) => markers)})};
     }),
     links: (landing.links ?? []).flatMap(uuid => {
       const document = resolve(uuid);

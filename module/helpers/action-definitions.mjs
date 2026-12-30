@@ -521,7 +521,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateArea(definition.area, errors, boundTokens(definition));
   if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
-  validateSave(definition.save, errors, definition.effects);
+  validateSave(definition.save, errors, definition.effects, definition.attack);
   validateCheck(definition.check, errors);
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
@@ -1221,7 +1221,9 @@ function withAttackOpenings(raw, item) {
   const isFree = opening => Boolean(opening.free && fits(opening.free));
   // A Loading weapon fires once per Action, so no free attack follows with the weapon just fired.
   const loading = isLoading(raw, item);
-  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length
+  // One attack at a creature near the first (Cleave) is no attack on everyone in an area (a weapon action's sweep).
+  const area = raw.targeting?.type === "area";
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && !(opening.near && area) && fits(opening.attack) && answering(opening).length
     && !(loading && isFree(opening) && (opening.weapon === "same")));
   const payable = cost => resolvePaymentOptions({cost, resources: economyResourcesFromActorResources(actor.system),
     action: {tags: actionTags(raw)}}).options.length > 0;
@@ -2666,10 +2668,10 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
 
 /**
  * A lasting area: `{duration: {unit: "round", value} | {unit: "turnStart" | "turnEnd", value?: turns}, concentration, oncePerTurn, elevation: {bottom, top},
- * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, turnOf?: "source", mover?: "anchor" | "creature", ticks?: {from?, to?},
+ * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, passes?: true, turnOf?: "source", mover?: "anchor" | "creature", ticks?: {from?, to?},
  * action?: ActionDefinition}], clock?: {at?: "turn.started" | "turn.ended", every?: {value, units}, ends?: ticks,
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
- * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
+ * surface?: <a kind of WILDPATH.SURFACES>, light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
@@ -2805,6 +2807,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // The damage a weapon dipped in it adds (foundry-v14-dip.mts); false for none.
   if ( (persistence.dip != null) && (persistence.dip !== false) && !(persistence.dip && (typeof persistence.dip === "string")) ) {
     fail(".dip", "A lasting area's dip is a damage type, or false.");
+  }
+  // What kind of surface it is, which others change where they reach it (helpers/surfaces.mts): it stays where it lies.
+  if ( persistence.surface != null ) {
+    if ( !persistence.surface || (typeof persistence.surface !== "string") ) fail(".surface", "A lasting area's surface is the id of a kind of surface.");
+    else if ( ((path === "area.persistence") && surrounds) || (persistence.blocks != null) ) fail(".surface", "Only a placed area without walls is a surface: not an emanation, one cast on an object, nor a wall that blocks.");
   }
   for ( const key of ["foundDC", "disarmDC"] ) if ( (persistence[key] != null) && !(Number.isInteger(persistence[key]) && (persistence[key] >= 0)) ) {
     fail(`.${key}`, `A lasting area's ${key} is a whole number, 0 or more.`);
@@ -3003,6 +3010,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     if ( (trigger?.per != null) && !(Number.isFinite(Number(trigger.per)) && (Number(trigger.per) > 0)) ) {
       fail(`.triggers.${index}.per`, "A trigger repeats once for every positive number of feet.");
     }
+    if ( (trigger?.passes != null) && (trigger.passes !== true) ) {
+      fail(`.triggers.${index}.passes`, "A trigger's passes is true (it stops no one walking in) or absent.");
+    }
     // Its own name, which a choice's keepEffect lists to keep or drop it (one of a glyph's effects).
     if ( (trigger?.id != null) && !((typeof trigger.id === "string") && trigger.id.trim()) ) {
       fail(`.triggers.${index}.id`, "A trigger's id is a non-empty string, which a choice's keepEffect names.");
@@ -3078,7 +3088,7 @@ function validateAttack(attack, errors) {
   }
 }
 
-function validateSave(save, errors, effects=[]) {
+function validateSave(save, errors, effects=[], attack=null) {
   // An affliction's save says what no save of the Action's own fills in (landedEffects).
   effects.forEach((effect, index) => {
     const fight = effect?.metadata?.affliction?.fight;
@@ -3088,6 +3098,10 @@ function validateSave(save, errors, effects=[]) {
     }
   });
   if ( !save ) return;
+  // Only the creatures the Action's attack hits save.
+  if ( (save.onHit != null) && ((typeof save.onHit !== "boolean") || (save.onHit && !attack)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.onHit", "save.onHit is true or false, on an Action with an attack."));
+  }
   // Each target's ability or skill check in place of a save (`save.check`): the save's own parts have no place beside it.
   if ( save.check != null ) {
     const known = pick => Object.hasOwn(WILDPATH.SKILLS, pick) || Object.hasOwn(WILDPATH.ABILITIES, pick);

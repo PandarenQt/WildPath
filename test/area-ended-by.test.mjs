@@ -179,7 +179,7 @@ test("the converter reads a strong wind dispersing an area and a damage type bur
       {name: "wind", text: "The mist stays for the duration or until a strong wind (such as @UUID[Compendium.x.Item.y]{Gust of Wind}) disperses it.",
         expected: [{actions: {tagsAny: ["wind"]}}]},
       {name: "burns", text: "Every 5-foot square of silk exposed to fire burns away in 2 rounds, dealing 1d6 Fire damage to any creature that "
-        + "starts its turn in the fire.", expected: [{actions: {tagsAny: ["damage:fire"]}, fields: "reached", leaves: {duration: {unit: "round", value: 2},
+        + "starts its turn in the fire.", expected: [{actions: {tagsAny: ["damage:fire"]}, fields: "reached", leaves: {surface: "fire", duration: {unit: "round", value: 2},
         triggers: [{on: ["turn.started"], action: {schemaVersion: 1, id: "action:nest:fire", label: "Nest", costs: {allOf: []}, tags: ["spell"],
           damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", provenance: "spell-base"}]}}]}}]}],
     misses: [

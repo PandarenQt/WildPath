@@ -290,7 +290,8 @@ function normalizeConditionEffects(effects) {
 
 function normalizeConditionEffect(effect) {
   if ( !effect || typeof effect !== "object" ) return null;
-  if ( effect.disabled === true ) return null;
+  // Suppressed: its creature is immune to it for now (Burning while Wet).
+  if ( (effect.disabled === true) || (effect.isSuppressed === true) ) return null;
   const conditionId = effect.system?.type ?? effect.conditionId ?? effect.typeId ?? null;
   if ( effect.type && effect.type !== "condition" && !conditionId ) return null;
   if ( !conditionId ) return null;

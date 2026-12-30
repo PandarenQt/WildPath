@@ -11,6 +11,7 @@ import { barredUnprepared, switchedOffReason } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
+import { isWeaponActionPool } from "./weapon-actions.mjs";
 import { WILDPATH } from "../config.mjs";
 /** The Actor's own name of each built-in economy resource (`economy.bonus-action`: `bonus`), as its caps name it. */
 const CAP_IDS = Object.fromEntries(Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID).map(([own, id]) => [id, own]));
@@ -183,6 +184,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     const byRef = new Map(bar.actions.map(action => [action.ref, action]));
     const items = new Map([...(actor.items ?? [])].map(item => [item.id, item]));
     const commonById = new Map(common.map(action => [action.id, action]));
+    // A weapon action (`weaponItem`) stands beside its weapon's own, not among the common actions.
+    const weaponOf = (action) => commonById.get(action.id ?? "")?.weaponItem ?? null;
     // A magic item's Action needs its item equipped and, when it needs attunement, attuned (as the authority checks).
     const sourceItem = (action) => items.get(String(items.get(action.id ?? "")?.flags?.wildpath?.grantedBy ?? ""));
     const attunementAsked = (action) => items.get(action.id ?? "")?.system?.definition?.attunement;
@@ -343,6 +346,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const cost = enabled ? spendsOf(action) : [];
         // A spell with a slot to choose, while usable.
         const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost, unpaid) : null;
+        const weaponActions = itemReady(action) ? commonActions.filter(entry => action.id && (weaponOf(entry) === action.id)).map(view(groupId)) : [];
         return { id: action.id, label: action.label,
             img: action.img ?? "icons/svg/sword.svg", enabled,
             disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
@@ -351,7 +355,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             odds: oddsView(odds[action.id ?? ""] ?? []),
             // What it spends, its cheapest slot included (idList).
             spends: idList([...cost, ...(controller ? [] : (slot?.cheapest ?? []))]),
-            costs: idList(costsOf(action, cost)),
+            // Choosing a counter shows the weapon with any of its weapon actions that spends it.
+            costs: [...new Set([idList(costsOf(action, cost)), ...weaponActions.map(({ costs }) => costs)].join(" ").split(" ").filter(Boolean))].join(" "),
+            ...(weaponActions.length ? { weaponActions } : {}),
             takes: takesView(takes(action, cost, enabled)),
             // The counters it can't be used for want of; a vehicle's own aren't shown.
             lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
@@ -369,6 +375,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         odds: null, spends: "", costs: "", policy: policyView(item) }));
     // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
     const commonActions = common.length ? viewModel({ actor, actions: common }).actions : [];
+    const ownGroup = commonActions.filter(action => !weaponOf(action));
     // What lowers a counter, by name where its creature can tell.
     const capView = (resource) => {
         const by = capNames(actor, resource.source?.slug ?? resource.id);
@@ -400,7 +407,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                 const level = SLOT_POOL.exec(resource.id)?.[1];
                 return level ? [{ ...resource, level }] : [];
             }),
-            pools: resources.filter(({ id }) => !ofTurn(id) && !SLOT_POOL.test(id))
+            pools: resources.filter(({ id }) => !ofTurn(id) && !SLOT_POOL.test(id) && !isWeaponActionPool(id))
         },
         groups: [...[...bar.groups.map(group => group.id), ...EXTRA_GROUPS].flatMap(groupId => {
                 // An unprepared spell is not on the bar (Baldur's Gate 3) unless it can be cast so (Ritual Adept); the sheet prepares it.
@@ -412,7 +419,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                 const views = [...actions.map(view(groupId)), ...((groupId === "reaction") ? settings : [])];
                 return views.length ? [{ id: groupId, label, actions: views }] : [];
             }),
-            ...(commonActions.length ? [{ id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common")) }] : [])],
+            ...(ownGroup.length ? [{ id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: ownGroup.map(view("common")) }] : [])],
         conditions: activeEffectViews(actor.effects ?? [], conditions, { without })
     };
 }
@@ -426,7 +433,7 @@ export function actionUnavailableReason({ actor, action, controller = null, loca
     const id = String(action.id ?? "");
     const owned = [...(actor.items ?? [])].some(item => item.id === id);
     const context = actionBarContext({ actor, controller, localize, common: owned ? [] : [{ ...action, id }], targetInRange, place });
-    const entry = context.groups.flatMap(group => group.actions).find(view => view.id === id);
+    const entry = context.groups.flatMap(group => group.actions.flatMap(view => [view, ...(view.weaponActions ?? [])])).find(view => view.id === id);
     return (entry && !entry.enabled) ? (entry.reason ?? null) : null;
 }
 /** The creatures this client's user makes knock out whom their melee attacks drop, by uuid; for the session, off at first. */

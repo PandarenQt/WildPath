@@ -17,7 +17,8 @@
 - Fixed: spells whose effect the GM carries out by hand, such as Passwall, now have their range.
 - Fixed: a button no longer repeats its name as its cost, such as "Paladin's Smite (Paladin's Smite)".
 - Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
-- Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
+- Lucky and other features that give your own rolls Advantage, or attacks on you Disadvantage, ask less: by default only when they would cancel Disadvantage on your roll, or Advantage on a roll against you. Click the toggle beside the feature on the action bar for saving throws only, when it matters (as before), every time, without asking, or never. One you had set yourself keeps its setting.
+- The landing page no longer shows players which spell another player's character concentrates on. The turn order still does.
 - New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
 - Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
 - After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.
@@ -25,12 +26,15 @@
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
 - New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
+- New world setting, off by default, as in Baldur's Gate 3: weapon actions. Each weapon you are proficient with has a few extra attacks beside it on the action bar, such as a cut that bleeds, a blow that knocks Prone or a shot that pins, each once per Short Rest. The GM can give them to monsters too.
+- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. The GM can paint surfaces on the map with a new tool in the Token controls.
+- Create or Destroy Water places its rain on the map and puts out burning creatures in it. A flask of Oil poured on the ground deals its Fire damage only once something lights it, then burns for 2 rounds.
 - New world setting, off by default, as in Baldur's Gate 3: a Long Rest uses camp supplies, a set number for each character. A day's food counts 10, and the GM can give other gear a value on its sheet. With too few, the rest is partial: Hit Points, spell slots and other resources come back up to half.
 - New world setting, off by default, as in Baldur's Gate 3: Help on an ally at 0 Hit Points gets it up with 1 Hit Point.
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.
 - Features used just before a d20, such as Restore Balance or Lucky, are now offered for checks and saves rolled from the character sheet too, not only on rolls an Action makes.
-- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
+- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar.
 - A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
 - Fixed: an attack or a check that a reaction lowered after its roll, such as with Cutting Words, says on its own card what it was lowered to.
@@ -38,6 +42,7 @@
 - Fixed: an ally you clicked to help or heal no longer stays your target, so your next attack doesn't strike it.
 - Landing a jump in Difficult Terrain says what its Acrobatics check is for. A Baldur's Gate 3 jump of 10 feet is no longer refused for a creature that can't jump that far standing.
 - Fixed: a question asked before someone else's roll closes once its 2 minutes are over.
+- Fixed: Burning or Bleeding no longer deals damage to a creature that is immune to that condition for now, such as one an aura protects.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
 - An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.
@@ -200,6 +205,7 @@
 
 **For homebrew**
 
+- A lasting area can be a kind of surface (Surface in the Action builder); with only that, it gets the kind's rules. A module can add kinds and what changes them: `CONFIG.WILDPATH.SURFACES` and `CONFIG.WILDPATH.SURFACE_CHANGES`.
 - When an Action reaches a lasting area, the area can lose one layer at a time, end only by enough damage, or grow instead of ending. An Action can leave the area around its creature where it is, and an Emanation can stay where it is cast. These are set in the Advanced box.
 - Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.
 - Rule rows and the window for a place's rules refuse a Trigger whose Action is broken, such as damage without a type, and say what is wrong.

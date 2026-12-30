@@ -12,6 +12,7 @@ import {crowdedConcentrations} from "../adapters/foundry-v14-concentration.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
+import {weaponActionGrants, weaponActionsSetting} from "../helpers/weapon-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
@@ -44,7 +45,7 @@ import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
 import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
-import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic}
+import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic, weaponUsed}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
 import {owedLevels, owedSettled} from "../helpers/owed-levels.mjs";
@@ -338,6 +339,8 @@ export default class WildPathActor extends Actor {
     const health = foundry.utils.getProperty(changed, "system.resources.health.value");
     if ( (options.wildpath?.healthChange > 0) && (health > options.wildpath.healthChange) && (userId === game.user.id)
       && !options.wildpath.notHealing && !options.wildpath.rollback && !options.wildpath.endsAfterCommit ) void this.endHealedEffects();
+    // A weapon proficiency gained or lost gives or takes its weapon actions' uses.
+    if ( changed.system?.training && (userId === game.user.id) && (weaponActionsSetting(game.settings) !== "off") ) void this.syncItemRecords({prune: true});
   }
 
   /** End its effects that last until it regains Hit Points (`healed`); one narrowed to some Actions waits for such an Action. */
@@ -373,7 +376,8 @@ export default class WildPathActor extends Actor {
    * @param {string[]} [options.tags]    Tags of what is being rolled (attack type, Action tags).
    * @returns {WildPathStatistic}
    */
-  getStatistic(domain, {item=null, tags=[], auras=false, context={}}={}) {
+  getStatistic(domain, {item: used=null, tags=[], auras=false, context={}}={}) {
+    const item = weaponUsed(this, used);
     const domains = [domain].flat().filter(Boolean).map(String);
     const modifiers = [];
     // What a rule's predicate and value see: the roll's tags (attack type, the Action's tags), the creature's
@@ -841,7 +845,10 @@ export default class WildPathActor extends Actor {
     // one pool, not three: identical grants (the same rule id for the same pool) count once, the largest of them.
     const largest = new Map();
     // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
-    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], ruleContext(this));
+    // And its weapon actions' uses (the `weaponActions` world setting), which no Item of it names.
+    const {game} = globalThis;
+    const weaponUses = {ruleElements: weaponActionGrants(this, weaponActionsSetting(game?.settings), key => game?.i18n?.localize(key) ?? key), source: null};
+    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions, weaponUses], ruleContext(this));
     const keyOf = grant => (grant.ruleId ? `${grant.ruleId}:${grant.id}` : grant);
     for ( const grant of grants ) {
       const held = largest.get(keyOf(grant));
@@ -1809,6 +1816,11 @@ export default class WildPathActor extends Actor {
       {messageMode: "gm"});
     }
     await this.updatePools(values, updates);
+    // A weapon action's use kept for a weapon since gone is back, so its pool goes too (weaponActionGrants).
+    if ( weaponActionsSetting(globalThis.game?.settings) !== "off" ) {
+      void this.syncItemRecords({prune: true});
+      await this.recordsSettled();
+    }
     if ( wakes ) await this.toggleCondition("unconscious", {levels: -1});
     // 2024 Portent: a Diviner rolls its foretelling dice anew (loaded here: the adapter reaches the Scene's senses).
     if ( long && this.items?.some?.(item => item.flags?.wildpath?.portentDice) ) {
@@ -2018,7 +2030,8 @@ function ruleContext(actor, more={}) {
 }
 
 /** The acting Item's own rules, as one more owner (or none), for a reading of its own Action. */
-function actingOwners(item, actor) {
+function actingOwners(used, actor) {
+  const item = weaponUsed(actor, used);
   return (item?.system?.ruleElements?.length && !sourceSuppressed(item, actor))
     ? [{ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")}] : [];
 }

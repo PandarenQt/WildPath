@@ -24,6 +24,7 @@ import {registerRollRequests} from "./module/applications/roll-request.mjs";
 import {registerEncounters} from "./module/applications/encounters.mjs";
 import {registerJourney} from "./module/applications/journey.mjs";
 import {registerPlaceObject} from "./module/applications/place-object.mjs";
+import {registerPaintSurface} from "./module/applications/paint-surface.mjs";
 import {registerShareCoins} from "./module/applications/share-coins.mjs";
 import {registerChases} from "./module/applications/chases.mjs";
 import {registerBastions} from "./module/applications/bastions.mjs";
@@ -163,6 +164,7 @@ Hooks.once("init", () => {
   registerJourney();
   registerShareCoins();
   registerPlaceObject();
+  registerPaintSurface();
   registerChases();
   registerBastions();
 
@@ -281,6 +283,16 @@ Hooks.once("init", () => {
 
   // Baldur's Gate 3 rule (B3, off by default): Dip, a Bonus Action, coats a weapon in fire or poison near by.
   setting("dipWeapons", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (B3, off by default): more attacks by weapon, each once per Short Rest (helpers/weapon-actions.mts).
+  // Their uses are stored pools, so a change gives or takes them; a creature so changed redraws its bar and sheet.
+  setting("weaponActions", {type: String, default: "off", choices: {off: "WILDPATH.SETTINGS.WeaponActions.Off",
+    characters: "WILDPATH.SETTINGS.WeaponActions.Characters", all: "WILDPATH.SETTINGS.WeaponActions.All"},
+  onChange: syncWeaponActions});
+
+  // Baldur's Gate 3 rule (B3, off by default): surfaces that fire, cold, lightning and water change (helpers/surfaces.mts). Its
+  // GM tool comes and goes with it.
+  setting("surfaces", {type: Boolean, default: false, onChange: () => void globalThis.ui?.controls?.render?.({reset: true})});
 
   // Baldur's Gate 3 rule (B3, 0: off): the camp supplies each character needs for a Long Rest, or it is a partial one.
   setting("campSupplies", {type: Number, default: 0, range: {min: 0, max: 40, step: 5}});
@@ -417,6 +429,11 @@ Hooks.once("init", () => {
 /*  Multiplayer Resolution Socket                */
 /* -------------------------------------------- */
 
+/** Stores and drops the uses of every creature's weapon actions, on the active GM's client. */
+function syncWeaponActions() {
+  if ( game.users.activeGM?.isSelf ) for ( const actor of game.actors ) void actor.syncItemRecords({prune: true});
+}
+
 Hooks.once("ready", async () => {
   const contentStamp = game.settings.get("wildpath", "contentStamp");
   const firstStart = isNewWorld(game);
@@ -448,6 +465,8 @@ Hooks.once("ready", async () => {
   registerGuideMenu();
   await announceStale(game, contentStamp, {fromUuid, ChatMessage});
   if ( firstStart ) await welcome();
+  // A module turned on since may have added its own.
+  if ( game.settings.get("wildpath", "weaponActions") !== "off" ) syncWeaponActions();
 });
 
 /* -------------------------------------------- */

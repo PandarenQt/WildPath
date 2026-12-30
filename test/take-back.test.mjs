@@ -5,8 +5,10 @@ import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {createTakeBack, leftInPlace} from "../module/adapters/foundry-v14-take-back.mjs";
 import {buildFoundryActionUseIntent, endEffectsOnTargets, foundryActionIntentToStagedOptions, markCasterConcentration, recordSlotSpell} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {actionItem, actorSystem, completed, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeClients, setGlobal, targetActorSystem} from "./fixtures/action-runtime.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const set = (target, path, value) => {
   const keys = path.split(".");
@@ -73,7 +75,7 @@ const HEAL = {...JAB, id: "heal", label: "Heal", damage: [], healing: [{id: "hea
 const counted = (definition, count) => ({...definition, targeting: {...definition.targeting, count}});
 
 /** A caster, a goblin the blast kills and an ally with Temporary Hit Points; Actions run by player-a, resolved on gm-a. */
-function table(t) {
+function table(t, {player: rolling={}}={}) {
   const scene = fakeScene(new FakeSquareGrid());
   const caster = liveActor("caster", {system: actorSystem({pools: [{id: "spell-slot.3", label: "Slot", value: 2, max: 2}]})});
   caster.system.resources.health = {value: 20, max: 20};
@@ -102,7 +104,7 @@ function table(t) {
       await recordSlotSpell(event, {game: {combats: [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actorId: caster.id, actor: caster}]}]}});
       await markCasterConcentration(event, {game});
       return after(event);
-    }}});
+    }}, player: rolling});
   const intentOf = (definition, targets) => buildFoundryActionUseIntent({actor: caster, action: actionItem(counted(definition, targets.length), caster),
     game: {user: {targets: new Set(targets.map(actor => ({document: actor.tokens[0]})))}}}).intent;
   const use = async (definition, targets) => (await completed({player, gm}, intentOf(definition, targets))).resolutionId;
@@ -115,7 +117,7 @@ function table(t) {
     const run = await gm.resolveAuthorityAction({resolutionId, resolved});
     assert.equal(run.state?.status, "completed", JSON.stringify(run).slice(0, 400));
   };
-  return {gm, player, caster, goblin, ally, documents, combats, takeBack, notices, startOnAlly, use, setActive: value => { active = value; }, setAfter: run => { after = run; }};
+  return {gm, player, game, caster, goblin, ally, documents, combats, takeBack, notices, startOnAlly, use, setActive: value => { active = value; }, setAfter: run => { after = run; }};
 }
 const facts = actor => ({system: structuredClone(actor.system), effects: actor.effects.map(effect => effect.toObject()), flags: structuredClone(actor.flags.wildpath ?? {})});
 const kinds = actor => actor.effects.map(effect => effect.system.type).sort();
@@ -140,6 +142,26 @@ test("the newest Action is taken back: slot, Action, Hit Points, Temporary Hit P
   assert.equal(takeBack.offers(id), false);
   assert.deepEqual(await takeBack.take(id), {ok: false, code: "NotNewest"}, "once");
   assert.equal(caster.system.pools[0].value, 2);
+});
+
+test("a weapon action's use is spent on a hit and on a miss, not with no target, and comes back when it is taken back", async t => {
+  for ( const natural of [15, 2] ) {
+    const {gm, player, game, caster, goblin, takeBack} = table(t, {player: {rollProviders: [createTestRollProvider({queue: [{natural, total: natural}, {total: 5}]})]}});
+    game.settings = {get: (_scope, key) => ((key === "weaponActions") ? "characters" : null)};
+    caster.system.pools = [{id: "weapon-action.gap", label: "Gap", value: 1, max: 1}];
+    const rapier = {...srdItem("rapier-phb"), id: "rapier", uuid: `${caster.uuid}.Item.rapier`, effects: [], actor: caster};
+    caster.items = Object.assign([rapier], {get: id => ((id === "rapier") ? rapier : undefined)});
+    const intent = targets => buildFoundryActionUseIntent({actor: caster, action: {id: "common-weapon:gap:rapier", uuid: "common:weapon:gap:rapier"},
+      game: {user: {targets: new Set(targets.map(({tokens: [document]}) => ({document})))}}}).intent;
+    const now = () => [caster.system.pools[0].value, caster.system.resources.action.value, goblin.effects.length];
+    await player.declareActionIntent(intent([]));
+    assert.deepEqual(now(), [1, 1, 0], "nobody attacked");
+    const {resolutionId} = await completed({player, gm}, intent([goblin]));
+    assert.deepEqual(now().slice(0, 2), [0, 0], `rolled ${natural}`);
+    assert.equal(goblin.effects.some(effect => effect.toObject().name.includes("GuardOpen")), natural === 15);
+    assert.equal((await takeBack.take(resolutionId)).ok, true);
+    assert.deepEqual(now(), [1, 1, 0]);
+  }
 });
 
 test("the turn note of a spell cast with a slot goes with it, so the spell can be cast again", async t => {
@@ -404,6 +426,7 @@ test("the runtime keeps the newest Action and draws its button", () => {
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /createMultiplayerActionCoordinator\(\{\s+takeBack,/u);
   assert.match(runtime, /takeBack\.onRender\(message, html\)/u);
+  assert.match(runtime, /reach: event => takeBack\.follow\(\(\) => areas\.reach\(event\), "area"\)/u, "the surfaces it changed are listed");
   for ( const step of ["falling.onEffectCreated", "falling.onFlightEnded", "automation.onEffectCreated", "automation.onEffectDeleted"] ) {
     assert.ok(runtime.includes(`takeBack.follow(() => ${step}(`), `${step} runs as part of the Action that caused it`);
   }

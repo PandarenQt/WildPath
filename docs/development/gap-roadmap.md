@@ -144,7 +144,7 @@ Each is small, and each changes every turn at the table.
    - lightning electrifies water;
    - fire melts ice, and turns water into steam.
 
-   Lasting areas exist; the table of reactions is new.
+   Done (2026-12-30) as B3's Surfaces. Oil burns rather than explodes.
 
 ### B3. BG3's own rules, as world settings (maintainer decides)
 
@@ -160,8 +160,10 @@ default:
     and deals 1d4 to 1d10 Poison unless a save (DC 11 to 19) avoids it. Water washes a coating off. Done (2026-12-30): the `dipWeapons` world
     setting, off by default, with 1d4 for either and no save.
 - **Surfaces** with BG3's reactions. A spell ignites, melts, freezes, douses or electrifies what lies there; B2.4's table by
-  damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it.
-  - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility.
+  damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it. Done
+  (2026-12-30): the `surfaces` world setting, off by default (areas.md, "Surfaces"), but for the half distance: entering is enough.
+  - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility. Done, for
+    3 rounds after leaving the water; ending sleep and invisibility is not.
   - **Burning:** 1d4 Fire at the start of its creature's turn (WildPath's own Burning is the same).
 - **Help** (an Action) gets a downed ally back up with 1 Hit Point, and ends Prone, Burning, sleep, Web and other
   restraints. Done (2026-12-30): the `helpRevives` world setting, off by default.
@@ -171,7 +173,8 @@ default:
 - **Karmic dice:** digital rolls nudged after a streak of failures or successes. BG3's only ever favour the roller, nudge the
   saves a creature forces, and draw damage toward the average. Not built.
 - **Weapon actions** (Lacerate, Topple, Cleave...), once per short rest with a weapon the creature is proficient
-  with: optional content, beside Weapon Mastery.
+  with: optional content, beside Weapon Mastery. Done (2026-12-30): the `weaponActions` world setting, off by default, for
+  characters or for every creature; 11 of our own by weapon kind and damage type (`WILDPATH.WEAPON_ACTIONS`).
 - **Camp supplies** to take a long rest: 40 for the party (80 on Tactician). With fewer it is a partial rest, which brings
   Hit Points, spell slots and class resources up to half their maximum, rounded down, and gives no Short Rests back.
   Done (2026-12-30): the `campSupplies` world setting, a number for each character, 0 (off) by default.

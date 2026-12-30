@@ -2,6 +2,7 @@ import { actionBarContext, idList, knocksOut, knownDefensesLines, toggleKnockOut
 import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction, commonActionRules } from "../helpers/common-actions.mjs";
+import { weaponActionIds } from "../helpers/weapon-actions.mjs";
 import { asksBeforeRolls, REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { chooseRollAsk } from "./roll-ask.mjs";
 import { dipsNear } from "../adapters/foundry-v14-dip.mjs";
@@ -113,7 +114,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             if (cap)
                 Object.assign(cap, { tooltipName: escapeHTML(cap.name), tooltipBy: escapeHTML(cap.by) });
         this.#shown = { actions: new Map(context.groups.flatMap(group => group.actions
-                .map(action => [shownKey(group.actorUuid, action.id), action]))), conditions: context.conditions };
+                .flatMap(action => [action, ...(action.weaponActions ?? [])]).map(action => [shownKey(group.actorUuid, action.id), action]))), conditions: context.conditions };
         // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
         const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
         this.#ends = concentration ? i18n.format("WILDPATH.CONCENTRATION.Ends", { name: concentration.name }) : null;
@@ -244,8 +245,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             return actionTip(said);
         const { ok, definition } = actionDefinitionFromAction(item, { actorSystem: host.system });
         const description = descriptionOf(item);
-        // What an unidentified one does is not its player's to know.
-        if (!ok || (!user?.isGM && (unidentifiedName(item) !== null)))
+        // What an unidentified one does is not its player's to know, nor what a weapon action does with it.
+        const { weaponItem } = item;
+        const told = weaponItem ? host.items.get(weaponItem) : item;
+        if (!ok || (!user?.isGM && (unidentifiedName(told) !== null)))
             return actionTip({ ...said, description });
         const asked = { definition, actorSystem: foundryActorSystemSnapshot(host), ...(choiceId ? { choices: { [choiceId]: { paymentOptionId: optionId } } } : {}) };
         const lines = actionLines({ ...asked,
@@ -312,7 +315,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const dips = rules.dipWeapons ? dipsNear(token) : [];
         // Mount: only while its first target is a creature it may ride.
         const mountable = mayMount(token, [...(globals.game.user?.targets ?? [])][0]?.document);
-        return COMMON_ACTION_IDS.map(id => commonAction(actor, id, { localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
+        return [...COMMON_ACTION_IDS, ...weaponActionIds(actor, rules.weaponActions)].map(id => commonAction(actor, id, { localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
             riding: mountOf(token) !== null })).filter(action => action !== null);
     }
     /** The shown creature's Token on the canvas: the controlled one, else its first. */

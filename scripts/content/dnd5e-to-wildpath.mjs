@@ -5885,13 +5885,22 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated") && !note.startsWith("concentration: nothing")),
         ...shedding.notes);
     }
+    // Rain (Create Water): the ground of its area is a surface of water, and creatures in it stop burning.
+    const rain = ((activity.type === "utility") && RAINS_DOWN.test(plainText(document))) ? targetingOf({activity, system, notes: [], level, scales}) : null;
+    if ( rain?.area ) {
+      const configuration = rain.areaPerLevel ? withSlotEffects(definition.configuration ?? [], levelScaling("spell-slot", level, [], {areaPerLevel: rain.areaPerLevel}))
+        : definition.configuration;
+      definition = {...definition, targeting: rain.targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+        area: {...rain.area, persistence: {surface: "water"}}, ends: {statuses: ["burning"]}, ...(configuration?.length ? {configuration} : {})};
+      notes.splice(0, notes.length, ...notes.map(note => (note.startsWith("not automated (utility") ? "area: it rains; filling a container and destroying water or fog are by hand" : note)));
+    }
     // An area that keeps acting while it lasts (Moonbeam, Web, Cloudkill): a lasting area whose trigger repeats it.
     const sustained = concentrationArea({document, definition, held: heldTurn, convert});
     if ( sustained ) {
       definition = sustained;
       notes.push("area: moving the creatures it holds along with it is by hand");
     }
-    const lasting = shedding ? null : lastingArea({document, system, activity, repeat, repeats, stages, ended: exploding, definition: (placed?.targeting?.type === "area")
+    const lasting = (shedding || rain?.area) ? null : lastingArea({document, system, activity, repeat, repeats, stages, ended: exploding, definition: (placed?.targeting?.type === "area")
       ? {...definition, targeting: placed.targeting, area: placed.area, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
       : written ? {...definition, targeting: {type: "area"}, area: written, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
         : definition});
@@ -6044,6 +6053,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, area: {...definition.area, persistence: {...definition.area.persistence, endsWhenReached}}};
       if ( endsWhenReached.some(entry => entry.leaves) ) notes.splice(0, notes.length, ...notes.filter(note => note !== "damage: what its text deals apart from the save is by hand"));
     }
+    // An area of ice or webs is a surface of them, with its own rules (`surfaces`: helpers/surfaces.mts).
+    const ground = definition.area?.persistence;
+    const surface = ground?.difficultTerrain?.types?.find(type => SURFACE_TERRAIN.includes(type));
+    if ( surface && (definition.area.shape !== "emanation") && !ground.blocks && !ground.onObject ) {
+      definition = {...definition, area: {...definition.area, persistence: {...ground, surface}}};
+    }
     // A spell's level, for what ends spells by level (Dispel Magic); a slot cast at a higher one says so when used. And
     // the class spell lists it is on (`spellLists`: who may read its Spell Scroll).
     // A spell done by hand still says how far it reaches (Passwall at a Prismatic Wall's layer).
@@ -6084,6 +6099,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ...(/\bdon['’]t sleep\b/iu.test(plainText(document)) ? ["sleep"] : []),
       // A strong wind, which disperses a cloud that names it (areaEndings): "The gust disperses gas or vapor" (Gust of Wind).
       ...(WIND_SOURCE.test(plainText(document)) ? ["wind"] : []),
+      // Rain or sleet, which puts out burning ground: "exposed flames in the area are doused" (Sleet Storm).
+      ...(DOUSES.test(plainText(document)) ? ["water"] : []),
       ...(definition.damage ?? []).map(component => component.damageType).filter(Boolean).map(type => `damage:${type}`)])]};
     // An ability reading a creature's thoughts that is not a spell (a spell is its school's: Divination), which a mind
     // shielded from such reading ignores (Telepathic Shroud's Unaffected). Read from its activity's own paragraph, so an
@@ -10782,6 +10799,12 @@ export function lastingArea({document, system, definition, activity=null, repeat
 
 /** "The gust disperses gas or vapor": an Action that is a strong wind, tagged `wind`. */
 const WIND_SOURCE = /\bdisperses gas\b/iu;
+/** "exposed flames in the area are doused", "extinguishing exposed flames there": an Action tagged `water`. */
+const DOUSES = /\b(?:extinguish\w* exposed flames|exposed flames\b[^.]*\bdoused)\b/iu;
+/** "the water falls as rain in a 30-foot Cube within range, extinguishing exposed flames there" (Create Water). */
+const RAINS_DOWN = /\bwater falls as rain in an? \d+-foot \w+ within range, extinguishing exposed flames\b/iu;
+/** The kinds of Difficult Terrain that are a kind of surface too. */
+const SURFACE_TERRAIN = ["ice", "web"];
 
 /**
  * "magically reads the surface thoughts of one creature", "learns what is most on the target's mind": an ability reading
@@ -10813,7 +10836,7 @@ export function areaEndings(raw, definition, {spell=true, label=definition.label
   const destroyer = SPELL_DESTROYS.exec(text)?.[1];
   const endsWhenReached = [...(destroyer ? [{actions: {tagsAny: [`spell:${slugify(destroyer)}`]}}] : []), ...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
     ...((burns && DAMAGE_TYPES.includes(exposed) && DAMAGE_TYPES.includes(dealt)) ? [{actions: {tagsAny: [`damage:${exposed}`]}, fields: "reached",
-      leaves: {duration: {unit: "round", value: Number(burns[2])}, triggers: [{on: ["turn.started"], action: {schemaVersion: 1,
+      leaves: {...((dealt === "fire") ? {surface: "fire"} : {}), duration: {unit: "round", value: Number(burns[2])}, triggers: [{on: ["turn.started"], action: {schemaVersion: 1,
         id: `${definition.id}:${exposed}`, label, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
         damage: [{id: "damage-1", expression: dice(Number(burns[3]), Number(burns[4])), damageType: dealt, provenance: spell ? "spell-base" : "additional"}]}}]}}] : [])];
   return endsWhenReached.length ? endsWhenReached : null;
@@ -17702,6 +17725,24 @@ const DROPS_HELD = /\bsaving throw or drop whatever it is holding\b/iu;
  */
 const HEATED_OBJECT = /\bmust succeed on an? (\w+) saving throw or drop the object if it can\. If it doesn[’']t drop the object, it has Disadvantage on attack rolls and ability checks until the start of your next turn\b/iu;
 const LIT_AREA = /\bIf lit\b[^.]*\bdeals \d+ \w+ damage to any creature that enters\b/iu;
+/**
+ * "If lit, the oil burns until the end of the turn 2 rounds from when the oil was lit (or 12 seconds) and deals 5 Fire damage
+ * to any creature that enters the area or ends its turn there" (Oil's Douse Space): for how long, and what it deals.
+ */
+const LIT_OIL = /\bIf lit, the oil burns until the end of the turn (\d+) rounds from\b[^.]*\bdeals (\d+) Fire damage to any creature that enters the area or ends its turn there\b/iu;
+/**
+ * Its Action: it pours a surface of oil, there until it is lit by an Action dealing Fire damage; that burns for its rounds,
+ * dealing its damage once a turn. shortcut: lit by anything else (a torch held to it) is by hand; upgrade with a Light Action.
+ */
+function pouredOil(definition, text, label) {
+  const lit = (definition.targeting?.type === "area") ? LIT_OIL.exec(text) : null;
+  if ( !lit ) return null;
+  const {damage: _damage, ...poured} = definition;
+  return {...poured, area: {...definition.area, height: {value: 0, unit: "ft"}, persistence: {surface: "oil", endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}, fields: "reached",
+    leaves: {surface: "fire", duration: {unit: "round", value: Number(lit[1])}, triggers: [{on: ["area.entered", "turn.ended"], action: {schemaVersion: 1,
+      id: `${definition.id}:lit`, label, costs: {allOf: []},
+      damage: [{id: "damage-1", expression: {type: "constant", value: Number(lit[2])}, damageType: "fire", provenance: "additional"}]}}]}}]}}};
+}
 function heatedObject(definition, document, ownText, fixed, notes) {
   const said = definition.save ? null : HEATED_OBJECT.exec(plainText(ownText));
   const ability = ABILITY_NAMES[said?.[1].toLowerCase()];
@@ -18800,8 +18841,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const heated = (activity.type === "damage") ? heatedObject(definition, document, ownText, spellDC ?? creature?.spellDC, notes) : null;
   if ( heated ) Object.assign(definition, heated);
   // "If lit, the oil burns ... and deals 5 Fire damage to any creature that enters the area or ends its turn there" (Oil's
-  // Douse Space): its damage is rolled as it is poured; the lit area's burning is by hand.
-  if ( (activity.type === "damage") && LIT_AREA.test(plainText(ownText)) ) notes.push(
+  // Douse Space): poured oil (pouredOil); in other words, its damage is rolled as it is poured, the lit area's burning by hand.
+  const oil = (activity.type === "damage") ? pouredOil(definition, plainText(ownText), document.name) : null;
+  if ( oil ) {
+    delete definition.damage;
+    Object.assign(definition, oil);
+    notes.push("area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand");
+  } else if ( (activity.type === "damage") && LIT_AREA.test(plainText(ownText)) ) notes.push(
     "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand");
   // A -1 that wears down its target's armor or weapon until it is gone (a Rust Monster's Antennae, an ooze's Pseudopod):
   // an item row (wearOf), on a failed save or a hit.

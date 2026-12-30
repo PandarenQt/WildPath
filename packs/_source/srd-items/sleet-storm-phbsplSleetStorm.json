@@ -16,7 +16,8 @@
         "spell:sleet-storm",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "water"
       ],
       "costs": {
         "allOf": [
@@ -161,7 +162,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "surface": "ice"
         }
       },
       "configuration": [

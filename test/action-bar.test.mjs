@@ -1064,6 +1064,35 @@ test("an item's name with angle brackets is as it is on its button and to its to
   }
 });
 
+test("a weapon action's button has a tooltip of its own, which tells a player nothing of an unidentified weapon's numbers", async t => {
+  const {WILDPATH} = await import("../module/config.mjs");
+  barGlobals(t);
+  Object.assign(globalThis.CONFIG.WILDPATH, WILDPATH);
+  const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => String(key).split(".").reduce((value, part) => value?.[part], en) ?? key;
+  globalThis.game = {user: {isGM: false, targets: []}, actors: [], settings: {get: (_scope, key) => ((key === "weaponActions") ? "characters" : null)},
+    i18n: {localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_all, name) => data?.[name]), has: () => false}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const sword = {...srdItem("longsword-phb"), id: "sword"};
+  sword.system.getActivationCost = () => sword.system.definition.costs;
+  const system = {...creature().system, abilities: {might: {value: 16}, agility: {value: 10}}, training: {weapons: ["simple", "martial"], masteries: []},
+    pools: [{id: "weapon-action.bleed", label: "Bleeding Cut", value: 1, max: 1}]};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?weapon");
+  const bar = new WildPathActionBar();
+  bar.actor = {id: "hero", uuid: "Actor.hero", type: "character", name: "Hero", isOwner: true, effects: [], system, toObject: () => ({system}),
+    items: Object.assign([sword], {get: id => ((id === "sword") ? sword : undefined)})};
+  await bar._prepareContext();
+  const {pointAt} = await tips();
+  const on = await listening(bar);
+  const read = () => pointAt(on, {tip: "action", itemId: "common-weapon:bleed:sword"});
+  assert.match(read().name, /Bleeding Cut/u);
+  assert.match(read().lines.map(({text}) => text).join("\n"), /1d8/u);
+  sword._source = {system: {identified: false, unidentified: {name: "Old sword"}}};
+  assert.deepEqual(read().lines ?? [], []);
+  game.user.isGM = true;
+  assert.match(read().lines.map(({text}) => text).join("\n"), /1d8/u, "the GM reads it");
+});
+
 test("pointing at an Action adds what it would do to each target, and a slot's button the same with the concentration it ends", async t => {
   barGlobals(t, {escapeHTML: text => String(text).replaceAll("&", "&amp;")});
   const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
@@ -1286,7 +1315,8 @@ test("every setting that is read has a button: on its Action, else on its own am
   named.system = {...named.system, definition: {id: "named-action"}};
   const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
     {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
-    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], add: "advantage"}}}},
+    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "self", add: "advantage"}}}},
+    {...feature("rune"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "both", others: true, add: "advantage"}}}},
     feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
     // A save its own hit brings (a Ghoul's Claw) is nobody's choice: no toggle.
     withRules(action("Claw (save)", "action"), trigger({kind: "reaction", event: "attack.hit", policy: "always"})),
@@ -1296,9 +1326,9 @@ test("every setting that is read has a button: on its Action, else on its own am
   const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
   assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
   const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
-  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "matters", ward: "matters", recovery: "matters"});
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "disadvantage", rune: "matters", ward: "matters", recovery: "matters"});
   assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
-    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
+    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["rune", true, "rune.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
   assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
     .flatMap(group => group.actions).filter(entry => entry.setting), [], "not on its controller's bar");
   // Its click changes that Item's setting.
@@ -1336,7 +1366,7 @@ test("every setting that is read has a button: on its Action, else on its own am
   await press();
   assert.deepEqual(written[1], ["wildpath", "reactionPolicy", "saves"]);
   assert.deepEqual([...dialogs[0].content.matchAll(/value="(\w+)"/gu)].map(([, id]) => id), [...ROLL_ASK_POLICIES]);
-  assert.match(dialogs[0].content, /value="matters" checked/u);
+  assert.match(dialogs[0].content, /value="disadvantage" checked/u, "asks only to cancel until it is set");
   for ( const id of ROLL_ASK_POLICIES ) assert.deepEqual(Object.keys(lang.WILDPATH.ROLLASK[id]), ["Name", "Hint", "Set"]);
   const shown = policy => actionBarContext({actor: {...creature(), items: [{...items[4], flags: {wildpath: {...items[4].flags.wildpath, reactionPolicy: policy}}}]}, conditions})
     .groups.flatMap(group => group.actions)[0].policy;

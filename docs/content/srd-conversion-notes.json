@@ -192,7 +192,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Create or Destroy Water [phbsplCreateorDe]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest"
+    "area: it rains; filling a container and destroying water or fog are by hand"
   ],
   "Create Undead [phbsplCreateUnde]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -622,7 +622,7 @@
     "Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand"
   ],
   "Oil [8dJcpxveaFEzjK5C]": [
-    "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
+    "area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand"
   ],
   "Oni [mmOni00000000000]": [
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"

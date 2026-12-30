@@ -142,7 +142,8 @@ test("with helpRevives, Help gets a creature at 0 Hit Points up; without it, or 
     assert.deepEqual([common.healing, common.effects[0].id], [undefined, "helped"]);
   }
   assert.equal(commonActionRules({get: (_scope, key) => key === "helpRevives"}).helpRevives, true);
-  assert.deepEqual(Object.values(commonActionRules(null)).filter(Boolean), [], "all off by default");
+  const {weaponActions, ...others} = commonActionRules(null);
+  assert.deepEqual([weaponActions, Object.values(others).filter(Boolean)], ["off", []], "all off by default");
 });
 
 test("with Extra Attack, the Unarmed Strike's cost on the bar includes its pool", () => {

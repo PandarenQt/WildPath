@@ -27,6 +27,7 @@ import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-a
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {FACILITY_SQUARES} from "../helpers/bastions.mjs";
 import {AMMUNITION_KINDS} from "../adapters/foundry-v14-ammunition.mjs";
+import {surfaceChoices} from "../helpers/surfaces.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ItemSheetV2} = foundry.applications.sheets;
@@ -818,6 +819,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
         obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),
+        areaSurface: keep({"": "WILDPATH.BUILDER.Area.NoSurface", ...surfaceChoices()}, values.area.surface),
         areaUntil: choices(["", "turnStart", "turnEnd"], "WILDPATH.BUILDER.Area.UntilTurn."),
         areaEnds: choices(AREA_ENDS_WHEN, "WILDPATH.BUILDER.Area.End."),
         areaBlocks: choices(AREA_WALL_SENSES, "WILDPATH.BUILDER.Area.Block."),
