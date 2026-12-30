@@ -200,7 +200,7 @@ test("landing a jump in Difficult Terrain takes an Acrobatics check of 10, or it
   for ( const [total, prone] of [[10, []], [9, ["prone"]]] ) {
     walks(me);
     fallen.length = 0;
-    hero.rollTest = async ({skill}) => { assert.equal(skill, "acrobatics"); return {total}; };
+    hero.rollTest = async ({skill, reason}) => { assert.deepEqual([skill, reason], ["acrobatics", "WILDPATH.JUMP.Landing"]); return {total}; };
     await jumpTo(me.document, {x: total * 100, y: 0}, {});
     assert.deepEqual(fallen, prone);
   }
@@ -518,10 +518,13 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
     const used = cast(level);
     await click(...xs);
     assert.equal(await used, true);
+    assert.deepEqual([...targets], [foe], "a foe stays targeted; oneself, clicked for this one, is let go: the next attack would strike it");
     return declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]);
   };
   assert.deepEqual(await sent(1, 150, 150, 50), [["foe", 2], ["me", 1]]);
   assert.deepEqual(await sent(2, 50, 150, 150, 150), [["me", 1], ["foe", 3]], "a level 2 slot has a fourth dart");
+  targets.clear();
+  for ( const token of [me, foe] ) targets.add(token);
   assert.deepEqual(await cast(1), true, "with targets already, it is used on them");
   assert.deepEqual(declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]), [["me", undefined], ["foe", undefined]]);
   targets.clear();
@@ -546,7 +549,12 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   await click(50);
   assert.equal(await second, true);
   assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
-  assert.deepEqual([...targets], [me]);
+  assert.deepEqual([...targets], []);
+  foe.document.disposition = me.document.disposition;
+  const friendly = cast(1);
+  await click(150, 150, 150);
+  assert.equal(await friendly, true);
+  assert.deepEqual([...targets], [], "a friend too");
 });
 
 test("an Action that also ends areas or spells on objects lets its user click a creature; an empty space asks which effect, if there is one", async t => {

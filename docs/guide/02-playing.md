@@ -32,6 +32,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.
 - Escape or right-click cancels, and nothing is spent.
+- An enemy you clicked stays targeted, so your next attack goes at it too. An ally you clicked, or you yourself, is let go again.
 - While you pick a creature or a place, the bar folds to its top line so you can see the map. An open character sheet does the same.
 - **No target you can see.** If a creature is invisible, or you play without a map, use the attack with nobody targeted, or click an empty space when it asks for a target. You are asked first. If you agree, it costs what it always does (Action, spell slot, ammunition) and the attack and damage are rolled. Nothing is applied: the GM decides whether it hits, and applies the damage. **Attack an unseen creature** rolls with Disadvantage. Extra damage that only some targets take, or that comes once a turn (Sneak Attack, Hunter's Mark), is not rolled. This works for damage and healing too; for a save, the card shows your DC. An Action with several attacks, such as Scorching Ray, rolls each one with its own damage. Magic Missile's darts share one damage roll, as always.
 

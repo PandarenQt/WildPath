@@ -18,6 +18,8 @@
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
 - Fixed: an attack or a check that a reaction lowered after its roll, such as with Cutting Words, says on its own card what it was lowered to.
 - Fixed: a reaction that lowers damage, such as Cutting Words, is no longer offered against damage that nothing lowers, such as a drop to 0 Hit Points.
+- Fixed: an ally you clicked to help or heal no longer stays your target, so your next attack doesn't strike it.
+- Landing a jump in Difficult Terrain says what its Acrobatics check is for. A Baldur's Gate 3 jump of 10 feet is no longer refused for a creature that can't jump that far standing.
 - Fixed: a question asked before someone else's roll closes once its 2 minutes are over.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.

@@ -80,7 +80,7 @@ export function jumpCheck(token, { origin, waypoints, chain = [], leap: granted 
     const limitOf = ({ run: runUp }) => (runUp >= RUN_UP) ? reach.running : reach.standing;
     // One jump a turn is the leap: the first that needed or gained by it. shortcut: a longer one made before the leap was
     // gained this turn counts as it.
-    const leap = reach.leap ? jumps.find(jump => (jump.feet > LEAP_COST) && (jump.feet <= reach.leap)) ?? null : null;
+    const leap = reach.leap ? jumps.find(jump => (jump.feet > Math.min(LEAP_COST, limitOf(jump))) && (jump.feet <= reach.leap)) ?? null : null;
     const far = jumps.find(jump => jump.mine && (jump !== leap) && (jump.feet > limitOf(jump) + 1e-6));
     // Of the feet it costs, those an earlier part of the same jump did not pay.
     const paid = leap?.mine ? Math.max(LEAP_COST - (leap.feet - leap.own), 0) : 0;

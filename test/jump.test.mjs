@@ -44,6 +44,7 @@ test("a leap: once a turn up to 30 feet for 10 feet of movement", () => {
   const leap = check([[5, "walk"], [35]], {actor});
   assert.deepEqual([leap.tooFar, leap.saved, [0, 1, 2, 3, 6, 7].map(index => leap.free(index))], [null, 20, [false, false, false, true, true, false]]);
   assert.equal(limit([[35]], {actor}), 8, "35 feet is past it");
+  assert.equal(limit([[10]], {actor}), null, "10 feet standing needs it too, at Might 16");
   assert.equal(limit([[60]], {actor, history: [[0, "walk", "a"], [30, "jump", "a"]]}), 8, "one a turn");
   const before = history => check([[history.at(-1)[0]]], {actor, history}).leapt;
   assert.deepEqual([before([[0, "walk", "a"], [30, "jump", "a"]]), before([[0, "walk", "a"], [5, "jump", "a"]])], [true, false], "told before the landing is picked");

@@ -1182,6 +1182,7 @@
       "TooFar": "That space is too far to jump to.",
       "NoMovement": "You don't have the movement left for that jump.",
       "Blocked": "Something is in the way of that jump.",
+      "Landing": "rough landing, Prone below 10",
       "Here": "You stand there already.",
       "NoToken": "Place your Token on this scene to jump."
     },

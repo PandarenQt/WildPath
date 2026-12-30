@@ -1540,12 +1540,13 @@ export default class WildPathActor extends Actor {
    * Before its d20 whoever may change its roll mode is asked (`offerRollMode`: adapters/foundry-v14-roll-mode-offers.mts),
    * under the same limit as the situations, and never for a reroll.
    * `replaces`: the total of the roll this rerolls, which its card shows beside the new one.
+   * `reason`: what it is rolled for, in words, on its card and in its prompt.
    * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable),
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
    * `judged` roll or one rolled to search (`perceived` is that one's).
    */
   async rollTest({ability=null, skill=null, tool=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null, replaces=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null, replaces=null, reason=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1553,10 +1554,10 @@ export default class WildPathActor extends Actor {
     const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
     const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill, tool});
     const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
-    const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
+    const label = (save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
       : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
       : tool ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: checkText({tool}), ability: abilityLabel})
-      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
+      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel})) + (reason ? `: ${reason}` : "");
     const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
     const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
