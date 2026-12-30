@@ -39,12 +39,12 @@ const {actions} = WildPathActorSheet.DEFAULT_OPTIONS;
 function character({value=10, fortitude=10, others=10}={}) {
   const items = Object.assign([], {get: id => items.find(item => item.id === id)});
   const scores = Object.fromEntries(Object.keys(CONFIG.WILDPATH.ABILITIES).map(key => [key, {value: key === "fortitude" ? fortitude : others}]));
-  const health = {base: 10, value, perLevelFortitude: null, get max() {
+  const maximum = (items, {base, perLevelFortitude: counted}) => {
     const level = items.reduce((sum, item) => sum + (item.system.levels ?? 0), 0);
-    const counted = health.perLevelFortitude;
-    return health.base + ((counted === null) ? 0 : (Math.floor((scores.fortitude.value - 10) / 2) - counted) * level)
+    return base + ((counted === null) ? 0 : (Math.floor((scores.fortitude.value - 10) / 2) - counted) * level)
       + (level * items.reduce((sum, item) => sum + (item.system.perLevel ?? 0), 0));
-  }};
+  };
+  const health = {base: 10, value, perLevelFortitude: null, get max() { return maximum(items, health); }};
   const write = (target, data) => { for ( const [path, entry] of Object.entries(data) ) {
     const keys = path.split(".");
     keys.slice(0, -1).reduce((at, key) => (at[key] ??= {}), target)[keys.at(-1)] = entry;
@@ -52,7 +52,8 @@ function character({value=10, fortitude=10, others=10}={}) {
   const updates = [];
   const actor = {uuid: "Actor.hero", name: "Hero", type: "character", items, effects: [], updates,
     system: {abilities: scores, resources: {health}}, forbidsActivity: () => false, recordsSettled: async () => {},
-    toObject: () => ({system: {pools: []}}), getActiveTokens: () => [],
+    toObject: () => ({system: {pools: []}, items: items.map(item => ({...item, _id: item.id}))}),
+    clone: data => ({system: {resources: {health: {max: maximum(data.items, data.system.resources.health)}}}}), getActiveTokens: () => [],
     update: async (data, options) => { updates.push(options); write(actor, data); },
     add: (data, id) => {
       const item = {flags: {}, ...structuredClone(data), id: id ?? `item-${items.length}`};
@@ -272,7 +273,7 @@ test("a level and its undoing give the same character, whatever changed since; t
   setGlobals(t, {game: {...game, user: {id: "user"}}, fromUuid: async () => feat, fromUuidSync: () => feat});
   const {actor, drop, names, hitPoints} = deletingCharacter({others: 15, fortitude: 15});
   const pools = [{id: "hitDice.d10", value: 0}];
-  actor.toObject = () => structuredClone({system: {pools}});
+  actor.toObject = () => structuredClone({system: {pools}, items: []});
   const {update} = actor;
   actor.update = async (data, options) => { if ( data["system.pools"] ) pools.splice(0, 1, ...data["system.pools"]); return update(data, options); };
   const shown = () => structuredClone({items: actor.items.map(({name, system, flags}) => ({name, levels: system.levels, training: flags.wildpath?.training ?? [],
@@ -438,11 +439,36 @@ test("a character ends at full Hit Points whatever the order: scores after the c
   assert.ok(actor.updates.at(-1).wildpath.notHealing);
 });
 
+test("the level-up window tells the Hit Point maximum before and after, by the creature's own rules", async t => {
+  const {i18n, settings} = game;
+  const {format} = i18n;
+  const {get} = settings;
+  t.after(() => { i18n.format = format; settings.get = get; });
+  const told = [];
+  i18n.format = (key, data) => { if ( /HitPoints(First|Rolled)?$/u.test(key) ) told.push([key.split(".").at(-1), data.old ?? null, data.value]); return format(key, data); };
+  const {actor, sheet, drop, hitPoints} = character({fortitude: 14});
+  answers.push(form({}), form({}));
+  await drop(dwarf);
+  await drop(fighter);
+  assert.deepEqual([told.splice(0), hitPoints()[1]], [[["HitPointsFirst", null, 13]], 13]);
+  const next = () => actions.levelUp.call(sheet, {}, {dataset: {itemId: actor.items.find(item => item.type === "class").id}});
+  answers.push(form({}), null, null);
+  await next();
+  assert.deepEqual([told.splice(0), hitPoints()[1]], [[["HitPoints", 13, 22]], 22], "6, Fortitude 2 and Toughness 1");
+  settings.get = (_scope, key) => key === "rollHitPoints";
+  await next();
+  assert.deepEqual(told.splice(0), [["HitPointsRolled", 22, 25]], "the die comes on top");
+  settings.get = get;
+  await drop({...fighter, name: "Rogue", system: {...fighter.system, hitDie: 8, identifier: "rogue"}});
+  assert.deepEqual([told, hitPoints()[1]], [[["HitPoints", 22, 30]], 22], "a second class counts as not there yet, and closed it is not");
+});
+
 test("uses counted by an ability grow with scores chosen after the class; a spent one stays spent", async () => {
   const {actor, sheet, drop} = character();
   const pools = [{id: "bardic-inspiration", value: 1, recovery: "longRest", get max() { return Math.max(1, Math.floor((actor.system.abilities.presence.value - 10) / 2)); }}];
   Object.assign(actor.system, {pools});
-  actor.toObject = () => ({system: {pools: actor.system.pools.map(({id, value}) => ({id, value}))}});
+  const {toObject} = actor;
+  actor.toObject = () => ({...toObject(), system: {pools: actor.system.pools.map(({id, value}) => ({id, value}))}});
   const update = actor.update;
   actor.update = async (data, options) => ("system.pools" in data) ? void (pools[0].value = data["system.pools"][0].value) : update(data, options);
   const uses = () => [pools[0].value, pools[0].max];

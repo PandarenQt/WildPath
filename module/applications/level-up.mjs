@@ -134,6 +134,8 @@ const labelOf = (uuid, view) => {
     const text = view.entries.get(uuid)?.flags?.wildpath?.prerequisites?.text;
     return `${view.entries.get(uuid)?.name ?? nameOf(uuid)}${text ? ` (${text})` : ""}`;
 };
+/** Where watchForm says how many of a step's choices are made. */
+const CHOSEN = " <span data-chosen></span>";
 /** A choice nothing is left for, said rather than skipped; the level can still be taken. */
 const noOptions = (legend) => `<fieldset data-empty>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoOptions")}</p></fieldset>`;
 /** Spells as options, those of each level (`byLevel`) under their own heading. */
@@ -160,7 +162,7 @@ function spellChoiceHtml(entry, name, legend, view, { optional = false } = {}) {
         return "";
     if (!options.length)
         return noOptions(legend);
-    return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${entry.count ? format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, { count: entry.count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}</p>${replace}
+    return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${entry.count ? format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, { count: entry.count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}${CHOSEN}</p>${replace}
     ${spellBoxes(options, name, !!entry.pool?.maxSpellLevel)}<p class="hint" role="status" data-given></p></fieldset>`;
 }
 /** One step's form section, or "" when it neither gives nor asks anything. */
@@ -204,7 +206,7 @@ function stepHtml(step, index, actor, view) {
                 return entry.count ? noOptions(legend) : "";
             if (!count && !replace)
                 return "";
-            return `<fieldset data-count="${count}"${missed ? " data-optional" : ""}>${legend}<p class="hint">${count ? format(`WILDPATH.LEVELUP.${missed ? "ChooseUpTo" : "Choose"}`, { count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}</p>
+            return `<fieldset data-count="${count}"${missed ? " data-optional" : ""}>${legend}<p class="hint">${count ? format(`WILDPATH.LEVELUP.${missed ? "ChooseUpTo" : "Choose"}`, { count }) : localize("WILDPATH.LEVELUP.ReplaceOnly")}${CHOSEN}</p>
         ${replace}${options.map(value => checkbox(name, value, value.includes(",")
                 ? labelOf(value.split(",")[0], view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view), { uuids: value })).join("")}</fieldset>`;
         }
@@ -219,7 +221,7 @@ function stepHtml(step, index, actor, view) {
                     && canMaster(key, actor, view.weapons));
                 if (!options.length)
                     return "";
-                return `<div data-count="${choice.count}"><p class="hint">${format("WILDPATH.LEVELUP.Choose", { count: choice.count })}</p>
+                return `<div data-count="${choice.count}"><p class="hint">${format("WILDPATH.LEVELUP.Choose", { count: choice.count })}${CHOSEN}</p>
           ${options.map(key => checkbox(`${name}.${at}`, key, traitLabel(key, { kindless: true }), { uuids: weaponOf(key, view.entries), needs: (key.startsWith("expertise:")
                         && !((actor.system.skills?.[key.slice(10)]?.proficiency ?? 0) > 0)) ? `skills:${key.slice(10)}` : "" })).join("")}</div>`;
             }).join("");
@@ -241,10 +243,10 @@ function stepHtml(step, index, actor, view) {
             }).join("");
             const feats = entry.feat ? `<div class="level-up-pick"><label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
                 .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>${infoButton(localize("WILDPATH.LEVELUP.Feat"), { select: `${name}.feat` })}</div>` : "";
-            return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
+            return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}${CHOSEN}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
         }
         // None offered (a homebrew class without one, its source turned off): the level can still be taken.
-        case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<div class="level-up-pick"><select name="${name}" data-subclass required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}" data-gives="${escape((view.gives.get(entry.uuid) ?? []).join(","))}">${escape(entry.name)}</option>`).join("")}</select>${infoButton(localize("WILDPATH.LEVELUP.Step.subclass"), { select: name })}</div></fieldset>`;
+        case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset data-pick>${legend}<p class="hint">${CHOSEN}</p><div class="level-up-pick"><select name="${name}" data-subclass required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}" data-gives="${escape((view.gives.get(entry.uuid) ?? []).join(","))}">${escape(entry.name)}</option>`).join("")}</select>${infoButton(localize("WILDPATH.LEVELUP.Step.subclass"), { select: name })}</div></fieldset>`;
         case "size": {
             const sizes = entry.sizes ?? [];
             if (sizes.length < 2)
@@ -262,7 +264,7 @@ function stepHtml(step, index, actor, view) {
             });
             if (!options.length)
                 return "";
-            return `<fieldset data-one>${legend}${options.join("")}<div><label class="level-up-option"><input type="radio" name="${name}" value="none"> ${localize("WILDPATH.LEVELUP.NoEquipment")}</label></div></fieldset>`;
+            return `<fieldset data-one>${legend}<p class="hint">${CHOSEN}</p>${options.join("")}<div><label class="level-up-option"><input type="radio" name="${name}" value="none"> ${localize("WILDPATH.LEVELUP.NoEquipment")}</label></div></fieldset>`;
         }
         default: return "";
     }
@@ -281,6 +283,11 @@ function watchForm(form, ok) {
         const need = (element, done) => {
             if (!done)
                 open.add(element.closest("fieldset"));
+        };
+        const tell = (group, count, of, key = "Chosen") => {
+            const line = group.querySelector("[data-chosen]");
+            if (line)
+                line.textContent = of ? format(`WILDPATH.LEVELUP.${key}`, { count, of }) : "";
         };
         const given = new Set([...form.querySelectorAll("[data-key]")].map(element => element.dataset.key)
             .concat([...form.querySelectorAll("input[type=checkbox]:checked:not([data-needs])")].map(box => box.value)));
@@ -306,6 +313,7 @@ function watchForm(form, ok) {
             const full = boxes.filter(box => box.checked && !box.defaultChecked).length >= Number(group.dataset.swaps ?? Infinity);
             for (const box of boxes)
                 box.disabled = blocked(box) || (!box.checked && ((checked >= wanted) || (full && !box.defaultChecked)));
+            tell(group, checked, wanted);
             need(group, (group.dataset.optional !== undefined) ? (checked >= Math.min((Number(group.dataset.min) || 0) + replacing, wanted)) : (checked === wanted));
         }
         for (const group of form.querySelectorAll("[data-points]")) {
@@ -316,14 +324,19 @@ function watchForm(form, ok) {
             // A typed number is not held to the input's max: what is past it adds nothing (improvementUpdates).
             const spent = inputs.reduce((sum, input) => sum + Math.min(Math.max(Math.floor(Number(input.value) || 0), 0), Number(input.max)), 0);
             const room = inputs.length ? inputs.reduce((sum, input) => sum + Number(input.max), 0) : Infinity;
-            need(group, !!feat || (spent === Math.min(Number(group.dataset.points), room)));
+            const points = Math.min(Number(group.dataset.points), room);
+            tell(group, spent, feat ? 0 : points, "Spent");
+            need(group, !!feat || (spent === points));
         }
         for (const group of form.querySelectorAll("[data-one]")) {
             const chosen = group.querySelector("input[type=radio]:checked");
+            tell(group, chosen ? 1 : 0, 1);
             need(group, !!chosen);
             for (const select of group.querySelectorAll("select"))
                 select.disabled = !chosen || !select.parentElement?.contains(chosen);
         }
+        for (const group of form.querySelectorAll("[data-pick]"))
+            tell(group, group.querySelector("select")?.value ? 1 : 0, 1);
         for (const select of form.querySelectorAll("select[required]:enabled"))
             need(select, !!select.value);
         for (const button of form.querySelectorAll("button[data-select]")) {
@@ -553,12 +566,11 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
     const view = { ...held, ...offered,
         gives: steps.some(({ kind }) => kind === "subclass") ? await givenBy(offered.subclasses, level, offered.entries) : new Map(),
         weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
-        hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", { die: `d${hitDie}`, fortitude })
-            : format("WILDPATH.LEVELUP.HitPoints", { value: hitPointsForLevel({ hitDie, first, fortitude }) })) : null };
+        hitPoints: isClass ? hitPointsLine(actor, item, { level, first, fortitude, earlier: otherLevels + level - 1, hitDie, rolled }) : null };
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
     if (!confirm && !/<(?:input|select)\b| data-empty>/u.test(sections) && !view.hitPoints)
         return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing, record, pools });
-    const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
+    const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>${steps.some(({ kind }) => MAY_ADD_HEALTH.has(kind)) ? `<p class="hint">${localize("WILDPATH.LEVELUP.HitPointsMore")}</p>` : ""}` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
     const form = await askForm({ title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }),
         content, ok: localize("WILDPATH.LEVELUP.Confirm"), width: 520, watch: watchForm });
     if (!form && !nested && (item.type !== "subclass"))
@@ -580,6 +592,34 @@ export async function levelUp(actor, item, { level, confirm = true, nested = fal
         if (isClass)
             levelling.delete(actor);
     }
+}
+/** The steps whose features or scores can raise the Hit Points beyond what the level itself gives. */
+const MAY_ADD_HEALTH = new Set(["grant", "choice", "improvement", "subclass"]);
+/**
+ * The Hit Point base once a level that `gained` this much is taken. It counts one Fortitude modifier for every level
+ * (`perLevelFortitude`): this level's. Levels gained with another are brought to it first, so the maximum (which counts the
+ * current modifier) does not change by it.
+ */
+function healthBaseAfter({ base, perLevelFortitude }, { first, fortitude, earlier, gained }) {
+    const counted = Number.isInteger(perLevelFortitude) ? perLevelFortitude : fortitude;
+    return first ? gained : base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
+}
+/**
+ * The Hit Point maximum before and after a class level, as the creature's own rules work it out on a copy (Dwarven Toughness
+ * adds 1 a level), before what this level's own steps give. A first level has no before.
+ */
+function hitPointsLine(actor, item, { level, first, fortitude, earlier, hitDie, rolled }) {
+    const { health } = actor.system.resources;
+    const source = actor.toObject().items;
+    const maximum = (levels, base, perLevelFortitude) => {
+        const items = source.flatMap(entry => (entry._id !== item.id) ? [entry] : levels ? [{ ...entry, system: { ...entry.system, levels } }] : []);
+        return actor.clone({ items, system: { classes: classRecordsFromItems(items), resources: { health: { base, perLevelFortitude } } } }, { keepId: true }).system.resources.health.max;
+    };
+    const gained = rolled ? fortitude : hitPointsForLevel({ hitDie, first, fortitude });
+    const after = maximum(level, healthBaseAfter(health, { first, fortitude, earlier, gained }), fortitude);
+    if (first)
+        return format("WILDPATH.LEVELUP.HitPointsFirst", { value: after });
+    return format(`WILDPATH.LEVELUP.${rolled ? "HitPointsRolled" : "HitPoints"}`, { old: maximum(level - 1, health.base, health.perLevelFortitude ?? null), value: after, die: `d${hitDie}` });
 }
 /** The creatures whose class level is being applied: what it gives (a feature, a subclass) may still ask in windows of its own. */
 const levelling = new WeakSet();
@@ -748,11 +788,8 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             await shown.roll.toMessage({ flavor: escape(flavor) });
             gained = Math.max(1, shown.result.total + fortitude);
         }
-        // The base counts one Fortitude modifier for every level (`perLevelFortitude`): this level's. Levels gained with
-        // another are brought to it first, so the maximum (which counts the current modifier) does not change by it.
         const health = actor.system.resources.health;
-        const counted = Number.isInteger(health.perLevelFortitude) ? health.perLevelFortitude : fortitude;
-        updates["system.resources.health.base"] = first ? gained : health.base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
+        updates["system.resources.health.base"] = healthBaseAfter(health, { first, fortitude, earlier, gained });
         updates["system.resources.health.value"] = first ? gained : health.value + gained;
         gainedHealth = { ...record.health, counted: fortitude, gained: first ? gained - health.base : gained,
             value: Number(updates["system.resources.health.value"]) - health.value };
@@ -964,11 +1001,11 @@ export async function changeRestPicks(actor) {
             ...(pool ? spellChoiceOptions(entries.values(), pool, has) : [])].sort((a, b) => (a.level - b.level) || a.label.localeCompare(b.label));
         if (options.length === picked.length)
             return "";
-        return `<fieldset data-count="${count}" data-swaps="${changes}" data-min="${picked.length}" data-optional><legend>${escape(owner.name)}: ${localize(`WILDPATH.LEVELUP.Step.${kind}`)}</legend><p class="hint">${format("WILDPATH.REST.SwapSpells", { count, swaps: changes })}</p>${spellBoxes(options, `spells${index}`, kind === "spells")}</fieldset>`;
+        return `<fieldset data-count="${count}" data-swaps="${changes}" data-min="${picked.length}" data-optional><legend>${escape(owner.name)}: ${localize(`WILDPATH.LEVELUP.Step.${kind}`)}</legend><p class="hint">${format("WILDPATH.REST.SwapSpells", { count, swaps: changes })}${CHOSEN}</p>${spellBoxes(options, `spells${index}`, kind === "spells")}</fieldset>`;
     }).join("");
     if (!swaps.length && !spellSections)
         return ui.notifications.warn(noticeText(format("WILDPATH.REST.SwapNothing", { name: actor.name })));
-    const sections = swaps.map(({ feature, owner, picked, options, count }, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${format("WILDPATH.REST.Swap", { count: picked.length, swaps: count })}</p>${[...picked, ...options].map(key => ({ key, label: traitLabel(key, { kindless: true }) }))
+    const sections = swaps.map(({ feature, owner, picked, options, count }, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${format("WILDPATH.REST.Swap", { count: picked.length, swaps: count })}${CHOSEN}</p>${[...picked, ...options].map(key => ({ key, label: traitLabel(key, { kindless: true }) }))
         .sort((a, b) => a.label.localeCompare(b.label)).map(({ key, label }) => checkbox(`s${index}`, key, label, { checked: picked.includes(key), uuids: weaponOf(key, entries) })).join("")}</fieldset>`).join("");
     const form = await askForm({ title: format("WILDPATH.REST.SwapTitle", { name: actor.name }), id, width: 520, watch: watchForm, ok: localize("WILDPATH.REST.Change"),
         content: `<div class="wildpath level-up">${sections}${spellSections}</div><p class="level-up-missing" role="status"></p>`,

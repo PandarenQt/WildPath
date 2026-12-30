@@ -180,6 +180,9 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **What it tells.** The Hit Point maximum before and after a class level (`hitPointsLine`) comes from two prepared copies of the creature
+  (V14's `Actor#clone`, stored nowhere), so rules that count levels (Dwarven Toughness) are in it; what this level's own steps add is not, and a
+  line says so. Each step says how many of its choices are made (`watchForm`, `data-chosen`).
 - **An empty sheet (2026-12-28).** While a character lacks a class, species or background, its sheet lists what is missing, with its
   ability scores while they are untouched (`creationSteps`). Each button lists the compendiums' Items of that type, within the
   world's source settings (`pickFromCompendiums`), and the one chosen goes through `_onDropItem` as a dropped one does.
