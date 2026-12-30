@@ -1133,6 +1133,10 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath:is(.reaction-prompt, .stacked-buttons) .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
 /* First for the keyboard, below the others to the eye and in sight while a long list scrolls; the GM's "give it back" stays last. */
 .wildpath.reaction-prompt .form-footer .decline { order: 1; position: sticky; bottom: 0; }
+/* A reaction with its other slots beside it, by level. */
+.wildpath.reaction-prompt .slot-row { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.wildpath.reaction-prompt .slot-row > :first-child { flex: 1 1 11rem; }
+.wildpath.reaction-prompt .slot-row > .slot { flex: 0 0 auto; width: auto; min-width: 2rem; }
 .wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }
 /* The configuration dialog's live preview (what the chosen slot or option makes). */
 .wildpath-configuration-preview dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin: 6px 0 0; }

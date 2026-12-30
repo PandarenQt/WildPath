@@ -80,7 +80,8 @@ closing the prompt declines. A plain `choice` with an option to `keep` (a d20's 
 options the same way (2026-12-30) and answers as its list did. A button returns its option's ID, which the adapter looks up in the
 offered control, cloning its value: `{decision: "use", candidateId}` or `{decision: "decline"}`.
 When the slot is the only choice a reaction's Action asks, `reaction-resolver` offers an option for
-each slot it can use, whose value also carries `configuration: {choices}` (`slotOptions`). The child
+each slot it can use, whose value also carries `configuration: {choices}` (`slotOptions`). The prompt puts them on one line: a
+button for the reaction with the first slot, then the others by level (`slotRows`, 2026-12-30), as the action bar does. The child
 resolution takes it as its Action's configuration and validates it like any answer. A response
 without it (the Always setting) is still asked for the slot.
 Missing, unknown, or ambiguous IDs fail at the prompt boundary and leave the request unconsumed.

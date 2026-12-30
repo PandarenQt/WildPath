@@ -73,7 +73,8 @@ const declines = option => (option.value?.decision === "decline") || (option.val
 /**
  * The options of a reaction, or of an offer around a d20 (one that may be kept as it is), as the dialog's own buttons, so one
  * click answers: each with what it costs. Declining has the focus, so a stray Enter spends nothing, and comes first, so Tab
- * reaches the others; the style shows it below them. Each answers
+ * reaches the others; the style shows it below them. A reaction cast with one of several slots has one button, with the
+ * first of them, and its other slots by level beside it (`slot`, slotRows), as a spell has on the action bar. Each answers
  * as the form's field would. Null for any other request.
  */
 function optionButtons(viewModel) {
@@ -93,11 +94,26 @@ function optionButtons(viewModel) {
     const spent = cost(option);
     return spent ? localize("WILDPATH.PROMPT.OptionCost", {name: option.label, cost: spent}) : option.label;
   };
+  const cast = new Set();
   return [...control.options.filter(declines), ...control.options.filter(option => !declines(option))].map((option, index) => {
-    return {action: `option-${index}`, icon: null, default: declines(option), class: declines(option) ? "decline" : "",
-      label: text(option),
+    const {slot} = option.metadata ?? {};
+    const beside = Boolean(slot) && cast.has(option.value?.candidateId);
+    if ( slot ) cast.add(option.value?.candidateId);
+    return {action: `option-${index}`, icon: null, default: declines(option), class: declines(option) ? "decline" : beside ? "slot" : "",
+      ...(beside ? {label: slotLevelOf(slot.resourceId) ?? slotText(slot), tooltip: text(option)} : {label: text(option)}),
       callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})};
   });
+}
+
+/** Put each reaction's slot buttons on one line with its own, which the dialog draws as one flat list. */
+function slotRows(root) {
+  for ( const main of root?.querySelectorAll?.(".form-footer > button:not(.slot):has(+ .slot)") ?? [] ) {
+    const row = root.ownerDocument.createElement("div");
+    row.className = "slot-row";
+    main.before(row);
+    row.append(main);
+    while ( row.nextElementSibling?.matches(".slot") ) row.append(row.nextElementSibling);
+  }
 }
 
 /**
@@ -149,7 +165,7 @@ export function createFoundryV14PromptAdapter({
       const reaction = request.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE;
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light", ...(buttons ? ["reaction-prompt"] : [])],
         // Its button from the live state: a Player ready between building it and this render still counts.
-        render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); limitTicks(dialog.element); },
+        render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); limitTicks(dialog.element); slotRows(dialog.element); },
         buttons: [...(buttons?.slice(1) ?? []), ...(passBack ? [passBack] : [])],
         window: {
           title: (reaction && buttons) ? reactionTitle(shown) : shown.title

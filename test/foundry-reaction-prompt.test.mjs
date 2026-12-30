@@ -72,8 +72,9 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons, window}) {
     const all = [ok, ...buttons];
     assert.equal(window.title, "Hero's reaction", "a user with two creatures knows whose it is");
-    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)", "Shield (Reaction, Level 3 spell slot)"]);
-    assert.deepEqual(all.map(button => button.class), ["decline", "", "", ""], "the style puts it below them");
+    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)", "3"]);
+    assert.deepEqual(all.map(button => button.class), ["decline", "", "", "slot"], "the style puts it below them; a reaction's further slots stand beside it");
+    assert.equal(all[3].tooltip, "Shield (Reaction, Level 3 spell slot)", "said in full to a screen reader");
     return all[pick].callback();
   }}}).request(request);
   assert.deepEqual((await answer(1)).value, {decision: "use", candidateId: "candidate:A"});
