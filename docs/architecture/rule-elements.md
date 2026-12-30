@@ -1276,6 +1276,8 @@ test: a floor between the two stops it, as it does an aura, Q168). `affects` is 
 - Without `on`, it runs when its own creature's event happens, on each creature within `radius` feet (2024 Azer
   Sentinel's Fire Aura: "At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot
   Emanation ... takes 5 (1d10) Fire damage").
+- With nobody around it (2026-12-30), what its Action does to its own creature (`appliesTo: "source"` rows) still happens, without
+  its save and damage: a Helm of Brilliance's d20 is rolled, and an overfilled Staff of the Magi is destroyed.
 - On `creature.died` (the dying rules raise it as its creature dies, 2026-10-21), it reaches those around it as it dies
   (a mephit's or a Balor's Death Burst: "explodes when it dies"; the converter reads `activation.condition`).
   On `creature.dismissed` (the summons adapter raises it as it dismisses a living summon, 2026-11-29) it does the same

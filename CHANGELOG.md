@@ -89,6 +89,7 @@
 - While Slowed by the spell, a spell with a Somatic component fails on a d20's 16 or higher.
 - Wall of Fire asks which side burns: creatures that end their turn within 10 feet of that side take its damage.
 - The Helm of Brilliance rolls its d20 when its wearer takes Fire damage from a failed save against a spell, and explodes on a 1. Its Explosive Emanation button is gone.
+- A Staff of the Magi that takes in too much is destroyed even when nobody is near it.
 - The Collapsing Roof trap falls once, on everyone beneath it, and leaves Difficult Terrain.
 - A Mimic's grapple gives Disadvantage on the check to escape it, and Torpor halves Speed while its creature is Poisoned.
 

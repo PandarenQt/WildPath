@@ -676,6 +676,18 @@ test("one a reaction killed keeps its leaving Tokens while the Action it answers
   assert.deepEqual(bystander.calls, SETTLED, "one the event does not name: at once");
 });
 
+test("a fatal Strength drain kills as its Action leaves the score at 0, not above it, nor another rule's 0", async () => {
+  const drained = async (value, fatal=true) => {
+    const hero = creature({health: 9});
+    hero.system.abilities = {might: {value}};
+    hero.getAbilityScoreChanges = () => [{ability: "might", mode: "add", value: -2, ...(fatal ? {fatal: true} : {})}];
+    const killed = await dyingRules().afterResolution({options: {targetActors: {"token:hero-token": hero}},
+      state: {mutationPlans: [{type: "conditionEffect", conditionId: null, target: {actorRef: "Actor.hero", tokenId: "hero-token"}}]}});
+    return [killed, hero.effects.some(effect => effect.system.type === "dead")];
+  };
+  assert.deepEqual([await drained(0), await drained(1), await drained(0, false)], [[["Actor.hero"], true], [[], false], [[], false]]);
+});
+
 test("an Action's Exhaustion 6 dies among that Action's killed and settles with them, not from its effect hook mid-Action", async () => {
   const exhaustion = level => ({system: {type: "exhaustion", level}, parent: null});
   const byAction = {wildpath: {byAction: true}};
