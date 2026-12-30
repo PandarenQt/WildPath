@@ -1624,14 +1624,15 @@ function applyReplaceDamageTypeEffect({definition, effect, selection, selections
  * The `collection` components a configuration effect reaches: the Action's own and those it deals later, a lasting area's
  * repeat (Moonbeam's turn-end damage, Spirit Guardians' chosen type, a summon's carried area: Flaming Sphere's, what an
  * opened section leaves: Wall of Ice's Frigid Air, what its spent budget leaves: `budget.leaves`, a GM card entry's:
- * `gmPrompt`) and a failed repeated save's (`repeatDamage`: Phantasmal Killer), so the slot's dice and a chosen type
+ * `gmPrompt`) and a failed repeated save's (`repeatDamage`: Phantasmal Killer, an area's own too), so the slot's dice and a chosen type
  * reach them as they reach the cast.
  */
 function configuredComponents(definition, collection, effect) {
+  const later = [...configuredAreaPersistences(definition).flatMap(persistence => persistence.triggers), ...(definition.gmPrompt ?? [])];
   return [...matchingDamageComponents(definition[collection] ?? [], effect),
-    ...[...configuredAreaPersistences(definition).flatMap(persistence => persistence.triggers), ...(definition.gmPrompt ?? [])]
-      .flatMap(trigger => matchingDamageComponents(trigger?.action?.[collection] ?? [], effect)),
-    ...((collection === "damage") ? (definition.effects ?? []).flatMap(entry => matchingDamageComponents(entry?.repeatDamage ?? [], effect)) : []),
+    ...later.flatMap(trigger => matchingDamageComponents(trigger?.action?.[collection] ?? [], effect)),
+    ...((collection === "damage") ? [definition, ...later.map(trigger => trigger?.action)].flatMap(action => action?.effects ?? [])
+      .flatMap(entry => matchingDamageComponents(entry?.repeatDamage ?? [], effect)) : []),
     // What it adds to an Action it uses (`uses[].with.damage`): a slot's dice and a chosen type reach it too.
     ...((collection === "damage") ? (definition.uses ?? []).flatMap(use => matchingDamageComponents(use?.with?.damage ?? [], effect)) : []),
     // What it adds to the Action it answers (`rider.damage`).

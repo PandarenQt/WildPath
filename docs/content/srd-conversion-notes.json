@@ -165,28 +165,10 @@
     "area: what else its description says is by hand"
   ],
   "Conjure Elemental [phbsplConjureEle]": [
-    "unread: its repeated save, which its text names, is by hand",
-    "unread: what happens at the start of each turn, which its text names, is by hand",
-    "unread: the condition it gives, which its text names, is by hand"
-  ],
-  "Conjured Air Elemental [phbsplConjuredEl]": [
-    "Air Element: \"Initial Save\" is passive or triggered (narrative): not automated",
-    "Air Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
-  ],
-  "Conjured Earth Elemental [phbConjuredEarth]": [
-    "Earth Element: \"Initial Save\" is passive or triggered (narrative): not automated",
-    "Earth Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
+    "area: the save of a creature entering the spirit's space is by hand"
   ],
   "Conjured Fey [phbsplConjuredFe]": [
     "Command: \"attack\" is passive or triggered (narrative): not automated"
-  ],
-  "Conjured Fire Elemental [phbConjuredFireE]": [
-    "Fire Element: \"Initial Save\" is passive or triggered (narrative): not automated",
-    "Fire Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
-  ],
-  "Conjured Water Elemental [phbConjuredWater]": [
-    "Water Element: \"Initial Save\" is passive or triggered (narrative): not automated",
-    "Water Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
   ],
   "Contingency [phbsplContingenc]": [
     "stored spell: deciding that its trigger occurred is the GM's (Release on its effect, on its caster's sheet), the stored spell's own choices are asked then; ending it when its material component leaves its caster is by hand"
@@ -228,8 +210,7 @@
     "Crush: effect: \"Self: Attack Adv./0 Speed\" is by hand"
   ],
   "Decanter of Endless Water [dmgDecanterOfEnd]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "save: a failure gives prone (its text); the rest is by hand"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Delayed Blast Fireball [phbsplDelayedBla]": [
     "area: what else its description says is by hand"
@@ -264,7 +245,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Divine Word [phbsplDivineWord]": [
-    "save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand"
+    "banished: a creature already on its plane of origin is sent off too (by hand)"
   ],
   "Djinni [mmDjinni00000000]": [
     "Create Whirlwind: area: moving the creatures it holds along with it is by hand"
@@ -622,7 +603,6 @@
     "\"Draw Cards\" is passive or triggered (narrative): not automated"
   ],
   "Nalfeshnee [mmNalfeshnee0000]": [
-    "Horror Nimbus: effect: its end if \"it ends its turn with the monster out of line of sight\" is by hand",
     "Pursuit: not automated (utility): using it spends its cost; its description says the rest"
   ],
   "Naturally Stealthy [phbsptNaturallyS]": [
@@ -654,16 +634,13 @@
     "summon: not in the SRD, so not offered: Slaad Tadpole"
   ],
   "Pale Tincture [dmgPaleTincture0]": [
-    "save: a failure gives poisoned (its text); the rest is by hand"
+    "save: that its damage can't be healed while Poisoned is by hand"
   ],
   "Passwall [phbsplPasswall00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Perfume [phbagPerfume0000]": [
     "\"Perfume\" is passive or triggered (narrative): not automated"
-  ],
-  "Persistent Rage [phbbrbPersistent]": [
-    "rage: lasting through being Incapacitated, until Unconscious, is by hand"
   ],
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",

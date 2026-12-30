@@ -72,7 +72,21 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "scaleDamage",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 5,
+              "componentIds": [
+                "damage-1",
+                "repeat-damage-1"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 8
+              }
+            }
+          ]
         },
         {
           "id": "summon-creature",
@@ -82,19 +96,59 @@
           "options": [
             {
               "id": "Compendium.wildpath.srd-creatures.Actor.phbsplConjuredEl",
-              "label": "Conjured Air Elemental"
+              "label": "Conjured Air Elemental",
+              "effects": [
+                {
+                  "type": "replaceDamageType",
+                  "componentIds": [
+                    "damage-1",
+                    "repeat-damage-1"
+                  ],
+                  "damageType": "lightning"
+                }
+              ]
             },
             {
               "id": "Compendium.wildpath.srd-creatures.Actor.phbConjuredEarth",
-              "label": "Conjured Earth Elemental"
+              "label": "Conjured Earth Elemental",
+              "effects": [
+                {
+                  "type": "replaceDamageType",
+                  "componentIds": [
+                    "damage-1",
+                    "repeat-damage-1"
+                  ],
+                  "damageType": "thunder"
+                }
+              ]
             },
             {
               "id": "Compendium.wildpath.srd-creatures.Actor.phbConjuredFireE",
-              "label": "Conjured Fire Elemental"
+              "label": "Conjured Fire Elemental",
+              "effects": [
+                {
+                  "type": "replaceDamageType",
+                  "componentIds": [
+                    "damage-1",
+                    "repeat-damage-1"
+                  ],
+                  "damageType": "fire"
+                }
+              ]
             },
             {
               "id": "Compendium.wildpath.srd-creatures.Actor.phbConjuredWater",
-              "label": "Conjured Water Elemental"
+              "label": "Conjured Water Elemental",
+              "effects": [
+                {
+                  "type": "replaceDamageType",
+                  "componentIds": [
+                    "damage-1",
+                    "repeat-damage-1"
+                  ],
+                  "damageType": "cold"
+                }
+              ]
             }
           ]
         }
@@ -131,6 +185,137 @@
         "spellLevel": 5,
         "match": {
           "saves": true
+        },
+        "area": {
+          "shape": "emanation",
+          "size": {
+            "value": 5,
+            "unit": "ft"
+          },
+          "persistence": {
+            "affects": "enemies",
+            "triggers": [
+              {
+                "on": [
+                  "turn.started"
+                ],
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-conjure-elemental-conjure:lasting",
+                  "label": "Conjure Elemental",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "tags": [
+                    "spell",
+                    "school:conjuration",
+                    "spell:conjure-elemental"
+                  ],
+                  "targeting": {
+                    "type": "single",
+                    "eligible": {
+                      "all": [
+                        {
+                          "equals": {
+                            "path": "seenBySource",
+                            "value": true
+                          }
+                        },
+                        {
+                          "not": {
+                            "hasCondition": "held-by-spirit"
+                          }
+                        },
+                        {
+                          "creatureCount": {
+                            "status": "held-by-spirit",
+                            "atMost": 0
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "save": {
+                    "ability": "agility",
+                    "dc": {
+                      "valueExpression": {
+                        "type": "add",
+                        "terms": [
+                          {
+                            "type": "constant",
+                            "value": 8
+                          },
+                          {
+                            "type": "proficiency-bonus"
+                          },
+                          {
+                            "type": "spellcasting-modifier"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "damage": [
+                    {
+                      "id": "damage-1",
+                      "expression": {
+                        "type": "dice",
+                        "number": 8,
+                        "faces": 8
+                      },
+                      "damageType": "lightning",
+                      "provenance": "spell-base",
+                      "saveOutcomePolicy": {
+                        "success": "none",
+                        "failure": "full"
+                      }
+                    }
+                  ],
+                  "effects": [
+                    {
+                      "id": "effect-1",
+                      "type": "condition",
+                      "conditionId": "restrained",
+                      "saveOutcomePolicy": "failure",
+                      "repeatSave": "turnStart",
+                      "repeatDamage": [
+                        {
+                          "id": "repeat-damage-1",
+                          "expression": {
+                            "type": "dice",
+                            "number": 4,
+                            "faces": 8
+                          },
+                          "damageType": "lightning"
+                        }
+                      ],
+                      "metadata": {
+                        "endsWhen": "leavesArea"
+                      }
+                    },
+                    {
+                      "id": "effect-2",
+                      "type": "effect",
+                      "name": "Held by the Spirit",
+                      "slug": "held-by-spirit",
+                      "img": "icons/svg/net.svg",
+                      "ruleElements": [],
+                      "saveOutcomePolicy": "failure",
+                      "metadata": {
+                        "endsWhen": [
+                          "leavesArea",
+                          {
+                            "when": "statusEnds",
+                            "status": "restrained"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       },
       "metadata": {
@@ -159,9 +344,7 @@
       },
       "conversion": {
         "notes": [
-          "unread: its repeated save, which its text names, is by hand",
-          "unread: what happens at the start of each turn, which its text names, is by hand",
-          "unread: the condition it gives, which its text names, is by hand"
+          "area: the save of a creature entering the spirit's space is by hand"
         ]
       }
     }

@@ -1687,8 +1687,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you
   can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
   it starts (`ends.concentration`). A potion or oil that gives "the effect of" a spell is not cast: its Actions carry the tag
-  `spell-effect` beside `spell`, which that rule lets through, as do untrained armor's and a transformation's. Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
-  Wild Shape's end, which nothing reads.
+  `spell-effect` beside `spell`, which that rule lets through, as do untrained armor's and a transformation's. Persistent Rage's exception (only
+  Unconscious ends the Rage) is a `where` on the Rage's own ending since 2026-12-30. Wild Shape's end, which nothing reads, is by hand.
 - **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
   (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).
   In a text saying "until the grapple ends" or "While Grappled, the target has the", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
@@ -1710,13 +1710,23 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - "The <creature> can't take this action again until the start of its next turn" (`oncePerRound`, 40 Legendary Actions, 18 of
     them cast) is a pool of 1, `once-<item name>`, back at the creature's turn start, spent beside `legendary-action`. The same
     spell cast through Spellcasting or a Multiattack does not spend it.
+- **Follow-ups that were passive notes (2026-12-30, `ACTIONS_BY_HAND`).** An item's cast may be written there too, by its
+  Action's whole name (`cloak-of-the-bat/Cloak of the Bat: Polymorph`).
+  - What only a GM can judge is a button on the GM's card (`gmPick`): a Greatclub's structures and fissure, a Horn's glass, the
+    water a Freezing Sphere freezes. Interposing Hand's space is Difficult Terrain its hand carries.
+  - A save within a distance of a wall is that wall's `margin` (Prismatic Wall's blinding save). A golem gone berserk is
+    compelled with `forced`.
+  - Conjure Elemental's spirit carries its save as its summon's area (`carries`: its creature's own passive saves are that
+    one). A save on entering its space is by hand.
+  - Pale Tincture repeats its save by a `time.elapsed` Trigger, as Befuddlement does, on a marker that counts to seven.
 - **What a target's Hit Points decide (2026-12-27).** "If the target has N Hit Points or fewer, it dies" or "it has the <X>
   condition", "Otherwise, its Speed is 0", and Divine Word's table are read by `hitPointBands`: each effect row gets a
   `predicate` on its target's current Hit Points, a Dead row is added where dnd5e has none, and the rows are no longer a choice
   (Power Word Kill and Stun, also the Lich's and the Glabrezu's, Divine Word, Slaying Bow, the Incubus's Nightmare).
   - "Otherwise, it takes" gives each damage part the `predicate` above that limit, so what dies or sleeps takes none. Its
     dice are still rolled.
-  - By hand, each noted: the Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
+  - By hand, noted: the Sea Hag's Death Glare dropping its target to 0. Divine Word's Celestial, Elemental, Fey or Fiend is
+    Banished with no end since 2026-12-30: its GM brings it back, also one that was already at home.
   - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
     (`metadata.repeatSave`).
   - "Each creature of your choice in range", or "that you can see within range" (Compulsion, both Seeming Actions), is

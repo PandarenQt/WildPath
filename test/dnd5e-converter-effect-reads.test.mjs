@@ -178,6 +178,16 @@ const dogBite = text => convertItem({_id: id("Bite"), name: "Bite", type: "weapo
       u: activity("actmaxhp00000000", "utility", {name: "Max HP Decrease", activation: {type: "action", override: false},
         roll: {prompt: true, visible: true, name: "Max HP Decrease", formula: "1d10"}})}}}, {creature: CREATURE});
 
+test("Pale Tincture: its save again every 24 hours until seven successes, 1d6 on each failure, gone with Poisoned", () => {
+  const {effects} = srdItem("pale-tincture-dmgPaleTincture0").system.definition;
+  const [poisoned, poison] = effects;
+  assert.deepEqual([poisoned.conditionId, poisoned.metadata.endsWhen, poison.metadata.endsWhen], ["poisoned", [{when: "statusEnds", status: "pale-tincture"}],
+    [{when: "statusEnds", status: "poisoned"}]]);
+  assert.deepEqual([poison.metadata.repeatSave.successes, poison.metadata.repeatSave.damage[0].expression], [7, {type: "dice", number: 1, faces: 6}]);
+  const {every, action} = poison.ruleElements[0].data;
+  assert.deepEqual([every, action.ends], [{value: 24, units: "hours"}, {statuses: ["pale-tincture"], instead: {repeatSave: true}}]);
+});
+
 test("R4: a save repeated every 24 hours while Poisoned (a Death Dog's Bite) is a time.elapsed companion; its drain roll is no Action", () => {
   assertReads(elapsedSave, {reads: [
     {name: "Death Dog", text: "While Poisoned, the target's Hit Point maximum doesn't return to normal when finishing a Long Rest, and it"

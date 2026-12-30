@@ -56,7 +56,7 @@ import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
 import {knownTo, rollRecord} from "../adapters/foundry-v14-roll-breakdown.mjs";
 import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {actingOrigins, actingSight, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
-import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
+import {compelledAttackBarred, effectSourceOutOfSight, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
 /** Whether a creature's Token fails its Action's `targeting.eligible` (ineligibleTarget). */
@@ -3269,10 +3269,12 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
 
 /**
  * Whether `effect` ends once its creature (`of: "self"`) or its giver (`"source"`) is Incapacitated, by `conditionId`: one that
- * names some (`status`: Warding Bond's Unconscious or Dead) only by those.
+ * names some (`status`: Warding Bond's Unconscious or Dead) only by those, one with `where` only while that holds for its creature
+ * (Rage's, without Persistent Rage).
  */
 const endsIncapacitated = (effect, of, conditionId=null) => effectEndings(effect).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of)
-  && (!conditionId || !ending.status || [ending.status].flat().includes(conditionId)));
+  && (!conditionId || !ending.status || [ending.status].flat().includes(conditionId))
+  && (!ending.where || evaluatePredicate(ending.where, {actor: effect.parent}).ok));
 
 /** Ends each effect on `holders` for which `endingOf(effect, holder)` names the ending that ends it; their uuids. */
 async function endWhere(holders, endingOf) {
@@ -5384,7 +5386,8 @@ async function markAttacks(attacker, attacked, {ends, appliedNow, game}) {
 /**
  * As a combatant's turn ends, on the GM who runs it: the marks it gave whose creature it did not attack this turn
  * (`sourceTurnWithoutAttack`), and the effects on it whose giver stands more than `feet` away (`turnEndFar`), measured as
- * endEffectsBeyondGiver does: a giver with no Token on its Scene is not judged.
+ * endEffectsBeyondGiver does: a giver with no Token on its Scene is not judged; and those whose giver is out of its line of
+ * sight (`turnEndOutOfSight`, effectSourceOutOfSight).
  */
 export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis.game}={}) {
   const {actor, combat} = combatant ?? {};
@@ -5407,6 +5410,9 @@ export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis
     return (apart.length > 0) && (Math.min(...apart) > feet);
   });
   if ( far.length ) ended.push(...await endOnce(actor, far.map(effect => ({effect, when: "turnEndFar"}))));
+  const unseen = collectionContents(actor.effects).filter(effect => !far.includes(effect) && endsOn(effect, "turnEndOutOfSight")
+    && effectSourceOutOfSight(token, effect));
+  if ( unseen.length ) ended.push(...await endOnce(actor, unseen.map(effect => ({effect, when: "turnEndOutOfSight"}))));
   return ended;
 }
 

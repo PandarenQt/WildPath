@@ -61,7 +61,82 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "poisoned",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "statusEnds",
+                "status": "pale-tincture"
+              }
+            ]
+          }
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "Pale Tincture (every 24 hours)",
+          "slug": "pale-tincture",
+          "img": "icons/svg/poison.svg",
+          "saveOutcomePolicy": "failure",
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "statusEnds",
+                "status": "poisoned"
+              }
+            ],
+            "repeatSave": {
+              "successes": 7,
+              "damage": [
+                {
+                  "id": "repeat-damage-1",
+                  "expression": {
+                    "type": "dice",
+                    "number": 1,
+                    "faces": 6
+                  },
+                  "damageType": "poison"
+                }
+              ]
+            }
+          },
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "pale-tincture-repeats",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "time.elapsed",
+                "every": {
+                  "value": 24,
+                  "units": "hours"
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:pale-tincture-repeats",
+                  "label": "Pale Tincture",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "ends": {
+                    "statuses": [
+                      "pale-tincture"
+                    ],
+                    "instead": {
+                      "repeatSave": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "label": "Pale Tincture"
@@ -98,7 +173,7 @@
       },
       "conversion": {
         "notes": [
-          "save: a failure gives poisoned (its text); the rest is by hand"
+          "save: that its damage can't be healed while Poisoned is by hand"
         ]
       },
       "price": 250

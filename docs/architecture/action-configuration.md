@@ -151,7 +151,7 @@ added per level above the base; `bonus` (2026-11-08, optional, absent is 0) is a
 alone (Heal: "increases by 10 for each spell slot level above 6", 70 becomes 90 at 8th) or beside dice. A
 constant folds into the component's constant; anything else gains an added constant term. The Action Builder
 shows a scale with `bonus` read-only (a gap). Like `replaceDamageType`, it reaches every place the Action's damage lives
-(`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` and, since wave E B26, the damage
+(`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` (a lasting area's own too) and, since wave E B26, the damage
 it adds to an Action it uses (`uses[].with.damage`), and since lane "economy" the damage a reaction adds to the Action it
 answers (`rider.damage`). `componentIds` names a rider's component by its `id`; without `componentIds` (or `tags`) every
 component is reached, the rider's too.

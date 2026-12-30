@@ -35,6 +35,20 @@ test("an effect's giver is out of sight behind a wall or on another Scene", () =
   assert.equal(effectSourceOutOfSight(hero, {id: "fear"}), false, "an effect that names no giver");
 });
 
+test("turnEndOutOfSight: an effect ends as its creature ends its turn with its giver behind a wall (Horror Nimbus)", async () => {
+  const {endEffectsAtTurnEnd} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const run = async walls => {
+    const {scene, hero, fear} = world();
+    Object.assign(scene, {grid: {...scene.grid, isGridless: true}, walls});
+    fear.flags.wildpath.conditionEffect.metadata = {endsWhen: ["damaged", "turnEndOutOfSight"]};
+    hero.actor.deleteEmbeddedDocuments = async () => {};
+    return endEffectsAtTurnEnd({combatant: {actor: hero.actor, token: hero, combat: {id: "c"}}, context: {round: 1, turn: 0}},
+      {game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [], scenes: [scene]}});
+  };
+  assert.deepEqual(await run([]), []);
+  assert.deepEqual(await run([{c: [500, -5000, 500, 5000], sight: 20, light: 20, move: 20, sound: 20, dir: 0, door: 0, ds: 0, threshold: {}}]), ["fear"]);
+});
+
 test("a Frightened creature can't willingly move closer to the source of its fear; a Command to approach the reverse", () => {
   const footprint = x => ({anchor: {x, y: 0}, fields: [{x, y: 0}], size: "medium", effectiveSize: "medium"});
   const step = (policy, from, to, movementKind="voluntary") => policy({fromFootprint: footprint(from), toFootprint: footprint(to), movementKind}).ok;

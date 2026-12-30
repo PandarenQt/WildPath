@@ -132,6 +132,11 @@
 - Cloak of the Bat gives its flying Speed out of Bright Light, and its Polymorph turns you into a Bat that keeps your mind, without a save.
 - Prismatic Wall blinds creatures that come within 20 feet of it or start their turn there, if they fail a save.
 - Thunderous Greatclub, Horn of Blasting and Freezing Sphere give the GM a card with buttons for what only the GM can judge: objects struck, a fissure, who was concentrating, and who was swimming where the water froze.
+- Conjure Elemental's spirit now acts: an enemy that starts its turn within 5 feet saves or takes damage of the spirit's type and is Restrained, and repeats the save each turn. The spirit holds one creature at a time.
+- Divine Word sends a Celestial, Elemental, Fey or Fiend that fails away. It stays away until the GM removes Banished.
+- With Persistent Rage, a Rage lasts through being Stunned or otherwise Incapacitated, and ends only when you fall Unconscious.
+- A Nalfeshnee's Horror Nimbus ends when the creature ends its turn out of the demon's line of sight. In the item builder, any effect can end this way.
+- Pale Tincture asks for its save again every 24 hours, until seven have succeeded.
 - A Sphere of Annihilation is controlled with an Arcana check, and only its controller can send it into a creature.
 - A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.

@@ -1301,6 +1301,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
   `{when: "turnEndFar", feet: N}` (2026-12-29) is judged only as its creature ends a turn (`endEffectsAtTurnEnd`): it may
   stray and come back.
+  `"turnEndOutOfSight"` (2026-12-30) is judged then too: walls keep it from seeing its giver, or its giver is on another Scene
+  (`effectSourceOutOfSight`, foundry-v14-fear.mjs), as a Nalfeshnee's Horror Nimbus asks.
 - **A mark ending by what its giver does (2026-12-29).** `"sourceAttacksOther"` ends it once its giver has attacked a
   creature other than its own, hit or miss, on any turn (`{when, actions}` narrows it to some attacks); an attack that has
   just given it does not. `"sourceTurnWithoutAttack"` ends it as its giver ends a turn, the one it was given in too, without having
@@ -1321,7 +1323,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   those that include it, Dead too, so no `sourceDies` is needed beside it). Read on the active GM as that condition is
   created (`endConcentrationOnIncapacitation`), after what the creature sustains ends. Not judged as the effect lands. The
   Builder offers both. `status: <a condition id or a list>` narrows it to those (Warding Bond's `["unconscious", "dead"]`, its
-  caster at 0 Hit Points). A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
+  caster at 0 Hit Points), and `where: <predicate on its creature>` (2026-12-30) to while that holds: a Rage ends so
+  `where: {not: {hasFeature: "persistent-rage"}}`, and whatever its barbarian has by `status: ["unconscious", "dead"]`; Turn Undead's conditions are `of: "source"`; a homebrew
   puppeteer's strings would be too.
 - **Ending off its mount (2026-12-28).** `"dismounts"`: the effect ends once its creature no longer rides any mount, however
   the ride ended (companions.md, Mounts), on the active GM (`endEffectsOffMount`). Not judged as the effect lands: the
