@@ -98,12 +98,6 @@
   "Bedroll [ABjsMdpDnWlkjbMq]": [
     "\"Bedroll\" is passive or triggered (narrative): not automated"
   ],
-  "Befuddlement [phbsplBefuddleme]": [
-    "unread: its repeated save, which its text names, is by hand"
-  ],
-  "Berserker Axe [dmgBerserkerAxe0]": [
-    "unread: its Disadvantage, which its text names, is by hand"
-  ],
   "Black Pudding [mmBlackPudding00]": [
     "Corrosive Form: wear: the ammunition or thrown weapon that hits it is by hand"
   ],
@@ -174,9 +168,6 @@
   ],
   "Confusion [phbsplConfusion0]": [
     "draw: what else its result's text says is by hand"
-  ],
-  "Conjure Animals [phbsplConjureAni]": [
-    "unread: its Advantage, which its text names, is by hand"
   ],
   "Conjure Celestial [phbsplConjureCel]": [
     "area: what else its description says is by hand"
@@ -254,9 +245,6 @@
   "Demiplane [phbsplDemiplane0]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Demon Armor [dmgDemonArmor000]": [
-    "unread: its Disadvantage, which its text names, is by hand"
-  ],
   "Detect Evil and Good [phbsplDetectEvil]": [
     "effect: \"Detect Evil and Good\" marks its creature (narrative)"
   ],
@@ -301,17 +289,11 @@
   "Dragon Orb [dmgOrbOfDragonki]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Dragon Scale Mail [dmgDragonScaleMa]": [
-    "unread: its Advantage, which its text names, is by hand"
-  ],
   "Druidcraft [phbsplDruidcraft]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Dust of Dryness [dmgDustOfDryness]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Dust of Sneezing and Choking [dmgDustOfSneezin]": [
-    "effect: Lesser Restoration ending it is by hand"
   ],
   "Earthquake [phbsplEarthquake]": [
     "collapse: what else its sentence says is by hand"
@@ -496,14 +478,8 @@
   "Hezrou [mmHezrou00000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Holy Avenger [dmgHolyAvenger00]": [
-    "unread: its Advantage, which its text names, is by hand"
-  ],
   "Horn of Blasting [dmgHornOfBlastin]": [
     "\"Object Damage\" is passive or triggered: not automated"
-  ],
-  "Hunter's Mark [phbsplHuntersMar]": [
-    "unread: its Advantage, which its text names, is by hand"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -756,9 +732,6 @@
   "Private Sanctum [phbPrivateSanctu]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Protection from Evil and Good [phbEvilAndGoodPr]": [
-    "unread: its Advantage, which its text names, is by hand"
-  ],
   "Purify Food and Drink [phbsplPurifyFood]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -895,9 +868,6 @@
   ],
   "Sovereign Glue [dmgSovereignGlue]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Spare the Dying [phbsplSparetheDy]": [
-    "range: its growth at levels 5, 11 and 17 is by hand"
   ],
   "Speak with Dead [phbsplSpeakwithD]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

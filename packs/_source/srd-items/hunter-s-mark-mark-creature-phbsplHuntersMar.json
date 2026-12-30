@@ -112,7 +112,21 @@
             "units": "hours"
           },
           "concentration": true,
-          "ruleElements": []
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "finds-its-mark",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "check.perception",
+                  "check.survival"
+                ],
+                "mode": "advantage",
+                "onlyWhen": "to find the marked creature"
+              }
+            }
+          ]
         }
       ],
       "configuration": [
@@ -238,9 +252,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Advantage, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

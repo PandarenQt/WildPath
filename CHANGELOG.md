@@ -81,6 +81,10 @@
 - A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.
 - Antipathy/Sympathy works by itself: you choose a creature type as you cast it, and creatures of that type that come within 120 feet of the target save or are driven away or drawn in on their turns. Those that save are immune for 1 minute. Import the spell again, or use Refresh items.
 - Boon of Irresistible Offense deals extra damage equal to the score you raised with it, not the higher of Strength and Dexterity. For a feat you took before this was recorded, it is still the higher one.
+- Holy Avenger, Dragon Scale Mail, Demon Armor, the Berserker Axe, Hunter's Mark, Conjure Animals and Protection from Evil and Good now apply the Advantage and Disadvantage their text gives. The two cursed ones also stay on, and the axe's curse makes its bearer attack the nearest creature on a failed save.
+- Befuddlement repeats its save every 30 days. Greater Restoration and Heal end it, and Lesser Restoration ends the sneezing of the Dust of Sneezing and Choking.
+- Spare the Dying's range grows with your level.
+- A repeated save counts as made against the creature that gave the effect.
 
 **For homebrew**
 

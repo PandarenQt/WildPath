@@ -763,6 +763,13 @@ of one Action's attacks hit (Scorching Ray) repeats the save twice. A condition'
 authority Action (`turnDamage`) and repeats it too. The Builder's rows do not edit it. Not yet checked in live Foundry.
 With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song), with `"giver"` only that damage does (Sympathy); the dying
 adapter names who dealt it (`event.data.damagerRef`, an actor's uuid, absent for damage of nobody's Action).
+A repeated save runs as its own saver, but it is made against its effect's giver (2026-12-30): `save.giverRef` on the Action the
+dispatcher builds names it, so `save.sourceType`, `save.sourceSubtype` and `save.fromSource.*` read that creature. Protection from
+Evil and Good's Advantage "on any new saving throw against the relevant effect" is that and the tag `against:charmed`.
+shortcut: its distance and side facts (`sourceToken`) are still the saver's own.
+An effect tagged `ended-by:<spell>` (the converter's `endedBySpells`, from "can also be ended by the Greater Restoration, Heal, or
+Wish spell") ends when a creature is targeted by that spell, whose Action ends the tag. Wish has no Action that does; its GM does.
+
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).
 

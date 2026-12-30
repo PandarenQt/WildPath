@@ -1085,7 +1085,8 @@
           },
           "ends": {
             "tags": [
-              "{{effect-choice}}"
+              "{{effect-choice}}",
+              "ended-by:greater-restoration"
             ]
           },
           "effects": [

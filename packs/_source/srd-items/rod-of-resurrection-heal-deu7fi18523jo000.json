@@ -46,6 +46,11 @@
           }
         }
       },
+      "ends": {
+        "tags": [
+          "ended-by:heal"
+        ]
+      },
       "healing": [
         {
           "id": "healing-1",

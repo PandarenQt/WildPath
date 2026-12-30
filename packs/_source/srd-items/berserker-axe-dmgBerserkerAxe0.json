@@ -107,6 +107,127 @@
                     ]
                   }
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "curse-holds",
+                "type": "Unremovable",
+                "data": {
+                  "tags": [
+                    "curse"
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "berserker-other-weapons",
+                "type": "RollMode",
+                "data": {
+                  "domains": [
+                    "attack"
+                  ],
+                  "mode": "disadvantage"
+                },
+                "predicate": {
+                  "tagsAny": [
+                    "category:simple",
+                    "category:martial",
+                    "category:improvised"
+                  ],
+                  "notTagsAny": [
+                    "weapon:{{host}}"
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "berserker-damaged",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "damage.applied",
+                  "policy": "always",
+                  "match": {
+                    "phase": "interrupt",
+                    "targetTokenId": "{self}",
+                    "notSourceTokenId": "{self}"
+                  },
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-berserker-axe-berserk",
+                    "label": "Berserk",
+                    "costs": {
+                      "allOf": []
+                    },
+                    "range": {
+                      "type": "self"
+                    },
+                    "targeting": {
+                      "type": "self"
+                    },
+                    "save": {
+                      "ability": "wits",
+                      "dc": {
+                        "value": 15
+                      }
+                    },
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "effect",
+                        "name": "Berserk",
+                        "slug": "berserk",
+                        "img": "icons/svg/terror.svg",
+                        "saveOutcomePolicy": "failure",
+                        "ruleElements": [
+                          {
+                            "schemaVersion": 1,
+                            "id": "berserk",
+                            "type": "Compel",
+                            "data": {
+                              "attack": "nearest",
+                              "forced": true
+                            }
+                          },
+                          {
+                            "schemaVersion": 1,
+                            "id": "berserk-ends",
+                            "type": "Trigger",
+                            "data": {
+                              "kind": "automation",
+                              "event": "turn.started",
+                              "predicate": {
+                                "creatureCount": {
+                                  "within": 60,
+                                  "atMost": 0
+                                }
+                              },
+                              "action": {
+                                "schemaVersion": 1,
+                                "id": "action:srd-berserker-axe-calm",
+                                "label": "Berserk",
+                                "costs": {
+                                  "allOf": []
+                                },
+                                "range": {
+                                  "type": "self"
+                                },
+                                "targeting": {
+                                  "type": "self"
+                                },
+                                "ends": {
+                                  "statuses": [
+                                    "berserk"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
               }
             ]
           }
@@ -134,9 +255,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Disadvantage, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 4000,
       "rarity": "rare"

@@ -365,7 +365,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
   facts: (effect: RepeatSaveEffect) => Data = () => ({}), now: readonly string[] | null = null) {
   const timing = REPEAT_SAVE_EVENTS[eventType];
   const damaged = eventType === "damage.taken";
-  const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[];
+  const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[]; giverRef: string | null;
     tags: string[]; damage?: Data[]; successes?: number | undefined; failures?: number | undefined; failed?: Data[]; persists?: boolean; tally?: RepeatTally | undefined}>();
   if ( !timing && !damaged && !now ) return [];
   for ( const effect of effects ) {
@@ -382,7 +382,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
     const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
     // A save its creature's damage brought is tagged so (`repeat:damaged`: Hideous Laughter's Advantage on it).
     const group = groups.get(key) ?? {key, name: String(effect.name ?? ""), ability: repeat.ability, dc: Number(repeat.dc), effectIds: [],
-      against: [], tags: [...(Array.isArray(repeat.tags) ? repeat.tags.filter(tag => typeof tag === "string") : []),
+      against: [], giverRef: flag?.sourceRef ?? null, tags: [...(Array.isArray(repeat.tags) ? repeat.tags.filter(tag => typeof tag === "string") : []),
         ...(damaged ? ["repeat:damaged"] : [])]};
     group.effectIds.push(effect.id);
     // What a failure deals (Phantasmal Killer's Psychic damage again), from the first of its effects that says. Never on a
@@ -406,9 +406,11 @@ type RepeatSaveGroup = ReturnType<typeof repeatSaveGroups>[number];
 
 /** The cost-free Action a repeated save is rolled as (a repeatSaveGroups group); a success ends the group's effects. */
 export function repeatSaveDefinition(group: RepeatSaveGroup) {
-  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance).
+  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance), and its giver, as the
+  // Action runs as the saving creature: `save.sourceType` is the giver's (Protection from Evil and Good).
   return {schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: {allOf: []},
-    ...(group.tags.length ? {tags: group.tags} : {}), save: {ability: group.ability, dc: {value: group.dc}, ...(group.against.length ? {against: group.against} : {})}};
+    ...(group.tags.length ? {tags: group.tags} : {}), save: {ability: group.ability, dc: {value: group.dc}, ...(group.against.length ? {against: group.against} : {}),
+    ...(group.giverRef ? {giverRef: group.giverRef} : {})}};
 }
 
 /**

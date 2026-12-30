@@ -4368,6 +4368,8 @@ const damageTags = definition => uniqueStrings(normalizeArray(definition?.damage
  */
 export function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, situations=null, game=globalThis.game}={}) {
   const tags = definition?.tags ?? [];
+  // A repeated save's Action runs as its saver (`save.giverRef`, repeatSaveDefinition): it is still against what its effect's giver is.
+  source = (definition?.save?.giverRef && effectGiverActor({flags: {wildpath: {conditionEffect: {sourceRef: definition.save.giverRef}}}}, globalThis.fromUuidSync, game)) || source;
   // What the save is against (`against:poisoned`): the conditions a failure gives, or a repeated save ends
   // (`save.against`), so "Advantage on saves to avoid or end the Poisoned condition" is a RollMode on that tag.
   const against = [...new Set([...(definition?.effects ?? []).map(effect => effect?.conditionId),
