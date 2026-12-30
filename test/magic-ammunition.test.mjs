@@ -10,7 +10,7 @@ import "./fixtures/foundry-actor-globals.mjs";
 // enchant Action uses its piece up.
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-const {ammunitionOf, firedAmmunition, recoverable, spendAmmunition} = await import("../module/adapters/foundry-v14-ammunition.mjs");
+const {ammunitionOf, firedAmmunition, idleMagicAmmunition, recoverable, spendAmmunition} = await import("../module/adapters/foundry-v14-ammunition.mjs");
 const {hostedRules} = await import("../module/helpers/effect-sources.mjs");
 const {createFoundryReactionProvider} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
 const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
@@ -188,6 +188,21 @@ test("a magic piece's passive save is its binding's hit rider rule, by creature 
     [["effbindbeast0000", "Bane Shot Beasts"], ["effbindfey000000", "Bane Shot Fey"]]);
   assert.equal(lost.notes.length, 1);
   assert.match(lost.notes[0], /does not name also ends its magic/u);
+});
+
+test("only a stack of magic ammunition not equipped says that its magic waits for that, and not one yet to be identified", () => {
+  const magic = {effects: [binding("plus-1")]};
+  const told = (item, options) => idleMagicAmmunition(item, options);
+  assert.equal(told(arrows("magic", 5, magic)), true);
+  const own = arrows("own", 5);
+  own.system.ruleElements = [{type: "Modifier"}];
+  assert.equal(told(own), true, "rules of its own");
+  assert.deepEqual([told(arrows("plain", 5)), told(arrows("ready", 5, {...magic, active: true}))], [false, false]);
+  const sword = arrows("ring", 1, magic);
+  sword.flags.wildpath.source.subtype = "ring";
+  assert.equal(told(sword), false);
+  const unknown = Object.assign(arrows("odd", 5, magic), {_source: {system: {identified: false, unidentified: {name: "Odd arrows"}}}});
+  assert.deepEqual([told(unknown), told(unknown, {isGM: true})], [false, true]);
 });
 
 test("a save with an activation of its own is not a piece's rider", () => {

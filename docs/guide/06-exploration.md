@@ -34,6 +34,8 @@ A Lamp or Lantern can be lit again and again. Fuel is by hand: cross off a flask
 
 A weapon with the Ammunition property needs ammunition of its kind in your gear: Arrows for a bow, Bolts for a crossbow, Bullets for a sling. Each attack spends one, and with none left the attack is refused. After a fight, the GM may let you recover half of what you spent.
 
+Magic ammunition counts only while its stack is equipped. Equip it, and your shots use it first.
+
 ## Poisons
 
 - **Contact, ingested and inhaled poisons**: using one is the Utilize action on a creature within 5 feet, which saves against it.

@@ -27,7 +27,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   In 2024 it has 1 Hit Point and is Unconscious until it regains any, an hour passes, it rests, or a creature beside it uses Free (a DC 10 Medicine check).
   In 2014 it is stable at 0. Damage that would kill it outright still does. Reactions, such as Opportunity Attacks, are not included.
 
-To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.
+To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets. This works from your sheet and the hotbar too. For Dispel Magic, click an empty space to pick a lasting area or a spell on an object instead.
 
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.
@@ -57,7 +57,9 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
-**Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies who stand next to each other in the turn order share a frame at the top of the screen. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
+**The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
+
+**Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies in one frame choose their order. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
 
 - You can press it for your own creature at any time, and for an ally in your frame while it is your turn.
 - While the creature whose turn it is has done nothing yet, the button is **Go now**: the other creature takes its turn at once. The first one waits, marked with an hourglass, and goes on right after. It loses nothing, and its turn doesn't start a second time.

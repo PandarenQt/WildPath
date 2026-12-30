@@ -25,12 +25,12 @@ import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {FACILITY_SQUARES} from "../helpers/bastions.mjs";
+import {AMMUNITION_KINDS} from "../adapters/foundry-v14-ammunition.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ItemSheetV2} = foundry.applications.sheets;
 
-/** The kinds of ammunition a weapon fires (foundry-v14-ammunition.mjs), offered as suggestions. */
-const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"];
 
 /** A casting class's tables by level (`system.spellcasting`). A subclass's cantrips and spells come from its advancement. */
 const SPELL_TABLES = Object.freeze({class: ["prepared", "cantrips", "spellbook"], subclass: ["prepared"]});
@@ -606,6 +606,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.byHand = byHand.length ? byHand.join("\n") : null;
     context.isFacility = this.item.type === "facility";
     context.facilityKinds = {basic: "WILDPATH.BASTION.Basic", special: "WILDPATH.BASTION.Special"};
+    context.facilitySpaces = Object.fromEntries(Object.keys(FACILITY_SQUARES).map(space => [space, `WILDPATH.BASTION.Sizes.${space}`]));
     context.facilityOrders = Object.fromEntries(["", "craft", "empower", "harvest", "recruit", "research", "trade"]
       .map(order => [order, order ? `WILDPATH.BASTION.Orders.${order}` : "WILDPATH.BASTION.Orders.none"]));
     // A weapon Action made by hand has no price to craft or buy it at.
@@ -700,20 +701,20 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   }
 
   /** What only the GM sets (a class, a species, gear, a Bastion facility), as a player's sheet says it: `{label, text}` lines. */
-  #ownFacts({progression, isGear, isFacility, armorKinds, metalKinds, facilityKinds, facilityOrders}) {
+  #ownFacts({progression, isGear, isFacility, armorKinds, metalKinds, facilityKinds, facilitySpaces, facilityOrders}) {
     const localize = key => game.i18n.localize(key);
     const said = rows => rows.map(([key, text]) => ({label: localize(`WILDPATH.${key}`), text}));
-    const {weight, price, slot, armor, kind, level, hirelings, order} = this.item.system;
+    const {weight, price, slot, armor, kind, level, size, hirelings, order} = this.item.system;
     const metal = this.item.flags?.wildpath?.metal;
     // An unidentified object's price would say that it is more than it looks.
     if ( isGear ) return said([["ITEMSHEET.WeightLabel", weight], ...(this.#lookOnly ? [] : [["ITEMSHEET.Price", price]]),
       ...(slot ? [["ITEMSHEET.Slot", slot]] : []), ...(armor ? [["ITEMSHEET.Armor", localize(armorKinds[armor])]] : []),
       ...((armor && metal) ? [["ITEMSHEET.Metal", localize(metalKinds[metal])]] : [])]).concat(this.#stageFact());
-    if ( isFacility ) return said([["BASTION.Kind", localize(facilityKinds[kind])], ["BASTION.Level", level],
+    if ( isFacility ) return said([["BASTION.Kind", localize(facilityKinds[kind])], ["BASTION.Level", level], ["BASTION.Space", localize(facilitySpaces[size || "cramped"])],
       ["BASTION.Hirelings", hirelings], ["BASTION.TakesOrder", localize(facilityOrders[order])]]);
     if ( !progression ) return [];
     const {isClass, isSpecies, hitDice, progressions, abilities, sizes} = progression;
-    const {levels, hitDie, size, spellcasting} = this.item.system;
+    const {levels, hitDie, spellcasting} = this.item.system;
     const casts = (spellcasting?.progression ?? "none") !== "none";
     return said([
       ...(isClass ? [["ITEMSHEET.Levels", levels], ["ITEMSHEET.HitDie", hitDice[hitDie]]] : []),

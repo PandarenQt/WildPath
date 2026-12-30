@@ -100,7 +100,7 @@ export interface AimedToken {document: CoveredToken; actor?: unknown; visible?: 
 interface AimNotice {update?(change: {message: string}): void; remove?(): void}
 
 /**
- * Choose the creatures an Action is used on (the action bar, with nothing targeted): a click on each Token in its range, up
+ * Choose the creatures an Action is used on (with nothing targeted): a click on each Token in its range, up
  * to `count` (null: any number). Each is targeted as it is clicked, and none stays so when cancelled. Clicking a creature
  * again lets it go, or sends it another of a `repeatable` Action's hits (Magic Missile's darts). Enter finishes once `min`
  * are chosen. The authority checks the targets again.
@@ -109,9 +109,11 @@ interface AimNotice {update?(change: {message: string}): void; remove?(): void}
  * @returns each Token and how many times it was chosen, or null when cancelled.
  */
 export async function pickFoundryTargets<Aimed extends AimedToken>({definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false,
-  untargeted = false, card = null}: {
+  untargeted = false, noneHint = "WILDPATH.AIM.ChooseOrNone", card = null}: {
   definition: {range?: unknown; attack?: unknown}; sourceToken: unknown; tokens: () => Iterable<Aimed>; count?: number | null; min?: number;
   repeatable?: boolean; untargeted?: boolean;
+  /** What an `untargeted` one asks for. */
+  noneHint?: string;
   /** What the card over a creature in range says it would do to it with `count` of its hits (token-card.mts). */
   card?: ((token: Aimed, count: number) => readonly CardLine[]) | null}): Promise<Map<Aimed, number> | null> {
   const {canvas, game, ui} = globalThis as unknown as Globals;
@@ -136,7 +138,7 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
   const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
   const several = count !== 1;
   const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any",
-    {chosen: chosen(), count: count ?? 0}) : game.i18n.localize(untargeted ? "WILDPATH.AIM.ChooseOrNone" : "WILDPATH.AIM.Choose"));
+    {chosen: chosen(), count: count ?? 0}) : game.i18n.localize(untargeted ? noneHint : "WILDPATH.AIM.Choose"));
   // The count stays on screen until it is done.
   const notice = ui.notifications.info(hint(), several ? {permanent: true, console: false} : {}) as AimNotice | undefined;
   const done = await pickPoints({

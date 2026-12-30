@@ -490,6 +490,59 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   assert.deepEqual([...targets], [me]);
 });
 
+test("an Action that also ends areas or spells on objects lets its user click a creature; an empty space asks which effect, if there is one", async t => {
+  const {me, foe, hero, goblin} = table(t);
+  const {heard, event} = board(t);
+  restoreGlobals(t, "Item", "foundry");
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const [targets, declared, hints, asked] = [new Set(), [], [], []];
+  for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}});
+  game.user.targets = targets;
+  ui.notifications.info = hint => void hints.push(hint);
+  globalThis.foundry = {utils: {escapeHTML: String},
+    applications: {api: {DialogV2: {input: async ({content}) => { asked.push(content); return {target: "object:blade"}; }}}}};
+  hero.system.pools = [{id: "spell-slot.3", value: 1, max: 1}];
+  hero.toObject = () => ({system: hero.system});
+  const spell = srdItem("dispel-magic-phbsplDispelMagi");
+  const dispel = new WildPathItem({...spell, id: "dispel", uuid: "Actor.hero.Item.dispel", actor: hero});
+  dispel.system.getActivationCost = () => spell.system.definition.costs;
+  const cast = async (...xs) => {
+    targets.clear();
+    const used = dispel.use({aim: true, configuration: {choices: {}}});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    for ( const x of xs ) heard.pointerdown(event({clientX: x, clientY: 50}));
+    assert.equal(await used, true);
+    const {targetRefs, dispelObject} = declared.pop();
+    return [targetRefs.map(ref => ref.tokenId), dispelObject ?? null, hints.pop()];
+  };
+  assert.deepEqual(await cast(550, 150), [["foe"], null, "WILDPATH.AIM.Choose"], "with nothing else in range an empty space is no answer");
+  goblin.items.push({name: "Blade", effects: [{uuid: "blade", name: "Magic Weapon", flags: {wildpath: {enchantment: {spellLevel: 2}}}}]});
+  assert.deepEqual(await cast(150), [["foe"], null, "WILDPATH.AIM.ChooseOrEffect"]);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(await cast(550), [[], {effectUuid: "blade"}, "WILDPATH.AIM.ChooseOrEffect"]);
+  assert.equal(asked.length, 1);
+  // A creature this user can't see is not told of by what it carries, nor an area by lying in wait, but their own is known.
+  const plain = [["foe"], null, "WILDPATH.AIM.Choose"];
+  foe.document.hidden = true;
+  assert.deepEqual(await cast(150), plain, "a hidden creature's blade");
+  foe.document.hidden = false;
+  foe.document.object = {visible: false};
+  assert.deepEqual(await cast(150), plain, "an unseen creature's blade");
+  game.user.isGM = true;
+  assert.deepEqual((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "the GM knows");
+  game.user.isGM = false;
+  const area = {id: "glyph", visibility: 1, flags: {wildpath: {area: {label: "Glyph", castLevel: 3, sourceActorRef: "Actor.goblin", fields: [{x: 1, y: 0}],
+    topology: "square", persistence: {hidden: true}}}}};
+  canvas.scene.regions = [area];
+  assert.deepEqual(await cast(150), plain, "an area only the GM sees");
+  area.visibility = 2;
+  assert.equal((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "found");
+  Object.assign(area, {visibility: 1}).flags.wildpath.area.sourceActorRef = "Actor.hero";
+  assert.equal((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "its own");
+});
+
 test("the card over a creature says what the attack or the aimed Action would do to it, worked out once for each, and goes with the aim", async t => {
   const {me, foe, hero, goblin, sword} = table(t);
   const {heard, event} = board(t);

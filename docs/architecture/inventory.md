@@ -306,6 +306,7 @@ Live (14.369): a character's Longbow shot spent its one arrow, and the next shot
 Item enchantment, below: Ammunition +1, Ammunition of Slaying), so its rules count only while the stack is equipped.
 - **Which piece a shot fires** (`firedAmmunition`): its character's equipped gear of that kind first, else the first
   with some left. Equipping a magic stack is how its character readies it. The shot spends that piece.
+  A magic stack not equipped says so in its row on the character sheet (`idleMagicAmmunition`), but not to a player who has yet to identify it.
 - **The piece on the shot.** `actionCombatStatistics` gives the attack the piece as a weapon of its own: its tags gain
   `weapon:<piece id>` and `enchanted:<key>` for each working binding on the piece, and `attack.ammunitionId`, which
   `attackEventTags` turns into `weapon:<piece id>` on the attack's hit, miss and damage events. A binding's own rules

@@ -34,7 +34,7 @@ Wild Path has its own names for the six abilities. The text of spells, features 
 
 ## Leveling up
 
-The level-up dialog opens when you add a class, species or background to your sheet, or click **Level up**. It asks for:
+The level-up dialog opens when you add a class, species or background to your sheet, or click **Level up**. At the top it shows your Hit Point maximum before and after the level, and each step says how many of its choices you have made. It asks for:
 
 - that level's features;
 - your choices: skills, training, Weapon Mastery;

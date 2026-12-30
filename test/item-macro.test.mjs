@@ -12,7 +12,7 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
   const macros = [{command: 'await game.wildpath.useItem("Actor.pia.Item.bolt");', isOwner: true, isAuthor: false}];
   const actor = {id: "pia"};
   const documents = {
-    "Actor.pia.Item.bolt": {uuid: "Actor.pia.Item.bolt", type: "action", name: "Fire Bolt", img: "bolt.webp", actor, use: async () => { used.push("bolt"); return true; }},
+    "Actor.pia.Item.bolt": {uuid: "Actor.pia.Item.bolt", type: "action", name: "Fire Bolt", img: "bolt.webp", actor, use: async ({aim}) => { used.push(aim ? "bolt, aimed" : "bolt"); return true; }},
     "Actor.pia.Item.rope": {type: "gear", name: "Rope", actor},
     "Item.bolt": {type: "action", name: "Fire Bolt", actor: null},
     "Compendium.wildpath.srd-items.Item.bolt": {type: "action", name: "Fire Bolt"}
@@ -36,8 +36,8 @@ test("a creature's Action dropped on the hotbar becomes a macro that uses it; an
   globalThis.game.wildpath = {useItem};
   const AsyncFunction = (async () => {}).constructor;
   await new AsyncFunction(macros[1].command)();
-  assert.deepEqual(used, ["bolt"]);
+  assert.deepEqual(used, ["bolt, aimed"], "with nobody targeted, its user clicks them");
   delete documents["Actor.pia.Item.bolt"];
   await new AsyncFunction(macros[1].command)();
-  assert.deepEqual([used, warned], [["bolt"], ["WILDPATH.ITEM.MacroGone"]]);
+  assert.deepEqual([used, warned], [["bolt, aimed"], ["WILDPATH.ITEM.MacroGone"]]);
 });

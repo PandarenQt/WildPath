@@ -4,6 +4,9 @@ import {LANGUAGES, TOOLS, WEAPONS, advancementProblems, choiceOptions, groupedOp
   multiclassShortfalls, pointBuySpent, poolOptions, sourceGate, spellChoiceOptions, stepsForLevel, toolKey, trainingRuleElements, traitUpdates,
   unmetPrerequisites, usesPool, withRecordedChoices} from "../module/helpers/level-up.mjs";
 
+/** V14's Document#clone, as far as a level-up reads it: the maximum is the base it is given. */
+const copied = ({system}) => ({system: {resources: {health: {max: system.resources.health.base}}}});
+
 test("a level's steps: its entries, the original class's or a multiclass's", () => {
   const advancement = [{level: 1, type: "grant", title: "Class Features"}, {level: 1, type: "trait", title: "Saves", classRestriction: "primary"},
     {level: 1, type: "trait", title: "Armor", classRestriction: "secondary"}, {level: 3, type: "subclass"}, {level: 0, type: "size"}];
@@ -248,7 +251,7 @@ test("an ability increase raises the stored score: a Belt's or an Ioun Stone's r
   const {levelUp} = await import("../module/applications/level-up.mjs");
   // Might 14 stored, 21 with a Belt of Giant Strength; Agility 12 stored, 14 with an Ioun Stone; Presence 20.
   const written = [];
-  const actor = {name: "Hero", items: {filter: () => []}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+  const actor = {name: "Hero", items: {filter: () => []}, getActiveTokens: () => [], clone: copied, toObject: () => ({system: {pools: []}, items: []}),
     update: async data => { written.push(data); },
     system: {abilities: {might: {base: 14, value: 21}, agility: {base: 12, value: 14}, presence: {base: 20, value: 20}},
       resources: {health: {base: 10, value: 10}}}};
@@ -347,7 +350,7 @@ async function casterLevelUp(answer, more=[]) {
     spellcasting: {progression: "full", ability: "wits", prepared: [2], cantrips: [1], spellbook: [3]},
     advancement: [{type: "grant", level: 1, items: [uuid("given")]}, ...more]}};
   const created = [];
-  const actor = {name: "Hero", items: {filter: fn => [mage, ...created].filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+  const actor = {name: "Hero", items: {filter: fn => [mage, ...created].filter(fn)}, getActiveTokens: () => [], clone: copied, toObject: () => ({system: {pools: []}, items: []}),
     update: async () => {}, system: {abilities: {}, resources: {health: {base: 0, value: 0}}},
     createEmbeddedDocuments: async (_type, data) => { created.push(...data); return data; }};
   assert.equal(await levelUp(actor, mage, {level: 1}), true);
@@ -393,7 +396,7 @@ async function srdCreature(name, {level, held=[], training={}}) {
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
   globalThis.ui = {notifications: {warned: [], warn(message) { this.warned.push(message); }}};
   globalThis.foundry.applications.instances = new Map();
-  const actor = {uuid: "Actor.hero", name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+  const actor = {uuid: "Actor.hero", name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], clone: copied, toObject: () => ({system: {pools: []}, items: []}),
     system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
     update: async changes => {
       for ( const field of ["base", "value"] ) actor.system.resources.health[field] = changes[`system.resources.health.${field}`] ?? actor.system.resources.health[field];
@@ -485,7 +488,7 @@ test("a level's new slots, uses and Hit Die of a pool already owned are there to
   settle();
   stored.find(pool => pool.id === "spell-slot.1").value = 1;
   Object.defineProperty(actor.system, "pools", {get: () => stored.map(pool => ({...pool, max: maxima()[pool.id] ?? 0, value: Math.min(pool.value, maxima()[pool.id] ?? 0)}))});
-  Object.assign(actor, {recordsSettled: async () => settle(), toObject: () => structuredClone({system: {pools: stored}}),
+  Object.assign(actor, {recordsSettled: async () => settle(), toObject: () => structuredClone({system: {pools: stored}, items: []}),
     getGrantedResources: () => [{id: "attacks", current: 0, maximum: 2}], deleteEmbeddedDocuments: async (_type, ids) => {
       for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); }});
   const {update} = actor;
@@ -550,7 +553,9 @@ test("a replaced spell or cantrip needs another in its place before OK", async (
   let render = null;
   globalThis.foundry.applications.api.DialogV2.wait = async config => { ({render} = config); return null; };
   await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 2});
-  const group = {dataset: {count: "1", optional: ""}, querySelectorAll: () => boxes, querySelector: () => select, closest: () => group};
+  const told = {textContent: ""};
+  globalThis.game.i18n.format = (key, data) => `${key.split(".").at(-1)} ${data.count}/${data.of}`;
+  const group = {dataset: {count: "1", optional: ""}, querySelectorAll: () => boxes, querySelector: selector => ((selector === "[data-chosen]") ? told : select), closest: () => group};
   let change = null;
   const form = {addEventListener: (_type, check) => { change = check; }, querySelector: selector => (selector.startsWith("button") ? ok : null),
     querySelectorAll: selector => (selector === "[data-count]") ? [group] : selector.startsWith("input[type=checkbox]:checked") ? boxes.filter(box => box.checked) : []};
@@ -562,6 +567,31 @@ test("a replaced spell or cantrip needs another in its place before OK", async (
   boxes[0].checked = true;
   change();
   assert.deepEqual([ok.disabled, boxes[1].disabled], [false, false], "one in its place, and the new one");
+  assert.equal(told.textContent, "Chosen 1/2");
+});
+
+test("each step says how many of its choices are made: points, an option, a list; a feat taken asks for no points", async () => {
+  const {actor, classItem} = await srdCreature("Bard", {level: 2});
+  let render = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { ({render} = config); return null; };
+  await (await import("../module/applications/level-up.mjs")).levelUp(actor, classItem, {level: 2});
+  globalThis.game.i18n.format = (key, data) => `${key.split(".").at(-1)} ${data.count}/${data.of}`;
+  const step = (dataset, parts) => {
+    const told = {};
+    const group = {dataset, told, querySelector: selector => ((selector === "[data-chosen]") ? told : parts[selector] ?? null), querySelectorAll: selector => parts[`${selector}s`] ?? [], closest: () => group};
+    return group;
+  };
+  const [feat, subclass, input] = [{value: ""}, {value: ""}, {value: "1", max: "2"}];
+  const groups = {"[data-points]": step({points: "2"}, {select: feat, "input[type=number]s": [input]}), "[data-one]": step({}, {}), "[data-pick]": step({}, {select: subclass})};
+  let change = null;
+  const form = {addEventListener: (_type, check) => { change = check; }, querySelector: () => null, querySelectorAll: selector => (groups[selector] ? [groups[selector]] : [])};
+  render(null, {element: {querySelector: () => form}});
+  const told = () => Object.values(groups).map(group => group.told.textContent);
+  assert.deepEqual(told(), ["Spent 1/2", "Chosen 0/1", "Chosen 0/1"]);
+  feat.value = "alert";
+  subclass.value = "life";
+  change();
+  assert.deepEqual(told(), ["", "Chosen 0/1", "Chosen 1/1"]);
 });
 
 test("a spell the subclass chosen in the same window always gives can't be picked, also when the subclass changes after the pick", async () => {
@@ -1104,7 +1134,7 @@ test("the SRD features that say to choose spells or an Origin feat ask for them 
     const feature = {...entries.find(entry => entry.name === name), id: "feature", update: async () => {}};
     assert.deepEqual(advancementProblems(feature.system.advancement, {abilities: [], skills: []}), []);
     const created = [];
-    const actor = {name: "Hero", items: {filter: fn => [feature, ...created].filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+    const actor = {name: "Hero", items: {filter: fn => [feature, ...created].filter(fn)}, getActiveTokens: () => [], clone: copied, toObject: () => ({system: {pools: []}, items: []}),
       update: async () => {}, system: {abilities: {}, skills: {}, training: {}, resources: {health: {base: 9, value: 9}}},
       createEmbeddedDocuments: async (_type, data) => {
         const items = data.map((item, at) => ({...item, id: `new${created.length + at}`, update: async () => {}}));
@@ -1182,7 +1212,7 @@ async function cutOffBard() {
   const health = {base: 15, value: 12, perLevelFortitude: 0};
   Object.defineProperty(health, "max", {enumerable: false, get: () => health.base + ((2 - (health.perLevelFortitude ?? 2)) * classItem.system.levels)});
   actor.system = {abilities: {fortitude: {value: 14}}, training: {}, resources: {health}, get pools() { return pools.map(pool => ({...pool, max: classItem.system.levels})); }};
-  actor.toObject = () => structuredClone({system: {pools}});
+  actor.toObject = () => structuredClone({system: {pools}, items: []});
   actor.update = async changes => {
     for ( const [path, value] of Object.entries(changes) ) {
       const field = path.split("system.resources.health.")[1];

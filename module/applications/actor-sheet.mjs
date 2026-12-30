@@ -16,6 +16,7 @@ import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {identifierOf} from "../helpers/values.mjs";
 import {movementTracked, payDonning, noRestReason, restTags} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
+import {idleMagicAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {attunementRefusal, effectGiverActor, sourceRefDocument, unmetAttunement, unremovable} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
@@ -356,6 +357,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       row.enchantments = [...(this.actor.items.get(row.id)?.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment)
         .map(effect => ({id: effect.id, name: effect.name, attunement: effect.flags.wildpath.enchantment.attunement ?? null,
           attuned: effect.flags.wildpath.enchantment.attunement === "attuned"}));
+      row.idleAmmunition = idleMagicAmmunition(this.actor.items.get(row.id), {isGM: game.user.isGM});
     }
     // Items and effects whose rules can't be read (they are skipped): named, so they can be opened and fixed.
     // A spell choice that can't be read is skipped too (`spellChoices`), so its feature is named here.
@@ -606,7 +608,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if ( !item ) return;
     // Item#use() already surfaces a specific failure notification; nothing further to show here.
-    await item.use();
+    await item.use({aim: true});
   }
 
   /** @this {WildPathActorSheet} A click adds a level to a stacking condition, else toggles it. */

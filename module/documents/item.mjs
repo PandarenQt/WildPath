@@ -2,7 +2,7 @@ import {actionNumbers, buildFoundryActionUseIntent, foundryCanCommitLocallyForIn
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaHiddenFromPlayers, areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
@@ -48,19 +48,30 @@ async function chooseTestSkill(actor, skills, name) {
 }
 
 /**
- * Dispel Magic with no creature targeted: the magical effect its user picks among those within `feet` of its Token
- * (2024: "one creature, object, or magical effect"): a lasting spell area, or a spell on an object (an enchanted Item).
+ * The lasting spell areas and the spells on objects (enchanted Items) an Action that ends areas can end from `sourceToken`, that
+ * its user knows of: none on a creature they can't see, nor an area only the GM sees unless the creature itself left it.
+ */
+function dispelChoices(sourceToken, {range}) {
+  if ( !sourceToken ) return [];
+  const feet = Number(range?.normal?.value ?? range?.distance?.value) || 0;
+  const isGM = game.user?.isGM === true;
+  return [
+    ...spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid)).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
+      label: game.i18n.format("WILDPATH.DISPEL.Option", {label: flag.label, level: flag.castLevel})})),
+    ...enchantedObjectsWithin(sourceToken, feet).filter(({token}) => isGM || (!token.hidden && (token.object?.visible !== false))).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
+      intent: {dispelObject: {effectUuid: effect.uuid}}, label: game.i18n.format("WILDPATH.DISPEL.ObjectOption",
+        {label: effect.name ?? "", item: item.name ?? "", holder: token.name ?? "", level: effect.flags.wildpath.enchantment.spellLevel})}))];
+}
+
+/**
+ * Dispel Magic with no creature targeted: the magical effect its user picks among those in range of its Token
+ * (2024: "one creature, object, or magical effect"): a lasting spell area, or a spell on an object (dispelChoices).
  * Returns the intent's `{dispelArea: {regionId}}` or `{dispelObject: {effectUuid}}`; null when there is none or it is
  * cancelled.
  */
-async function chooseDispelTarget(sourceToken, feet, name) {
+async function chooseDispelTarget(sourceToken, definition, name) {
   const escape = foundry.utils.escapeHTML;
-  const choices = sourceToken ? [
-    ...spellAreasWithin(sourceToken, feet).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
-      label: game.i18n.format("WILDPATH.DISPEL.Option", {label: flag.label, level: flag.castLevel})})),
-    ...enchantedObjectsWithin(sourceToken, feet).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
-      intent: {dispelObject: {effectUuid: effect.uuid}}, label: game.i18n.format("WILDPATH.DISPEL.ObjectOption",
-        {label: effect.name ?? "", item: item.name ?? "", holder: token.name ?? "", level: effect.flags.wildpath.enchantment.spellLevel})}))] : [];
+  const choices = dispelChoices(sourceToken, definition);
   if ( !choices.length ) {
     ui.notifications.warn(game.i18n.localize("WILDPATH.DISPEL.NoArea"));
     return null;
@@ -111,15 +122,16 @@ async function askUntargeted(definition, name) {
 }
 
 /**
- * Aim an Action used on creatures while its user targets none (the action bar): the next Tokens clicked are its targets, as
- * many as its configured definition takes (a higher slot's more). An Action with other targeting, or one that can end an
- * area instead, is used as it is.
+ * Aim an Action used on creatures while its user targets none (the action bar, a sheet or a hotbar macro): the next Tokens clicked are its targets, as
+ * many as its configured definition takes (a higher slot's more). For one that can end an area or a spell on an object
+ * instead, with one in range, a click on an empty space picks no creature, and that is asked next. An Action with other
+ * targeting is used as it is.
  * @returns the intent's `targetRefs`, each with its share (`count`) of a repeatable Action's hits when all are given out;
  *   undefined when nothing is aimed, null when cancelled.
  */
 async function aimTargets({definition, choices, actor, action, sourceToken, knockOut}) {
   const {canvas} = globalThis;
-  if ( game.user?.targets?.size || !canvas?.ready || !sourceToken || (sourceToken.parent !== canvas.scene) || definition.ends?.areas ) return undefined;
+  if ( game.user?.targets?.size || !canvas?.ready || !sourceToken || (sourceToken.parent !== canvas.scene) ) return undefined;
   const actorSystem = foundryActorSystemSnapshot(actor);
   const chosen = choices ? resolveActionConfiguration({definition, actorSystem, choices}) : null;
   const aimed = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition) : definition;
@@ -129,8 +141,10 @@ async function aimTargets({definition, choices, actor, action, sourceToken, knoc
   const policy = actionDefinitionToResolverInput(aimed, {actorSystem}).targeting?.refinementPolicy ?? {};
   const limit = value => ((value == null) ? null : Math.max(1, Math.floor(evaluateValueExpressionNumber(value, {actorSystem}, 1))));
   const count = (type === "single") ? (limit(policy.maxSelections) ?? 1) : limit(policy.maxSelections);
+  const orDispel = Boolean(definition.ends?.areas) && (dispelChoices(sourceToken, definition).length > 0);
   const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
-    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: rollsWithoutTarget(definition),
+    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: orDispel || rollsWithoutTarget(definition),
+    ...(orDispel ? {noneHint: "WILDPATH.AIM.ChooseOrEffect"} : {}),
     card: (token, hits) => [{kind: "name", text: action.name}, ...targetLines({actor, action, definition: aimed, castLevel: spentSlotLevel(chosen?.configuration),
       sourceToken, knockOut}, token.document, hits)]});
   if ( !picked ) return null;
@@ -508,8 +522,7 @@ export default class WildPathItem extends Item {
     }
     // Dispel Magic with no creature targeted ends a lasting spell area or a spell on an object instead, chosen in range.
     if ( definition.ok && definition.definition?.ends?.areas && !(globalThis.game?.user?.targets?.size) ) {
-      const range = definition.definition.range;
-      const chosen = await chooseDispelTarget(measured, Number(range?.normal?.value ?? range?.distance?.value) || 0, this.name);
+      const chosen = await chooseDispelTarget(measured, definition.definition, this.name);
       if ( !chosen ) return false;
       Object.assign(built.intent, chosen);
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};

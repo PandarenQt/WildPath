@@ -67,7 +67,7 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
     });
 }
 /**
- * Choose the creatures an Action is used on (the action bar, with nothing targeted): a click on each Token in its range, up
+ * Choose the creatures an Action is used on (with nothing targeted): a click on each Token in its range, up
  * to `count` (null: any number). Each is targeted as it is clicked, and none stays so when cancelled. Clicking a creature
  * again lets it go, or sends it another of a `repeatable` Action's hits (Magic Missile's darts). Enter finishes once `min`
  * are chosen. The authority checks the targets again.
@@ -75,7 +75,7 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
  * shortcut: a touch screen has no Enter, so there fewer than `count` are targeted before the button; add a button when asked for.
  * @returns each Token and how many times it was chosen, or null when cancelled.
  */
-export async function pickFoundryTargets({ definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false, untargeted = false, card = null }) {
+export async function pickFoundryTargets({ definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false, untargeted = false, noneHint = "WILDPATH.AIM.ChooseOrNone", card = null }) {
     const { canvas, game, ui } = globalThis;
     // The last drawn lies on top.
     const under = (point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
@@ -99,7 +99,7 @@ export async function pickFoundryTargets({ definition, sourceToken, tokens, coun
     };
     const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
     const several = count !== 1;
-    const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any", { chosen: chosen(), count: count ?? 0 }) : game.i18n.localize(untargeted ? "WILDPATH.AIM.ChooseOrNone" : "WILDPATH.AIM.Choose"));
+    const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any", { chosen: chosen(), count: count ?? 0 }) : game.i18n.localize(untargeted ? noneHint : "WILDPATH.AIM.Choose"));
     // The count stays on screen until it is done.
     const notice = ui.notifications.info(hint(), several ? { permanent: true, console: false } : {});
     const done = await pickPoints({

@@ -165,6 +165,9 @@ test("a creature hidden from a player changes nothing they see or may do; the GM
     return combatCarouselContext({combat, sharedFor: PLAYER}).turns.map(({id, frame, canGoNext}) => [id, frame, canGoNext]);
   };
   const plain = seen(fight(entries, "ann"));
+  // Without shared turns the same frames show, and nobody has anything to choose.
+  assert.deepEqual(combatCarouselContext({combat: fight(entries, "ann"), user: PLAYER}).turns.map(({id, frame, canGoNext}) => [id, frame, canGoNext]),
+    plain.map(([id, frame]) => [id, frame, false]));
   assert.deepEqual(plain, [["ann", "first", false], ["bo", "within", false], ["c", "last", true], ["foe", null, false]]);
   for ( const lurker of [{...foe, hidden: true}, {hidden: true}, {...friend, hidden: true}, {...foe, ethereal: true}] ) {
     for ( const at of [16, 10] ) {

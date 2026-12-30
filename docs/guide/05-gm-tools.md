@@ -197,6 +197,7 @@ Lists each character's orders first, and asks how many days the world moves on. 
   - **Recruit** adds up to 4 Bastion Defenders, as many as the facilities house.
   - **Empower, Harvest and Research** are listed; the facility's text says what you give.
 - The chat lists each order carried out.
+- You set a facility's space on its item sheet: Cramped (4 squares), Roomy (16) or Vast (36). It is the most the facility may cover on the map.
 - A character whose facilities all maintained has a Bastion event: drawn from the DMG's "Bastion Events" table when its converted module is enabled, else a d100. An Attack removes a defender for each 1 on 6d6 (d8s, and the stock used up, with a stocked Armory); any other
   event is yours to run.
 - Every order then goes back to Maintain.

@@ -539,6 +539,8 @@ function regionVisibility(token) {
     const visibility = globalThis.CONST?.REGION_VISIBILITY;
     return token?.hidden ? (visibility?.GAMEMASTER ?? 1) : (visibility?.ALWAYS ?? 2);
 }
+/** Whether only the GM sees a lasting area: one set to lie in wait and not yet found, or one around a hidden creature. */
+export const areaHiddenFromPlayers = ({ region }) => region.visibility === regionVisibility({ hidden: true });
 /** Every lasting area on a Scene, with its Region. */
 export function sceneAreas(scene) {
     return [...(scene.regions ?? [])].flatMap(region => region.flags?.wildpath?.area ? [{ region, flag: region.flags.wildpath.area }] : []);
@@ -580,7 +582,7 @@ export function spellAreasWithin(token, feet) {
 export const isLaid = ({ attached, persistence: { hidden, duration, concentration, clock } }) => hidden === true || !(attached || duration || concentration || clock?.ends);
 /** Whether a lasting area is still the GM's only: hidden, and neither found nor sprung. */
 const unseen = ({ region, flag }) => (flag.persistence.hidden === true)
-    && (region.visibility === regionVisibility({ hidden: true }));
+    && areaHiddenFromPlayers({ region });
 /** The unseen areas with a DC to find them within `feet` of a Token, no wall between it and their center. */
 export function hiddenAreasWithin(token, feet) {
     const scene = token.parent;

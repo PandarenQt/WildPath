@@ -743,7 +743,7 @@ result, so every hit on one creature is its own damage for its Concentration, a 
 saves. The damage dice are rolled once for the Action and every hit deals that roll, as every target of any Action does.
 A reaction to the damage answers one hit: its reduction (Stone's Endurance) comes off a creature's first damage result and
 its redirect (Protective Bond) moves only that one.
-A user who aimed from the action bar with nothing targeted already gave the shares by clicking a creature more than once
+A user who aimed with nothing targeted already gave the shares by clicking a creature more than once
 (`pickFoundryTargets`): they travel as each `targetRefs[].count`, and the targeting stage takes them as its decisions
 (`withAimedShares`) only when every target has one and they add up to the count. Any others are ignored, and it asks.
 Magic Missile's more darts per level raise the count (`scaleTargets`), and so its instances; no die is added to a dart.
@@ -2058,7 +2058,8 @@ For a spell above the level it was cast at, its caster makes an ability check wi
 10 + that spell's level (2026-10-21), rolled as a sheet check (its bonuses and the table's dice policy); the spell ends
 on a success, and the GM is told which ended and which stayed.
 
-**A lasting area as its target (2026-10-31).** With no creature targeted, `Item#use` lists the lasting spell areas
+**A lasting area as its target (2026-10-31).** With no creature targeted, its user clicks one as for any Action (`aimTargets`); a click on
+an empty space, taken only while there is one to pick that its user knows of (`dispelChoices`: none on a creature they can't see, no hidden area), or an Action used where there is no canvas, has `Item#use` list the lasting spell areas
 within the Action's range (`spellAreasWithin`: measured between the nearest spaces, as targets are) and its player
 picks one. The intent carries `dispelArea: {regionId}`.
 - The authority finds the Region again within range from the caster's own Token, and refuses a Region out of range,

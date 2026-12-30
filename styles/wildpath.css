@@ -1011,19 +1011,31 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 }
 #wildpath-combat-carousel .carousel-turn.active { border-color: var(--wp-hud-accent); background: color-mix(in srgb, var(--wp-hud-accent) 15%, transparent); }
 /* Shared turns: one frame around the creatures that choose who of them goes next, over the 4px gap between their tiles. */
-#wildpath-combat-carousel .carousel-turns:has(.shared) { padding: 4px; }
+#wildpath-combat-carousel .carousel-turns:not(.quiet):has(.shared) { padding: 4px; }
 #wildpath-combat-carousel .carousel-turn.shared { position: relative; }
 #wildpath-combat-carousel .carousel-turn.shared::before { content: ""; position: absolute; inset: -5px -6px -5px -2px; pointer-events: none;
   border: solid var(--wp-hud-muted); border-width: 1px 0; }
 #wildpath-combat-carousel .carousel-turn.shared-first::before { left: -5px; border-left-width: 1px; border-radius: 6px 0 0 6px; }
 #wildpath-combat-carousel .carousel-turn.shared-last::before { right: -5px; border-right-width: 1px; border-radius: 0 6px 6px 0; }
+/* Without shared turns the frame only shows who stands together: fainter, on the tiles' own edge, so the strip keeps its size, and
+   under the active tile's gold. */
+#wildpath-combat-carousel .carousel-turns.quiet { isolation: isolate; }
+#wildpath-combat-carousel .quiet .carousel-turn.shared::before { inset: -2px -6px -2px -2px; z-index: -1;
+  border-color: color-mix(in srgb, var(--wp-hud-text) 45%, transparent); }
+#wildpath-combat-carousel .quiet .carousel-turn.shared-last::before { right: -2px; }
+/* Forced colors draw every border: only the active tile keeps its own, and the frame goes over the others'. */
+@media (forced-colors: active) {
+  #wildpath-combat-carousel .carousel-turn:not(.active) { border-color: Canvas; }
+  #wildpath-combat-carousel .quiet .carousel-turn.shared:not(.active)::before { z-index: auto; }
+}
 #wildpath-combat-carousel .carousel-turn > .turn-next { border: 1px solid var(--wp-hud-muted); border-radius: 4px; font-size: 0.65rem; line-height: 1.4;
   white-space: nowrap; }
 #wildpath-combat-carousel .carousel-turn > .turn-next:hover { border-color: var(--wp-hud-accent); }
-/* Its turn waits while an ally's goes first: a mark on the corner of its portrait. */
+/* Its turn waits while an ally's goes first, or is over: a mark on the corner of its portrait. */
 #wildpath-combat-carousel .carousel-turn:has(.turn-waiting) > button { position: relative; }
 #wildpath-combat-carousel .turn-waiting { position: absolute; top: 2px; right: 2px; padding: 2px 3px; border-radius: 3px; line-height: 1;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); }
+#wildpath-combat-carousel .carousel-turn.acted > button > img { filter: grayscale(1); opacity: 0.55; }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }

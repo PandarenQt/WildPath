@@ -798,6 +798,7 @@
       "GoNow": "Go now",
       "GoNowFor": "Go now: {name}",
       "GoNowHint": "Takes its turn before the current creature, which has not done anything yet and goes on after it.",
+      "Acted": "Has acted this round",
       "Waiting": "Waiting",
       "WaitingHint": "Its turn has begun and goes on after its ally's.",
       "EndTurnAsk": "Action unspent. End turn?",
@@ -1268,8 +1269,12 @@
       "NoEquipment": "None of this",
       "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
       "Save": "{ability} saving throws",
-      "HitPoints": "Hit Points: +{value}",
-      "HitPointsRolled": "Hit Points: {die} + {fortitude} (rolled on confirm)",
+      "Chosen": "{count} of {of} chosen.",
+      "Spent": "{count} of {of} spent.",
+      "HitPoints": "Hit Points: {old} → {value}",
+      "HitPointsFirst": "Hit Points: {value}",
+      "HitPointsRolled": "Hit Points: {old} → {value} + {die} (rolled on confirm)",
+      "HitPointsMore": "What this level gives or lets you choose can add more.",
       "HitPointsRoll": "{name}: Hit Points for {class} level {level}",
       "Multiclass": "Multiclassing usually needs 13 in each class's primary abilities; short for {classes}.",
       "Step": {
@@ -1544,7 +1549,8 @@
       "Any": "Click the targets: {chosen} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
       "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
       "NoCreature": "Click a creature.",
-      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel."
+      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel.",
+      "ChooseOrEffect": "Click the creature, or an empty space to pick a lasting area or a spell on an object. Press Esc to cancel."
     },
     "UNTARGETED": {
       "Title": "No confirmed target",
@@ -2977,6 +2983,7 @@
       "PreparedOnly": "Prepared {count}",
       "PreparedHint": "Spells of 1st level or higher are cast only while prepared; your classes' tables say how many you may prepare.",
       "PreparedOver": "{name} has {count} spells prepared; their classes allow {limit}.",
+      "IdleAmmunition": "Its magic counts only while this stack is equipped.",
       "Unequipped": "Not equipped",
       "Skills": "Skills",
       "SkillProficiency": {
@@ -3697,6 +3704,7 @@
       "Kind": "Kind",
       "Basic": "Basic facility",
       "Special": "Special facility",
+      "Space": "Space",
       "Hirelings": "Hirelings",
       "TakesOrder": "Its order",
       "IssueOrder": "Order this Bastion turn",
