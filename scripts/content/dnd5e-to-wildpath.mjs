@@ -1378,13 +1378,13 @@ function secondStageSave(document, activity) {
 /**
  * A failure's condition (`first`) whose repeats give another for as long as the spell lasts (`failed`: Sleep's Unconscious,
  * Flesh to Stone's Petrified): what a failed repeat gives is its creature's, so a marker of the spell, added to `effects`,
- * holds its duration and its caster's concentration, and either condition lasts as long as it does. Changes `failed`'s rows;
- * `{first, marker}`.
+ * holds its duration and its caster's concentration, and either condition lasts as long as it does; `forGood`, the second stays
+ * once the spell's whole time has passed (`early`). Changes `failed`'s rows; `{first, marker}`.
  */
-function sustainStages(document, effects, {duration, ...first}, failed) {
+function sustainStages(document, effects, {duration, ...first}, failed, forGood=false) {
   const slug = slugify(document.name);
   const whileMarked = [{when: "statusEnds", status: slug}];
-  for ( const row of failed ) withEndings(row, whileMarked);
+  for ( const row of failed ) withEndings(row, forGood ? [{...whileMarked[0], early: true}] : whileMarked);
   const marker = withEndings({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}),
     ruleElements: [], saveOutcomePolicy: "failure", ...(duration ? {duration} : {}), ...(first.concentration ? {concentration: true} : {})},
   [{when: "statusEnds", status: [first.conditionId, ...failed.map(row => row.conditionId)]}]);
@@ -10749,6 +10749,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
     ...(((definition.area?.shape === "emanation") && /\bAn immobile,? [^.]*\bEmanation around you\b/iu.test(text)) ? {fixed: true} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})}
       : (OPAQUE_WALL.test(text) && (definition.area?.shape !== "emanation")) ? {blocks: ["sight"]} : {}),
+    // "If you maintain your Concentration on this spell for its full duration, the wall becomes permanent and can't be dispelled" (Wall of Stone).
+    ...(/\bIf you maintain your Concentration on this spell for its full duration, the \w+ becomes permanent and can[’']t be dispelled\b/iu.test(text) ? {permanent: true} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
     ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(linkLabels(plainText(document)))
       ? {dispellable: false} : {}),
@@ -18411,13 +18413,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // effects a failure gives (its damage on the first), or, with none, on a marker of its own named for it.
   const {lasts: lastsWithSpell, ...counts} = ((definition.save && !repeat.repeatSave) ? countedRepeat(plainText(ownText)) : null) ?? {};
   const counted = counts.repeatSave ? counts : null;
+  const forGood = /\bIf you maintain your Concentration on this spell for the entire possible duration, the target is (\w+) until the condition is ended\b/iu.exec(plainText(ownText));
   if ( lastsWithSpell && repeating.length ) {
-    const {first} = sustainStages(document, effects, repeating[0], counted.failed);
+    const {first} = sustainStages(document, effects, repeating[0], counted.failed, Boolean(forGood));
     effects.splice(effects.indexOf(repeating[0]), 1, first);
     repeating[0] = first;
   }
-  const forGood = /\bIf you maintain your Concentration on this spell for the entire possible duration, the target is (\w+) until the condition is ended\b/iu.exec(plainText(ownText));
-  if ( forGood ) notes.push(`save: ${forGood[1]} for good, once its whole duration is concentrated on, is by hand`);
+  else if ( forGood ) notes.push(`save: ${forGood[1]} for good, once its whole duration is concentrated on, is by hand`);
   if ( counted ) {
     if ( !repeating.length ) effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, ruleElements: [],
       saveOutcomePolicy: "failure"});

@@ -1046,6 +1046,9 @@ went with it, and the Dagger was back to 75%.
   Darkness cast on an object Token, even a summoned one (a Spiritual Weapon, a Folding Boat), ends alone. An opposite
   light overlaps a carried area where its Token's light reaches (its dim radius: Flaming Sphere's 40 feet), not only
   its own ring; a placed area's light past its fields (Daylight's dim 60 feet) is not counted (shortcut).
+- **For good (2026-12-30).** `persistence.permanent: true` (with a `duration`): once its whole duration has passed, the area stays
+  instead of ending (`runOut`): no duration, no concentration (its caster's marker goes), no cast level, so Dispel Magic is not
+  offered it. Concentration that broke earlier ended it, so nothing more is asked. Wall of Stone; a homebrew grove that takes root.
 - **Not dispellable (2026-11-21, wave D S7).** `persistence.dispellable: false` (a boolean; default true, as before)
   makes `create` keep `flags.wildpath.area.castLevel` null whatever its slot or `spellLevel`. Every path that ends a
   spell area needs a cast level, so Dispel Magic never lists it (`spellAreasWithin`) and no `dispels` light ends it

@@ -17,7 +17,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:
   Silenced doesn't stop it, and Counterspell can't answer it.
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
-- **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
+- **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking. Some spells kept for their whole time leave something for good: Flesh to Stone, Wall of Stone.
   A spell that would end it says so when you hover its button, and in its choices.
 - **Groups**: Actions, Bonus Actions, Reactions and free Actions, always in that order, then your spells by level, Items, and Common.
   Click a group's name to fold it; this browser remembers it. A long bar scrolls.

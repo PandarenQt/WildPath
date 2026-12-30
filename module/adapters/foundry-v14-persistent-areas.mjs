@@ -241,6 +241,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
             ...(persistence.includesSpace === true ? { includesSpace: true } : {}),
             ...(persistence.bars ? { bars: structuredClone(persistence.bars) } : {}),
             ...(clock ? { clock: structuredClone(clock) } : {}),
+            ...(persistence.permanent ? { permanent: true } : {}),
             ...(persistence.stages?.length ? { stages: structuredClone(persistence.stages) } : {}),
             ...(persistence.sourceRules?.length ? { sourceRules: structuredClone(persistence.sourceRules) } : {}),
             ...(persistence.endsWhenReached?.length ? { endsWhenReached: structuredClone(persistence.endsWhenReached) } : {}),
@@ -1541,7 +1542,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!link || !isActiveGM())
             return;
         const region = [...(game.scenes?.get(link.sceneId)?.regions ?? [])].find(entry => entry.id === link.regionId);
-        if (region && !goesWithToken(region))
+        // One that stays for good let its marker go itself (runOut).
+        const stays = region?.flags?.wildpath?.area?.persistence.permanent && !region.flags.wildpath.area.concentrationEffect;
+        if (region && !stays && !goesWithToken(region))
             await region.delete();
     }
     /** The Regions whose Token went to another Scene, made again there (onTokenMoved): their deletion is no ending. */
@@ -2251,6 +2254,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         return region.flags?.wildpath?.area ?? flag;
     }
     /**
+     * An area's whole duration has passed: it is gone, or, `permanent` (Wall of Stone, whose caster's Concentration never broke or
+     * it would have ended by now), it stays for good, no Concentration nor Dispel Magic ending it.
+     */
+    async function runOut(region) {
+        const area = region.flags?.wildpath?.area;
+        if (!area?.persistence.permanent)
+            return region.delete();
+        const marker = area.concentrationEffect ? await fromUuid?.(area.concentrationEffect) : null;
+        await region.update({ "flags.wildpath.area.persistence.duration": null, "flags.wildpath.area.persistence.concentration": false,
+            "flags.wildpath.area.castLevel": null, "flags.wildpath.area.concentrationEffect": null }, { wildpath: { areaMove: true } });
+        return marker?.delete();
+    }
+    /**
      * World time moved on by `seconds` to `now` (the updateWorldTime hook's), on the active GM, one change after another, on
      * every Scene. An area whose duration is up ends as at a turn's start (onTurn). Of the others, each whose clock ticks every
      * minute or longer (`every`), or ends it (`ends`: a fuse, "until the end of your next turn"), and whose caster is in no
@@ -2267,7 +2283,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 await recount(region, clock);
             const flag = region.flags?.wildpath?.area ?? read;
             if (areaExpired(flag, countingFight(flag, game), now))
-                await region.delete();
+                await runOut(region);
             else if (seconds > 0)
                 await passClock(region, flag, seconds);
         });
@@ -2341,7 +2357,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 // An area whose rounds have run out is gone before anyone starts a turn in it.
                 // The turn's own combat, not the one the GM's tracker shows.
                 if ((event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combat, worldTimeOf(game))) {
-                    await region.delete();
+                    await runOut(region);
                     continue;
                 }
                 // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.

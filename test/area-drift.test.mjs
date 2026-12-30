@@ -147,6 +147,27 @@ test("an area's stage begins at its tick: its ground turns difficult and its air
   assert.deepEqual(now(), [{types: []}, "heavily", 2, 1], "once");
 });
 
+test("an area whose whole duration passes ends, or stays for good when it says so (Wall of Stone)", async () => {
+  for ( const permanent of [undefined, true] ) {
+    const scene = world([["caster", 0, 300]]);
+    const {region, tick} = driftingArea(scene, [[3, 3]], undefined);
+    const area = region.flags.wildpath.area;
+    Object.assign(area, {castLevel: 5, createdAt: {combatId: "combat", round: 1, turn: 0}, concentrationEffect: "Actor.caster.ActiveEffect.marker"});
+    Object.assign(area.persistence, {duration: {unit: "round", value: 2}, concentration: true, triggers: [], clock: undefined, permanent});
+    await tick(2);
+    assert.deepEqual([scene.regions.length, area.castLevel], [1, 5], "its time is not up");
+    await tick(3);
+    assert.equal(scene.regions.length, permanent ? 1 : 0);
+    if ( !permanent ) continue;
+    assert.deepEqual([area.persistence.duration, area.persistence.concentration, area.castLevel, area.concentrationEffect], [null, false, null, null]);
+    await scene.areas.onEffectDeleted({id: "marker", flags: {wildpath: {areaRegion: {sceneId: "scene", regionId: "cloud"}}}});
+    await tick(9);
+    assert.equal(scene.regions.length, 1, "its marker's end takes nothing");
+  }
+  assert.deepEqual([reasons({duration: {unit: "round", value: 100}, permanent: true}), reasons({permanent: true}), reasons({duration: {unit: "round", value: 1}, permanent: 5})],
+    [[], ["area.persistence.permanent"], ["area.persistence.permanent"]]);
+});
+
 test("stages need a clock and change its terrain or obscuring only", () => {
   const stage = {from: 4, difficultTerrain: {types: []}};
   assert.deepEqual(reasons({clock: {}, stages: [stage, {from: 6, obscures: "heavily"}]}), []);

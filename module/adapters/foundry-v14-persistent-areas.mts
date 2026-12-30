@@ -153,6 +153,8 @@ export interface AreaFlag extends LastingClock {
     clock?: AreaClock | null;
     /** What it is from a tick of its clock on (enterStages): a storm whose rain comes on its fifth turn. */
     stages?: AreaStage[] | null;
+    /** Once its whole duration has passed it stays for good (runOut): Wall of Stone. */
+    permanent?: boolean | null;
     /** The rules its caster has while it lasts, on its marker (markSource): Conjure Minor Elementals' extra damage. */
     sourceRules?: Data[] | null;
     /** The Actions whose area ends it, or the fields they reach (reach): fire burning Web, a strong wind dispersing Fog Cloud. */
@@ -490,6 +492,7 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
       ...(persistence.includesSpace === true ? {includesSpace: true} : {}),
       ...(persistence.bars ? {bars: structuredClone(persistence.bars)} : {}),
       ...(clock ? {clock: structuredClone(clock)} : {}),
+      ...((persistence as {permanent?: boolean}).permanent ? {permanent: true} : {}),
       ...((persistence as {stages?: AreaStage[]}).stages?.length ? {stages: structuredClone((persistence as {stages?: AreaStage[]}).stages)} : {}),
       ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {}),
       ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {}),
@@ -1792,7 +1795,9 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const link = effect.flags?.wildpath?.areaRegion;
     if ( !link || !isActiveGM() ) return;
     const region = [...(game.scenes?.get(link.sceneId)?.regions ?? [])].find(entry => entry.id === link.regionId);
-    if ( region && !goesWithToken(region) ) await region.delete();
+    // One that stays for good let its marker go itself (runOut).
+    const stays = region?.flags?.wildpath?.area?.persistence.permanent && !region.flags.wildpath.area.concentrationEffect;
+    if ( region && !stays && !goesWithToken(region) ) await region.delete();
   }
 
   /** The Regions whose Token went to another Scene, made again there (onTokenMoved): their deletion is no ending. */
@@ -2467,6 +2472,19 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
+   * An area's whole duration has passed: it is gone, or, `permanent` (Wall of Stone, whose caster's Concentration never broke or
+   * it would have ended by now), it stays for good, no Concentration nor Dispel Magic ending it.
+   */
+  async function runOut(region: AreaRegion) {
+    const area = region.flags?.wildpath?.area;
+    if ( !area?.persistence.permanent ) return region.delete();
+    const marker = area.concentrationEffect ? await fromUuid?.(area.concentrationEffect) as Effect | null : null;
+    await region.update({"flags.wildpath.area.persistence.duration": null, "flags.wildpath.area.persistence.concentration": false,
+      "flags.wildpath.area.castLevel": null, "flags.wildpath.area.concentrationEffect": null}, {wildpath: {areaMove: true}});
+    return marker?.delete();
+  }
+
+  /**
    * World time moved on by `seconds` to `now` (the updateWorldTime hook's), on the active GM, one change after another, on
    * every Scene. An area whose duration is up ends as at a turn's start (onTurn). Of the others, each whose clock ticks every
    * minute or longer (`every`), or ends it (`ends`: a fuse, "until the end of your next turn"), and whose caster is in no
@@ -2480,7 +2498,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       const clock = runsOut(read) ? clockAfter(read, seconds, now) : null;
       if ( clock ) await recount(region, clock);
       const flag = region.flags?.wildpath?.area ?? read;
-      if ( areaExpired(flag, countingFight(flag, game), now) ) await region.delete();
+      if ( areaExpired(flag, countingFight(flag, game), now) ) await runOut(region);
       else if ( seconds > 0 ) await passClock(region, flag, seconds);
     });
   }
@@ -2550,7 +2568,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
         // An area whose rounds have run out is gone before anyone starts a turn in it.
         // The turn's own combat, not the one the GM's tracker shows.
         if ( (event === AREA_EVENTS.TURN_STARTED) && areaExpired(read, combat, worldTimeOf(game)) ) {
-          await region.delete();
+          await runOut(region);
           continue;
         }
         // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.

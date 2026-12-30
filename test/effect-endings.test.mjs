@@ -250,6 +250,12 @@ test("an effect ends once an Action restores Hit Points to its creature, narrowe
   assert.deepEqual(await run(["spell"], {}, {resolutionIds: ["now"]}), [], "the Action that gave it");
 });
 
+test("an early statusEnds is true or absent, and no other ending takes it", () => {
+  const watch = extra => validEffects([{...row, endsWhen: {when: "statusEnds", status: "raging", ...extra}}]).errors.map(error => error.path);
+  assert.deepEqual([watch({}), watch({early: true}), watch({early: "yes"})], [[], [], ["effects.0.endsWhen"]]);
+  assert.deepEqual(validEffects([{...row, endsWhen: {when: "moves", early: true}}]).errors.map(error => error.path), ["effects.0.endsWhen"]);
+});
+
 test("statusEnds takes a status (or a list) and of; temporaryHealthGone and sourceAway are plain endings", () => {
   const paths = endsWhen => validEffects([{...row, endsWhen}, charmedRow(endsWhen)]).errors.map(error => error.path);
   assert.deepEqual(paths(["temporaryHealthGone", "sourceAway", {when: "statusEnds", status: "raging", of: "source"},

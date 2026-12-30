@@ -5023,7 +5023,10 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
   if ( !lost && !moved ) return [];
   const plane = planeOf(actor);
   // Only a watched status this change took: losing Prone ends no Rage watcher whose creature never raged.
+  // Its own time ran out, as V14 deletes it then: no ending for one that watches for an `early` end (Flesh to Stone's stone).
+  const ranOut = !created && (effect.duration?.remaining <= 0);
   const statusGone = (entry, of) => effectEndings(entry).some(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === of)
+    && !(ending.early && ranOut)
     && [ending.status].flat().some(status => changed.includes(status))
     && ![ending.status].flat().some(status => statuses.has(status)));
   const away = entry => moved && endsOn(entry, "sourceAway");

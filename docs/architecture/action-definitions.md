@@ -1264,11 +1264,13 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     transaction's rollback setting the pool back (`wildpath.rollback`), whose Action's effects go with it. An Action's
     damage to a target (its update flagged `wildpath.endsAfterCommit`) ends them in its transaction's `afterCommit`
     instead (`actor.endTemporaryHealthEffects()`), so a rolled-back Action never ended them.
-  - **`{when: "statusEnds", status, of?}`**: its creature (`of: "self"`, the default) or its giver (`of: "source"`) has
+  - **`{when: "statusEnds", status, of?, early?}`**: its creature (`of: "self"`, the default) or its giver (`of: "source"`) has
     none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
     other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's
     status>, of: "source"}`, since the ally never rages; a homebrew aura's blessing "while its bearer is Hidden" is
-    `of: "self"`. Whether it has the status is not checked as the effect lands, so one applied in the same batch as its status is
+    `of: "self"`. `early: true` ends it only when the status went before its own time was up: an effect whose duration ran out
+    (`duration.remaining` at 0 as V14 deletes it) leaves it. Flesh to Stone's Petrified watches the spell's marker so, and stays
+    for good after the whole minute. Whether it has the status is not checked as the effect lands, so one applied in the same batch as its status is
     not ended before the status arrives; but a creature immune to every `status` its own watcher names is not given the
     effect (`needsImmuneStatus`: Fear's Fleeing on one immune to Frightened).
   - **`sourceAway`**: its giver and its creature are on different planes (`planeOf`: Ethereal, or Banished's plane of

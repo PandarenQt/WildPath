@@ -2673,7 +2673,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
- * stages?: [{from: tick, difficultTerrain?, obscures?}],
+ * stages?: [{from: tick, difficultTerrain?, obscures?}], permanent?: true,
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, fixed?: true, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
@@ -2717,6 +2717,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Guardians), or only its caster and its allies ("you and your allies"); areaSpares in the hostility adapter.
   if ( (persistence.affects != null) && !["enemies", "allies"].includes(persistence.affects) ) {
     fail(".affects", "A lasting area affects everyone, \"enemies\" or \"allies\".");
+  }
+  if ( (persistence.permanent != null) && !((persistence.permanent === true) && isPlainObject(persistence.duration)) ) {
+    fail(".permanent", "A lasting area's permanent is true, and needs the duration after which it stays.");
   }
   // `false`: no Dispel Magic or light ends it (create keeps no cast level).
   if ( (persistence.dispellable != null) && (typeof persistence.dispellable !== "boolean") ) {
@@ -3635,9 +3638,9 @@ function validateEndsWhen(endsWhen, path, errors) {
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
       || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
-      || ((key === "feet") && far) || ((key === "where") && (place || incapacitated)))) ) {
+      || ((key === "early") && watched) || ((key === "feet") && far) || ((key === "where") && (place || incapacitated)))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place and incapacitated).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; early on statusEnds; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place and incapacitated).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3666,9 +3669,9 @@ function validateEndsWhen(endsWhen, path, errors) {
     }
     const statuses = [ending?.status ?? []].flat();
     if ( watched && !(statuses.length && statuses.every(status => status && (typeof status === "string"))
-      && [undefined, "self", "source"].includes(ending.of)) ) {
+      && [undefined, "self", "source"].includes(ending.of) && [undefined, true].includes(ending.early)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\"}."));
+        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\", early?: true}."));
       return;
     }
     if ( filtered && !isPlainObject(ending.actions) ) {

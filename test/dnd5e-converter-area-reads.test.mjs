@@ -259,6 +259,9 @@ test("a panel wall pushing aside what it appears in blocks, its panels sections 
   }
   assert.deepEqual(stone.notes, ["area: what else its description says is by hand"], "enclosing, permanence and the like stay by hand");
 
+  const kept = srdItem("wall-of-stone-square-panels-phbsplWallofSton");
+  assert.equal(kept.system.definition.area.persistence.permanent, true, "kept for its full duration it stays");
+
   const force = spell("Force Wall", `<p>An Invisible wall of force springs into existence. ${PUSH}</p><p>Nothing can physically pass through `
     + "the wall. It is immune to all damage and can't be dispelled by @UUID[Compendium.dnd5e.spells24.Item.phbsplDispelMagi]{Dispel Magic}.</p>",
   {a: activity("utility", {_id: "actGlobe", name: "Sphere or Globe", activation: {type: "action", override: false}, range: {override: false},
