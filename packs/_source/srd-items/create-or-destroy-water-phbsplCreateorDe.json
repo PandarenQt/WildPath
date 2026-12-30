@@ -16,7 +16,8 @@
         "spell:create-or-destroy-water",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "water"
       ],
       "costs": {
         "allOf": [
@@ -101,9 +102,41 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "scaleArea",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 1,
+              "perLevel": 5
+            }
+          ]
         }
       ],
+      "targeting": {
+        "type": "area"
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 30,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "cube",
+        "size": {
+          "value": 30,
+          "unit": "ft"
+        },
+        "persistence": {
+          "surface": "water"
+        }
+      },
+      "ends": {
+        "statuses": [
+          "burning"
+        ]
+      },
       "metadata": {
         "spellLevel": 1,
         "spellLists": [
@@ -130,7 +163,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "area: it rains; filling a container and destroying water or fog are by hand"
         ]
       }
     }

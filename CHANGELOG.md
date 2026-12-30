@@ -12,6 +12,8 @@
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
 - New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
+- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. The GM can paint surfaces on the map with a new tool in the Token controls.
+- Create or Destroy Water places its rain on the map and puts out burning creatures in it. A flask of Oil poured on the ground deals its Fire damage only once something lights it, then burns for 2 rounds.
 - New world setting, off by default, as in Baldur's Gate 3: a Long Rest uses camp supplies, a set number for each character. A day's food counts 10, and the GM can give other gear a value on its sheet. With too few, the rest is partial: Hit Points, spell slots and other resources come back up to half.
 - New world setting, off by default, as in Baldur's Gate 3: Help on an ally at 0 Hit Points gets it up with 1 Hit Point.
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
@@ -187,6 +189,7 @@
 
 **For homebrew**
 
+- A lasting area can be a kind of surface (Surface in the Action builder); with only that, it gets the kind's rules. A module can add kinds and what changes them: `CONFIG.WILDPATH.SURFACES` and `CONFIG.WILDPATH.SURFACE_CHANGES`.
 - When an Action reaches a lasting area, the area can lose one layer at a time, end only by enough damage, or grow instead of ending. An Action can leave the area around its creature where it is, and an Emanation can stay where it is cast. These are set in the Advanced box.
 - Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.
 - Rule rows and the window for a place's rules refuse a Trigger whose Action is broken, such as damage without a type, and say what is wrong.

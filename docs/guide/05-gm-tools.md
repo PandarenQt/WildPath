@@ -176,6 +176,10 @@ Puts a door, a chest or another thing to break in the middle of your view. Its m
 
 **Locks.** The same window can lock the object. Type a DC to pick it, a DC to force it, the name of the item that is its key, or any of them. A magical seal raises both DCs by the number you type, or shuts the lock completely when you type none, and the key does not work until magic silences the seal. A creature within 5 feet then sees the ways to open it among its common actions. Success also opens a door drawn on the map under the object.
 
+## Paint a surface
+
+With the **Surfaces** setting on, this tool in the Token controls puts water, ice, grease, oil, webs, steam, electrified water or burning ground on the map without a spell. Choose the surface, its width and how many rounds it stays (leave Rounds empty to keep it), then click where it lies. Each click adds one more; press Esc to stop. A surface you paint changes the ones under it: water puts out burning ground, and fire lights grease. To remove one, delete its Region on the Regions layer. The GM running the game paints: a second GM is told so.
+
 ## Share Coins
 
 Splits the coins the party found. Enter them, tick the characters who share, and each one's coins go up by an even part. What doesn't divide is changed into smaller coins: 340 GP and 75 SP among four gives each 85 GP, 18 SP and 7 CP. The chat says what each got, and the few copper left over, which you hand out yourself.

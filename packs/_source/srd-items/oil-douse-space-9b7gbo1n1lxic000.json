@@ -37,19 +37,59 @@
         "size": {
           "value": 5,
           "unit": "ft"
+        },
+        "height": {
+          "value": 0,
+          "unit": "ft"
+        },
+        "persistence": {
+          "surface": "oil",
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "damage:fire"
+                ]
+              },
+              "fields": "reached",
+              "leaves": {
+                "surface": "fire",
+                "duration": {
+                  "unit": "round",
+                  "value": 2
+                },
+                "triggers": [
+                  {
+                    "on": [
+                      "area.entered",
+                      "turn.ended"
+                    ],
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-oil-douse-space:lit",
+                      "label": "Oil",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "damage": [
+                        {
+                          "id": "damage-1",
+                          "expression": {
+                            "type": "constant",
+                            "value": 5
+                          },
+                          "damageType": "fire",
+                          "provenance": "additional"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       },
-      "damage": [
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "constant",
-            "value": 5
-          },
-          "damageType": "fire",
-          "provenance": "additional"
-        }
-      ],
       "label": "Oil (Douse Space)"
     },
     "ruleElements": [
@@ -84,7 +124,7 @@
       },
       "conversion": {
         "notes": [
-          "damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand"
+          "area: it burns once an Action that deals Fire damage reaches it; lighting it any other way is by hand"
         ]
       },
       "price": 0.1,

@@ -24,6 +24,7 @@ import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { turnKeyOf } from "../helpers/combat.mjs";
+import { laidPersistence, surfaceEndings, surfaceOf } from "../helpers/surfaces.mjs";
 import { evaluateValueExpression, fillContextPaths, selectTableRows } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
@@ -210,7 +211,8 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
     const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
     const clock = !turnBound ? persistence.clock : { at: (lasting.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
         ends: (Number(lasting.value) || 1) + (((lasting.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0) };
-    const placedAt = attached ? null : placedFloor(origin, placement.footprint);
+    // Placed from no Token (laySurface), whoever lays it says where it lies.
+    const placedAt = (attached || !origin.id) ? null : placedFloor(origin, placement.footprint);
     const flag = {
         schemaVersion: 1,
         actionDefinitionId: definition.id ?? null, label: definition.label ?? "Area",
@@ -234,6 +236,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
             ...(persistence.foundBy ? { foundBy: String(persistence.foundBy) } : {}),
             ...(Number.isFinite(persistence.disarmDC) ? { disarmDC: Number(persistence.disarmDC) } : {}),
             ...((persistence.dip != null) ? { dip: persistence.dip } : {}),
+            ...(persistence.surface ? { surface: String(persistence.surface) } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -599,16 +602,23 @@ function feetToArea(token, flag, { committed = false } = {}) {
 export function spellAreasWithin(token, feet) {
     return areasWithin(token, feet).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN));
 }
-/** What of an area an Action of these facts ends (`endsWhenReached`): its first match, of its layers only the first still standing. */
-function endingFor({ persistence }, met) {
-    const entries = persistence?.endsWhenReached ?? [];
+/** What ends or changes an area another Action reaches: its own `endsWhenReached`, then what its surface does (not of one that lasts as its parent does). */
+const endingsOf = ({ persistence, parentRegionId }) => [...(persistence?.endsWhenReached ?? []), ...(parentRegionId ? [] : surfaceEndings(persistence))];
+/** What of an area an Action of these facts ends (endingsOf): its first match, of its layers only the first still standing. */
+function endingFor(flag, met) {
+    const { persistence } = flag;
+    const entries = endingsOf(flag);
     const standing = entries.find(({ layer }) => layer && persistence.triggers.some(({ id, on }) => (id === layer) && on.length));
     return entries.find(entry => (!entry.layer || (entry === standing)) && met(entry.actions));
 }
-/** An Action's facts for `endsWhenReached`: its tags, and `damage:<type>` for each of its damage types whether tagged so or not. */
+/**
+ * An Action's facts for `endsWhenReached`: its tags, `damage:<type>` for each of its damage types whether tagged so or not,
+ * and `surface:<kind>` for the surface its area makes.
+ */
 function reachingFacts(definition, castLevel, types = (definition.damage ?? []).map(part => part.damageType)) {
     const own = actionFacts(definition, castLevel);
-    return { ...own, tags: [...new Set([...own.tags, ...types.filter(Boolean).map(type => `damage:${type}`)])] };
+    const surface = definition.area?.persistence?.surface;
+    return { ...own, tags: [...new Set([...own.tags, ...types.filter(Boolean).map(type => `damage:${type}`), ...(surface ? [`surface:${surface}`] : [])])] };
 }
 /**
  * The lasting areas an Action with no area of its own ends when aimed at one in place of a creature (Disintegrate at a Wall
@@ -733,10 +743,14 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     async function createOne({ options, state }, { anchor = null, pending = null, carriedBy = null } = {}) {
         // The area as cast: its configured definition, so an upcast's dice stay in its triggers for its whole life.
-        const placement = options.persistentArea && state?.configuration?.effectiveDefinition
+        const cast = options.persistentArea && state?.configuration?.effectiveDefinition
             ? { ...options.persistentArea, definition: state.configuration.effectiveDefinition } : options.persistentArea;
-        if (!placement)
+        const area = cast?.definition.area;
+        const laid = laidPersistence((area?.persistence ?? {}));
+        // A surface with no rules of its own, in a world without them, is only its Action's.
+        if (!cast || !laid)
             return null;
+        const placement = laid.surface ? { ...cast, definition: { ...cast.definition, area: { ...area, persistence: laid } } } : cast;
         const token = game.scenes?.get(placement.sceneId)?.tokens.get(placement.sourceTokenId) ?? null;
         if (!token)
             return null;
@@ -744,7 +758,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
         const data = persistentAreaRegionData({ placement, sourceToken: token, origin: token.parent.tokens.get(placement.originTokenId ?? "") ?? token,
             combat: combatOf(token, game) ?? game.combat ?? null,
-            color: pending ? DERIVED_AREA_COLORS.pending : game.user.color });
+            color: pending ? DERIVED_AREA_COLORS.pending : surfaceOf(laid)?.color ?? game.user.color });
         const flag = data.flags.wildpath.area;
         const persistence = (placement.definition.area?.persistence ?? {});
         // A spell's, so Dispel Magic can end it: the level it was cast at, else its own. `dispellable: false` keeps no level,
@@ -752,9 +766,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const spellLevel = Number(placement.definition.metadata?.spellLevel);
         flag.castLevel = (persistence.dispellable === false) ? null : state?.configuration?.castingLevel ?? flag.persistence.light?.spellLevel
             ?? (Number.isFinite(spellLevel) ? spellLevel : null);
-        const cast = state?.input?.concentrationCast;
-        if (cast && flag.persistence.concentration)
-            flag.concentrationCast = cast;
+        const concentrationCast = state?.input?.concentrationCast;
+        if (concentrationCast && flag.persistence.concentration)
+            flag.concentrationCast = concentrationCast;
         await workDuration(flag, token, state?.configuration?.castingLevel ?? (Number.isFinite(spellLevel) ? spellLevel : null));
         // Cast on an object (Daylight, Darkness): the area surrounds the Token at its center and goes where it goes.
         const chosen = persistence.onObject && (state?.configuration?.choices ?? []).some(choice => (choice.id === persistence.onObject)
@@ -804,8 +818,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      */
     async function createRegion(token, data, definition, created = []) {
         const flag = data.flags.wildpath.area;
+        // One that lasts as long as what it was would have (laySurface) has its count already.
         if (runsOut(flag))
-            flag.lasted = { at: worldTimeOf(game), seconds: 0 };
+            flag.lasted ??= { at: worldTimeOf(game), seconds: 0 };
         if (!flag.pending)
             await dispelOpposed(token.parent, flag);
         const [region] = await token.parent.createEmbeddedDocuments("Region", [data]);
@@ -1314,6 +1329,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * An Action with no area reaches the fields of each creature it hits, or that saves against it (a Fire Bolt at a webbed
      * creature), but only by a damage type it deals: a `wind` needs an area. Aimed at an area itself (`options.aimedArea`,
      * areasEndedBy), it meets that one alone, by anything it names, and reaches the field nearest its user.
+     * A surface (`persistence.surface`) changes there by its kind's rows too (surfaceEndings): everyone is told once of each
+     * change, then what it became is laid (laySurface), after every area has been judged, so no change sets off another.
      * shortcut: a lasting area's own later triggers do not reach, nor is its band of height compared, and an attack roll at an
      * area always hits; upgrade each when a table needs it.
      */
@@ -1324,7 +1341,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const scene = game.scenes?.get(aimed?.sceneId ?? placed?.sceneId ?? /^Scene\.([^.]+)\./u.exec(state?.source?.tokenRef ?? "")?.[1] ?? "");
         if (!scene || !definition || !isActiveGM() || (!placed && !aimed && options?.parentArea))
             return;
-        if (!sceneAreas(scene).some(({ flag }) => flag.persistence.endsWhenReached?.length))
+        if (!sceneAreas(scene).some(({ flag }) => endingsOf(flag).length))
             return;
         const struck = placed ? [] : definition.attack ? rolledTargets(state, { attack: definition.attack }) : outcomeTargets(state, {});
         const reached = placed?.footprints ?? struck.flatMap(target => {
@@ -1344,8 +1361,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const facts = reachingFacts(definition, castLevel, types);
         // What it is without its damage: an ending that matches this too is not one by damage.
         const undamaging = { ...facts, tags: facts.tags.filter(tag => !tag.startsWith("damage:")) };
+        const told = new Set();
+        const laying = [];
         for (const { region, flag } of sceneAreas(scene)) {
-            if (!flag.persistence.endsWhenReached?.length || (aimed && (aimed.regionId !== region.id)) || ![...(scene.regions ?? [])].includes(region))
+            if (!endingsOf(flag).length || (aimed && (aimed.regionId !== region.id)) || ![...(scene.regions ?? [])].includes(region))
                 continue;
             const ending = endingFor(flag, actions => evaluatePredicate(actions, facts).ok
                 && Boolean(placed || aimed || !evaluatePredicate(actions, undamaging).ok));
@@ -1372,15 +1391,37 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 await endLayer(region, flag, ending.layer);
                 continue;
             }
+            const caster = scene.tokens.get(flag.sourceTokenId ?? "");
+            const surface = surfaceOf(flag.persistence);
+            const tell = (kind) => {
+                const next = surfaceOf({ surface: kind });
+                told.add((next ? game.i18n?.format("WILDPATH.SURFACE.Turns", { from: surface.name, to: next.name })
+                    : game.i18n?.format("WILDPATH.SURFACE.Gone", { name: surface.name })) ?? "");
+            };
+            const { to, over, keeps } = ending.surface ?? {};
+            const level = [...(region.levels ?? [])][0] ?? null;
+            const lay = (fields) => laying.push(() => laySurface(scene, { surface: to, fields, topology: flag.topology, level, floor,
+                caster: caster ?? null, from: flag, keeps: keeps === true }));
+            // On top of what stays below it (electrified water), once.
+            if (over && to) {
+                if (!withoutSurface(scene, to, lost, flag.topology, level).length)
+                    continue;
+                tell(to);
+                lay(lost);
+                continue;
+            }
             // An attached area's fields go where its Token goes, so it ends whole.
             const kept = ((ending.fields === "reached") && !flag.attached) ? fields.filter(field => !keys.has(keyOf(field, flag.topology))) : [];
             if (kept.length)
                 await relocate(region, kept);
             else
                 await end(region);
+            if (surface)
+                tell(to ?? ending.leaves?.surface);
+            if (to)
+                lay(kept.length ? lost : fields);
             if (!ending.leaves)
                 continue;
-            const caster = scene.tokens.get(flag.sourceTokenId ?? "");
             if (!caster) {
                 gmNotice("WILDPATH.NOTICE.AreaLeavesNoCaster", { name: flag.label }, undefined, { game, logger });
                 continue;
@@ -1388,6 +1429,65 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             // Ended whole, it lost every field, not only those reached.
             await deriveArea(region, flag, caster, kept.length ? lost : fields, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null, floor });
         }
+        await say([...told]);
+        for (const lay of laying)
+            await lay();
+    }
+    /** Lines everyone reads in chat, as one message. */
+    async function say(lines) {
+        const { ChatMessage, foundry } = globalThis;
+        const content = lines.filter(Boolean).map(line => `<p>${foundry.utils.escapeHTML(line)}</p>`).join("");
+        if (content)
+            await ChatMessage?.create?.({ content });
+    }
+    /** Which of `fields` no surface of this kind covers on that Level: two of one kind never lie on one space. */
+    function withoutSurface(scene, surface, fields, topology, level) {
+        const covered = new Set(sceneAreas(scene).filter(({ region, flag }) => (flag.persistence.surface === surface)
+            && (([...(region.levels ?? [])][0] ?? null) === level)).flatMap(({ flag }) => areaFields(flag, scene).map(field => keyOf(field, topology))));
+        return fields.filter(field => !covered.has(keyOf(field, topology)));
+    }
+    /**
+     * Lays a surface with its kind's rules over those of `fields` that have none of its kind: what another surface (`from`)
+     * became, its caster's still and of the level it was cast at, or what the GM painted. With no caster (painted, or the caster's
+     * Token is gone) it is nobody's: each creature it acts on is that Action's own source (runArea).
+     * `keeps`: it lasts as long as `from` would have, for good when that would; else, or once only Concentration held
+     * `from`, as long as its kind does.
+     */
+    async function laySurface(scene, { surface, fields, topology, level, floor = null, caster = null, from = null, keeps = false, duration }) {
+        const free = withoutSurface(scene, surface, fields, topology, level);
+        const { ends, ...clock } = from?.persistence.clock ?? {};
+        const lasts = !(keeps && from) ? duration : from.persistence.duration ?? (ends
+            ? { unit: "round", value: Math.max(1, Math.ceil(((ends - areaTicks(from)) * tickSeconds(clock)) / 6)) }
+            : from.persistence.concentration ? undefined : null);
+        const persistence = laidPersistence({ surface, ...((lasts === undefined) ? {} : { duration: lasts }) });
+        const named = surfaceOf(persistence);
+        if (!free.length || !persistence || !named)
+            return null;
+        const ground = { id: null, uuid: "", actor: null, parent: scene, level, elevation: floor?.height ?? 0 };
+        const definition = { id: `surface:${surface}`, label: named.name, area: { shape: (from && !from.attached) ? from.shape : AREA_SHAPES.RADIAL,
+                size: { value: from?.size ?? 0 }, persistence } };
+        const data = persistentAreaRegionData({ placement: { footprint: { topology, fields: free }, sceneId: scene.id, sourceTokenId: caster?.id ?? "", definition },
+            sourceToken: caster ?? ground, origin: ground, combat: (caster ? combatOf(caster, game) : null) ?? game.combat ?? null, color: named.color ?? DERIVED_AREA_COLORS.derived });
+        Object.assign(data.flags.wildpath.area, { floor, castLevel: from?.castLevel ?? null,
+            ...((keeps && from?.persistence.duration) ? { createdAt: from.createdAt, ...(from.lasted ? { lasted: from.lasted } : {}) } : {}) });
+        return createRegion(caster ?? ground, data, definition);
+    }
+    /**
+     * The GM paints a surface on the map (paint-surface.mts), on the active GM: it changes the surfaces it lies on as an
+     * Action making it would (reach: water puts a fire out), then lies there, nobody's, for `rounds` or until removed.
+     */
+    async function paint({ sceneId, surface, fields, topology, level = null, elevation = 0, rounds = null }) {
+        const scene = game.scenes?.get(sceneId);
+        const named = surfaceOf({ surface });
+        if (!scene || !named || !isActiveGM())
+            return null;
+        await reach({ options: { areaFootprints: { sceneId, footprints: [{ fields }] } },
+            state: { actionDefinition: { id: `surface:${surface}`, label: named.name, area: { persistence: { surface } } } } });
+        const region = await laySurface(scene, { surface, fields, topology, level, floor: { height: elevation, level },
+            duration: rounds ? { unit: "round", value: rounds } : null });
+        if (region)
+            await say([game.i18n?.format("WILDPATH.SURFACE.Painted", { name: named.name }) ?? ""]);
+        return region;
     }
     /** The field of `fields` nearest a Token's centre, the first of several; null without the Token. */
     function nearestField(fields, tokenId, scene) {
@@ -1427,8 +1527,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         else
             await region.update({ "flags.wildpath.area.persistence.triggers": triggers });
         const content = game.i18n?.format(last ? "WILDPATH.AREA.LastLayerGone" : "WILDPATH.AREA.LayerGone", { name: flag.label, layer: String(gone?.action?.label ?? "") });
-        if (content)
-            await globalThis.ChatMessage?.create?.({ content: `<p>${globalThis.foundry.utils.escapeHTML(content)}</p>` });
+        await say([content ?? ""]);
     }
     /**
      * An area's spell ends (dispelled, or its budget spent): a summon carrying it is dismissed with its cast, its Region going
@@ -1804,7 +1903,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * `combat`: where its rounds count (null: they never pass, for one that lasts as its parent does).
      */
     async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [], floor = floorOf(flag, other.parent), margin = false }) {
-        const triggers = area.persistence?.triggers;
+        const persistence = laidPersistence((area.persistence ?? {}));
+        if (!persistence)
+            return null;
+        area = { ...area, persistence };
+        const triggers = persistence.triggers;
         const definition = { id: `${flag.actionDefinitionId}:leaves`, label: triggers?.[0]?.action?.label ?? flag.label, area };
         const data = persistentAreaRegionData({ placement: { footprint: { topology: flag.topology, fields }, sceneId: caster.parent.id,
                 sourceTokenId: caster.id, definition }, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived });
@@ -1853,17 +1956,22 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             await release(region, token, { position });
         const { runs, spent } = await dueRuns(region, flag, [token], event, { feet, key, appearing, swept });
         const results = [];
+        // What stops a creature walking (resolveAreaCrossings): all it did but what `passes`.
+        const stopping = [];
         for (const run of runs) {
             const state = await runOne(region, flag, run);
-            if (state)
-                results.push(state);
+            if (!state)
+                continue;
+            results.push(state);
+            if (!run.trigger.passes)
+                stopping.push(state);
         }
         // What its spent area leaves acting on the mover affects it too, so its move stops there (resolveAreaCrossings).
         if (spent)
-            results.push(...await springOut(region));
+            stopping.push(...await springOut(region));
         else if (runs.length)
             await charge(region, flag, results);
-        return results;
+        return stopping;
     }
     /**
      * The runs `event` makes in an area for each of `tokens`, after the area's creature filters and once records; the
@@ -1983,13 +2091,18 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     /**
      * A trigger's `definition` run on its runs' creatures, with the caster as source; `name` tells its resolution from others.
      * `metadata.laid`: a trap, a glyph or a mold, there for good and nobody's hostile act as it springs (foundry-v14-fights).
+     * An area that is nobody's (laySurface) has each creature as the source of what it does to it, `sourceless` as the GM's
+     * damage is, so none of that creature's own bonuses count (runGroup runs them one by one).
      */
     function runArea(region, flag, runs, name, action, definition) {
         const scene = runs[0].token.parent;
+        const nobodys = !flag.sourceActorRef;
+        const metadata = { ...(isLaid(flag) ? { laid: true } : {}), ...(nobodys ? { sourceless: true } : {}) };
+        const sourceTokenId = nobodys ? runs[0].token.id : flag.sourceTokenId;
         return runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
             resolutionId: `area:${region.id}:${name}:${++sequence}`, label: flag.label,
-            definition: isLaid(flag) ? { ...definition, metadata: { ...definition.metadata, laid: true } } : definition,
-            actorRef: flag.sourceActorRef, source: flag.sourceTokenId ? { tokenId: flag.sourceTokenId, sceneId: scene.id } : {},
+            definition: Object.keys(metadata).length ? { ...definition, metadata: { ...definition.metadata, ...metadata } } : definition,
+            actorRef: nobodys ? runs[0].token.actor.uuid : flag.sourceActorRef, source: sourceTokenId ? { tokenId: sourceTokenId, sceneId: scene.id } : {},
             // A lasting area's own trigger (placed, carried or an emanation): no cover against it (Q37); the area is its parent.
             targets: runs.map(({ token }) => ({ actorRef: token.actor.uuid, tokenId: token.id, sceneId: scene.id })), noCover: true,
             parentArea: { sceneId: scene.id, regionId: region.id }, initiatorUserId: refiner(flag, scene, action) });
@@ -2000,12 +2113,12 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     /**
      * One trigger's runs on several creatures: one Action for all of them (an aura's: one damage roll), or one per creature
-     * when it gives what it holds only while in the area (`stamped` is per creature). Their states.
+     * when it gives what it holds only while in the area (`stamped` is per creature) or is nobody's (runArea). Their states.
      */
     async function runGroup(region, flag, trigger, index, group, kind) {
         // A group is made only of runs of a trigger with an Action (dueRuns).
         const action = trigger.action ?? {};
-        if ((action.effects ?? []).some(leavesArea)) {
+        if (!flag.sourceActorRef || (action.effects ?? []).some(leavesArea)) {
             const states = [];
             for (const run of group)
                 states.push(await runOne(region, flag, run));
@@ -2633,7 +2746,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const fields = offsets.map(offset => foundryOffsetToGridField(offset, { scene: region.parent }).field).filter((field) => !!field);
         return fields.length ? relocate(region, fields, { drawn: true }) : [];
     }
-    return { create, carry, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+    return { create, carry, paint, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
         hasCrossingAreas, onEffectDeleted,
         onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, onCombatEnded, ownAreas, endBeyond };
 }

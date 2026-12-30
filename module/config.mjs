@@ -46,6 +46,55 @@ WILDPATH.HEROIC_INSPIRATION = Object.freeze({pool: "heroic-inspiration", max: 4}
  */
 WILDPATH.DIPS = {fire: {faces: 4, rounds: 3}, poison: {faces: 4, rounds: 10}};
 
+/**
+ * The kinds of surface a lasting area can be (`area.persistence.surface`), the `surfaces` world setting: each its `name`, its
+ * Region's `color` and the `persistence` an area of that kind has where it says nothing of its own. Its triggers' Actions
+ * are written short: helpers/surfaces.mts fills in the rest. A surface that burns, wets or freezes a creature does so
+ * once a turn. Another module's kind is one more entry.
+ */
+const GROUND = {bottom: 0, top: 0};
+const TOUCHED = ["area.created", "area.entered", "turn.started"];
+const SLIPS = {save: {ability: "agility", dc: {value: 10}},
+  effects: [{id: "prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]};
+const rounds = value => ({unit: "round", value});
+WILDPATH.SURFACES = {
+  fire: {name: "WILDPATH.SURFACE.Kind.Fire", color: "#e0561b", persistence: {duration: rounds(2), elevation: GROUND, dip: "fire",
+    triggers: [{on: TOUCHED, action: {effects: [{id: "burning", type: "condition", conditionId: "burning"}]}}]}},
+  water: {name: "WILDPATH.SURFACE.Kind.Water", color: "#3b7dd8", persistence: {duration: rounds(10), elevation: GROUND,
+    triggers: [{on: TOUCHED, passes: true, action: {ends: {statuses: ["burning"]},
+      effects: [{id: "wet", type: "condition", conditionId: "wet", duration: {value: 3, units: "rounds"}}]}}]}},
+  ice: {name: "WILDPATH.SURFACE.Kind.Ice", color: "#a8d8f0", persistence: {duration: rounds(10), elevation: GROUND,
+    difficultTerrain: {types: ["ice"]}, triggers: [{on: ["area.entered", "turn.started"], action: SLIPS}]}},
+  electrified: {name: "WILDPATH.SURFACE.Kind.Electrified", color: "#f2d94e", persistence: {duration: rounds(2), elevation: GROUND,
+    triggers: [{on: TOUCHED, action: {damage: [{id: "damage-1", expression: {type: "dice", number: 1, faces: 4}, damageType: "lightning"}]}}]}},
+  steam: {name: "WILDPATH.SURFACE.Kind.Steam", color: "#c9c9c9", persistence: {duration: rounds(2), elevation: {bottom: 0, top: 10},
+    obscures: "heavily"}},
+  grease: {name: "WILDPATH.SURFACE.Kind.Grease", color: "#8a7a3a", persistence: {duration: rounds(10), elevation: GROUND,
+    difficultTerrain: {types: []}, triggers: [{on: ["area.entered", "turn.ended"], action: SLIPS}]}},
+  oil: {name: "WILDPATH.SURFACE.Kind.Oil", color: "#5a4632", persistence: {duration: rounds(10), elevation: GROUND}},
+  web: {name: "WILDPATH.SURFACE.Kind.Web", color: "#e6e6e6", persistence: {duration: rounds(10), elevation: {bottom: 0, top: 5},
+    difficultTerrain: {types: ["web"]}, obscures: "lightly"}}
+};
+
+/**
+ * What an Action reaching a surface makes of it, the first row that fits: a surface of a kind in `from`, reached by an
+ * Action `by` matches (its tags, `damage:<type>` for each damage type it deals, `surface:<kind>` for the surface it makes),
+ * becomes `to`, or is gone with none. `keeps`: the new one lasts as long as the old would have. `over`: it lies on top,
+ * the old one staying below.
+ */
+const FIRE = {tagsAny: ["damage:fire", "surface:fire"]};
+const COLD = {tagsAny: ["damage:cold", "surface:ice"]};
+WILDPATH.SURFACE_CHANGES = [
+  {from: ["grease", "oil", "web"], by: FIRE, to: "fire"},
+  {from: ["ice"], by: FIRE, to: "water", keeps: true},
+  {from: ["water"], by: FIRE, to: "steam"},
+  {from: ["water"], by: COLD, to: "ice", keeps: true},
+  {from: ["water"], by: {tagsAny: ["damage:lightning", "surface:electrified"]}, to: "electrified", over: true},
+  {from: ["electrified"], by: {tagsAny: [...FIRE.tagsAny, ...COLD.tagsAny]}},
+  {from: ["fire"], by: {tagsAny: ["water", "surface:water"]}},
+  {from: ["steam"], by: {tagsAny: ["wind"]}}
+];
+
 WILDPATH.SKILLS = {
   acrobatics: {label: "WILDPATH.SKILLS.Acrobatics", ability: "agility"},
   "animal-handling": {label: "WILDPATH.SKILLS.AnimalHandling", ability: "wits"},
@@ -391,6 +440,11 @@ WILDPATH.CONDITIONS = {
     img: "icons/magic/fire/flame-burning-embers-orange.webp", damageType: "fire", amount: {type: "dice", number: 1, faces: 4}, stacking: false,
     label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}), putOut: true, dip: "fire",
     endsWhen: {when: "place", where: {equals: {path: "environment.underwater", value: true}}}},
+  // Soaked (a surface of water gives it for 3 rounds): fire does it half and cold and lightning double, and it doesn't burn.
+  wet: {id: "wet", name: "WILDPATH.CONDITIONS.Wet", summary: "WILDPATH.CONDITIONS.Summary.Wet", img: "icons/magic/water/water-drop-swirl-blue.webp",
+    ruleElements: [grant("wet.resists-fire", "GrantResistance", {damageTypes: ["fire"]}),
+      grant("wet.vulnerable", "GrantVulnerability", {damageTypes: ["cold", "lightning"]}),
+      grant("wet.not-burning", "ConditionImmunity", {conditions: ["burning"]})]},
   // 2024 Surprise: "If a combatant is surprised by combat starting, that combatant has Disadvantage on their Initiative
   // roll." The GM marks it from the Token HUD; rolling its initiative ends it (foundry-multiplayer-runtime.mjs).
   surprised: {id: "surprised", name: "WILDPATH.CONDITIONS.Surprised", summary: "WILDPATH.CONDITIONS.Summary.Surprised",

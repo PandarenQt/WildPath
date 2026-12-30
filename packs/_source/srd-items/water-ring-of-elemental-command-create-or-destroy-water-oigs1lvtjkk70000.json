@@ -14,6 +14,7 @@
         "spell",
         "school:transmutation",
         "spell:create-or-destroy-water",
+        "water",
         "component:none"
       ],
       "costs": {
@@ -26,6 +27,31 @@
             "capability": "water-ring-of-elemental-command",
             "amount": 1
           }
+        ]
+      },
+      "targeting": {
+        "type": "area"
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 30,
+          "unit": "ft"
+        }
+      },
+      "area": {
+        "shape": "cube",
+        "size": {
+          "value": 30,
+          "unit": "ft"
+        },
+        "persistence": {
+          "surface": "water"
+        }
+      },
+      "ends": {
+        "statuses": [
+          "burning"
         ]
       },
       "metadata": {
@@ -82,7 +108,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "area: it rains; filling a container and destroying water or fog are by hand"
         ]
       },
       "price": 200000,

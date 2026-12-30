@@ -7,11 +7,11 @@ export const format = (key, data) => globalThis.game?.i18n?.format?.(key, data) 
 export const keepOnScreen = (_event, dialog) =>
   dialog.element.addEventListener("toggle", () => dialog.setPosition({top: dialog.position.top}), true);
 
-/** Adds a GM's button `name` last among the Token controls, which `run`s when pressed: called at `init`, in the order they stand. */
-export function gmTool({name, title, icon, run}) {
+/** Adds a GM's button `name` last among the Token controls, which `run`s when pressed: called at `init`, in the order they stand. `when`: only while it holds. */
+export function gmTool({name, title, icon, run, when=() => true}) {
   globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
     const tools = controls?.tokens?.tools;
-    if ( !tools || !globalThis.game?.user?.isGM ) return;
+    if ( !tools || !globalThis.game?.user?.isGM || !when() ) return;
     tools[name] = {name, title, icon, button: true, order: Object.keys(tools).length + 1, onChange: () => void run()};
   });
 }

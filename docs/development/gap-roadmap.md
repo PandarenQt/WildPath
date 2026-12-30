@@ -144,7 +144,7 @@ Each is small, and each changes every turn at the table.
    - lightning electrifies water;
    - fire melts ice, and turns water into steam.
 
-   Lasting areas exist; the table of reactions is new.
+   Done (2026-12-30) as B3's Surfaces. Oil burns rather than explodes.
 
 ### B3. BG3's own rules, as world settings (maintainer decides)
 
@@ -160,8 +160,10 @@ default:
     and deals 1d4 to 1d10 Poison unless a save (DC 11 to 19) avoids it. Water washes a coating off. Done (2026-12-30): the `dipWeapons` world
     setting, off by default, with 1d4 for either and no save.
 - **Surfaces** with BG3's reactions. A spell ignites, melts, freezes, douses or electrifies what lies there; B2.4's table by
-  damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it.
-  - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility.
+  damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it. Done
+  (2026-12-30): the `surfaces` world setting, off by default (areas.md, "Surfaces"), but for the half distance: entering is enough.
+  - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility. Done, for
+    3 rounds after leaving the water; ending sleep and invisibility is not.
   - **Burning:** 1d4 Fire at the start of its creature's turn (WildPath's own Burning is the same).
 - **Help** (an Action) gets a downed ally back up with 1 Hit Point, and ends Prone, Burning, sleep, Web and other
   restraints. Done (2026-12-30): the `helpRevives` world setting, off by default.

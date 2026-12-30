@@ -1068,6 +1068,35 @@ went with it, and the Dagger was back to 75%.
   farther than that from its nearest field, measured where movement was written to, when any movement ends and when the
   area itself is moved (`endBeyond`, the active GM only). A caster gone from the Scene ends nothing. It is refused on an
   emanation its user carries, and both are on a `CarriedArea`; on a summon's area it dismisses the summon.
+- **Surfaces (2026-12-30, the `surfaces` world setting, off by default).** `persistence.surface: "<kind>"` (optional, copied into
+  the flag) says what kind of ground a lasting area is: `fire`, `water`, `ice`, `electrified`, `steam`, `grease`, `oil` or `web`. A
+  surface is an ordinary lasting area; `helpers/surfaces.mts` only adds data to it, and does nothing with the setting off.
+  - **What a kind does** is `WILDPATH.SURFACES` (`config.mjs`): a name, its Region's colour and a `persistence`. An area that says
+    only its kind (and how long it lasts) gets that persistence when it is laid (`laidPersistence`, its own keys winning); one with
+    any rule of its own, as every spell's with one, keeps those alone. With the setting off an area that says only its kind is not laid.
+  - **What changes it** is `WILDPATH.SURFACE_CHANGES`, rows `{from: [kinds], by: <Predicate>, to?, keeps?, over?}` read after the
+    area's own `endsWhenReached` (`endingsOf`), so everything below about reaching holds: the active GM, the squares reached only
+    (an attached area whole), a hit creature's squares by damage type, aiming at the area itself. An Action's facts also have
+    `surface:<kind>` for the surface its own area makes. Without `to` it is gone. `over`: the new kind lies on top and the old one stays
+    (electrified water). `keeps`: it lasts as long as the old one had left. The tag `water` puts fire out, `wind` clears steam.
+  - **Whose it is.** What a surface becomes (`laySurface`) is still the caster's of the spell that made it, not of who changed it, and
+    of the level it was cast at, as everything an area `leaves`: its damage and its Burning count for that caster. One the GM
+    painted, or whose caster's Token is gone, is nobody's (`sourceActorRef` empty): each creature it acts on is the source of that Action,
+    `metadata.sourceless` as the GM's own damage is.
+  - **How long.** Its kind's own time (fire, steam and electricity 2 rounds) unless `keeps`; one only Concentration held also gets its
+    kind's time, as the caster's Concentration does not hold the new one.
+  - **Stacking.** Two surfaces of one kind never lie on one square (`withoutSurface`). Different kinds may, each acting for itself,
+    each once a turn on each creature (`oncePerTurn`). Changes are all judged first and laid afterwards, so one Action never sets off a second
+    change, and an area's own triggers reach nothing.
+  - **Told once.** One chat message for each Action, a line for each change. A surface that runs out says nothing, as any area.
+  - `trigger.passes: true` (any lasting area): what it does to a creature walking in does not stop its move. Water wets whoever wades in.
+  - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
+    client, which the Paint a surface tool (`applications/paint-surface.mjs`) calls with the fields of an area Action's own clicks.
+    It first changes what it lies on, as a spell making that surface would.
+  - Converted: ice and web Difficult Terrain (Ice Storm, Sleet Storm, Web), Web's burning, Create Water's rain (`water`) and Oil's Douse
+    Space (`oil`, which now burns only once lit). The SRD's Grease says it is nonflammable, so it has no kind.
+  - Homebrew: a module adds a kind to `CONFIG.WILDPATH.SURFACES` and its rows to `CONFIG.WILDPATH.SURFACE_CHANGES`.
+  - shortcut: Baldur's Gate 3 checks a surface at half the distance walked into it; here entering it is enough, as for any area.
 - **Ended by what reaches it (2026-11-29, gap-analysis framework 7, first slice).** `persistence.endsWhenReached: [{actions,
   fields?, leaves?}]` (copied into the flag) names the Actions whose area ends it. `actions` is a Predicate judged on the
   reaching Action's facts (`actionFacts` at its cast level: its tags, plus `damage:<type>` for each damage part it deals,

@@ -422,6 +422,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             concentration: Boolean(persistence?.concentration),
             obscures: persistence?.obscures ?? "",
             affects: persistence?.affects ?? "",
+            surface: persistence?.surface ?? "",
             difficult: Boolean(persistence?.difficultTerrain),
             difficultCost: persistence?.difficultTerrain ? persistence.difficultTerrain.cost ?? 2 : null,
             replaces: persistence?.replacesEarlier === true,
@@ -1016,7 +1017,7 @@ const WRITERS = {
                 else
                     delete area.persistence[key];
             };
-            for (const field of ["obscures", "affects"])
+            for (const field of ["obscures", "affects", "surface"])
                 if (changed(field))
                     set(field, value(field));
             if (changed("difficult"))
@@ -1782,8 +1783,8 @@ const GAP_SPEC = {
     summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: (rounds) => gapIf(isExpression(rounds) && (formatFormula(rounds) === null)), concentration: true, spellLevel: true },
     area: { shape: (shape) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
-            obscures: true, affects: true, difficultTerrain: { cost: true }, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
-            triggers: [{ on: true, once: true, per: true, action: triggerGaps }] } },
+            obscures: true, affects: true, surface: true, difficultTerrain: { cost: true }, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
+            triggers: [{ on: true, once: true, per: true, passes: true, action: triggerGaps }] } },
     attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },
     save: { ability: true, check: (picks) => gapIf(picks.length !== 1), dc: dcSpec },

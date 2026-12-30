@@ -668,7 +668,7 @@ does `gap-census.mjs`. The Builder now has fields for:
   (`add-cost`). Each charge above the least can add dice to the first damage or healing row, targets, or feet of area.
 - **Spell slots:** the same four scalings, and "cast without a slot, at level N", which writes the `fromCast` choice the
   converted staffs have. The engine reads any `fromCast` choice as a follow-up, so such a use has no `cast` tag.
-- **A lasting area:** whom it affects, what it obscures, Difficult Terrain, what its edge blocks, the tags of Actions
+- **A lasting area:** whom it affects, what it obscures, what kind of surface it is, Difficult Terrain, what its edge blocks, the tags of Actions
   that end it, and rows of what it does. A row has its events, how often, one damage, one condition and a save. More
   than that in its Action (custom effects, a second damage) is kept and is a gap.
 - **Effect rows ("More"):** on the user instead, what ends it early, a save again when it takes damage, up to size, several

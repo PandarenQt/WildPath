@@ -23,6 +23,7 @@ import {registerRollRequests} from "./module/applications/roll-request.mjs";
 import {registerEncounters} from "./module/applications/encounters.mjs";
 import {registerJourney} from "./module/applications/journey.mjs";
 import {registerPlaceObject} from "./module/applications/place-object.mjs";
+import {registerPaintSurface} from "./module/applications/paint-surface.mjs";
 import {registerShareCoins} from "./module/applications/share-coins.mjs";
 import {registerChases} from "./module/applications/chases.mjs";
 import {registerBastions} from "./module/applications/bastions.mjs";
@@ -162,6 +163,7 @@ Hooks.once("init", () => {
   registerJourney();
   registerShareCoins();
   registerPlaceObject();
+  registerPaintSurface();
   registerChases();
   registerBastions();
 
@@ -280,6 +282,10 @@ Hooks.once("init", () => {
 
   // Baldur's Gate 3 rule (B3, off by default): Dip, a Bonus Action, coats a weapon in fire or poison near by.
   setting("dipWeapons", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (B3, off by default): surfaces that fire, cold, lightning and water change (helpers/surfaces.mts). Its
+  // GM tool comes and goes with it.
+  setting("surfaces", {type: Boolean, default: false, onChange: () => void globalThis.ui?.controls?.render?.({reset: true})});
 
   // Baldur's Gate 3 rule (B3, 0: off): the camp supplies each character needs for a Long Rest, or it is a partial one.
   setting("campSupplies", {type: Number, default: 0, range: {min: 0, max: 40, step: 5}});

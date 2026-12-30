@@ -1275,7 +1275,8 @@ other Trigger). The zero-HP rescue's `zeroHp.endsEffect` is its own key, default
 a 1-minute effect whose Trigger answers `damageTaken.fire`, ends the effect and deals 5 Fire to its creature. The
 converter's `damageTakenRider` writes it for a save whose text says "If the target takes <type> damage before ... (after N
 minutes/rounds/hours), the target (or it) takes an extra N <type> damage". A damage activity whose text says "If lit, ... deals N <type> damage to
-any creature that enters" (Oil's Douse Space) is noted: its damage is rolled as it is poured, its lit burning by hand.
+any creature that enters" is noted: its damage is rolled as it is poured, its lit burning by hand. Oil's Douse Space, whose text says how long it burns, is
+a surface of oil that burns once Fire damage reaches it (areas.md, "Surfaces").
 
 **Around its creature (2026-10-21).** `data.around: {radius, affects, on?, notSummoner?}` makes the Action reach the creatures in its
 creature's Emanation instead of the creature itself (`tokensAround` in `foundry-v14-auras.mts`, the aura coverage

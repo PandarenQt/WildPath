@@ -288,6 +288,7 @@
     {{> checkbox name="wildpath.builder.area.concentration" on=b.values.area.concentration label="WILDPATH.BUILDER.Concentration"}}
     {{> choice name="wildpath.builder.area.affects" from=b.choices.areaAffects selected=b.values.area.affects label="WILDPATH.BUILDER.Area.Affects"}}
     {{> choice name="wildpath.builder.area.obscures" from=b.choices.obscures selected=b.values.area.obscures label="WILDPATH.BUILDER.Area.Obscures"}}
+    {{> choice name="wildpath.builder.area.surface" from=b.choices.areaSurface selected=b.values.area.surface label="WILDPATH.BUILDER.Area.Surface"}}
     {{> checkbox name="wildpath.builder.area.difficult" on=b.values.area.difficult label="WILDPATH.BUILDER.Area.Difficult"}}
     {{#if b.values.area.difficult}}<label>{{localize "WILDPATH.BUILDER.Area.DifficultCost"}}
       <input type="number" name="wildpath.builder.area.difficultCost" value="{{b.values.area.difficultCost}}" min="2" step="1"></label>{{/if}}
