@@ -7,6 +7,11 @@
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.
 - Features used just before a d20, such as Restore Balance or Lucky, are now offered for checks and saves rolled from the character sheet too, not only on rolls an Action makes.
+- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
+- A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
+- Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
+- Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
+- Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
 - When you type in real dice, the window shows your bonuses by name and the lowest and highest total the roll can come to.
 - Damage in chat shows its dice as they counted: raised to a minimum, rolled again, or at their highest, and the half taken on a save. Breakdown still shows what was rolled, and what the damage bonus is made of.
 - The turn order marks who has acted this round: a gray portrait with a check. Point at a creature there, or Tab to it, and its Token on the board lights up if you can see it. Creatures of one side next to each other share a thin frame.

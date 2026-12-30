@@ -130,6 +130,8 @@ nothing. After Disengage, leaving provoked nothing.
 change. `planReactionWindow` asks it for each `matters` candidate. One held back stays in the window's `candidates`, unoffered:
 nothing is paid, no once-key is used, no log is written, and it is judged again on the new numbers each time the window
 is offered again (`siblingReoffer`). Its rules:
+- **A mode added before a d20** (`rollModeOffer`) isn't judged by the test below, as no roll exists yet; it keeps quiet only on
+  a sheet roll nothing hangs on (classes-and-spellcasting.md, "Its setting").
 - **Only parts it knows.** Every part of the Action must be on its lists: a `defense.*` Modifier, `GrantResistance`,
   `Unaffected` for other Actions, the riders `attackPenalty`, `damagePenalty`, `reduceDamage`, `protects`, and a `uses`
   entry `when: "missed"`. Any other part (damage, a condition, a push, a new kind of rider or rule) is worth asking about by itself.

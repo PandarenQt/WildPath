@@ -152,7 +152,9 @@ function normalizeDamageComponent(component={}) {
     metadata: clonePlain(component.metadata ?? {}) ?? {},
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
-    ...((component.unreducible === true) ? {unreducible: true} : {})
+    ...((component.unreducible === true) ? {unreducible: true} : {}),
+    // All its creature had, for its card to say so.
+    ...((component.toZero === true) ? {toZero: true} : {})
   };
 }
 

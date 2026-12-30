@@ -1,3 +1,4 @@
+import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 import {startedContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
@@ -1571,7 +1572,7 @@ export default class WildPathActor extends Actor {
     // Before its d20, what may change its Advantage or Disadvantage (Restore Balance, Q72), for this roll only: a reroll
     // keeps the roll's own.
     const before = (asks && !rerolled && stands) ? await game.wildpath?.offerRollMode?.({token: stands, ability: used, skill, save,
-      modes: modes.map(entry => entry?.mode ?? entry)}) ?? null : null;
+      modes: modes.map(entry => entry?.mode ?? entry), asked: Boolean(asked)}) ?? null : null;
     const rollMode = before?.mode ?? combineRollModes(modes);
     // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that
     // judges it, as an Action's save does: a success wins.
@@ -1618,12 +1619,15 @@ export default class WildPathActor extends Actor {
     const known = {...rollDetails(request, result),
       ...(Number.isFinite(replaces) ? {was: {total: replaces, by: rerolledWith ?? "WILDPATH.INSPIRATION.Title"}} : {})};
     // On a card others read, where only a player's creature's came from; the GM's for another when the GMs alone get it.
-    const details = (known.open || ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"))) ? known : plainDetails(known);
+    const whispered = ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"));
+    const details = (known.open || whispered) ? known : plainDetails(known);
     const note = [rerolledWith ? game.i18n.format("WILDPATH.TESTOFFER.RerolledWith", {name: rerolledWith})
       : rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");
-    // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent).
-    const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
+    // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent); one the GM hid is not
+    // named on a card others read, as on an Action's.
+    const message = await roll.toMessage({speaker: (whispered ? null : hiddenSpeaker(stands, game.i18n.localize("WILDPATH.REACTIONS.Event.Someone")))
+      ?? ChatMessage.getSpeaker({actor: this, token: stands}),
       flavor: foundry.utils.escapeHTML(`${label} (${formula}${note})`),
       // Its floor (Indomitable Might), for a later Portent on this card.
       flags: (judged && !details) ? {} : {wildpath: {...(details ? {rollDetails: details} : {}), ...(judged ? {} : {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),

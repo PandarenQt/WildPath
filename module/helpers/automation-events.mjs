@@ -217,14 +217,14 @@ export function reactionPolicyOf(item) {
 
 /**
  * Whether an Item's reaction setting decides anything: it answers with a Reaction, or automatically with a "you can"
- * (`use`) choice, or an Item of `items` answers with it; or it is offered at a turn's end (`turnEndOffer`) or as
- * foretelling dice (`portentDice`). Not a Trigger that says itself how it is answered (`policy`: a Ghoul's Claw asks for
+ * (`use`) choice, or an Item of `items` answers with it; or it is offered at a turn's end (`turnEndOffer`), before a d20
+ * (`rollModeOffer`) or as foretelling dice (`portentDice`). Not a Trigger that says itself how it is answered (`policy`: a Ghoul's Claw asks for
  * its save on every hit, with nothing to decide). As the reaction
  * provider and the dispatcher read it.
  */
 export function holdsReactionPolicy(item, items=[]) {
-  const {turnEndOffer, portentDice} = item?.flags?.wildpath ?? {};
-  if ( turnEndOffer || portentDice ) return true;
+  const {turnEndOffer, portentDice, rollModeOffer} = item?.flags?.wildpath ?? {};
+  if ( turnEndOffer || portentDice || rollModeOffer ) return true;
   const triggers = owner => (owner.system?.ruleElements ?? []).filter(({type, enabled}) => (type === "Trigger") && (enabled !== false))
     .map(({data}) => ({...data, kind: data?.kind ?? data?.triggerKind ?? AUTOMATION_TRIGGER_KINDS.AUTOMATION}));
   const definitionId = (item?.type === "action") ? item.system?.definition?.id : null;

@@ -141,6 +141,18 @@ test("three rays at one creature: each its own attack roll, judged on its own, a
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 16], ["token-orc", 16, 9]], "two hits, each its own damage");
 });
 
+test("the first ray may be rolled again when it missed, though others hit, and not when it hit and another missed", () => {
+  const inspiration = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.caster", label: "Reroll",
+    plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}}]};
+  const asked = (id, ...totals) => {
+    let {state} = planRays(id, ["orc"], {attack: {inspiration}});
+    for ( const total of totals ) state = answerRoll(state, {natural: total, total}).state;
+    return state.pendingRequests[0].type;
+  };
+  assert.equal(asked("resolution:first-missed", 3, 18, 18), RESOLUTION_REQUEST_TYPES.CHOICE);
+  assert.equal(asked("resolution:second-missed", 18, 3, 18), RESOLUTION_REQUEST_TYPES.ROLL);
+});
+
 test("a ray's critical doubles its own damage only, never another creature's ray", () => {
   const waiting = planRays("resolution:rays-crit-other", ["orc", "goblin", "kobold"]);
   let state = answer(waiting.state, "attack-roll", {natural: 15, total: 15});

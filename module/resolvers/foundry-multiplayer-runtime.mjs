@@ -126,7 +126,7 @@ import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
-import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
+import {AUTOMATION_EVENT_TYPES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {attackCounts} from "./action-resolver.mjs";
 import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
@@ -434,7 +434,7 @@ export function registerFoundryV14MultiplayerResolution({
   // What may change a sheet roll's Advantage or Disadvantage before its d20 (Q72), asked and paid on the active GM's client.
   const rollModeOffers = createRollModeOffers({game, logger, fromUuid: uuid => globalThis.fromUuidSync?.(uuid) ?? null,
     optionsFor: (token, roll) => withRollModeOffers(token, game, roll.save ? "save" : "check", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
-      context: sheetRollContext(token.actor, token, roll, game)}),
+      context: sheetRollContext(token.actor, token, roll, game), idle: !roll.asked && !token.combatant?.combat?.started}),
     // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
     prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
     paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
@@ -4167,8 +4167,11 @@ export function sheetRollContext(actor, token, {ability=null, skill=null, save=n
  * A test offer made `before` the roll ("advantage", "disadvantage", a list of both, or "normal": the cancel) is one of
  * these too, reaching whom a test offer reaches (without a `range` or a `side`, its own rolls), its predicate judged over
  * the roll's `context`.
+ * Its Item's reaction setting counts (reactionPolicyOf): Never is not offered, Always is used without asking, and with When it
+ * matters a mode is not added to an `idle` roll: one made from the sheet out of combat that no roll request asked for, so
+ * nothing the rules know hangs on it. A cancel is, as it answers only a roll that has a mode.
  */
-export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}}={}) {
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}, idle=false}={}) {
   if ( !rollerToken?.parent ) return null;
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
@@ -4183,6 +4186,9 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
     for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
       if ( !spec?.tests?.includes(test) || (item && !offerItemCounts(item, items, bearer)) ) continue;
+      // A test offer made before the roll has no setting, so it is always asked.
+      const policy = item ? reactionPolicyOf(item) : "ask";
+      if ( (policy === "never") || (idle && spec.add && (policy === "matters")) ) continue;
       if ( !item && spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       const own = token.id === rollerToken.id;
       if ( own ? spec.others : (spec.side === "self") ) continue;
@@ -4204,7 +4210,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
-          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}),
+          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}), ...((policy === "always") ? {always: true} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});

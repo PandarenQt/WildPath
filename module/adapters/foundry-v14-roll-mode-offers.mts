@@ -22,7 +22,9 @@ type Data = Record<string, any>;
 // Typed loosely: its JavaScript defaults would otherwise narrow what it takes.
 const decideOffer = decideRollModeOffer as unknown as (options: Data) => Promise<ChangedMode | null>;
 /** A sheet roll about to be made: its Token, its test and the mode of each of its sources. */
-export interface SheetRoll {tokenUuid: string; ability: string | null; skill: string | null; save: string | null; modes: string[]}
+export interface SheetRoll {tokenUuid: string; ability: string | null; skill: string | null; save: string | null; modes: string[];
+  /** It answers the GM's roll request, so something hangs on it (withRollModeOffers' `idle`). */
+  asked?: boolean}
 export interface ChangedMode {mode: string; changed: {mode: string; name: string}[]}
 
 export function createRollModeOffers({game, logger = console, fromUuid, optionsFor, prompt, paid = () => {}, notify = () => {}}: {game: Data; logger?: Pick<Console, "warn">;
@@ -83,7 +85,8 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
     const modes = (roll.modes ?? []).map(String);
     return decideOffer({id: `sheet-roll:${globalThis.crypto.randomUUID()}`, offer, mode: combineRollModes(modes), sources: modes,
       ask: async (request: Data) => {
-        const answer = await answerOf(request, roller) as Data | string | null;
+        // A feature set to Always is used without asking.
+        const answer = (request.payload?.automatic ?? await answerOf(request, roller)) as Data | string | null;
         const value = (answer as Data | null)?.choices?.[request.payload?.id] ?? answer;
         return (await pay(value, () => optionsFor(token, roll)?.options ?? [])) ? value : "keep";
       }});

@@ -103,7 +103,7 @@ test("a sheet roll asks what may change its Advantage before its d20, but not a 
   const token = {uuid: "Scene.s.Token.t"};
   const ana = hero({getRollModes: () => [{mode: "advantage"}]});
   await ana.rollTest({save: "fortitude", token});
-  assert.deepEqual(asked, [{token, ability: "fortitude", skill: null, save: "fortitude", modes: ["advantage"]}]);
+  assert.deepEqual(asked, [{token, ability: "fortitude", skill: null, save: "fortitude", modes: ["advantage"], asked: false}]);
   assert.equal(table.asked[0].rollMode, "normal");
   assert.match(table.asked[0].formula, /^1d20/);
   assert.deepEqual(table.asked[0].metadata.breakdown.changed, [{mode: "normal", name: "Calm"}]);
@@ -124,6 +124,18 @@ test("a sheet roll given a Token speaks as it, not a linked Token on the viewed 
   await ana.rollTest({ability: "fortitude"});
   assert.deepEqual(posted.map(card => card.speaker.token), ["acting-token", "viewed-scene-token"],
     "the given Token speaks; with none, its first active Token as before");
+});
+
+test("a sheet roll of a Token the GM hid is not named on a card others read, and is on the GMs' own", async () => {
+  const {posted} = sheetGame({policy: "digital"});
+  let mode = "public";
+  globalThis.game.settings = {get: (_scope, key) => ((key === "messageMode") ? mode : null)};
+  globalThis.ChatMessage = {getSpeaker: () => ({alias: "Ogre"})};
+  const token = {id: "ambusher", hidden: true};
+  await hero().rollTest({save: "fortitude", token});
+  mode = "gm";
+  await hero().rollTest({save: "fortitude", token});
+  assert.deepEqual(posted.map(card => card.speaker.alias), ["WILDPATH.REACTIONS.Event.Someone", "Ogre"]);
 });
 
 test("a typed d20 under a floor (Reliable Talent) shows as a digital one does, so a Portent replaces it to the same total", async () => {

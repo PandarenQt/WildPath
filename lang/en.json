@@ -210,7 +210,9 @@
         "Taken": "Uses lost",
         "Added": "{name} (new total {total})",
         "Subtracted": "{name} (subtracted; new total {total})",
-        "Decided": "{name} changes the result"
+        "Decided": "{name} changes the result",
+        "ToZero": "Damage down to 0 Hit Points",
+        "Effect": "{name}"
       },
       "Breakdown": {
         "Label": "Breakdown",
@@ -250,6 +252,9 @@
         "ShareHint": "Targeted {count} times",
         "CheckSuccess": "Check succeeded",
         "CheckFailure": "Check failed",
+        "Countered": "Stopped the Action",
+        "NotCountered": "Did not stop the Action",
+        "SomeHit": "{count} of {total} hit",
         "Untargeted": "No confirmed target: nothing applied",
         "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}",
         "PoolGained": "+{amount} {name}",
