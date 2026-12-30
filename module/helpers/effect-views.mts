@@ -37,9 +37,15 @@ export function viewsWithConcentrations(effects: Iterable<EffectLike> | undefine
   ...activeEffectViews(effects, conditions, {without: concentrations.flatMap(({markers}) => markers)})];
 }
 
-/** The time left on a temporary effect ("2 Rounds"), or null. */
-export const remainingOf = (effect: EffectLike) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
-  && effect.duration?.label ? effect.duration.label : null);
+/**
+ * The time left on a temporary effect ("2 Rounds"), or null. In a fight one with no time left stands until the turn it ends on:
+ * V14's label then reads "Now", or "8 min ago" once the clock was moved on.
+ */
+export const remainingOf = (effect: EffectLike) => {
+  const {remaining, label} = effect.duration ?? {};
+  if ( !effect.isTemporary || !Number.isFinite(remaining) || !label ) return null;
+  return (Number(remaining) <= 0) ? ((globalThis as {game?: {i18n?: {localize(key: string): string}}}).game?.i18n?.localize("WILDPATH.CONDITIONS.LastRound") ?? label) : label;
+};
 
 export function activeEffectViews(effects: Iterable<EffectLike> = [], conditions: readonly ConditionDefinition[] = [],
   {without=[]}: {without?: readonly string[]}={}) {

@@ -670,6 +670,7 @@ export function registerFoundryV14MultiplayerResolution({
     notify: event => notifyMultiplayerMovementFailure(event, {logger}),
     logger,
     actionCoordinator: coordinator,
+    onOwnWaiting: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.NOTICE.OwnMoveWaiting")),
     areas,
     tookAlong: carry.tookAlong,
     reactionPauseAdapter: createFoundryV14ReactionPauseAdapter(),

@@ -307,6 +307,8 @@ export function createMultiplayerActionCoordinator({
     async handleEnvelope(envelope) {
       return handleEnvelope(envelope);
     },
+    /** Whether this client is being asked something right now. */
+    isAsked: () => openRequests.size > 0,
     getRecord(resolutionId) {
       return records.get(String(resolutionId)) ?? null;
     },

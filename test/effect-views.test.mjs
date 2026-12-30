@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activeEffectViews} from "../module/helpers/effect-views.mjs";
+import {activeEffectViews, remainingOf} from "../module/helpers/effect-views.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {readFileSync} from "node:fs";
 
@@ -27,4 +28,11 @@ test("a creature's condition icons explain themselves: rules summary, level and 
     assert.equal(/on initiative/i.test(text(condition.summary)), false, `${id}: its 2014 rules have no initiative rule`);
   }
   assert.match(text(WILDPATH.CONDITIONS_2014.petrified.summary), /Poison damage/);
+});
+
+test("an effect with no time left stands until the turn it ends on: it says so, not \"Now\"", t => {
+  setGlobals(t, {game: {i18n: {localize: key => key}}});
+  const left = (remaining, label) => remainingOf({isTemporary: true, duration: {remaining, label}});
+  assert.deepEqual([left(6, "6 sec"), left(0, "Now"), left(-492, "8 min, 12 sec ago"), left(Infinity, "None")],
+    ["6 sec", "WILDPATH.CONDITIONS.LastRound", "WILDPATH.CONDITIONS.LastRound", null]);
 });

@@ -291,6 +291,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     allies are itself ("you and your allies": Nature's Sanctuary's Half Cover, a homebrew turn-start blessing); a secret
     Token is on the hostile side.
 
+  The cast that makes the area aims at the same side (`foundryAreaTargetTokens`, 2026-12-30), so Spirit Guardians' cast hurts no ally.
+
   With no caster Token both spare everyone. It is deliberately not the auras' `affects` (an aura's "enemies" leaves
   neutral creatures out) nor the turned-hostile record (Q47): an area's side is fixed by dispositions. One meaning holds
   for the whole area: its triggers, what they hold on a creature (a spared creature takes over nothing in `release`),

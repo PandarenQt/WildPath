@@ -16,6 +16,7 @@ import {
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
 import {fieldKey} from "../helpers/grid-footprints.mjs";
+import {REACTION_NOTICE_MS} from "./multiplayer-action-coordinator.mjs";
 import {
   movementReactionBoundary, needsBeforeStepReactions, needsMovementReactionCheckpoints
 } from "../helpers/movement-reaction-boundaries.mjs";
@@ -80,6 +81,8 @@ export function createMultiplayerMovementAuthority({
   reactionPauseAdapter=null,
   beforeStepReaction=foundryBeforeStepReaction,
   areas=null,
+  // Told to the mover whose step another authority holds up (a reaction), unless its own client is what is asked.
+  onOwnWaiting=null,
   // Whether a move took another creature along (`carry.tookAlong`), once every creature it takes has moved.
   tookAlong=null
 }={}) {
@@ -1258,7 +1261,8 @@ export function createMultiplayerMovementAuthority({
   function createPendingApproval({intent, authorityUserId, timeoutMs=approvalTimeoutMs}) {
     const pending = {intent, authorityUserId};
     let timer = null;
-    pending.promise = new Promise(done => { pending.resolve = approval => { globalThis.clearTimeout(timer); done(approval); }; });
+    const notice = onOwnWaiting ? globalThis.setTimeout(() => { if ( !actionCoordinator?.isAsked?.() ) onOwnWaiting(); }, REACTION_NOTICE_MS) : null;
+    pending.promise = new Promise(done => { pending.resolve = approval => { [timer, notice].forEach(id => globalThis.clearTimeout(id)); done(approval); }; });
     if ( Number(timeoutMs) > 0 ) timer = globalThis.setTimeout(() => {
       pendingApprovals.delete(intent.resolutionId);
       pending.resolve(failAndNotify(failure(MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE,

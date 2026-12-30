@@ -3,6 +3,7 @@ import { AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootpr
 import { GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { deadCreature } from "./foundry-v14-creature-tokens.mjs";
 import { floorBetween } from "./foundry-v14-cover.mjs";
+import { areaSpares } from "./foundry-v14-hostility.mjs";
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
 const radialFootprint = createRadialFootprint;
 const createCone = createConeFootprint;
@@ -203,7 +204,8 @@ export function foundryAreaTokens({ sourceToken, footprint }) {
 }
 /**
  * Every Token on the caster's Scene and Level that any covered field touches, the caster included (not an emanation's), and
- * (given its `definition`) within the heights the area reaches (areaHeights). Not a dead creature: it is an object (deadCreature).
+ * (given its `definition`) within the heights the area reaches (areaHeights) and on the side a lasting one acts on
+ * (`persistence.affects`: Spirit Guardians' cast spares whom the area spares). Not a dead creature: it is an object (deadCreature).
  */
 export function foundryAreaTargetTokens({ sourceToken, footprint, definition = null }) {
     const scene = sourceToken.parent;
@@ -216,6 +218,8 @@ export function foundryAreaTargetTokens({ sourceToken, footprint, definition = n
     const gridDistance = Number(scene.grid?.distance) || 5;
     const heights = foundryAreaHeights({ sourceToken, footprint, definition });
     return tokens.filter(token => {
+        if (areaSpares(definition.area?.persistence?.affects, sourceToken, token))
+            return false;
         const elevation = standingAt(token).elevation;
         return withinHeights(heights, centerOf(token, scene), { bottom: elevation, top: elevation + ((Number(token.depth) || 1) * gridDistance) }, scene);
     });

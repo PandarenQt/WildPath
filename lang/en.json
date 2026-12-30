@@ -398,6 +398,7 @@
       "blindBeyond": "Blind beyond"
     },
     "CONDITIONS": {
+      "LastRound": "less than a round",
       "TurnDamage": "Condition damage",
       "Prone": "Prone",
       "Blinded": "Blinded",
@@ -3630,6 +3631,7 @@
       "WaitingOnReaction": "Waiting for {users} to answer for {names}. Press Shift+I to answer for them.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
       "OwnWaiting": "Your Action is waiting for someone else to answer.",
+      "OwnMoveWaiting": "Your move is waiting for someone else to answer.",
       "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over, wear down or change the stage of {item} (no Item to act on, an Item without stages, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
       "GrantedActionNoGiver": "the creature that gave it is gone",

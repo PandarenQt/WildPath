@@ -238,3 +238,19 @@ test("painting a surface says where to click once, not again for each of its cli
   await painting;
   assert.deepEqual([told, painted], [["WILDPATH.AREA.PlaceRadial"], [1, 1, 1]]);
 });
+
+test("the cast of a lasting area that acts on one side leaves the other side alone, as the area will", () => {
+  const {scene, caster} = casterScene();
+  Object.assign(caster, {disposition: 1});
+  const tokens = [["ally", 1, 200], ["foe", -1, 300], ["neutral", 0, 400]].map(([id, disposition, x]) =>
+    ({...caster, id, uuid: `Scene.${scene.id}.Token.${id}`, disposition, x, y: 0, actor: {statuses: new Set()},
+      getCenterPoint: () => ({x: x + 50, y: 50}), getOccupiedGridSpaceOffsets: () => [{i: 0, j: x / 100}]}));
+  scene.tokens = withGet([caster, ...tokens]);
+  const covered = affects => { const definition = {area: {shape: "emanation", size: {value: 60}, persistence: {...(affects ? {affects} : {})}},
+    range: {type: "self"}, targeting: {type: "area"}};
+    return foundryAreaTargetTokens({sourceToken: caster, footprint: foundryAreaFootprint({definition, sourceToken: caster, points: []}).footprint, definition})
+      .map(token => token.id).sort(); };
+  assert.deepEqual(covered("enemies"), ["foe", "neutral"], "Spirit Guardians' cast hurts no ally");
+  assert.deepEqual(covered("allies"), ["ally"]);
+  assert.deepEqual(covered(null), ["ally", "foe", "neutral"]);
+});

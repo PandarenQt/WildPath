@@ -756,7 +756,7 @@ for ( const kind of [null, "forced"] ) test(`a ${kind ?? "voluntary"} move into 
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area");
 });
 
-test("the GM is told soon which creature's reaction a move waits for, once, and not once it was answered", async t => {
+test("the GM is told soon which creature's reaction a move waits for, and its mover that it waits, once, and not once it was answered", async t => {
   t.mock.timers.enable({apis: ["setTimeout"]});
   const move = async () => {
     const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
@@ -771,12 +771,14 @@ test("the GM is told soon which creature's reaction a move waits for, once, and 
   assert.deepEqual(fixture.waitingTold, []);
   t.mock.timers.tick(1);
   t.mock.timers.tick(60_000);
-  assert.equal(fixture.waitingTold.length, 1);
+  assert.deepEqual([fixture.waitingTold.length, fixture.waitingTold.mover], [1, 1]);
   assert.deepEqual([fixture.waitingTold[0][0], fixture.waitingTold[0][1].map(reactor => reactor.actorId)], [[PLAYER.id], ["reactor-0"]]);
   const answered = await move();
   await answered.fixture.playerTransport.send(reactionResponse(latestReactionRequest(answered.fixture), "decline"));
+  for ( let turn = 0; turn < 200; turn++ ) await Promise.resolve();
   t.mock.timers.tick(60_000);
-  assert.deepEqual(answered.fixture.waitingTold, []);
+  assert.deepEqual([...answered.fixture.waitingTold], []);
+  assert.equal(answered.fixture.waitingTold.mover, undefined);
 });
 
 test("a jump's steps are told as in the air until the one that lands", async () => {
@@ -1543,6 +1545,7 @@ function createMovementRuntimeFixture({
     game: playerGame,
     reactionPauseAdapter: pauseAdapter,
     notify: event => notices.player.push(event),
+    onOwnWaiting: () => { waitingTold.mover = (waitingTold.mover ?? 0) + 1; },
     onAutomationEvent: event => semanticEvents.player.push(event)
   });
   const gmAuthority = createMultiplayerMovementAuthority({

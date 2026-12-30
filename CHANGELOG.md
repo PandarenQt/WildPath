@@ -21,7 +21,9 @@
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
 - Fixed: an effect that lasts a minute now ends after ten rounds of a fight, as its caster's turn comes, or keeps what is left of it when the fight ends. One cast before the fight counts its rounds too. Before, a fight never used up its time. If you update in the middle of a fight, an effect that has already lasted too long ends within a round.
 - The window that asks before a d20 says which roll it is for: the attack and its target, or which save or check.
-- When your Action waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
+- When your Action or your move waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
+- An effect in its last round says "less than a round" for its time left. Before, it said "Now".
+- Fixed: casting Spirit Guardians hurt the caster's allies.
 - An Action that Bright Light forbids says so on its button.
 - Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.
 - Fixed: a character's sheet no longer tells its player which enemy an effect comes from.

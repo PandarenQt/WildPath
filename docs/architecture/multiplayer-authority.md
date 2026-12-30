@@ -154,7 +154,7 @@ answers is not timed out. The GM answers in their place instead.
   back) counts anew. It is only a notice: nothing times out. A reaction holds up the table, so it is told after 5 seconds
   (`REACTION_NOTICE_MS`, 2026-12-30), with the creature that may react. Only GMs read it, so a hidden one is named too.
   The player whose Action it is hears it from their own client (`onOwnWaiting`): its Action neither ended nor asked them
-  anything for as long. It never says whom it waits for, which could be a hidden creature.
+  anything for as long. A step held up so tells its mover the same (`createMultiplayerMovementAuthority`'s `onOwnWaiting`). It never says whom it waits for, which could be a hidden creature.
 - **The Player** is sent `REQUEST_ANSWERED_BY_GM`. Their client closes the open prompt and shows "The GM
   answered this for you."
 - **A late answer** from them is refused, because they are no longer the expected chooser.
