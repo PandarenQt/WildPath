@@ -199,7 +199,7 @@
             {
               "id": "effect-1",
               "type": "effect",
-              "name": "Draining Swipe (Strength)",
+              "name": "Draining Swipe (Might)",
               "img": "icons/svg/downgrade.svg",
               "stack": "separate",
               "amount": {

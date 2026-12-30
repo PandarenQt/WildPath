@@ -50,7 +50,7 @@ export function leftInPlace(state, options = {}) {
     const checks = (at(state, "results.concentrationResolution") ?? {});
     const some = (value) => Boolean(value?.length);
     const parts = {
-        area: at(definition, "area.persistence") || ends.ownAreas || options.dispelArea,
+        area: at(definition, "area.persistence") || definition.moveArea || ends.ownAreas || options.dispelArea || options.aimedArea,
         summon: definition.summon || ends.summons || ends.control,
         concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
         moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,

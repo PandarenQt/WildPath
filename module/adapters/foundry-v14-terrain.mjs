@@ -42,15 +42,26 @@ export function difficultTerrainPolicy(token) {
     const spared = (area) => (area.attached && (area.persistence?.includesAnchor !== true)
         && ((area.anchorTokenId ?? area.sourceTokenId) === token?.id))
         || areaSpares(area.persistence?.affects, area.sourceTokenId ? scene.tokens?.get(area.sourceTokenId) : null, token);
-    return ({ points: at, toFootprint, defaultAmount, movementKind, movementMode }) => {
+    const centers = (footprint) => (footprint?.fields ?? []).map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
+    // Ground hard to cross only on the way to the creature that made it (`toward: "source"`: Gust of Wind's Line).
+    // shortcut: a step whose start its caller does not know costs the more; upgrade that caller.
+    const eased = (area, before, after) => {
+        const source = (area.difficultTerrain?.toward === "source") ? scene.tokens?.get(area.sourceTokenId ?? "")?.getCenterPoint?.() : null;
+        if (!source || !before.length || !after.length)
+            return false;
+        const away = (points) => Math.hypot(...["x", "y"].map(axis => (points.reduce((sum, point) => sum + point[axis], 0) / points.length) - source[axis]));
+        return away(after) >= away(before) - 1e-6;
+    };
+    return ({ points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode }) => {
         if ((movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length))
             return null;
-        const points = at ?? toFootprint.fields.map(field => toCenter(field, { scene, grid: scene.grid }).point).filter(Boolean);
+        const points = at ?? centers(toFootprint);
+        const before = from ?? centers(fromFootprint);
         let worst = 1;
         for (const region of regions) {
             const area = region.flags?.wildpath?.area;
             const types = area?.difficultTerrain?.types ?? [];
-            if ((types.length && types.every(type => ignores(`terrain.ignore.${type}`))) || (area && spared(area)))
+            if ((types.length && types.every(type => ignores(`terrain.ignore.${type}`))) || (area && (spared(area) || eased(area, before, points))))
                 continue;
             if (points.some(point => region.testPoint({ ...point, elevation })))
                 worst = Math.max(worst, terrainCost(token?.actor, regionDifficulty(region, movementMode ?? "walk"), types));

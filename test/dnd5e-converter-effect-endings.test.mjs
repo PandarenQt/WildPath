@@ -174,8 +174,8 @@ const sleep = () => item("spell", "Slumber", "<p>Each creature of your choice mu
   + " effect.</p>", {a: activity("actcast000000000", "save", {effects: [{_id: "effslumber000000"}], ...saved})},
 [effect("effslumber000000", "Drowsy", ["incapacitated"])]).items[0].system.definition;
 
-/** The statuses left on a creature under these effect rows once the one giving `gone` ends. */
-async function run(rows, gone) {
+/** The statuses left on a creature under these effect rows once the one giving `gone` ends, with `remaining` of its time left. */
+async function run(rows, gone, remaining=30) {
   const held = rows.map((row, index) => ({id: String(index), statuses: new Set([row.slug ?? row.conditionId]),
     flags: {wildpath: {conditionEffect: {metadata: row.metadata, definition: row}}}}));
   const actor = {uuid: "Actor.goblin", documentName: "Actor", effects: held.filter(effect => !effect.statuses.has(gone)),
@@ -183,6 +183,7 @@ async function run(rows, gone) {
     async deleteEmbeddedDocuments(_type, ids) { this.effects = this.effects.filter(effect => !ids.includes(effect.id)); return ids; }};
   const lost = held.find(effect => effect.statuses.has(gone));
   lost.parent = actor;
+  lost.duration = {remaining};
   const user = {id: "gm"};
   await endEffectsOnStatusChange(lost, {}, {game: {user, users: {activeGM: user}, actors: [actor], scenes: []}});
   return [...actor.statuses];
@@ -228,7 +229,9 @@ test("Flesh to Stone: Restrained until three of a kind, then Petrified while the
   assert.deepEqual(await run([restrained, marker], "restrained"), [], "three successes end the spell");
   assert.deepEqual(await run([restrained, marker, petrified], "restrained"), ["flesh-to-stone", "petrified"], "three failures leave it stone");
   assert.deepEqual(await run([marker, petrified], "flesh-to-stone"), [], "lost Concentration frees it");
-  assert.deepEqual(flags.wildpath.conversion.notes, ["save: Petrified for good, once its whole duration is concentrated on, is by hand"]);
+  assert.deepEqual(await run([marker, petrified], "flesh-to-stone", 0), ["petrified"], "kept for its whole minute, it is stone for good");
+  assert.deepEqual(await run([restrained, marker], "flesh-to-stone", 0), [], "one only Restrained then is free");
+  assert.deepEqual(flags.wildpath.conversion.notes, []);
 });
 
 test("a spell that ends on damage ends every effect of its failure, its Speed 0 too, and one shake ends them all", () => {

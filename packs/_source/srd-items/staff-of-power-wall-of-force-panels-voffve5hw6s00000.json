@@ -51,7 +51,16 @@
             "move"
           ],
           "dispellable": false,
-          "triggers": []
+          "triggers": [],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "spell:disintegrate"
+                ]
+              }
+            }
+          ]
         }
       },
       "range": {

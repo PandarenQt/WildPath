@@ -269,6 +269,9 @@ test("areaBarsReach: a barred creature can't aim the Actions bars.attacks names 
   assert.deepEqual(areaBarsReach(mover, ally, SWORD), {label: "Ward", way: "out"}, "way both bars reaching out too");
   ally.x = 300;
   assert.equal(areaBarsReach(mover, ally, SWORD), null, "both inside");
+  const breath = {id: "action:breath", damage: [{id: "damage-1", damageType: "fire"}]};
+  const solid = reachWorld({bars: {way: "both", unaffected: {tagsAny: ["damage:fire"]}}});
+  assert.ok(areaBarsReach(solid.mover, solid.ally, breath, {bar: "unaffected"}), "its damage counts though it is not tagged so (a dragon's breath at a solid barrier)");
   const plain = reachWorld({bars: {way: "both"}});
   assert.equal(areaBarsReach(plain.mover, plain.ally, SWORD), null, "bars without attacks bar no reach");
   const inward = reachWorld({bars: {attacks: SHORT_REACH}});

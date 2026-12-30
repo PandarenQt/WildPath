@@ -37,6 +37,9 @@
             "value": 6,
             "units": "hours"
           },
+          "metadata": {
+            "dip": "fire"
+          },
           "ruleElements": [
             {
               "schemaVersion": 1,

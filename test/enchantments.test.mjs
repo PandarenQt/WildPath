@@ -30,6 +30,7 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
     {id: "padded", type: "gear", name: "Padded", system: {armor: "light"}},
     {id: "board", type: "gear", name: "Shield", system: {armor: "shield"}},
     {id: "rope", type: "gear", name: "Rope", system: {}},
+    {id: "bolts", type: "gear", name: "Bolts", system: {}, flags: {wildpath: {source: {subtype: "crossbowBolt"}}}},
     {id: "slash", type: "action", name: "Longsword", flags: {wildpath: {grantedBy: "sword"}}, system: {definition: {attack: {weapon: {base: "longsword"}}}}},
     {id: "dagger", type: "action", name: "Dagger", system: {definition: {attack: {weapon: {base: "dagger"}}}}},
     // An attack Plate's binding gives its holder does not make Plate a weapon.
@@ -43,7 +44,9 @@ test("an enchantment's Item choice: its creature's own gear of the kinds it suit
   assert.deepEqual(options(["weapon"]), ["sword", "dagger"], "gear granting an attack, and a weapon that is its attack");
   assert.deepEqual(options(["armor", "shield"]), ["plate", "padded", "board"]);
   assert.deepEqual(options(["medium", "heavy"]), ["plate"], "armor of a category (Mithral's Medium or Heavy): no Light, no Shield");
-  assert.deepEqual(options([]), ["sword", "dagger", "plate", "padded", "board", "rope"], "any Item");
+  assert.deepEqual(options([]), ["sword", "dagger", "plate", "padded", "board", "rope", "bolts"], "any Item");
+  assert.deepEqual(options(["ammunition"]), ["bolts"], "magic ammunition goes on ammunition alone");
+  assert.deepEqual(options(["other"]), ["rope", "bolts"], "a ring's or a wand's: no weapon, no armor");
 });
 
 test("a gear choice's notBases leaves out armor of those base items (Mithral's Except Hide Armor), and is validated", () => {

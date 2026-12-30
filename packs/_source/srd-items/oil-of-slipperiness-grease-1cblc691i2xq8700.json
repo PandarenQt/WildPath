@@ -45,6 +45,10 @@
           "value": 10,
           "unit": "ft"
         },
+        "height": {
+          "value": 0,
+          "unit": "ft"
+        },
         "persistence": {
           "duration": {
             "value": 4800,

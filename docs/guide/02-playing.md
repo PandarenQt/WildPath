@@ -17,7 +17,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:
   Silenced doesn't stop it, and Counterspell can't answer it.
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
-- **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
+- **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking. Some spells kept for their whole time leave something for good: Flesh to Stone, Wall of Stone.
   A spell that would end it says so when you hover its button, and in its choices.
 - **Groups**: Actions, Bonus Actions, Reactions and free Actions, always in that order, then your spells by level, Items, and Common.
   Click a group's name to fold it; this browser remembers it. A long bar scrolls.
@@ -27,7 +27,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   In 2024 it has 1 Hit Point and is Unconscious until it regains any, an hour passes, it rests, or a creature beside it uses Free (a DC 10 Medicine check).
   In 2014 it is stable at 0. Damage that would kill it outright still does. Reactions, such as Opportunity Attacks, are not included.
 
-To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets. This works from your sheet and the hotbar too. For Dispel Magic, click an empty space to pick a lasting area or a spell on an object instead.
+To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets. If the Action can end or burn a lasting area near you, such as Disintegrate and a Wall of Force, click an empty space to pick that area. This works from your sheet and the hotbar too. For Dispel Magic, click an empty space to pick a lasting area or a spell on an object instead.
 
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.

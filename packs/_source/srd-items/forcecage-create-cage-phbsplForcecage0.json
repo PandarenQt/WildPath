@@ -83,7 +83,7 @@
               "voluntary",
               "forced"
             ],
-            "way": "out"
+            "way": "both"
           },
           "dispellable": false,
           "triggers": []

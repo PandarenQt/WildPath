@@ -37,6 +37,12 @@
 - The turn order marks who has acted this round: a gray portrait with a check. Point at a creature there, or Tab to it, and its Token on the board lights up if you can see it. Creatures of one side next to each other share a thin frame.
 - The level-up window shows your Hit Point maximum before and after the level, and each step says how many of its choices you have made, such as 2 of 3.
 - The GM can set a Bastion facility's space (Cramped, Roomy or Vast) on its sheet, and its player can read it there.
+- A spell can be aimed at a lasting area it ends: Disintegrate at a Wall of Force, or a Fire Bolt at webs. Use it with nobody targeted and pick the area.
+- Prismatic Wall loses its layers one at a time, from red to violet, each by what its table names. Dispel Magic ends only the violet one.
+- From its fifth turn, Storm of Vengeance makes the ground Difficult Terrain, heavily obscures the area and stops ranged weapon attacks there. Before that it does not.
+- Gust of Wind costs extra movement only when you move closer to its caster. Magic Circle asks whether it keeps the creatures out or in. Forcecage and Wall of Force's globe let nobody through either way, and the globe and the solid box also stop attacks, spells and breath weapons. A creature only partly inside when they appear is moved out.
+- Concentration kept to the end counts: Flesh to Stone then leaves its target Petrified for good, and a Wall of Stone stays and can no longer be dispelled.
+- Globe of Invulnerability stays where it was cast instead of moving with its caster, and the Eversmoking Bottle has a Close Action that leaves the smoke in place for 10 minutes.
 - A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.
 - Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead. Its list no longer tells a player of an area hidden from them, or of what a creature they can't see carries.
 - An Action used from a character sheet or a hotbar macro with nobody targeted lets you click its targets, as one from the action bar does.
@@ -174,8 +180,14 @@
 - A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it with its Multiattack as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
+- Fixed: Ammunition +1, +2 or +3, Ammunition of Slaying and Oil of Sharpness go on ammunition only, and a Ring of Resistance or Wand of the War Mage on no weapon or armor. They offered everything you carry. Use Refresh items.
+- Fixed: Grease, Entangle, Black Tentacles, Spike Growth and traps sprung by a step lie on the ground, so a creature that flies or jumps over them is not in them.
+- A lit torch, candle, lamp or lantern counts as fire for Dip.
+- Hex, Bestow Curse, Contagion, Enhance Ability and a Shadow's Draining Swipe name abilities as your sheet does, such as Might for Strength.
+
 **For homebrew**
 
+- When an Action reaches a lasting area, the area can lose one layer at a time, end only by enough damage, or grow instead of ending. An Action can leave the area around its creature where it is, and an Emanation can stay where it is cast. These are set in the Advanced box.
 - Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.
 - Rule rows and the window for a place's rules refuse a Trigger whose Action is broken, such as damage without a type, and say what is wrong.
 - Dropping an item on the window for a place's rules says so when the text in the box can't be read. Before, nothing happened.

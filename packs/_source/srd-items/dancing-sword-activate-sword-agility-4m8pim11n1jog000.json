@@ -1,7 +1,7 @@
 {
   "_id": "4m8pim11n1jog000",
   "_key": "!items!4m8pim11n1jog000",
-  "name": "Dancing Sword (Activate Sword: Dexterity)",
+  "name": "Dancing Sword (Activate Sword: Agility)",
   "type": "action",
   "img": "icons/skills/melee/sword-twirl-orange.webp",
   "system": {
@@ -38,7 +38,7 @@
           }
         }
       },
-      "label": "Dancing Sword (Activate Sword: Dexterity)"
+      "label": "Dancing Sword (Activate Sword: Agility)"
     },
     "ruleElements": []
   },

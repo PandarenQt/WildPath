@@ -29,7 +29,7 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
-import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag, areasEndedBy, areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
 import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
@@ -1244,9 +1244,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // ... or a spell on an object (2024 RAW: an enchanted Item, held within range).
   const dispelObject = (dispelling && intent.dispelObject && sourceToken) ? (enchantedObjectsWithin(measured, dispelRange)
     .find(({effect}) => effect.uuid === String(intent.dispelObject.effectUuid ?? "")) ?? null) : null;
-  if ( dispelling && ((intent.dispelArea && !dispelArea) || (intent.dispelObject && !dispelObject)) ) return refused("WILDPATH.DISPEL.OutOfRange");
+  // Aimed at a lasting area that Action itself ends (areasEndedBy: Disintegrate at a Wall of Force), with no creature targeted.
+  const aimedArea = (intent.dispelArea && !dispelArea && !declaredAny && !authorityAction) ? (areasEndedBy(measured, configured?.effectiveDefinition ?? definition, {hidden: sender?.isGM === true})
+    .find(({region}) => region.id === String(intent.dispelArea.regionId ?? "")) ?? null) : null;
+  if ( !dispelling && intent.dispelArea && !aimedArea ) return refused("WILDPATH.DISPEL.OutOfRange");
+  if ( dispelling && ((intent.dispelArea && !dispelArea && !aimedArea) || (intent.dispelObject && !dispelObject)) ) return refused("WILDPATH.DISPEL.OutOfRange");
   if ( [dispelArea, dispelObject, declaredAny || null].filter(Boolean).length > 1 ) return refused("WILDPATH.DISPEL.OneTarget");
-  if ( dispelling && !dispelArea && !dispelObject && !declaredAny ) return refused("WILDPATH.DISPEL.NoTarget");
+  if ( dispelling && !dispelArea && !aimedArea && !dispelObject && !declaredAny ) return refused("WILDPATH.DISPEL.NoTarget");
   // A Wild Shape form beyond its druid's level is refused before anything is paid.
   if ( definition?.transform?.limits ) {
     const formRef = chosenFormRef(definition.transform, intent.configuration?.choices);
@@ -1319,7 +1323,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const targetingType = configuredTargeting?.type;
   const chosenTargets = (targetingType === "none") ? [] : (area.targetRefs ?? normalizeArray(intent.targetRefs ?? intent.targets));
   // Used with no confirmed target, as its user agreed (Q167 (c)): it is paid for and rolled, and nothing is applied.
-  const untargeted = !authorityAction && !chosenTargets.length && rollsWithoutTarget(definition) && intent.untargeted;
+  const untargeted = !authorityAction && !chosenTargets.length && (rollsWithoutTarget(definition) || Boolean(aimedArea)) && intent.untargeted;
   // A throw (push.thrown: a Kraken's Fling, Q42): the creatures on the ground where it lands are its targets too, after
   // the one thrown, each making its own save; not chosen, so with no cover (Q106 (d) default) and none of its targeting's
   // limits. Its landing is checked again below.
@@ -1802,6 +1806,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       // Whose space it was used from, which its push goes away from or toward.
       ...(origin ? {actedFrom: {tokenId: origin.id}} : {}),
       ...(dispelArea ? {dispelArea: {sceneId: sourceToken.parent.id, regionId: dispelArea.region.id}} : {}),
+      ...(aimedArea ? {aimedArea: {sceneId: sourceToken.parent.id, regionId: aimedArea.region.id}} : {}),
       ...(dispelObject ? {dispelObject: {effectUuid: dispelObject.effect.uuid}} : {}),
       // A new concentration ends the caster's earlier one once it completes: what it sustains now, by uuid.
       ...(starts ? {endsConcentration} : {}),
@@ -5020,7 +5025,10 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
   if ( !lost && !moved ) return [];
   const plane = planeOf(actor);
   // Only a watched status this change took: losing Prone ends no Rage watcher whose creature never raged.
+  // Its own time ran out, as V14 deletes it then: no ending for one that watches for an `early` end (Flesh to Stone's stone).
+  const ranOut = !created && (effect.duration?.remaining <= 0);
   const statusGone = (entry, of) => effectEndings(entry).some(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === of)
+    && !(ending.early && ranOut)
     && [ending.status].flat().some(status => changed.includes(status))
     && ![ending.status].flat().some(status => statuses.has(status)));
   const away = entry => moved && endsOn(entry, "sourceAway");
@@ -5492,6 +5500,11 @@ function foundryAreaMove({definition, actor, intent, sourceToken}) {
   const scene = sourceToken?.parent ?? null;
   const own = scene ? areasLeftBy(scene, {of: definition.moveArea.of, actorRef: actor.uuid}) : [];
   const none = {ok: false, key: "WILDPATH.REFUSAL.NoArea", reason: "There is no area of yours to move."};
+  // `detach`: left where it is, so nothing is placed.
+  if ( definition.moveArea.detach ) {
+    const around = own.find(({flag}) => flag.attached);
+    return around ? {ok: true, move: {sceneId: scene.id, regionId: around.region.id, fields: [], detach: definition.moveArea.detach}} : none;
+  }
   if ( !definition.moveArea.each ) return own[0] ? areaMoveTo({definition, found: own[0], points: intent.area?.points ?? [], sourceToken}) : none;
   // `each`: every one it left, in turn (a Ring of Shooting Stars' spheres), each named by its Region and placed by its own
   // clicks (`intent.area.moves`); one not sent stays where it is.
@@ -5994,6 +6007,8 @@ export async function foundryCanCommitLocallyForIntent({intent={}, userId=null, 
     if ( targetActor && !documentOwnedByUser(targetActor, user) ) return false;
   }
   if ( game?.users?.activeGM ) return true;
+  // Only the active GM's client ends a lasting area aimed at (areas.reach, Dispel Magic).
+  if ( intent.dispelArea ) return false;
   const action = await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor, {game, source: intent.source});
   return !action || !needsActiveGM(action, actor, intent.configuration?.choices);
 }

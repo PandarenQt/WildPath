@@ -73,6 +73,18 @@ test("a lasting area's Difficult Terrain slows only the side it affects (Conjure
   assert.equal(difficultTerrainPolicy(mover([sided("enemies"), region()], 1))(step(11)).amount, 10, "painted terrain still slows");
 });
 
+test("a wind's ground slows only a step closer to its caster (toward: source; Gust of Wind)", () => {
+  const wind = {...region({from: 11, to: 14}), flags: {wildpath: {area: {difficultTerrain: {types: [], toward: "source"}, sourceTokenId: "caster"}}}};
+  const mover = {...hero([wind]), id: "mover"};
+  mover.parent.tokens = new Map([["caster", {id: "caster", getCenterPoint: () => ({x: 1050, y: 1050})}]]);
+  const cost = (from, to) => difficultTerrainPolicy(mover)(step(to, {fromFootprint: {fields: [{x: from, y: 10}]}}))?.amount ?? 5;
+  assert.deepEqual([cost(13, 12), cost(12, 13), cost(15, 14)], [10, 5, 10], "closer, away, and into it from its far end");
+  const point = (from, to) => difficultTerrainPolicy(mover)({from: [{x: from, y: 1050}], points: [{x: to, y: 1050}], defaultAmount: 1})?.amount ?? 1;
+  assert.deepEqual([point(1300, 1299), point(1299, 1300)], [2, 1], "a Scene without fields");
+  mover.parent.tokens.clear();
+  assert.equal(cost(12, 13), 10, "its caster gone, it slows every way");
+});
+
 test("an attached area's Difficult Terrain never slows the creature it is attached to, only the others (Aberrant Ground)", () => {
   const ground = (area={}) => ({...region(), flags: {wildpath: {area: {difficultTerrain: {types: []}, sourceTokenId: "mouther", attached: true,
     persistence: {}, ...area}}}});

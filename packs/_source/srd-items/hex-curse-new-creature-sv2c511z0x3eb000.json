@@ -36,7 +36,7 @@
         {
           "id": "effect-1",
           "type": "effect",
-          "name": "Hexed Strength",
+          "name": "Hexed Might",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/combat.svg",
@@ -104,7 +104,7 @@
         {
           "id": "effect-2",
           "type": "effect",
-          "name": "Hexed Dexterity",
+          "name": "Hexed Agility",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/wingfoot.svg",
@@ -172,7 +172,7 @@
         {
           "id": "effect-3",
           "type": "effect",
-          "name": "Hexed Constitution",
+          "name": "Hexed Fortitude",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/heal.svg",
@@ -240,7 +240,7 @@
         {
           "id": "effect-4",
           "type": "effect",
-          "name": "Hexed Intelligence",
+          "name": "Hexed Intellect",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/book.svg",
@@ -308,7 +308,7 @@
         {
           "id": "effect-5",
           "type": "effect",
-          "name": "Hexed Wisdom",
+          "name": "Hexed Wits",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/eye.svg",
@@ -376,7 +376,7 @@
         {
           "id": "effect-6",
           "type": "effect",
-          "name": "Hexed Charisma",
+          "name": "Hexed Presence",
           "slug": "hex",
           "replacesEarlier": true,
           "img": "icons/svg/sound.svg",
@@ -534,32 +534,32 @@
           "options": [
             {
               "id": "effect-option-1",
-              "label": "Hexed Strength",
+              "label": "Hexed Might",
               "value": "effect-option-1"
             },
             {
               "id": "effect-option-2",
-              "label": "Hexed Dexterity",
+              "label": "Hexed Agility",
               "value": "effect-option-2"
             },
             {
               "id": "effect-option-3",
-              "label": "Hexed Constitution",
+              "label": "Hexed Fortitude",
               "value": "effect-option-3"
             },
             {
               "id": "effect-option-4",
-              "label": "Hexed Intelligence",
+              "label": "Hexed Intellect",
               "value": "effect-option-4"
             },
             {
               "id": "effect-option-5",
-              "label": "Hexed Wisdom",
+              "label": "Hexed Wits",
               "value": "effect-option-5"
             },
             {
               "id": "effect-option-6",
-              "label": "Hexed Charisma",
+              "label": "Hexed Presence",
               "value": "effect-option-6"
             }
           ],

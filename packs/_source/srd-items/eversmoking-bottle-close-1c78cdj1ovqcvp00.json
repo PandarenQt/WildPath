@@ -1,0 +1,59 @@
+{
+  "_id": "1c78cdj1ovqcvp00",
+  "_key": "!items!1c78cdj1ovqcvp00",
+  "name": "Eversmoking Bottle (Close)",
+  "type": "action",
+  "img": "icons/commodities/tech/smoke-bomb-purple.webp",
+  "system": {
+    "active": true,
+    "description": "<div><p><em>Wondrous Item, Uncommon</em></p></div><p>As a Magic action, you can open or close this bottle.</p><p>Opening the bottle causes thick smoke to billow out, forming a cloud that fills a 60-foot Emanation originating from the bottle. The area within the smoke is Heavily Obscured.</p><p>Each minute the bottle remains open, the size of the Emanation increases by 10 feet until it reaches its maximum size of 120 feet.</p><p>Closing the bottle causes the cloud to become fixed in place until it disperses after 10 minutes. A strong wind (such as that created by the <em>Gust of Wind</em> spell) disperses the cloud after 1 minute.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-eversmoking-bottle-open-bottle:close",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "targeting": {
+        "type": "none"
+      },
+      "moveArea": {
+        "of": "action:srd-eversmoking-bottle-open-bottle",
+        "detach": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          }
+        }
+      },
+      "label": "Eversmoking Bottle (Close)"
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgEversmokingBo",
+        "type": "equipment",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "eversmoking-bottle",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": [
+          "not automated (utility): its area obscures; the rest of its description is by hand"
+        ]
+      },
+      "price": 400,
+      "rarity": "uncommon"
+    }
+  }
+}

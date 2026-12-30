@@ -206,10 +206,11 @@ export function registerTokenRuler() {
                     // A jump goes over the ground (jumpCheck).
                     if ((mode === "jump") && canJump(token.actor))
                         return distance;
-                    const { field } = foundryOffsetToGridField(to, { scene: token.parent });
+                    const [before, field] = [from, to].map(at => foundryOffsetToGridField(at, { scene: token.parent }).field);
                     // Without fields an offset is a pixel: the middle of a step the core cuts at each terrain's edge.
                     const [a, b] = [from, to];
-                    const place = field ? { toFootprint: { fields: [field] } } : { points: [{ x: (a.j + b.j) / 2, y: (a.i + b.i) / 2 }] };
+                    const place = field ? { fromFootprint: { fields: before ? [before] : [] }, toFootprint: { fields: [field] } }
+                        : { from: [{ x: a.j, y: a.i }], points: [{ x: (a.j + b.j) / 2, y: (a.i + b.i) / 2 }] };
                     return terrain?.({ ...place, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
                 };
                 return (cost, from, to, distance) => {

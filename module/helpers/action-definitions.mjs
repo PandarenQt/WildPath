@@ -508,9 +508,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.teleport ) validateTeleport(definition.teleport, errors);
   // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
   if ( definition.moveArea && (!definition.moveArea.of || ((definition.moveArea.distance != null) && !(Number(definition.moveArea.distance) > 0))
-    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
+    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))
+    || ((definition.moveArea.detach != null) && !(isPlainObject(definition.moveArea.detach) && !definition.moveArea.each && (definition.moveArea.distance == null)
+      && Object.keys(definition.moveArea.detach).every(key => key === "duration")
+      && ((definition.moveArea.detach.duration == null) || ((definition.moveArea.detach.duration.unit === "round")
+        && Number.isInteger(definition.moveArea.detach.duration.value) && (definition.moveArea.detach.duration.value > 0)))))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "moveArea",
-      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true."));
+      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true, or to leave one around it where it is, detach: {duration?: {unit: \"round\", value}}."));
   }
   validatePredicateCandidates(definition, errors);
   validateTargeting(definition, errors);
@@ -1000,11 +1004,14 @@ function withGrantedRarity(raw, item) {
     ? {...choice, options: choice.options.filter(option => option.rarity === rarity)} : choice))};
 }
 
+/** The kinds of ammunition a weapon fires (a stack's `flags.wildpath.source.subtype`); the Builder offers them as suggestions. */
+export const AMMUNITION_KINDS = Object.freeze(["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"]);
+
 /**
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
  * Dagger is), once for its several attacks (weaponForms); `armor`, or armor of a category (`light`, `medium`, `heavy`: its
- * `system.armor`); `shield`; none: any of
+ * `system.armor`); `shield`; `ammunition`, a stack of one of its kinds; `other`, gear that is no weapon, armor or Shield (ammunition too); none: any of
  * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
  * (Mithral Armor's `["hide-armor"]`). `bases`: only those (Elven Chain's Chain Mail or Chain Shirt), and any without one; a
  * weapon's is its attack's (`weapon.base`). `melee`: of the weapons, only those with a melee attack (Flame Tongue).
@@ -1021,8 +1028,10 @@ function ownGear(items, attacks, {kinds=[], notBases=[], bases=[], melee=false}=
     weaponBases.set(id, weapon.base);
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
+  const ammunition = item => AMMUNITION_KINDS.includes(item.flags?.wildpath?.source?.subtype);
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
-    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
+    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor))
+      || (kinds.includes("ammunition") && ammunition(item)))
     .filter(item => {
       const base = weaponBases.get(item.id) ?? item.flags?.wildpath?.source?.identifier;
       return !notBases?.includes(base) && (!base || !bases?.length || bases.includes(base));
@@ -2664,10 +2673,11 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * stages?: [{from: tick, difficultTerrain?, obscures?}], permanent?: true,
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
- * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
+ * includesAnchor?: boolean, includesSpace?: boolean, fixed?: true, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
- * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
+ * endsWhenReached?: [{actions: Predicate, damage?: number, fields?: "reached", leaves?: <lasting area>, layer?: <a trigger's id>, grows?: feet}]}`.
  * `sections` makes a wall or a ring whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
@@ -2708,6 +2718,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   if ( (persistence.affects != null) && !["enemies", "allies"].includes(persistence.affects) ) {
     fail(".affects", "A lasting area affects everyone, \"enemies\" or \"allies\".");
   }
+  if ( (persistence.permanent != null) && !((persistence.permanent === true) && isPlainObject(persistence.duration)) ) {
+    fail(".permanent", "A lasting area's permanent is true, and needs the duration after which it stays.");
+  }
   // `false`: no Dispel Magic or light ends it (create keeps no cast level).
   if ( (persistence.dispellable != null) && (typeof persistence.dispellable !== "boolean") ) {
     fail(".dispellable", "A lasting area's dispellable is true or false.");
@@ -2724,6 +2737,10 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     fail(".includesSpace", "A lasting area's includesSpace is true or false.");
   } else if ( (persistence.includesSpace === true) && !surrounds ) {
     fail(".includesSpace", "Only an area that surrounds a creature or object covers its space: an emanation, or one cast on an object.");
+  }
+  // `true`: an emanation that stands where it is made (Globe of Invulnerability's "immobile"), its user's space in it.
+  if ( (persistence.fixed != null) && ((persistence.fixed !== true) || (shape !== "emanation")) ) {
+    fail(".fixed", "Only an emanation is fixed where it is made: true or absent.");
   }
   // How many of it one use places, each by its own clicks (a Ring of Shooting Stars' spheres): a whole number above 0, or
   // a `{{choice}}` its Action binds (the number chosen). Only an Action's own placed area: not an emanation, one cast on
@@ -2743,13 +2760,16 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // `fields: "reached"` only the fields reached (not a wall's, whose walls stand on its outline, nor an attached area's,
   // which go with its Token); `leaves` a lasting area standing alone over them as its caster's (as a spent budget's).
   if ( (persistence.endsWhenReached != null) && !(Array.isArray(persistence.endsWhenReached) && persistence.endsWhenReached.every(entry => isPlainObject(entry)
-    && Object.keys(entry).every(key => ["actions", "fields", "leaves"].includes(key)) && isPlainObject(entry.actions)
+    && Object.keys(entry).every(key => ["actions", "fields", "leaves", "damage", "layer", "grows"].includes(key)) && isPlainObject(entry.actions)
+    && [entry.damage, entry.grows].every(feet => (feet == null) || (Number.isFinite(feet) && (feet > 0)))
+    && ([entry.fields ?? entry.leaves, entry.layer, entry.grows].filter(part => part != null).length < 2)
+    && ((entry.layer == null) || (persistence.triggers ?? []).some?.(trigger => trigger?.id === entry.layer))
     && ((entry.fields == null) || (entry.fields === "reached")) && ((entry.leaves == null) || isPlainObject(entry.leaves)))) ) {
-    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, fields?: \"reached\", leaves?: <lasting area>}.");
+    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, damage?: number} with fields: \"reached\" and leaves: <lasting area>, or layer: <a trigger's id>, or grows: feet.");
   } else for ( const [index, entry] of (persistence.endsWhenReached ?? []).entries() ) {
     validatePredicate(entry.actions, `${path}.endsWhenReached.${index}.actions`, errors, bound);
-    if ( (entry.fields === "reached") && (surrounds || (persistence.blocks != null)) ) {
-      fail(`.endsWhenReached.${index}.fields`, "Only a placed area without walls loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
+    if ( ((entry.fields === "reached") || entry.grows) && (surrounds || (persistence.blocks != null)) ) {
+      fail(`.endsWhenReached.${index}.${entry.grows ? "grows" : "fields"}`, "Only a placed area without walls grows or loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
     }
     if ( entry.leaves == null ) continue;
     validateAreaPersistence(entry.leaves, errors, `${path}.endsWhenReached.${index}.leaves`, shape, bound);
@@ -2819,7 +2839,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     if ( (bars.moves != null) && !(Array.isArray(bars.moves) && someMoves && bars.moves.every(move => AREA_BAR_MOVES.includes(move))) ) {
       fail(".bars.moves", `A lasting area bars some of ${AREA_BAR_MOVES.join(", ")} moves${reaching ? ", or none" : ""}.`);
     }
-    if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) ) fail(".bars.way", "A lasting area bars crossing \"in\", \"out\" or \"both\".");
+    if ( (bars.way != null) && !["in", "out", "both"].includes(bars.way) && !bound?.has(/^\{\{([\w-]+)\}\}$/u.exec(bars.way)?.[1]) ) {
+      fail(".bars.way", "A lasting area bars crossing \"in\", \"out\", \"both\" or a {{choice}} of them.");
+    }
     // "ends": it ends when its anchor's move carries its edge across a creature it bars (Antilife Shell); only an area
     // that moves with a creature or object can press anyone.
     if ( (bars.pressed != null) && (bars.pressed !== "ends") ) fail(".bars.pressed", "A lasting area's bars pressed is \"ends\".");
@@ -2936,9 +2958,17 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // Difficult Terrain of some kinds (`{types: ["web"]}`), or of none named; `cost`: each foot costs that many (2 when absent).
   const terrain = persistence.difficultTerrain;
   if ( (terrain != null) && (!isPlainObject(terrain) || ((terrain.types != null) && !Array.isArray(terrain.types))
+    || ((terrain.toward != null) && (terrain.toward !== "source"))
     || ((terrain.cost != null) && !(Number.isInteger(terrain.cost) && (terrain.cost > 1)))) ) {
-    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1}.");
+    fail(".difficultTerrain", "Difficult Terrain is {types: [its kinds], cost?: feet each foot costs, a whole number above 1, toward?: \"source\"}.");
   }
+  // What it becomes from a tick of its clock on (the areas adapter's enterStages).
+  const stages = persistence.stages;
+  if ( (stages != null) && !(Array.isArray(stages) && isPlainObject(persistence.clock) && stages.every(stage => isPlainObject(stage)
+    && Object.keys(stage).every(key => ["from", "difficultTerrain", "obscures"].includes(key)) && Number.isInteger(stage.from) && (stage.from > 0)
+    && ((stage.difficultTerrain != null) || (stage.obscures != null)))) ) {
+    fail(".stages", "A lasting area's stages, which need its clock, are a list of {from: a tick, difficultTerrain?, obscures?}.");
+  } else for ( const [index, {from: _from, ...stage}] of (stages ?? []).entries() ) validateAreaPersistence(stage, errors, `${path}.stages.${index}`, shape, bound);
   const light = persistence.light;
   if ( (light != null) && (!isPlainObject(light) || ["bright", "dim"].some(key => (light[key] != null)
     && !(Number.isFinite(Number(light[key])) && (Number(light[key]) >= 0)))) ) {
@@ -3608,9 +3638,9 @@ function validateEndsWhen(endsWhen, path, errors) {
     const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
       || (["status", "of"].includes(key) && (watched || incapacitated)) || (["feet", "willing"].includes(key) && moves)
-      || ((key === "feet") && far) || ((key === "where") && (place || incapacitated)))) ) {
+      || ((key === "early") && watched) || ((key === "feet") && far) || ((key === "where") && (place || incapacitated)))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place and incapacitated).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of on statusEnds and incapacitated; early on statusEnds; feet and willing only on moves; feet on sourceFar and turnEndFar; where on place and incapacitated).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -3639,9 +3669,9 @@ function validateEndsWhen(endsWhen, path, errors) {
     }
     const statuses = [ending?.status ?? []].flat();
     if ( watched && !(statuses.length && statuses.every(status => status && (typeof status === "string"))
-      && [undefined, "self", "source"].includes(ending.of)) ) {
+      && [undefined, "self", "source"].includes(ending.of) && [undefined, true].includes(ending.early)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\"}."));
+        "statusEnds is {when: \"statusEnds\", status: a status id or a list of them, of?: \"self\" | \"source\", early?: true}."));
       return;
     }
     if ( filtered && !isPlainObject(ending.actions) ) {

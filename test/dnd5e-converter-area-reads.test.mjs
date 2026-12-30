@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {areaCreaturesOf, convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {areaCreaturesOf, convertItem, DAMAGE_TYPES, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
@@ -259,13 +259,21 @@ test("a panel wall pushing aside what it appears in blocks, its panels sections 
   }
   assert.deepEqual(stone.notes, ["area: what else its description says is by hand"], "enclosing, permanence and the like stay by hand");
 
+  const kept = srdItem("wall-of-stone-square-panels-phbsplWallofSton");
+  assert.equal(kept.system.definition.area.persistence.permanent, true, "kept for its full duration it stays");
+
   const force = spell("Force Wall", `<p>An Invisible wall of force springs into existence. ${PUSH}</p><p>Nothing can physically pass through `
     + "the wall. It is immune to all damage and can't be dispelled by @UUID[Compendium.dnd5e.spells24.Item.phbsplDispelMagi]{Dispel Magic}.</p>",
   {a: activity("utility", {_id: "actGlobe", name: "Sphere or Globe", activation: {type: "action", override: false}, range: {override: false},
     target: {template: {type: "sphere", size: "10", units: "ft"}, affects: {}, override: true}}), b: wall("actPanels", "Panels", "1/12", "10")});
   const {persistence} = force.items.find(item => item.name.includes("Panels")).system.definition.area;
   assert.deepEqual([persistence.blocks, persistence.sections, persistence.dispellable, persistence.concentration], [["move"], undefined, false, true]);
-  assert.equal(force.items.find(item => item.name.includes("Globe")).system.definition.area, undefined, "the globe stays by hand (Q143)");
+  // Its globe has no panels (Q143): nothing passes its edge: bodies, attacks, spells or a breath's damage.
+  const through = {tagsAny: ["attack", "spell", ...DAMAGE_TYPES.map(type => `damage:${type}`)]};
+  const globe = force.items.find(item => item.name.includes("Globe")).system.definition;
+  assert.deepEqual([globe.area.shape, globe.area.size.value, globe.area.persistence.sections, globe.area.persistence.dispellable, globe.area.persistence.bars],
+    ["radial", 10, undefined, false, {moves: ["voluntary", "forced"], way: "both", attacks: through, unaffected: through}]);
+  assert.equal(validateActionDefinition(globe).ok, true);
   // Without its push sentence a utility wall stays by hand.
   const plain = spell("Plain Wall", "<p>Each panel has AC 15 and 30 Hit Points per inch of thickness.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10")});
   assert.equal(plain.items[0].system.definition.area, undefined);

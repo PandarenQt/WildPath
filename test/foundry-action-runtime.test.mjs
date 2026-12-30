@@ -3205,6 +3205,27 @@ test("a save knows what it is against: a target's \"Advantage on saves against P
   assert.equal(await modeAgainst("frightened"), "normal", "a save against something else");
 });
 
+test("an Action aimed at a lasting area it ends reaches the authority as that area, within its range and by itself (Disintegrate)", async t => {
+  const ray = range => ({schemaVersion: 1, id: "action:ray", label: "Ray", tags: ["spell:disintegrate"], costs: {allOf: []},
+    range: {type: "ranged", normal: {value: range, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "damage-1", expression: {type: "constant", value: 1}, damageType: "force"}]});
+  const use = async (range, changes, {visibility=2, ends="spell:disintegrate"}={}) => {
+    const fixture = syntheticRuntimeFixture(t, ray(range));
+    const {footprint} = createFoundryV14TacticalGridAdapter({scene: fixture.scene}).tokenToFootprint(fixture.targetToken);
+    fixture.scene.regions = [{id: "wall", visibility, flags: {wildpath: {area: {label: "Wall", castLevel: null, topology: footprint.topology, fields: footprint.fields,
+      attached: false, band: {bottom: null, top: null}, persistence: {triggers: [], endsWhenReached: [{actions: {tagsAny: [ends]}}]}}}}}];
+    return foundryActionIntentToStagedOptions({intent: {...fixture.intent, ...changes}, senderUserId: "player-a", game: fixture.game});
+  };
+  const aimed = {targetRefs: [], targets: [], untargeted: true, dispelArea: {regionId: "wall"}};
+  const chosen = await use(60, aimed);
+  assert.equal(chosen.ok, true, JSON.stringify(chosen.reason));
+  assert.deepEqual([chosen.options.aimedArea, chosen.options.dispelArea], [{sceneId: "scene-models", regionId: "wall"}, undefined]);
+  for ( const [refused, why] of [[await use(0, aimed), "beyond its range"], [await use(60, aimed, {ends: "wind"}), "an area it does not end"],
+    [await use(60, aimed, {visibility: 1}), "one its player can't know of"], [await use(60, {dispelArea: {regionId: "wall"}}), "with a creature targeted"]] ) {
+    assert.match(refused.reason ?? "", /DISPEL.OutOfRange|out of range/, why);
+  }
+});
+
 test("Dispel Magic takes a creature or a lasting spell area within its range, never both and never neither", async t => {
   const dispel = range => ({schemaVersion: 1, id: "action:dispel", label: "Dispel Magic", tags: ["spell"], costs: {allOf: []},
     range: {type: "ranged", normal: {value: range, unit: "ft"}}, targeting: {type: "single", required: false, count: 1},
@@ -4060,14 +4081,14 @@ test("with no GM connected, a Player's Action that needs one is refused before i
     range: {type: "self"}, targeting: {type: "self"}};
   const optional = {id: "use", type: "option", label: "Use", required: true, defaultValue: "use", options: [{id: "use", label: "Use it", value: "use"},
     {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]};
-  const use = async (parts, {choices=null, gm=false}={}) => {
+  const use = async (parts, {choices=null, gm=false, aimed=null}={}) => {
     const {sourceActor, action, game} = syntheticRuntimeFixture(t, {...self, ...parts});
     game.user = game.users.get("player-a");
     if ( gm ) game.users.activeGM = game.users.get("gm-a");
     sourceActor.system.resources.health = {value: 5, max: 20};
     const intent = {...buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set()}}}).intent,
-      ...(choices ? {configuration: {choices}} : {})};
-    if ( gm || choices ) return foundryCanCommitLocallyForIntent({intent, userId: "player-a", game});
+      ...(choices ? {configuration: {choices}} : {}), ...(aimed ? {dispelArea: {regionId: aimed}} : {})};
+    if ( gm || choices || aimed ) return foundryCanCommitLocallyForIntent({intent, userId: "player-a", game});
     const hub = createTestResolutionTransportHub({users: [{id: "player-a", active: true, isGM: false}]});
     const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: null,
       transport: hub.createEndpoint({userId: "player-a"}), rollProviders: [createTestRollProvider({result: {natural: 4, total: 4}})],
@@ -4090,6 +4111,7 @@ test("with no GM connected, a Player's Action that needs one is refused before i
   assert.equal(await use({...teleport, configuration: [optional]}, {choices: {use: "use"}}), false);
   assert.equal(await use({...teleport, configuration: [optional]}, {choices: {use: "decline"}}), true);
   assert.equal(await use(teleport, {gm: true}), true);
+  assert.deepEqual([await use({}, {aimed: "wall"}), await use({}, {aimed: "wall", gm: true})], [false, true], "only the GM's client ends an area aimed at");
   assert.equal(refusalMessage({code: refused[0], reason: "No active GM."}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NeedsGM");
 });
 

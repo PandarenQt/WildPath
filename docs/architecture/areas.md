@@ -417,8 +417,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     enter the area (Cylinder)" is `bars {moves: ["voluntary"], way: "in"}`, `who` the chosen types when there are any
     (a text naming "the chosen type(s)" whose list was not read bars nothing, by hand, rather than everyone);
     "creatures can't teleport into the area" is `bars {moves: ["teleport"], way: "in"}` (Forbiddance); "A creature inside
-    the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "out"}` (Forcecage, gap F3: its teleport save
-    and the box's blocking of spells are by hand); "Any spell of
+    the <cage> can't leave it" is `bars {moves: ["voluntary", "forced"], way: "both"}` (Forcecage, gap F3: its bars keep others
+    out too; its teleport save is by hand), and in its solid form (`solidForm`: an activity named "Solid ..." or "... Globe",
+    also Wall of Force's globe by "Nothing can physically pass through the wall") `attacks` and `unaffected`
+    `{tagsAny: ["attack", "spell", "damage:<each type>"]}` as well, so that nothing is aimed across it either, a dragon's breath
+    included (bars read an Action's damage types whether it is tagged so or not). As such an area appears, a creature only partly in it
+    steps out (`clearEdge`: a placed area whose bars stop `forced` moves both ways; shortcut: always out, though Wall of Force lets its
+    caster pick the side); "Any spell of
     level N or lower cast from outside the <barrier> can't affect anything within it" is `bars {moves: [], way: "in",
     unaffected}` (`spellWardOf`): with "blocks spells of 1 level higher for each spell slot level above N+1" and a
     spell-slot choice, a spell below `{{spell-slot}}` (the choice gets `bindChoice`; an item's cast at a fixed level,
@@ -446,9 +451,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     custom effect (`ward`, `endsWhen: "leavesArea"`), so a creature has it while inside, as the area appears and on
     entering, and loses it on leaving; the conditions are its creature's again once it leaves. Nothing is read without a
     chosen-types list or with a word that is no condition. shortcut: the Unaffected wards against any creature's
-    possession (as Protection from Evil and Good's); Magic Circle's teleport save and reverse direction, and Hallow's
-    Extra Effect stay by hand ("area:" note); Magic Circle's "can't gain" also suppresses a condition gained before its
+    possession (as Protection from Evil and Good's); Magic Circle's teleport save and whom it wards outside when
+    reversed, and Hallow's Extra Effect stay by hand ("area:" note); Magic Circle's "can't gain" also suppresses a condition gained before its
     creature entered.
+  - **A choice at casting (2026-12-30).** `bars.way` may be a `{{choice}}` like any other text of the area. "You can cause its
+    magic to operate in the reverse direction" (Magic Circle) is a `direction` choice bound there (`in` or `out`), whose `out`
+    has a `keepEffect` on the ward trigger's id, so a reversed circle keeps them in and wards nobody inside. An option that
+    drops a trigger this way is how one cast selects among an area's effects.
   - An area lasting for its bars alone drops what its cast only marked or gated (Antilife Shell's marker, Magic Circle's
     teleport save, which stays by hand). Such a ward or side may last "Until dispelled" (no duration: Hallow), a day
     (14400 rounds: Forbiddance), its activity's duration (a feature's minute) or a formula of its cast level (Magic
@@ -634,7 +643,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     as a GM drag (which would move the fields again or snap a blocking area back).
   - **`ticks: {from?, to?}`** on a trigger: `dueRuns` passes it only while the age is in that range (whole numbers
     from 0, both inclusive, either open; validation wants a clock beside it). Storm of Vengeance's stages are triggers
-    on its caster's turn start gated 1 to 1, 2 to 2, 3 to 3 and 4 onward.
+    on its caster's turn start gated 1 to 1, 2 to 2, 3 to 3 and 4 onward. A trigger that holds something on whoever is
+    in the area (`endsWhen: "leavesArea"`) reaches those inside as its `from` is reached, not only who enters later.
+  - **`stages: [{from, difficultTerrain?, obscures?}]`** (2026-12-30): what the area becomes from a tick of its clock on, in place of
+    what it was. `enterStages` writes it on the Region's flag and swaps its movement cost, so everything that reads a lasting
+    area needs no more. Storm of Vengeance's rain and wind from its fifth turn are `{from: 4, difficultTerrain: {types: []},
+    obscures: "heavily"}`, with a trigger gated from 4 that holds a Forbid on ranged weapon attacks. shortcut: only these two change;
+    add light or bars when an area needs them.
   - **`area.ticks`.** A context path any expression in a trigger's Action may read. `runOne` and `runGroup` write the
     area's age in (`fillContextPaths` in value-expressions.mjs, shared with the summons adapter's `summon.level` and
     `summon.mod` and its cast level), working out a dice count it sits in and flooring it at 0 (a count that also reads
@@ -672,7 +687,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       creatures that sentence allows ("Huge or smaller": `eligible` on `size`).
     - *Growth* (`sheddingArea`): "Each minute ..., the size of the Emanation increases by N feet until it reaches its
       maximum size of M feet" is `clock: {every: {value: 1, units: "minutes"}, resize: {size: N, max: M}}` in place of
-      dnd5e's size step (Eversmoking Bottle; closing it, `moveArea.detach`, is not built and stays by hand).
+      dnd5e's size step (Eversmoking Bottle; closing it is an Action of its own, `moveArea.detach`; a wind clearing it a minute later is by hand).
     - *A glyph* (`springingArea`): "Once triggered, the <glyph> ... filling a N-foot-radius Sphere with Dim Light for M
       minutes" is a radial area at its template (at least 5 ft) with `budget: {springs: 1, leaves: {radial N, duration,
       light: {dim: N}, triggers}}` and one action-less `area.entered` trigger (Q150 (c) default: stepping on it); each
@@ -682,7 +697,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       (the table-row reader `tableOptions`, shared with a drawn table) an `area.entered` trigger with the save of the
       passive save whose parts every row names, `oncePerTurn: false`; "You and creatures you designate" is `affects:
       "enemies"` (Q150 (d) default), "sheds Bright Light within N feet and Dim Light for an additional M feet" its light
-      (Prismatic Wall). Its 20-ft blinding zone is its `margin`.
+      (Prismatic Wall). Its 20-ft blinding zone is its `margin`; its layers end one by one ("Layers" below).
     - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
       width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
     - *Ended by* (`areaEndings`, 2026-11-29): "until a strong wind ... disperses it" is `endsWhenReached` a `wind` Action, and
@@ -1034,6 +1049,9 @@ went with it, and the Dagger was back to 75%.
   Darkness cast on an object Token, even a summoned one (a Spiritual Weapon, a Folding Boat), ends alone. An opposite
   light overlaps a carried area where its Token's light reaches (its dim radius: Flaming Sphere's 40 feet), not only
   its own ring; a placed area's light past its fields (Daylight's dim 60 feet) is not counted (shortcut).
+- **For good (2026-12-30).** `persistence.permanent: true` (with a `duration`): once its whole duration has passed, the area stays
+  instead of ending (`runOut`): no duration, no concentration (its caster's marker goes), no cast level, so Dispel Magic is not
+  offered it. Concentration that broke earlier ended it, so nothing more is asked. Wall of Stone; a homebrew grove that takes root.
 - **Not dispellable (2026-11-21, wave D S7).** `persistence.dispellable: false` (a boolean; default true, as before)
   makes `create` keep `flags.wildpath.area.castLevel` null whatever its slot or `spellLevel`. Every path that ends a
   spell area needs a cast level, so Dispel Magic never lists it (`spellAreasWithin`) and no `dispels` light ends it
@@ -1075,10 +1093,26 @@ went with it, and the Dagger was back to 75%.
   - An Action with no area (2026-12-27) reaches the fields under each creature it hits, or that rolled its save: a Fire Bolt
     that hits a webbed creature burns the webs it stands in. Only an ending by damage type (`damage:<type>`) is met so; a
     `wind` needs an area. A miss burns nothing.
-  - shortcut: a lasting area's own later triggers and its moves do not reach, and its band of height is not compared. Not yet built (gap
-    framework 7's rest): an area chosen as a single target (Disintegrate ending Wall of Force; the Dispel Magic path
-    with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), closing an emanation in place
-    (`moveArea.detach`, A19: Eversmoking Bottle), and hazards that grow or are doused (Brown Mold, Inferno, Webs).
+  - **Aimed at (2026-12-30).** An Action with no area of its own, used with no creature targeted, can be aimed at a lasting
+    area in range that it ends (`areasEndedBy`: `endingFor` on its facts): Disintegrate at a Wall of Force
+    (`{actions: {tagsAny: ["spell:disintegrate"]}}`, read by the converter from "A <Name> spell destroys the wall"), a Fire Bolt at
+    webs. The client offers each by name in the question asked with no target (`askUntargeted`), Dispel Magic beside the spells it can
+    dispel. The intent carries it as Dispel Magic's area (`dispelArea: {regionId}`); the authority works it out again (range, not
+    one only the GM sees, no creature targeted) into `options.aimedArea`, and `reach` then judges that area alone, by
+    anything the entry names. With `fields: "reached"` it loses the field nearest its user. shortcut: an attack roll at an area
+    always hits, and an Action whose definition has no range (Passwall) reaches any distance; one with a `special` range (a smite's
+    damage) none. Without a GM connected it is refused, as only the active GM's client ends the area.
+  - **Enough damage.** `damage: N` on an entry: only when the Action rolled at least N of the damage types that meet its
+    `actions`, before saves and Resistances; rolled for the wall when it caught no creature.
+  - **Layers (2026-12-30).** `layer: "<a trigger's id>"`: the entry ends that trigger alone (its `on` emptied, so the others keep their
+    place), and only while it is the first listed layer still standing; the area ends with its last. Everyone is told which layer
+    went. Prismatic Wall: Red by 25 Cold damage, Orange by `wind`, Yellow by 60 Force, Green by `spell:passwall`, Blue by 25 Fire, Indigo
+    by `spell:daylight`, Violet by `spell:dispel-magic`, with `dispellable: false`, so Dispel Magic is offered the wall only once
+    Violet is the first left (the converter's `layerEnding`, from each row). By hand: "another spell of equal or greater level that can
+    open a portal", and what a layer stops from passing through.
+  - **Growing.** `grows: <feet>`: it spreads that far all round instead of ending (a mold fed by fire); a placed area without walls
+    only. A hazard that is doused is an entry with the tag that douses it (`damage:cold`). An entry does one of these: `fields`/`leaves`,
+    `layer` or `grows`.
 - **What is near an area, or on one side of it (2026-12-29).** `persistence.margin: {distance: feet, side?: "caster" | "other",
   persistence: <lasting area>}` on a placed area: every space within `distance` feet of it, its own among them, holds the
   lasting area `persistence` (its own triggers, Difficult Terrain, obscuring), laid as the area appears (`layMargin`) as a child
@@ -1310,6 +1344,8 @@ the first two from their wording (wave E C1, `ownCarriedArea`; content-packs.md,
   (`REGION_VISIBILITY.GAMEMASTER`) while its Token is hidden, and by everyone (`ALWAYS`) otherwise, so a hidden
   mouther's ring never gives its ambush away: `create` sets it, and `ownAreas` corrects it on every attached Region of
   the Token as it is hidden or revealed.
+- **Terrain one way (2026-12-30).** `difficultTerrain.toward: "source"` costs more only for a step that ends nearer the center of
+  the caster's Token than it began (Gust of Wind: "when moving closer to you"). The caster gone, it costs in every direction.
 - **Its own terrain.** `difficultTerrainPolicy` (terrain.mts) never slows the creature an area is attached to
   (`anchorTokenId`, else `sourceTokenId`), as the anchor is not inside its own area (`areaCovers`): the mouther crosses
   its Aberrant Ground at single cost, any other creature at double. This holds for every attached area with Difficult
@@ -1402,6 +1438,11 @@ nothing while the area is empty and a set for each creature it runs on alone.
     and the client sends `intent.area.moves: [{regionId, points}]`. The authority refuses a Region sent twice, one not
     its creature's, none at all, or any one refused as above, so nothing moves unless all may; one not sent stays where
     it is. `options.areaMove` is then a list, moved one after another, so a piece an earlier move sprang out is passed by.
+  - `detach: {duration?}` (2026-12-30) leaves an area around its creature where it is, with nothing to place: a placed radial area
+    from then on over the creature's own space too, growing no more (its clock goes), for `duration` rounds from now, else as
+    long as it would have lasted (Eversmoking Bottle's Close: 100 rounds). Everyone sees it from then on, even if its creature was hidden.
+- **Fixed from the start (2026-12-30).** `persistence.fixed: true` on an emanation makes it so as it is placed: around its caster
+  and over its space, and it stays there (Globe of Invulnerability, "An immobile ... Emanation around you").
 - **A free move (2026-12-27, `freeAreaMove`).** "can move the whirlwind up to 20 feet at the start of each of its turns"
   (the Djinni's Create Whirlwind) is a Move Action paid from its own pool, one use a turn, with `requires` `ownTurn`.
   shortcut: later in that turn works too, the turn it is made included.
@@ -1817,10 +1858,11 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
   footprint without levels (a movement path's) measures flat, as before.
 - **Areas** (`areaHeights`, foundry-v14-area-placement.mts) reach a band of heights, and cover the creatures in it:
   - a Sphere its radius above and below its point; a Cylinder its `area.height` up from it (down from it when
-    negative: Control Water's whirlpool); a circle (height 0) the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
+    negative: Control Water's whirlpool); one of height 0, a circle or a square, the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
     normalization keeps `area.height` (0 included), so the cast's own definition reaches the same band. The converter
     writes a dnd5e circle as height 0 only for "creatures on the ground in the area" (Earthquake), else it is a
-    Sphere, and a Cylinder with no dnd5e height takes its text's ("40-foot-tall ... Cylinder");
+    Sphere; any area its text puts on the ground (Grease, Entangle, Black Tentacles, Spike Growth: `LIES_ON_GROUND`) and a
+    trap sprung by a step or a low wire (`SPRUNG_UNDERFOOT`) are height 0 too, so a flier and a jump pass over them; and a Cylinder with no dnd5e height takes its text's ("40-foot-tall ... Cylinder");
   - from the caster, level with it: a cone half its length above and below, a line the caster's own height, an
     emanation its size around the caster, a Cube "originating from you" up from the caster's feet;
   - a point is as high as the creature standing on it, else the ground. Aiming a Fireball at a flying creature's

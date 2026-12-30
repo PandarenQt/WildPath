@@ -108,7 +108,8 @@
                     "endsWhen": [
                       {
                         "when": "statusEnds",
-                        "status": "flesh-to-stone"
+                        "status": "flesh-to-stone",
+                        "early": true
                       }
                     ]
                   }
@@ -239,9 +240,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "save: Petrified for good, once its whole duration is concentrated on, is by hand"
-        ]
+        "notes": []
       }
     }
   }

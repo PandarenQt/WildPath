@@ -1378,13 +1378,13 @@ function secondStageSave(document, activity) {
 /**
  * A failure's condition (`first`) whose repeats give another for as long as the spell lasts (`failed`: Sleep's Unconscious,
  * Flesh to Stone's Petrified): what a failed repeat gives is its creature's, so a marker of the spell, added to `effects`,
- * holds its duration and its caster's concentration, and either condition lasts as long as it does. Changes `failed`'s rows;
- * `{first, marker}`.
+ * holds its duration and its caster's concentration, and either condition lasts as long as it does; `forGood`, the second stays
+ * once the spell's whole time has passed (`early`). Changes `failed`'s rows; `{first, marker}`.
  */
-function sustainStages(document, effects, {duration, ...first}, failed) {
+function sustainStages(document, effects, {duration, ...first}, failed, forGood=false) {
   const slug = slugify(document.name);
   const whileMarked = [{when: "statusEnds", status: slug}];
-  for ( const row of failed ) withEndings(row, whileMarked);
+  for ( const row of failed ) withEndings(row, forGood ? [{...whileMarked[0], early: true}] : whileMarked);
   const marker = withEndings({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}),
     ruleElements: [], saveOutcomePolicy: "failure", ...(duration ? {duration} : {}), ...(first.concentration ? {concentration: true} : {})},
   [{when: "statusEnds", status: [first.conditionId, ...failed.map(row => row.conditionId)]}]);
@@ -2162,13 +2162,16 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   }
   // What it suits: a weapon (`restrictions.type`, or a weapon's own template); a magic Shield's a Shield and a magic armor's
   // armor, by its name or `restrictions.type` (Shield +1, Armor +1, Armor of Resistance, Dragon Scale Mail); else armor and
-  // Shields when it gives AC (an infusion's Enhanced Defense); else any Item. The weapons its subtitle names (`bases`), and melee ones alone for
+  // Shields when it gives AC (an infusion's Enhanced Defense); magic ammunition and what coats it (Oil of
+  // Sharpness: `restrictions.categories`) a stack of ammunition; a ring, wand or rod no weapon or armor; else any Item. The weapons its subtitle names (`bases`), and melee ones alone for
   // "Any Melee Weapon", narrow it.
   const named = (document.type === "equipment") ? (/\bshield\b/iu.test(document.name) ? ["shield"]
     : (/\b(?:armor|mail)\b/iu.test(document.name) || (activity.restrictions?.type === "equipment"))
       ? (armorCategories(document, activity.restrictions) ?? ["armor"]) : null) : null;
+  const ammunition = AMMO_ENCHANT(document) || (activity.restrictions?.categories ?? []).includes("ammo");
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
-    : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
+    : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"]
+      : ammunition ? ["ammunition"] : ["ring", "wand", "rod"].includes(document.system?.type?.value) ? ["other"] : []);
   const notBases = named ? exceptedArmor(document) : null;
   const bases = ["equipment", "weapon"].includes(document.type) ? namedBases(document) : null;
   const melee = kinds.includes("weapon") && /^\s*Weapon \(Any Melee Weapon\)|\bone Melee weapon\b/iu.test(plainText(document));
@@ -3937,6 +3940,24 @@ export function isSrd2024(document) {
   return (source.license === "CC-BY-4.0") && (source.rules === "2024");
 }
 
+/** `name` with the ability it ends in as this system calls it ("Hexed Strength", "Infected (Wisdom)"); a thing's own name ("Giant Strength", "of Strength") is kept. */
+export function ownAbilityName(name) {
+  return String(name).replace(new RegExp(String.raw`(?<!\b(?:of|Giant) )\b(${ABILITY_NAME})(?=\)?$)`, "u"), found => capitalize(ABILITY_NAMES[found.toLowerCase()]));
+}
+
+/** ownAbilityName on what a converted document shows of dnd5e's effects and activities: effect names, option labels, and "(Activate Sword: Dexterity)". */
+function withOwnAbilities(document) {
+  const walk = node => {
+    if ( !node || (typeof node !== "object") ) return;
+    for ( const entry of (Array.isArray(node.effects) ? node.effects : []) ) if ( typeof entry?.name === "string" ) entry.name = ownAbilityName(entry.name);
+    for ( const entry of (Array.isArray(node.options) ? node.options : []) ) if ( typeof entry?.label === "string" ) entry.label = ownAbilityName(entry.label);
+    for ( const value of Object.values(node) ) walk(value);
+  };
+  walk(document?.system);
+  if ( /: \w+\)$/u.test(document?.name ?? "") ) document.name = ownAbilityName(document.name);
+  if ( /: \w+\)$/u.test(document?.system?.definition?.label ?? "") ) document.system.definition.label = ownAbilityName(document.system.definition.label);
+}
+
 const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-economy cost$/;
 
 /**
@@ -3944,9 +3965,11 @@ const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-ec
  * refused in a started combat) instead of noting it, in the SRD's run and a module's. An Action with several such times, or one paid from the action economy, keeps its notes, and
  * so does a spell's damage or attack beside another of its Actions that has neither: that one is the cast, this what the
  * spell does later (a rune that goes off), which takes no such time. A follow-up with only its cast's own time (dnd5e's
- * default: Instant Summons' Recall Object) keeps its note too.
+ * default: Instant Summons' Recall Object) keeps its note too. The names dnd5e gave its effects and activities get this
+ * system's ability names (withOwnAbilities).
  */
 export function withLongUses(result) {
+  for ( const document of [result.actor, ...(result.actor?.items ?? result.items ?? [])] ) withOwnAbilities(document);
   const economy = new Set(Object.values(ACTIVATION_COST));
   const items = result.actor?.items ?? result.items ?? [];
   const conversions = [...items, ...(result.actor ? [result.actor] : [])].map(document => document.flags?.wildpath?.conversion).filter(Boolean);
@@ -4378,9 +4401,9 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
       const text = plainText({system});
       // How high it reaches: a Cylinder's, a wall's or a ring's height, else its text's ("40-foot-tall ... Cylinder": Sleet
       // Storm, Ice Storm, Moonbeam); a circle lies on the ground only where its text says so (Earthquake), else it is a
-      // Sphere (a cloud's "each creature under", a Lich's "within 10 ft.").
+      // Sphere (a cloud's "each creature under", a Lich's "within 10 ft."); and so does what LIES_ON_GROUND.
       const written = ["cylinder", "wall", "ring"].includes(template.type) ? number(template.height) : null;
-      const height = ((template.type === "circle") && ON_THE_GROUND.test(text)) ? 0
+      const height = (((template.type === "circle") && ON_THE_GROUND.test(text)) || (GROUND_SHAPES.has(template.type) && LIES_ON_GROUND.test(text))) ? 0
         : (written ?? ((shape === "radial") ? number(CYLINDER_HEIGHT.exec(text)?.[1]) : null));
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
       // Q105 (b)), "up to six" at most that many; a plain "each creature" stays every creature (Q74).
@@ -5438,13 +5461,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document),
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document), flat: SPRUNG_UNDERFOOT.test(plainText(document)),
       rubble: /\bRubble from the collapse turns the trapped area into\b/iu.test(plainText(document))}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
       definition = trapDefinition(definition, itemName, {costs: {allOf: [{capability: setTrap.capability, amount: 1},
-        ...(pool ? [{capability: pool.id, amount: 1}] : [])]}, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, once: "area"});
+        ...(pool ? [{capability: pool.id, amount: 1}] : [])]}, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, once: "area",
+        flat: SPRUNG_UNDERFOOT.test(plainText(document))});
       notes.push(SET_TRAP_NOTE);
     }
     // A slot given back by level spends as many levels of its stored energy ("use 3 levels stored in the rod as a level 3
@@ -5808,7 +5832,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A spell that fills its area with light (2024 Daylight's sunlight) is a lasting area shedding it.
     // So does an item whose utility area is Heavily Obscured (an Eversmoking Bottle's smoke). shortcut: with no duration of
-    // its own it lasts until removed; the bottle's growth each minute is its clock's, and closing it is by hand.
+    // its own it lasts until removed; the bottle's growth each minute is its clock's, and closing it is an Action of its own.
     // Its area's repeat, a save dnd5e leaves passive (Stinking Cloud's Start of Turn Save, Wall of Thorns' Traversal Save):
     // what the lasting area does to a creature in it, not an Action.
     // Several, each on its own turn boundary (Hunger of Hadar's start and end of turn), are each a trigger of its area,
@@ -5822,7 +5846,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // So is a utility spell's ward or one-sided terrain (Hallow's bars, Conjure Minor Elementals' Difficult Terrain for its
     // caster's enemies), at the area dnd5e gives it.
     const wards = Boolean(spell) && (activity.type === "utility")
-      && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document)))) || ENEMY_TERRAIN.test(plainText(document)));
+      && Boolean(areaBarsOf(plainText(document), Boolean(chosenTypesChoice(plainText(document))), false, solidForm(activity)) || ENEMY_TERRAIN.test(plainText(document)));
     // Or a utility's Difficult Terrain until a later round's initiative count 20 (a 2014 Lair Action's slimy ground), at
     // the area dnd5e gives it, for those rounds (lastingArea).
     const timedTerrain = (activity.type === "utility") && LATER_ROUND.test(plainText(document)) && Boolean(difficultTerrainOf(document, activity));
@@ -6480,7 +6504,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ...withCommonRequires(commonRules(again).requires ?? null, {hasCondition: identifierOf(document)}, false)}));
     // A lasting area its caster can move ("a Magic action ... to move the Cylinder up to 60 feet"): its own Action.
     const moveArea = moveAreaDefinition(document, definition);
-    if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (Move)`, moveArea));
+    if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (${moveArea.moveArea.detach ? "Close" : "Move"})`, moveArea));
     // A free one's use a turn (freeAreaMove): its own pool.
     const turnPool = moveArea?.costs.allOf.find(cost => cost.capability === areaMovePool(document));
     if ( turnPool ) items.at(-1).system.ruleElements.push({schemaVersion: 1, id: `${turnPool.capability}-uses`, type: "GrantResource",
@@ -7386,10 +7410,10 @@ export const burnsOil = text => (/\bburns for \d+ hours? on 1 pint of oil\b/iu.t
 /** A light source's lighting activity: its "Light", or (2014 data) its one unnamed utility. */
 const lightActivity = activity => (activity.name === "Light") || ((activity.type === "utility") && !activity.name);
 
-/** Lighting a light source (LIGHT_SOURCES): its user sheds its light for its hours. */
+/** Lighting a light source (LIGHT_SOURCES): its user sheds its light for its hours, and a weapon can be dipped in its flame. */
 function lightDefinition(definition, light, document, img) {
   return {...definition, range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect",
-    name: `${document.name} (lit)`, img, duration: {value: light.hours, units: "hours"}, ruleElements: [{schemaVersion: 1, id: "light",
+    name: `${document.name} (lit)`, img, duration: {value: light.hours, units: "hours"}, metadata: {dip: "fire"}, ruleElements: [{schemaVersion: 1, id: "light",
       type: "GrantLight", data: {bright: light.bright, dim: light.dim, ...(light.angle ? {angle: light.angle} : {})}}]}]};
 }
 
@@ -7398,7 +7422,8 @@ function lightDefinition(definition, light, document, img) {
  * (Flame Blade, Produce Flame, a Gem of Brightness, a Lantern of Revealing, a Magmin): its user sheds that light
  * (`GrantLight`), for its spell's duration and concentration, else as long as its text says it "burns" ("for 6 hours"),
  * else until removed. Not "emits" (an Energy Bow's arrow: the light of what it makes). Null for anything else.
- * shortcut: putting it out early (a second command word, extinguishing a Magmin) is removing its effect.
+ * What burns fuel is a flame to dip a weapon in. shortcut: putting it out early (a second command word, extinguishing a
+ * Magmin) is removing its effect.
  */
 const SHEDS_LIGHT_TEXT = /\b(?:sheds|shedding) Bright Light in an? (\d+)-foot radius and Dim Light for an additional (\d+) feet/iu;
 function shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img}) {
@@ -7413,7 +7438,7 @@ function shedsLightDefinition({document, activity, system, spell, level, pool, n
   const reveals = /\bInvisible\b[^.]*\bvisible\b[^.]*\bBright Light\b/iu.test(plainText(document));
   return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}), range: {type: "self"},
     targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, ...(img ? {img} : {}),
-      ...(duration ? {duration} : {}), ...(concentration ? {concentration: true} : {}), ruleElements: [{schemaVersion: 1, id: "light",
+      ...(duration ? {duration} : {}), ...(concentration ? {concentration: true} : {}), ...((burns && !spell) ? {metadata: {dip: "fire"}} : {}), ruleElements: [{schemaVersion: 1, id: "light",
         type: "GrantLight", data: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}},
       ...(reveals ? [{schemaVersion: 1, id: "reveals", type: "GrantSense", data: {sense: "seeInvisibility", range: Number(light[1])}}] : [])]}]};
 }
@@ -9536,7 +9561,7 @@ function sheddingArea({document, activity, system, definition, scales={}, spell=
   const concentration = (system.properties ?? []).includes("concentration") || Boolean(!spell && light && lasting.concentration);
   // An emanation growing on its own ("Each minute the bottle remains open, the size of the Emanation increases by 10 feet
   // until it reaches its maximum size of 120 feet": an Eversmoking Bottle) grows by its clock (`clock.resize`), not by a
-  // size its user picks. shortcut: closing the bottle (fixed in place, gone 10 minutes later) is by hand.
+  // size its user picks. Closing it is its own Action (moveAreaDefinition); shortcut: a wind clearing it a minute later is by hand.
   const grows = (area.shape === "emanation") ? GROWS_EACH.exec(plainText(document)) : null;
   const clock = grows ? {...((grows[1].toLowerCase() === "round") ? {} : {every: {value: 1, units: `${grows[1].toLowerCase()}s`}}),
     resize: {size: Number(grows[2]), max: Number(grows[3])}} : null;
@@ -9875,6 +9900,11 @@ function chosenTypesChoice(text) {
 const PASSING_THROUGH = /\bprevents creatures other than ([^.]+?) from passing or reaching (through|into) it\b/iu;
 /** Its spells and Ranged or long Reach attacks still cross ("can cast spells or make attacks with Ranged or Reach weapons"). */
 const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny: ["range:reach-long", "spell"]}]});
+/** What a solid barrier stops besides moves: every attack, spell and damage (a dragon's breath) aimed across it, and an area's effect past it. */
+const THROUGH = Object.freeze({tagsAny: ["attack", "spell", ...DAMAGE_TYPES.map(type => `damage:${type}`)]});
+const SOLID = Object.freeze({attacks: THROUGH, unaffected: THROUGH});
+/** Whether an activity makes the closed form of a barrier its text gives two of: "Create Solid Box" (Forcecage), "Sphere or Globe" (Wall of Force). */
+const solidForm = activity => /\b(?:solid|globe)\b/iu.test(activity?.name ?? "");
 /**
  * What crossing its edge an area bars (`persistence.bars`, areas.md), from its text: PASSING_THROUGH bars everyone but the
  * types it names from walking, being pushed or reaching across (both ways for "through", in for "into"), and its anchor's
@@ -9884,7 +9914,7 @@ const SHORT_REACH = Object.freeze({all: [{tagsAny: ["range:reach"]}, {notTagsAny
  * (spellWardOf, `slotted` passed on); "A creature inside the cage can't leave it" (Forcecage) bars walking or being pushed
  * out. Null for none.
  */
-function areaBarsOf(text, chosen, slotted=false) {
+function areaBarsOf(text, chosen, slotted=false, solid=false) {
   const through = PASSING_THROUGH.exec(text);
   const spared = through && creatureTypesIn(through[1]);
   if ( spared ) return {who: {not: {oneOf: {path: "actor.system.details.type", values: spared}}}, moves: ["voluntary", "forced"],
@@ -9897,7 +9927,10 @@ function areaBarsOf(text, chosen, slotted=false) {
   if ( /\bcreatures can['’]t teleport into the area\b/iu.test(text) ) return {moves: ["teleport"], way: "in"};
   // "A creature inside the cage can't leave it by nonmagical means" (Forcecage): walking or being pushed out. A teleport
   // out (Forcecage's save first) is by hand.
-  if ( /\bA creature inside the \w+ can['’]t leave it\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "out"};
+  // Its bars keep the others out too; its box is "a solid barrier ... blocking any spells" (`solid`).
+  if ( /\bA creature inside the \w+ can['’]t leave it\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "both", ...(solid ? structuredClone(SOLID) : {})};
+  // "Nothing can physically pass through the wall" (Wall of Force), in the form that encloses (its globe).
+  if ( solid && /\bNothing can physically pass through the wall\b/iu.test(text) ) return {moves: ["voluntary", "forced"], way: "both", ...structuredClone(SOLID)};
   return spellWardOf(text, slotted);
 }
 
@@ -10108,7 +10141,8 @@ const STAGE_NAME = /^Turns? (\d+)(?:\s*[–-]\s*(\d+)|(\+))?/u;
  * A lasting area's stages ("At the start of each of your later turns, the storm produces different effects": Storm of
  * Vengeance): each passive save or damage beside `activity` named for its turn (STAGE_NAME), as `{activity, ticks}` in its
  * area's clock (turn N is tick N - 1, the clock ticking at each of its caster's turn starts; "5+" open), with `count` when
- * its paragraph strikes "six different creatures" (its caster picks exactly that many). Null without the sentence or a stage.
+ * its paragraph strikes "six different creatures" (its caster picks exactly that many), what the area `becomes` from then on
+ * (Difficult Terrain, Heavily Obscured) and `noShots` where ranged weapon attacks are impossible there. Null without the sentence or a stage.
  */
 function turnStages(document, system, activity) {
   const text = plainText(document);
@@ -10118,7 +10152,11 @@ function turnStages(document, system, activity) {
     const [, from, to, open] = STAGE_NAME.exec(entry.name);
     const paragraph = new RegExp(`\\bTurns? ${from}\\b[^.]*\\.\\s*(.*?)(?=\\bTurns? \\d|$)`, "su").exec(text)?.[1] ?? "";
     const count = COUNTS[/\bstrike (\w+) different creatures\b/iu.exec(paragraph)?.[1]?.toLowerCase()];
-    return {activity: entry, ticks: {from: Number(from) - 1, ...(open ? {} : {to: Number(to ?? from) - 1})}, ...(count ? {count} : {})};
+    // "Until the spell ends, the area is Difficult Terrain and Heavily Obscured": from this stage on, not before.
+    const becomes = {...(DIFFICULT_TEXT.test(paragraph) ? {difficultTerrain: {types: []}} : {}),
+      ...(/\bHeavily Obscured\b/iu.test(referencesKept(paragraph).replace(/heavily ?obscured/iu, "Heavily Obscured")) ? {obscures: "heavily"} : {})};
+    return {activity: entry, ticks: {from: Number(from) - 1, ...(open ? {} : {to: Number(to ?? from) - 1})}, ...(count ? {count} : {}),
+      ...(Object.keys(becomes).length ? {becomes} : {}), ...(/\branged attacks with weapons are impossible there\b/iu.test(paragraph) ? {noShots: true} : {})};
   });
   return stages.length ? stages : null;
 }
@@ -10239,11 +10277,27 @@ const LAYERED = /\bone layer at a time through all the layers\b/iu;
 /** "sheds Bright Light within 100 feet and Dim Light for an additional 100 feet": an area's light, from its center. */
 const SHEDS_WITHIN = /\bsheds Bright ?Light within (\d+) feet and Dim ?Light for an additional (\d+) feet\b/iu;
 /**
+ * What a layer's row says destroys it, as an ending of its area (`endsWhenReached`): "if it takes at least 25 Cold damage",
+ * "by a strong wind", or a spell it names ("A Passwall spell, or ...", "the Daylight spell", "by Dispel Magic"); null for
+ * anything else. shortcut: "another spell of equal or greater level that can open a portal" is not read; the GM ends that layer.
+ */
+function layerEnding(row) {
+  const text = linkLabels(row).replace(/<[^>]*>/gu, "").split(/(?<=\.)\s*/u).find(sentence => /\bdestroy(?:ed|s)\b/iu.test(sentence));
+  if ( !text ) return null;
+  const [, least, type] = /\bif it takes at least (\d+) (\w+) damage\b/iu.exec(text) ?? [];
+  if ( least ) return DAMAGE_TYPES.includes(type.toLowerCase()) ? {actions: {tagsAny: [`damage:${type.toLowerCase()}`]}, damage: Number(least)} : null;
+  if ( /\bdestroyed by a strong wind\b/iu.test(text) ) return {actions: {tagsAny: ["wind"]}};
+  const name = (/\b(?:A|the) ((?:[A-Z][\w']*)(?: [A-Z][\w']*)*) spell\b/u.exec(text) ?? /\bdestroyed by ((?:[A-Z][\w']*)(?: [A-Z][\w']*)*)\b/u.exec(text))?.[1];
+  return name ? {actions: {tagsAny: [`spell:${slugify(name)}`]}} : null;
+}
+
+/**
  * A lasting area crossed in layers (LAYERED): at `activity`'s template, each row of the table its text embeds (read by the
  * table-row reader, tableOptions) a trigger on entering it, with the save of the passive save beside it whose parts every
  * row names (Prismatic Wall's Traversal Save: Red its 12d6 fire, Indigo its Restrained), `oncePerTurn: false` so a crossing
  * meets every layer. "You and creatures you designate" are spared (Q150 (d) default: the caster's side, `affects:
- * "enemies"`); SHEDS_WITHIN is its light. `{definition, folded}`, or null without the wording, the table or that save.
+ * "enemies"`); SHEDS_WITHIN is its light. Where every row says what destroys it (layerEnding), its layers end one by one in
+ * the table's order, and nothing else ends it but those (`dispellable: false`: Dispel Magic only its last). `{definition, folded}`, or null without the wording, the table or that save.
  */
 function layeredArea({document, system, activity, definition, rollTables, convert, level, scales}) {
   if ( !LAYERED.test(plainText(document)) ) return null;
@@ -10260,13 +10314,16 @@ function layeredArea({document, system, activity, definition, rollTables, conver
     if ( !crossed || unread.length || !options.length || options.some(option => !keep[option.id].length) ) continue;
     const kept = (list, option) => list.filter(part => keep[option.id].includes(part.id));
     const near = marginSave({document, system, definition, convert});
-    const triggers = options.map(option => ({on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
+    const endings = (table.results ?? []).map(result => layerEnding(String(result.description ?? "").replaceAll("&amp;", "&")));
+    const layers = endings.every(Boolean) ? endings.map((ending, index) => ({...ending, layer: options[index].id})) : null;
+    const triggers = options.map(option => ({...(layers ? {id: option.id} : {}), on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
       damage: kept(parts, option), effects: kept(effects, option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
     return {folded: [entry, ...(near ? [near.entry] : [])], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
       area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
         concentration: (system.properties ?? []).includes("concentration"),
         ...(/\bYou and creatures you designate\b/iu.test(text) ? {affects: "enemies"} : {}),
         ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers,
+        ...(layers ? {endsWhenReached: layers, dispellable: false} : {}),
         ...(near ? {margin: near.margin} : {})}}}};
   }
   return null;
@@ -10393,6 +10450,15 @@ const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (
  * throw" (Earthquake): the save again on its caster's turn (`turnOf: "source"`), for every creature in the area.
  */
 const CASTER_TURN_WORDING = /\bat the (start|end) of each of your turns\b[^.]*?\beach creature\b[^.]*?\bin the area makes? an? \w+ saving throw\b/iu;
+/**
+ * An area its text puts on the ground, which so lies flat (`area.height` 0): "covers the ground in a 10-foot square"
+ * (Grease), "turn the ground in the area into Difficult Terrain" (Entangle, Black Tentacles), "The ground in a
+ * 20-foot-radius Sphere ... sprouts" (Spike Growth). Who flies or jumps over it is not in it.
+ */
+const LIES_ON_GROUND = /\bcovers the ground in an? \d|\bturns? the ground in (?:the|that) area into\b|\bThe ground in an? \d+-foot\b[^.]*\bsprouts?\b/iu;
+const GROUND_SHAPES = new Set(["circle", "sphere", "square", "cube"]);
+/** A trap sprung by a step on it ("A creature moves onto a pressure plate", "the pit's lid") or a wire near the ground, not by touch. */
+const SPRUNG_UNDERFOOT = /\b(?:moves|steps|walks) (?:on|onto|across) [^.]*\b(?:pressure plate|lid|trap)\b|\btrip wire is \d+ inch(?:es)? off the ground\b/iu;
 /** "each creature on the ground in the area": the area reaches only those on its ground (an elevation band of 0 to 0). */
 const ON_THE_GROUND = /\bcreatures? on the ground in the area\b/iu;
 
@@ -10504,6 +10570,8 @@ function readSave(definition, entry, system) {
  * Growth): the area's damage once for every N feet moved in it, on each step (`area.moved` with `per`).
  */
 const DISTANCE_WORDING = /\bmoves? (?:into or )?within\b[^.]*?\bfor (?:every|each) (\d+) feet (?:it|they) (?:travels?|moves?)\b/iu;
+/** "Any creature in the Line must spend 2 feet of movement for every 1 foot it moves when moving closer to you" (Gust of Wind). */
+const TOWARD_CASTER = /\bmust spend 2 feet of movement for every 1 foot it moves when moving closer to you\b/iu;
 /** A lasting area's later damage as an unnamed passive activity with no save (Wall of Fire's): the repeat's, unsaved. */
 const unsavedRepeat = system => Object.values(system.activities ?? {}).find(entry => (entry.type === "damage") && !entry.name
   && !entry.activation?.type && !entry.save?.ability) ?? null;
@@ -10518,7 +10586,10 @@ const unsavedRepeat = system => Object.values(system.activities ?? {}).find(entr
 export function lastingArea({document, system, definition, activity=null, repeat=null, repeats=null, stages=null, ended=null}) {
   if ( (definition.targeting?.type !== "area") || !definition.area || definition.area.persistence ) return null;
   // An area that is Difficult Terrain lasts for that alone (Spike Growth, Entangle).
-  const terrain = difficultTerrainOf(document, activity);
+  // One a later stage makes so is not from the start (Storm of Vengeance: turnStages' `becomes`).
+  const becomes = (stages ?? []).filter(stage => stage.becomes).map(stage => ({from: stage.ticks.from, ...stage.becomes}));
+  const terrain = becomes.some(stage => stage.difficultTerrain) ? null : TOWARD_CASTER.test(plainText(document)) ? {types: [], toward: "source"}
+    : difficultTerrainOf(document, activity);
   // One that is Heavily Obscured (Cloudkill, Sleet Storm) hides those in it while it lasts; a Lightly Obscured one (Web)
   // obscures them for what an Action requires (Nature's Mantle).
   const obscures = obscuredFromCast(document);
@@ -10531,7 +10602,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const text = plainText(document);
   // The creature types chosen as it is cast, and what crossing its edge it bars (Hallow, Antilife Shell, Forbiddance).
   const chosen = chosenTypesChoice(text);
-  const bars = areaBarsOf(text, Boolean(chosen), Boolean(definition.configuration?.some(choice => choice.id === "spell-slot")));
+  const bars = areaBarsOf(text, Boolean(chosen), Boolean(definition.configuration?.some(choice => choice.id === "spell-slot")), solidForm(activity));
   // What it gives "you and your allies" while in it (Nature's Sanctuary's Half Cover, Rod of Alertness): its allies only.
   const allies = Boolean(definition.effects?.length) && text.split(/(?<=\.)\s/u).some(sentence => WHILE_IN.test(sentence)
     && /\byou and your allies\b/iu.test(sentence));
@@ -10630,11 +10701,18 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const turnRepeat = (drift && !wording) ? areaRepeat(system, activity) : null;
   const drifting = turnRepeat ? driftTurnTrigger({definition, document, repeat, condition: turnRepeat.activation?.condition,
     moved: sentences[drift.index + 1] ?? "", text}) : null;
-  triggers.push(...staged, ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
+  // What a stage holds on whoever is in it, on entering and as the stage begins (enterStages): no ranged weapon attacks.
+  triggers.push(...staged, ...(stages ?? []).filter(stage => stage.noShots).map(({ticks}) => ({on: ["area.entered"], ticks,
+    action: {...repeatAction(definition, document, {}), id: `${definition.id}:no-shots`, effects: [{id: "no-shots", type: "effect", name: document.name,
+      ruleElements: [{schemaVersion: 1, id: "no-shots", type: "Forbid", data: {actions: {all: [{tagsAny: ["attack:ranged"]}, {tagsAny: ["attack:weapon"]}]}}}],
+      metadata: {endsWhen: "leavesArea"}}]}})), ...(drifting ? [drifting] : []), ...(blast ? [{on: ["area.ended"],
     action: {...blast.action, id: `${definition.id}:ended`, label: ended.activity.name || blast.action.label}}] : []));
   // What a ward against its chosen types holds on those inside (Hallow's, Magic Circle's charm protection).
   const ward = bars ? areaWardTrigger(text, chosen, definition, definition.label ?? document.name) : null;
-  if ( ward ) triggers.push(ward);
+  // "you can cause its magic to operate in the reverse direction" (Magic Circle): a choice as it is cast, whose reverse
+  // bars leaving instead and protects no one inside. shortcut: that it protects those outside then is by hand.
+  const reversible = Boolean(bars) && /\bcause its magic to operate in the reverse direction\b/iu.test(text);
+  if ( ward ) triggers.push(reversible ? {id: "ward", ...ward} : ward);
   // A drifting wall's top sinks each tick ("height is reduced by 50 feet") from the band its height gives, "N feet thick" its width.
   const sinks = (drift && (Number(definition.area.height?.value) > 0)) ? (Number(HEIGHT_REDUCED.exec(text)?.[1]) || 0) : 0;
   const thick = (drift && (definition.area.shape === "wall")) ? (Number(/\b(\d+) feet thick\b/iu.exec(text)?.[1]) || 0) : 0;
@@ -10667,9 +10745,13 @@ export function lastingArea({document, system, definition, activity=null, repeat
     // Its floor's band, "to a height of 30 feet" (Forbiddance), else only those on its ground.
     ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
       : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
-    ...(bars ? {bars} : {}), ...(clock ? {clock} : {}), ...(sourceRules ? {sourceRules} : {}),
+    ...(bars ? {bars: reversible ? {...bars, way: "{{direction}}"} : bars} : {}), ...(clock ? {clock} : {}), ...(becomes.length ? {stages: becomes} : {}), ...(sourceRules ? {sourceRules} : {}),
+    // "An immobile, shimmering barrier appears in a 10-foot Emanation around you" (Globe of Invulnerability).
+    ...(((definition.area?.shape === "emanation") && /\bAn immobile,? [^.]*\bEmanation around you\b/iu.test(text)) ? {fixed: true} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})}
       : (OPAQUE_WALL.test(text) && (definition.area?.shape !== "emanation")) ? {blocks: ["sight"]} : {}),
+    // "If you maintain your Concentration on this spell for its full duration, the wall becomes permanent and can't be dispelled" (Wall of Stone).
+    ...(/\bIf you maintain your Concentration on this spell for its full duration, the \w+ becomes permanent and can[’']t be dispelled\b/iu.test(text) ? {permanent: true} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
     ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(linkLabels(plainText(document)))
       ? {dispellable: false} : {}),
@@ -10685,7 +10767,11 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const own = upcast.length ? upcastRepeats(document, definition, upcast) : (definition.configuration ?? []);
   const configuration = [...own, ...(repeat?.configuration ?? []).filter(choice => (choice.type === "damage-type")
     && !own.some(entry => entry.id === choice.id)),
-  ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : [])];
+  ...((chosen && JSON.stringify(persistence).includes("{{creature-types}}")) ? [chosen] : []),
+  ...(reversible ? [{id: "direction", type: "select-one", label: "WILDPATH.PROMPT.WardDirection", required: true, defaultValue: "in", options: [
+    {id: "in", label: "WILDPATH.PROMPT.WardKeepsOut", value: "in"},
+    {id: "out", label: "WILDPATH.PROMPT.WardKeepsIn", value: "out", ...(ward ? {effects: [{type: "keepEffect", effectIds: ["ward"]}]} : {})}],
+  effects: [{type: "bindChoice"}]}] : [])];
   return bindSlot({...((castActs && !barsOnly) ? acting : cast), ...(configuration.length ? {configuration} : {}),
     ...((forces && castActs) ? {targeting: {...definition.targeting, refinementPolicy: {requiresSelection: true}}} : {}),
     area: {...definition.area, ...(thick ? {width: {value: thick, unit: "ft"}} : {}), persistence}});
@@ -10701,6 +10787,8 @@ const WIND_SOURCE = /\bdisperses gas\b/iu;
  */
 export const readsThoughts = text => ((/(?=\bread)(?<!(?:n['’]t|\bnot|\bcannot) )(?<!\b(?:would|unable to)\b[^.]*)\b(?:reads?|reading) (?:the |its |their |that creature['’]s |the target['’]s )?(?:surface )?thoughts\b/iu
   .test(text) || /\blearns? what is most on (?:the|its|that) (?:target['’]s |creature['’]s )?mind\b/iu.test(text)) ? true : null);
+/** "A Disintegrate spell destroys the wall instantly" (Wall of Force): the spell that ends it when aimed at it. */
+const SPELL_DESTROYS = /\bAn? ([A-Z][\w']*(?: [A-Z][\w']*)*) spell destroys the \w+\b/u;
 /** "until a strong wind (such as one created by Gust of Wind) disperses it": a lasting area a `wind` Action's area ends. */
 const WIND_DISPERSES = /\buntil (?:a )?strong wind\b[^.]*?\bdisperses (?:it|the \w+)\b/iu;
 /**
@@ -10713,13 +10801,14 @@ const BURNS_AWAY = /\bexposed to (\w+) burns away in (\d+) rounds?, dealing (\d+
  * What its text says ends a lasting area when another Action's area reaches it (`persistence.endsWhenReached`, areas.md): a
  * strong wind dispersing it (WIND_DISPERSES: the whole area, by an Action tagged `wind`), or a damage type burning the
  * fields it reaches (BURNS_AWAY: Web's fire), which then burn for that many rounds, dealing their dice to a creature
- * starting its turn there (a spell's as its own damage). Null when its text says neither. Links are read by their labels.
+ * starting its turn there (a spell's as its own damage), or a spell aimed at it destroying it (SPELL_DESTROYS). Null when its text says neither. Links are read by their labels.
  */
 export function areaEndings(raw, definition, {spell=true, label=definition.label}={}) {
   const text = linkLabels(raw);
   const burns = BURNS_AWAY.exec(text);
   const [exposed, dealt] = burns ? [burns[1].toLowerCase(), burns[5].toLowerCase()] : [];
-  const endsWhenReached = [...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
+  const destroyer = SPELL_DESTROYS.exec(text)?.[1];
+  const endsWhenReached = [...(destroyer ? [{actions: {tagsAny: [`spell:${slugify(destroyer)}`]}}] : []), ...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
     ...((burns && DAMAGE_TYPES.includes(exposed) && DAMAGE_TYPES.includes(dealt)) ? [{actions: {tagsAny: [`damage:${exposed}`]}, fields: "reached",
       leaves: {duration: {unit: "round", value: Number(burns[2])}, triggers: [{on: ["turn.started"], action: {schemaVersion: 1,
         id: `${definition.id}:${exposed}`, label, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
@@ -10838,9 +10927,12 @@ function freeAreaMove(document, definition) {
     targeting: {type: "none"}, requires: {equals: {path: "ownTurn", value: true}}, moveArea: {of: definition.id, distance: Number(wording[1])}} : null;
 }
 
+/** "Closing the bottle causes the cloud to become fixed in place until it disperses after 10 minutes" (Eversmoking Bottle). */
+const CLOSES_CLOUD = /\bClosing the \w+ causes the \w+ to become fixed in place until it disperses after (\d+) minutes?\b/iu;
 /**
  * The Action that moves a lasting area its 2024 text lets its caster move ("you can take a Magic action on later turns
- * to move the Cylinder up to 60 feet", Moonbeam): that action's cost and `moveArea {of, distance}`. Null otherwise.
+ * to move the Cylinder up to 60 feet", Moonbeam): that action's cost and `moveArea {of, distance}`; or, where closing what it comes from leaves it in place (CLOSES_CLOUD), at the cost of
+ * opening it, `moveArea.detach` for that long. Null otherwise.
  */
 export function moveAreaDefinition(document, definition) {
   if ( !definition?.area?.persistence ) return null;
@@ -10851,6 +10943,9 @@ export function moveAreaDefinition(document, definition) {
   // "As a Bonus Action on your later turns, you can change the direction in which the Line blasts from you" (Gust of Wind).
   const turns = /\bAs a (Magic|Bonus) Action on your later turns, you can change the direction in which the \w+ blasts from you\b/iu.exec(plainText(document));
   const wording = each ?? turns ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
+  const closed = CLOSES_CLOUD.exec(plainText(document));
+  if ( closed && (definition.area.shape === "emanation") ) return {schemaVersion: 1, id: `${definition.id}:close`, costs: structuredClone(definition.costs),
+    targeting: {type: "none"}, moveArea: {of: definition.id, detach: {duration: {unit: "round", value: Number(closed[1]) * 10}}}};
   if ( !wording ) return freeAreaMove(document, definition);
   const capability = wording[1].toLowerCase() === "bonus" ? "bonus-action" : "action";
   return {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability, amount: 1}]}, targeting: {type: "none"},
@@ -13431,10 +13526,11 @@ function withPitFall(definition, text) {
  * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
  * action (`costs`), is placed within reach (`range`) and springs once (`once: "area"`). `hidden`: seen by GMs only until it
  * springs or is found, so not one a player sets; `finding` is how it is found and disarmed (trapFinding).
- * shortcut: a DMG trap tier re-arms.
+ * `flat`: sprung by a step on it (SPRUNG_UNDERFOOT), so who flies or jumps over it springs nothing. shortcut: a DMG trap tier re-arms.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}, rubble=false}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}, rubble=false, flat=false}={}) {
+  if ( flat ) area = {...area, height: {value: 0, unit: "ft"}};
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
@@ -18318,13 +18414,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // effects a failure gives (its damage on the first), or, with none, on a marker of its own named for it.
   const {lasts: lastsWithSpell, ...counts} = ((definition.save && !repeat.repeatSave) ? countedRepeat(plainText(ownText)) : null) ?? {};
   const counted = counts.repeatSave ? counts : null;
+  const forGood = /\bIf you maintain your Concentration on this spell for the entire possible duration, the target is (\w+) until the condition is ended\b/iu.exec(plainText(ownText));
   if ( lastsWithSpell && repeating.length ) {
-    const {first} = sustainStages(document, effects, repeating[0], counted.failed);
+    const {first} = sustainStages(document, effects, repeating[0], counted.failed, Boolean(forGood));
     effects.splice(effects.indexOf(repeating[0]), 1, first);
     repeating[0] = first;
   }
-  const forGood = /\bIf you maintain your Concentration on this spell for the entire possible duration, the target is (\w+) until the condition is ended\b/iu.exec(plainText(ownText));
-  if ( forGood ) notes.push(`save: ${forGood[1]} for good, once its whole duration is concentrated on, is by hand`);
+  else if ( forGood ) notes.push(`save: ${forGood[1]} for good, once its whole duration is concentrated on, is by hand`);
   if ( counted ) {
     if ( !repeating.length ) effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, ruleElements: [],
       saveOutcomePolicy: "failure"});

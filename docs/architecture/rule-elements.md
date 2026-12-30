@@ -814,7 +814,8 @@ Spray's rays, Prismatic Wall's layers) the effects the row names carry it, and a
 its ability ("Indigo Save (Con)") is no Action of its own. "saves against this spell three times ... Petrified condition
 for the duration" (Flesh to Stone, 2026-12-27) is the spell's own second condition, as Sleep's Unconscious is: a marker of
 the spell on the creature holds its duration and the caster's concentration, and Restrained or Petrified ends with it
-(`statusEnds`; the converter's `sustainStages`). Petrified for good after a full Concentration is by hand. Not yet checked
+(`statusEnds`; the converter's `sustainStages`). Its Petrified watches it `early`, so it stays once the
+marker's minute has run out (2026-12-30). Not yet checked
 in live Foundry.
 
 **Automatic triggers.** A `Trigger` of kind `automation` (the default) on a creature's active Item or

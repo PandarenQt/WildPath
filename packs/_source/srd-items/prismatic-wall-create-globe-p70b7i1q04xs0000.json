@@ -81,6 +81,7 @@
           "oncePerTurn": false,
           "triggers": [
             {
+              "id": "red",
               "on": [
                 "area.entered"
               ],
@@ -135,6 +136,7 @@
               }
             },
             {
+              "id": "orange",
               "on": [
                 "area.entered"
               ],
@@ -189,6 +191,7 @@
               }
             },
             {
+              "id": "yellow",
               "on": [
                 "area.entered"
               ],
@@ -243,6 +246,7 @@
               }
             },
             {
+              "id": "green",
               "on": [
                 "area.entered"
               ],
@@ -297,6 +301,7 @@
               }
             },
             {
+              "id": "blue",
               "on": [
                 "area.entered"
               ],
@@ -351,6 +356,7 @@
               }
             },
             {
+              "id": "indigo",
               "on": [
                 "area.entered"
               ],
@@ -412,6 +418,7 @@
               }
             },
             {
+              "id": "violet",
               "on": [
                 "area.entered"
               ],
@@ -463,6 +470,68 @@
               }
             }
           ],
+          "endsWhenReached": [
+            {
+              "actions": {
+                "tagsAny": [
+                  "damage:cold"
+                ]
+              },
+              "damage": 25,
+              "layer": "red"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "wind"
+                ]
+              },
+              "layer": "orange"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "damage:force"
+                ]
+              },
+              "damage": 60,
+              "layer": "yellow"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "spell:passwall"
+                ]
+              },
+              "layer": "green"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "damage:fire"
+                ]
+              },
+              "damage": 25,
+              "layer": "blue"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "spell:daylight"
+                ]
+              },
+              "layer": "indigo"
+            },
+            {
+              "actions": {
+                "tagsAny": [
+                  "spell:dispel-magic"
+                ]
+              },
+              "layer": "violet"
+            }
+          ],
+          "dispellable": false,
           "margin": {
             "distance": 20,
             "persistence": {
