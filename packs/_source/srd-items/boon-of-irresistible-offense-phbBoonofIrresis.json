@@ -19,6 +19,7 @@
           "natural": 20,
           "expression": {
             "type": "max",
+            "onlyIncreased": true,
             "terms": [
               {
                 "type": "ability-score",

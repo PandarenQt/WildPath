@@ -5484,9 +5484,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const costs = (pool && !own.costs.allOf.some(cost => cost.capability === pool.id))
         ? {allOf: [...own.costs.allOf, {capability: pool.id, amount: 1}]} : own.costs;
       definition = coatDefinition({...poisons[0], id: own.id, costs}, document, img,
-        (poisons.length > 1) ? poisons.map((poison, index) => ({poison, label: coated[index].name || poison.label})) : null);
-      // Its DC's ability fixed by the feat's increase (as Fey Touched's spells' ability): no part records it, so the pick is the player's.
-      if ( (poisons.length > 1) && /\bability (?:you )?increased (?:by|with) this feat\b/iu.test(plainText(document)) ) {
+        ((poisons.length > 1) && !raisedAbilities(document).length) ? poisons.map((poison, index) => ({poison, label: coated[index].name || poison.label})) : null);
+      // Its DC's ability fixed by an increase its data does not say: the pick is the player's.
+      if ( (poisons.length > 1) && INCREASED_ABILITY.test(plainText(document)) && !raisedAbilities(document).length ) {
         notes.push("coat: picking the save DC of the ability this feat increased is by hand");
       }
     }
@@ -9153,10 +9153,9 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
     data: {resourceId: "boon-of-combat-prowess", label: "Peerless Aim", maximum: 1, recovery: "turn"}}], notes: []}),
   // 2024 Boon of Irresistible Offense: its Overcome Defenses is IGNORES_RESISTANCE's. Overwhelming Strike: "When you roll
   // a 20 on the d20 for an attack roll, you can deal extra damage to the target equal to the ability score increased by
-  // this feat", of the attack's type (no type of its own). shortcut: the higher of Strength and Dexterity, dealt every time
-  // (owner question Q85); upgrade when feat ability increases are recorded.
+  // this feat", of the attack's type (no type of its own): the one its Item records, else the higher of the two (Q85).
   "boon-of-irresistible-offense": () => ({rules: [{schemaVersion: 1, id: "overwhelming-strike", type: "ExtraDamage",
-    data: {domains: ["damage"], natural: 20, expression: {type: "max", terms: [{type: "ability-score", ability: "might"},
+    data: {domains: ["damage"], natural: 20, expression: {type: "max", onlyIncreased: true, terms: [{type: "ability-score", ability: "might"},
       {type: "ability-score", ability: "agility"}]}}}], notes: []}),
   // Magical Ambush: while its rogue is Invisible, a creature saving against its spell has Disadvantage (`imposed.save`,
   // read while that spell resolves, so "this turn" needs nothing more). shortcut: a later save the same spell forces
@@ -17327,8 +17326,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const dc = activity.save?.dc ?? {};
     // An ability calculation wins (dnd5e keeps a stale `formula` beside it): a creature's is fixed from its numbers, a
     // character's is 8 + proficiency + that ability's modifier. Else a written formula ("@attributes.spell.dc + 2").
+    // A feat's "ability increased by this feat" is the one its Item records, else the highest it offers.
+    const raised = raisedAbilities(document);
     const fromAbility = ABILITY_MAP[dc.calculation] ? (saveDC?.(dc.calculation) ?? {valueExpression: {type: "add", terms: [
-      {type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "ability-modifier", ability: ABILITY_MAP[dc.calculation]}]}}) : null;
+      {type: "constant", value: 8}, {type: "proficiency-bonus"}, raised.length
+        ? {type: "max", onlyIncreased: true, terms: raised.map(ability => ({type: "ability-modifier", ability}))}
+        : {type: "ability-modifier", ability: ABILITY_MAP[dc.calculation]}]}}) : null;
     // A fixed spell save DC: a magic item's own, else a creature's.
     const fixed = spellDC ?? creature?.spellDC;
     const written = dc.formula ? formulaExpression(dc.formula, {spell, ability: ABILITY_MAP[saveModAbility(activity)] ?? null, scales, spellDC: fixed,
@@ -19144,6 +19147,13 @@ function featSteps(document) {
       abilities: Object.keys(ABILITY_MAP).filter(key => !locked.has(key)).map(key => ABILITY_MAP[key]),
       fixed: Object.fromEntries(Object.entries(config.fixed ?? {}).filter(([, value]) => Number(value)).map(([key, value]) => [ABILITY_MAP[key], Number(value)]))};
   }).filter(step => step.points || Object.keys(step.fixed).length)];
+}
+const INCREASED_ABILITY = /\bability (?:score )?(?:you )?increased (?:by|with) this feat\b/iu;
+/** The abilities a feat lets its owner choose among for "the ability increased by this feat"; none when it names no such ability or offers one alone. */
+function raisedAbilities(document) {
+  if ( !INCREASED_ABILITY.test(plainText(document)) ) return [];
+  const step = featSteps(document).find(entry => entry.type === "improvement");
+  return (step?.abilities?.length > 1) ? step.abilities : [];
 }
 /** The classes with a spell list of their own. */
 const SPELL_CLASSES = ["artificer", "bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"];

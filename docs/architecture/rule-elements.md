@@ -298,6 +298,11 @@ read it as the predicate `{itemStage: {atLeast?, atMost?}}` and the value `{type
 written in as the Item is prepared (`WildPathItem#prepareBaseData`, helpers/item-stages.mjs), so every reader sees plain
 numbers. An Item without stages is at 0. shortcut: a rule on an ActiveEffect the Item carries reads 0; put it on the Item.
 
+**The ability a feat raised (2026-12-30).** `{type: "max", onlyIncreased: true, terms: [...]}` in an Item's rules or Actions keeps
+only its terms of the abilities that Item raised (`flags.wildpath.increases`, recorded at level-up), or the Item that brought
+the Action: "the ability increased by this feat". Written in as the Item is prepared, like a stage. With none recorded
+(raised by hand), it is the highest of them all.
+
 **Time of day (2026-12-25).** `{timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}}` reads the hour of Foundry's
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time

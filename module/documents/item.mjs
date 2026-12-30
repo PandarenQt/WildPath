@@ -28,7 +28,7 @@ import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {loadSpellCatalog, wantsSpellCatalog} from "../helpers/spell-catalog.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
-import {itemStage, withItemStage} from "../helpers/item-stages.mjs";
+import {increasedAbilities, itemStage, withIncreasedAbility, withItemStage} from "../helpers/item-stages.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {usingAction} from "../helpers/actions-in-use.mjs";
@@ -147,15 +147,15 @@ export default class WildPathItem extends Item {
 
   /**
    * What its rules and its Action read of its stage (or of the gear's that brought it) is written in here, from the stored
-   * data: preparing it again after that gear changed gives the new stage's.
+   * data: preparing it again after that gear changed gives the new stage's. So is the ability its owner raised with it.
    */
   prepareBaseData() {
     super.prepareBaseData();
-    const stage = itemStage(this);
-    if ( !stage ) return;
+    const stage = itemStage(this), raised = increasedAbilities(this);
+    if ( !stage && !raised.length ) return;
     for ( const key of ["definition", "ruleElements"] ) {
       const stored = this._source.system[key];
-      const read = withItemStage(stored, stage);
+      const read = withIncreasedAbility(stage ? withItemStage(stored, stage) : stored, raised);
       if ( read !== stored ) this.system[key] = read;
     }
   }

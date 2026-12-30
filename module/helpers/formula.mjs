@@ -331,7 +331,7 @@ function format(expression, parent) {
         }
         case "min":
         case "max":
-            if (terms.length < 1)
+            if ((terms.length < 1) || e.onlyIncreased)
                 throw new Error("not a formula");
             return `${e.type}(${terms.map(term => format(term, 0)).join(", ")})`;
         case "table": {
