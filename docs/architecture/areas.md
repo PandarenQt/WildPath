@@ -1100,7 +1100,8 @@ went with it, and the Dagger was back to 75%.
   - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
     client, which the Paint a surface tool (`applications/paint-surface.mjs`) calls with the fields of an area Action's own clicks.
     It first changes what it lies on, as a spell making that surface would. The tool's Remove surfaces calls `areas.unpaint({sceneId, fields,
-    topology, level?})`: every surface of that Level loses those fields (`relocate`), or ends with its last one, an attached one whole (`end`), so
+    topology, level?})`: every surface of that Level loses those fields (`relocate`), or ends with its last one, an attached one whole (`end`; what another area
+    laid beside it goes alone), so
     a spell's ends as when its Region is deleted.
   - Converted: ice and web Difficult Terrain (Ice Storm, Sleet Storm, Web), Web's burning, Create Water's rain (`water`) and Oil's Douse
     Space (`oil`, which now burns only once lit). The SRD's Grease says it is nonflammable, so it has no kind.
@@ -1133,7 +1134,8 @@ went with it, and the Dagger was back to 75%.
   - Homebrew: a bramble wall cut away by slashing, an ice floor melted by fire leaving water, a mist cleared by thunder.
   - An Action with no area (2026-12-27) reaches the fields under each creature it hits, or that rolled its save: a Fire Bolt
     that hits a webbed creature burns the webs it stands in. Only an ending by damage type (`damage:<type>`) is met so; a
-    `wind` needs an area. A miss burns nothing.
+    `wind` needs an area. A miss burns nothing. What its user's rules added to the damage counts (a sword dipped in fire), and
+    so it does for an attack with an area (a weapon's sweep), over all of that area once it hits someone.
   - **Aimed at (2026-12-30).** An Action with no area of its own, used with no creature targeted, can be aimed at a lasting
     area in range that it ends (`areasEndedBy`: `endingFor` on its facts): Disintegrate at a Wall of Force
     (`{actions: {tagsAny: ["spell:disintegrate"]}}`, read by the converter from "A <Name> spell destroys the wall"), a Fire Bolt at

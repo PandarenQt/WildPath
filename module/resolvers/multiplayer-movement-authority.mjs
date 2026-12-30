@@ -961,7 +961,7 @@ export function createMultiplayerMovementAuthority({
           stop ? {reason: "entered-area", stoppedBy} : {});
         continue;
       }
-      const supplied = reactionServices({event: clonePlainData(event), intent: operation.intent});
+      const supplied = suppliedFor(operation.intent, await movementDocuments(operation.intent), "movement", clonePlainData(event));
       // Those to movement as they were when the step was approved; those to what answers it, as they are now.
       const approved = new Set(operation.reactionTriggers.map(trigger => trigger.id));
       const services = {...supplied, reactions: {...supplied.reactions,
@@ -1113,15 +1113,18 @@ export function createMultiplayerMovementAuthority({
 
   function listed(triggers, context) { return ((typeof triggers === "function") ? triggers(context) : triggers) ?? []; }
 
-  function suppliedFor(intent, documents, resolutionKind) {
-    return reactionServices({intent, resolutionKind, ...(documents.ok ? {scene: documents.scene, token: documents.token} : {})}) ?? {};
+  /** The Scene and the moving Token, which the provider reads: native intents name them by entity refs it can't resolve. */
+  async function movementDocuments(intent) {
+    try { return await resolveMovementCompletionDocuments({completion: intent, game}); }
+    catch (error) { return failure(FOUNDRY_MOVEMENT_CODES.TOKEN_NOT_FOUND, error?.message ?? String(error)); }
   }
 
-  /** The provider reads the Scene and the moving Token; native intents carry entity refs, so resolve them here. */
+  function suppliedFor(intent, documents, resolutionKind, event=null) {
+    return reactionServices({intent, resolutionKind, ...(event ? {event} : {}), ...(documents.ok ? {scene: documents.scene, token: documents.token} : {})}) ?? {};
+  }
+
   async function movementReactionServices(intent) {
-    let documents;
-    try { documents = await resolveMovementCompletionDocuments({completion: intent, game}); }
-    catch (error) { documents = failure(FOUNDRY_MOVEMENT_CODES.TOKEN_NOT_FOUND, error?.message ?? String(error)); }
+    const documents = await movementDocuments(intent);
     // Only those to movement, asked at every step; the rest once one of them answers it (resolveBeforeStepReactions).
     const services = suppliedFor(intent, documents, "step");
     return {documents, services, triggers: listed(services.reactions?.triggers, {intent})};

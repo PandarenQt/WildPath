@@ -150,7 +150,7 @@ step of a native drag (and the token ruler), needs only the `movement.*` ones, a
 once one matches the step, so Shield still answers an Opportunity Attack. The default provider does both, and works out a
 creature's common Opportunity Attack once a call and only against a hostile mover. Nothing is kept between calls: a
 creature's reactions follow every rule, aura and place on the Scene, and each step changes those (measured 2026-12-30:
-with 30 Tokens a step's lookup fell from about 28 ms to 8 ms, an Action's from about 31 ms to 6 ms). It can be an array or a function
+with 30 Tokens a step's lookup fell from about 30 ms to 11 ms, an Action's from about 32 ms to 8 ms). It can be an array or a function
 returning that array. `resourcesByActor` can read current resources through a function;
 `actorSystemsByActor` supplies plain reactor system snapshots, or a lookup function returning a
 current plain snapshot. Foundry providers obtain these with `foundryActorSystemSnapshot(actor)`

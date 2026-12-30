@@ -82,7 +82,7 @@ function movementReactionFixture({count=1, cancel=false, match=true, grid, size=
     {results: {parentDirective: {type: "cancel-parent"}}});
   const fixture = largeHex ? footprintTranslationFixture({reactionServices: () => services})
     : createMovementRuntimeFixture({...(grid ? {grid} : {}), duplicateCacheLimit, beforeStepReaction, areas,
-      actor: moverActor ?? fakeActor("mover", {size}), reactionServices: context => { asked.push(context.resolutionKind); return services; }});
+      actor: moverActor ?? fakeActor("mover", {size}), reactionServices: context => { asked.push(context); return services; }});
   let resumeCount = 0;
   let stopCount = 0;
   fixture.token.pauseMovement = function(key) {
@@ -697,8 +697,16 @@ test("a step nobody answers asks for the reactions to movement alone; one that i
       await fixture.playerTransport.send(reactionResponse(latestReactionRequest(fixture), "use"));
     }
     assert.notEqual(await approval, false, fixture.warnings.at(-1));
-    assert.deepEqual(asked, match ? ["step", "movement"] : ["step"]);
+    assert.deepEqual(asked.map(({resolutionKind}) => resolutionKind), match ? ["step", "movement"] : ["step"]);
   }
+});
+
+test("a reaction after a step asks for what may answer it with the Token that moved, not its refs alone", async () => {
+  const asked = [];
+  const fixture = movementReactionFixture({asked});
+  await openMovementReaction(fixture);
+  const {resolutionKind, token, scene, event} = asked.at(-1);
+  assert.deepEqual([resolutionKind, token === fixture.token, scene === fixture.scene, event?.type], ["movement", true, true, "movement.transition"]);
 });
 
 test("after a before-step reaction the rest of the route is authorized again: a mover out of movement stops", async () => {

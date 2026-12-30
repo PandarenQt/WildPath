@@ -54,6 +54,11 @@ function reactionParticipants(game, tokens, casting = null) {
 }
 /** An error that fails the chosen reaction alone, its chooser told why (createReactionChildResolution). */
 const impossible = (code, message) => Object.assign(new Error(message), { code, impossible: true });
+/** The Action Item a reaction uses, by its definition's id: of two copies (two Longswords) the one in use, as the provider offers it. */
+function actionItemOf(reactor, id) {
+    const copies = [...(reactor.actor.items ?? [])].filter(entry => (entry.type === "action") && (entry.system?.definition?.id === id));
+    return copies.find(entry => entry.system?.active !== false) ?? copies[0] ?? null;
+}
 function reactorFor(candidate, tokens) {
     const matches = tokens.filter(t => candidate.reactor.tokenId ? t.id === candidate.reactor.tokenId
         : [t.actor.id, t.actor.uuid].includes(candidate.reactor.actorId));
@@ -76,8 +81,7 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
         definition = { ...definition, range: { ...definition.range, long: null } };
     const actor = target.actor;
     const defenseKey = definition.attack?.defenseKey ?? "ac";
-    const reactionItem = [...(reactor.actor.items ?? [])].find(entry => entry.type === "action"
-        && entry.system?.definition?.id === definition.id) ?? null;
+    const reactionItem = actionItemOf(reactor, definition.id);
     // The same advantage, disadvantage and forced critical hits as any attack: a Prone target within 5 ft, a Paralyzed one.
     const type = definition.attack?.type ?? null;
     const distance = feetApart(sourceFootprint, targetFootprint.footprint, sceneContext.grid.distance);
@@ -321,7 +325,7 @@ export function foundryActionReactionServices({ game, scene, token, supplied, pr
                 if (!reactor || !prepared)
                     return null;
                 const savers = [...(reactor.parent.tokens ?? [])].filter(token => token.actor && Object.hasOwn(prepared, token.id));
-                const item = [...(reactor.actor.items ?? [])].find(entry => entry.type === "action" && entry.system?.definition?.id === definition.id) ?? null;
+                const item = actionItemOf(reactor, definition.id);
                 return prepareSave?.({ definition, actor: reactor.actor, item, sourceToken: reactor, savers: savers.map(token => ({ actor: token.actor, token })) }) ?? null;
             } } };
     return { services, actorDocuments, controllers };

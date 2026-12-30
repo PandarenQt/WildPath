@@ -1638,8 +1638,9 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const types = ((definition.damage ?? []) as Array<{id?: string; damageType?: string}>)
       .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !(drawn[part.id ?? ""] as unknown[]).length))
       .map(part => part.damageType).filter(Boolean);
-    // What its user's rules added to it (a Flame Tongue's fire), before the target's own defenses.
-    if ( !placed ) types.push(...(state?.results?.damageResolution?.results ?? []).flatMap(result => Object.keys(result?.byDamageType ?? {})));
+    // What its user's rules added to it (a Flame Tongue's fire), before the target's own defenses; by its area too when that is
+    // a weapon's (a sweep with a sword dipped in fire).
+    if ( !placed || definition.attack ) types.push(...(state?.results?.damageResolution?.results ?? []).flatMap(result => Object.keys(result?.byDamageType ?? {})));
     const facts = reachingFacts(definition, castLevel, types);
     // What it is without its damage: an ending that matches this too is not one by damage.
     const undamaging = {...facts, tags: facts.tags.filter(tag => !tag.startsWith("damage:"))};
@@ -1808,7 +1809,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       const kept = covered.filter(field => !keys.has(keyOf(field, flag.topology)));
       if ( kept.length === covered.length ) continue;
       if ( kept.length && !flag.attached ) await relocate(region, kept);
-      else await end(region);
+      // One another area laid beside it (layMargin, leaveBehind) goes alone: ending it would end that area.
+      else await (flag.parentRegionId ? region.delete() : end(region));
       gone.add(game.i18n?.format("WILDPATH.SURFACE.Gone", {name: surface.name}) ?? "");
     }
     await say([...gone]);

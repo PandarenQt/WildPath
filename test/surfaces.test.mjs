@@ -101,6 +101,19 @@ test("each damage type, wind and water make of a surface what the table says, an
   assert.deepEqual([lying(scene), said], [[["grease", over(block(4, 4))]], []], "acid does nothing to grease");
 });
 
+test("a sweep with a weapon dipped in fire lights what it reaches when it hits, as one attack with it does", async t => {
+  world(t);
+  for ( const [attack, byDamageType, lit] of [[{type: "melee"}, {slashing: 6, fire: 2}, true], [{type: "melee"}, {slashing: 6}, false], [null, {slashing: 6, fire: 2}, false]] ) {
+    const scene = sceneOf();
+    lies(scene, "grease", block(4, 4));
+    const event = reaching(block(4, 4), "slashing");
+    Object.assign(event.state.actionDefinition, {attack});
+    event.state.results = {damageResolution: {results: [{byDamageType}]}};
+    await adapterOf(scene).reach(event);
+    assert.deepEqual(lying(scene).map(([kind]) => kind), [lit ? "fire" : "grease"], JSON.stringify([attack, byDamageType]));
+  }
+});
+
 test("only the squares reached change, and two surfaces that turn into one never lie on one square twice", async t => {
   const said = world(t);
   const scene = sceneOf();
@@ -221,6 +234,11 @@ test("the GM takes surfaces away with the same tool: only the squares clicked, e
   assert.deepEqual(said, ["<p>Water is gone.</p><p>Electrified water is gone.</p>"]);
   await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: block(4, 4), level: "low"});
   assert.deepEqual(lying(scene).map(([kind]) => kind), ["grease", null]);
+  // The ice a wall left beside it goes, not the wall.
+  const wall = lies(scene, null, block(8, 8));
+  lies(scene, "ice", block(6, 6), {}, {parentRegionId: wall.id});
+  await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: block(6, 6)});
+  assert.deepEqual([scene.regions.includes(wall), lying(scene).some(([kind]) => kind === "ice")], [true, false]);
 });
 
 test("a nobody's surface acts on each creature as its own source, with none of its bonuses; water lets a walker pass, ice does not", async t => {
