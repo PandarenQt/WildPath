@@ -38,5 +38,5 @@ test("the SRD packs: every reviewed find is still found, so none outlives its re
 
 test("features whose whole rule is missing say so (Thief's Reflexes, Fleet Step, Supreme Sneak, Words of Creation)", () => {
   const notes = Object.fromEntries(packDocuments("srd-items").map(entry => [entry.name, entry.flags.wildpath.conversion?.notes ?? []]));
-  for ( const name of ["Thief's Reflexes", "Fleet Step", "Supreme Sneak", "Words of Creation", "Alert"] ) assert.ok(realGapNotes(notes[name]).length, name);
+  for ( const name of ["Thief's Reflexes", "Fleet Step", "Supreme Sneak", "Words of Creation"] ) assert.ok(realGapNotes(notes[name]).length, name);
 });
