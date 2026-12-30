@@ -37,7 +37,7 @@
     {{#if canAdvance}}
       {{!-- Its id keeps the focus on it when it is drawn again with its question. --}}
       <button type="button" id="wildpath-end-turn" class="carousel-next {{#if asking}}asking{{/if}}" data-action="next"
-              {{#if unspentText}}data-tooltip="{{unspentText}}"{{/if}}>{{#if asking}}{{localize "WILDPATH.CAROUSEL.EndTurnAsk"}}{{else}}{{localize "WILDPATH.CAROUSEL.EndTurn"}}{{/if}}</button>
+              {{#if endTurnText}}data-tooltip="{{endTurnText}}"{{/if}}>{{#if asking}}{{localize "WILDPATH.CAROUSEL.EndTurnAsk"}}{{else}}{{localize "WILDPATH.CAROUSEL.EndTurn"}}{{/if}}</button>
     {{/if}}
   {{/if}}
 </div>

@@ -327,6 +327,39 @@ test("the turn order offers Go now while the running creature has done nothing, 
   assert.deepEqual(off.map(({canGoNow, waiting}) => [canGoNow, waiting]), Array(4).fill([false, false]));
 });
 
+test("End Turn's tooltip in a group: what is unspent, who of this user's still acts, and who is next; nothing of others' or hidden ones", async t => {
+  const entries = [["a", 20, bo], ["b", 15, bo], ["c", 10, ann], ["d", 8, bo], ["foe", 5, foe]];
+  const recap = (combat, user) => {
+    for ( const {actor, id} of combat.combatants.values() ) actor.isOwner = actor.testUserPermission(user) && (id !== "foe");
+    return combatCarouselContext({combat, isGM: user.isGM, sharedFor: user}).recap;
+  };
+  const player = {id: "bo"};
+  const {combat, advance} = await fight(t, entries);
+  assert.deepEqual([recap(combat, player), recap(combat, GM)], [{still: ["b", "d"], next: "b"}, {still: ["b", "c", "d"], next: "b"}]);
+  await combat.takeTurn("d");
+  assert.deepEqual(recap(combat, player), {still: ["a", "b"], next: "a"}, "the one waiting too");
+  const secret = await fight(t, [...entries, ["lurker", 17, {...foe, hidden: true}], ["corpse", 16, {...foe, defeated: true}]]);
+  secret.combat.settings = {skipDefeated: true};
+  assert.deepEqual([recap(secret.combat, player), recap(secret.combat, GM).next], [{still: ["b", "d"], next: "b"}, "lurker"]);
+  await advance();
+  await advance();
+  await advance();
+  assert.deepEqual(recap(combat, player), {still: [], next: "foe"}, "the last of the group");
+  await advance();
+  assert.equal(recap(combat, GM), null, "alone: as without shared turns");
+  assert.equal(combatCarouselContext({combat, isGM: true}).recap, null);
+  // As the button shows it: a name is text there.
+  const shown = await fight(t, [["<b>Ann</b>", 20, bo], ["<i>Bo</i>", 15, bo]]);
+  Object.assign(globalThis.foundry.utils, {escapeHTML: text => text.replaceAll("<", "&lt;")});
+  Object.assign(globalThis.foundry, {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}});
+  globalThis.CONFIG.WILDPATH = {CONDITIONS: {}};
+  Object.assign(globalThis.game.i18n, {lang: "en", format: (key, data) => `${key.split(".").at(-1)}: ${Object.values(data)}`});
+  shown.actor("<b>Ann</b>").system.resources.action.value = 0;
+  const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs");
+  assert.equal((await new WildPathCombatCarousel()._prepareContext()).endTurnText,
+    "Unspent: BonusAction, MovementLeft: 30<br>StillToAct: &lt;i>Bo&lt;/i><br>NextTurn: &lt;i>Bo&lt;/i>");
+});
+
 test("a fight begun again leaves nobody waiting", async t => {
   const {combat, wildpath} = await fight(t, [["a", 20, ann], ["b", 15, bo]]);
   await combat.takeTurn("b");

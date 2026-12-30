@@ -59,7 +59,7 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   const carousel = new WildPathCombatCarousel();
   const click = () => WildPathCombatCarousel.DEFAULT_OPTIONS.actions.next.call(carousel);
   const asking = async () => (await carousel._prepareContext()).asking;
-  assert.equal((await carousel._prepareContext()).unspentText, "Unspent(Action, MovementLeft(15))", "a spent Bonus Action is not listed");
+  assert.equal((await carousel._prepareContext()).endTurnText, "Unspent(Action, MovementLeft(15))", "a spent Bonus Action is not listed");
   await click();
   assert.deepEqual([ended, await asking()], [0, true]);
   await click();

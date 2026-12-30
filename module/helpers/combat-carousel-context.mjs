@@ -1,4 +1,4 @@
-import { goNext, turnFrames } from "../adapters/foundry-v14-turn-groups.mjs";
+import { goNext, turnFrames, turnGroup } from "../adapters/foundry-v14-turn-groups.mjs";
 import { heldTurn } from "./combat.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
 /** What the creature whose turn it is has not spent, for the End Turn button: its Action, Bonus Action and movement (feet). */
@@ -31,6 +31,21 @@ export function sharedLeads(stems) {
         const { lead, rest } = parts.get(stem);
         return (rests.filter(other => other === rest).length > 1) ? "" : lead;
     });
+}
+/**
+ * What End Turn's tooltip adds in a group (shared turns): the names of this user's creatures in it whose turns are still to
+ * come or waiting (`still`), and of the creature after the running one (`next`), as this user sees the order. Null outside a group.
+ */
+function groupRecap(combat, seen, sharedFor) {
+    const { combatant } = combat;
+    const group = (combatant ? turnGroup(combat.turns, combatant, sharedFor) : []);
+    if (group.length < 2)
+        return null;
+    const nameOf = ({ id, name }) => name ?? id;
+    const at = seen.indexOf(combatant);
+    const next = [...seen.slice(at + 1), ...seen.slice(0, at)].find(entry => !(combat.settings?.skipDefeated && entry.isDefeated));
+    return { still: group.slice(group.indexOf(combatant) + 1).filter(entry => sharedFor.isGM || (entry.actor?.isOwner === true)).map(nameOf),
+        next: next ? nameOf(next) : null };
 }
 export function combatCarouselContext({ combat, isGM = false, conditions = [], sharedFor = null }) {
     // A combat not begun (round 0, no turn) shows its first round and creature.
@@ -69,6 +84,7 @@ export function combatCarouselContext({ combat, isGM = false, conditions = [], s
         // The GM, or whoever owns the creature whose turn it is, may end the turn (Foundry's own rule for nextTurn).
         canAdvance: isGM || (combat.combatant?.isOwner === true),
         unspent: unspentOnTurn(combat.combatant?.actor),
+        recap: sharedFor ? groupRecap(combat, seen, sharedFor) : null,
         turns: turns.map((turn, index) => ({ ...turn, lead: leads[index], stem: turn.stem.slice(leads[index].length).trimStart() }))
     };
 }

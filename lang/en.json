@@ -759,6 +759,8 @@
       "WaitingHint": "Its turn has begun and goes on after its ally's.",
       "EndTurnAsk": "Action unspent. End turn?",
       "Unspent": "Unspent: {list}",
+      "StillToAct": "Yours still to act: {list}",
+      "NextTurn": "Next: {name}",
       "MovementLeft": "{feet} ft of movement"
     },
     "COMMON": {

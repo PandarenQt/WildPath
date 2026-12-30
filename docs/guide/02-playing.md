@@ -57,6 +57,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - While the creature whose turn it is has done nothing yet, the button is **Go now**: the other creature takes its turn at once. The first one waits, marked with an hourglass, and goes on right after. It loses nothing, and its turn doesn't start a second time.
 - Once a creature has moved or used anything on its turn, it finishes that turn first.
 - Each creature still takes one whole turn a round. A mount and its rider go together.
+- Hover **End Turn** to see what the current creature has left, which of your creatures in the frame still act, and who is next.
 - The order you choose stays for the next rounds, and you can change it again.
 - A creature that is neither side's, or an enemy between you, parts the group.
 

@@ -52,11 +52,16 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     for ( const condition of context.turns.flatMap(turn => turn.conditions) ) {
       Object.assign(condition, {tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name))});
     }
-    const {action, bonus, movement} = context.unspent;
+    const {unspent: {action, bonus, movement}, recap} = context;
+    const listed = (names: string[]) => new Intl.ListFormat(i18n.lang, {type: "unit"}).format(names);
     const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
       movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", {feet: movement}) : ""].filter(Boolean);
     return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnKeyOf(combat)),
-      unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: new Intl.ListFormat(i18n.lang, {type: "unit"}).format(left)}) : ""};
+      // One line each; HTML, as Foundry reads the tooltip.
+      endTurnText: [left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: listed(left)}) : "",
+        ...[recap?.still.length ? i18n.format("WILDPATH.CAROUSEL.StillToAct", {list: listed(recap.still)}) : "",
+          recap?.next ? i18n.format("WILDPATH.CAROUSEL.NextTurn", {name: recap.next}) : ""].map(line => line && globals.foundry.utils.escapeHTML(line))]
+        .filter(Boolean).join("<br>")};
   }
 
   /** @inheritDoc */
