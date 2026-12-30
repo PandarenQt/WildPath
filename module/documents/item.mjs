@@ -378,7 +378,7 @@ export default class WildPathItem extends Item {
       targetInRange: definition => eligibleTargetInRange(definition, sourceToken), place: placeContext(sourceToken)});
     if ( unavailable ) {
       globalThis.ui?.notifications?.warn?.(noticeText(i18n.format("WILDPATH.ITEM.Unavailable", {name: this.name,
-        reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})})));
+        reason: i18n.format(unavailable.key, {...unavailable, by: unavailable.by ?? ""})})));
       return false;
     }
     // Another Action used while aiming is a change of mind: the half-chosen targets are not its own.

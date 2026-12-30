@@ -115,6 +115,24 @@ test("a creature something leaves without Actions is told what: on the counter, 
     {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"});
 });
 
+test("a cost larger than what is left says how much it needs and how much is left, not that nothing is", () => {
+  const monk = creature();
+  const costs = (id, ...allOf) => ({id, type: "action", name: id, system: {getActivationCost: () => ({allOf})}});
+  monk.items = [costs("Three", {capability: "ki", amount: 3}), costs("Both", {capability: "ki", amount: 3}, {capability: "reaction", amount: 1}),
+    {...costs("Either"), system: {getActivationCost: () => ({anyOf: [[{capability: "ki", amount: 4}], [{capability: "ki", amount: 3}]]})}}];
+  const reason = id => actionBarContext({actor: monk, conditions}).groups.flatMap(group => group.actions).find(entry => entry.id === id).reason;
+  const short = {key: "WILDPATH.ACTIONBAR.Reason.TooFew", name: "Ki", need: 3, left: 2};
+  assert.deepEqual([reason("Three"), reason("Either")], [short, short], "the cheaper way of two");
+  monk.system.resources.reaction.value = 0;
+  assert.deepEqual(reason("Both"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.Reaction"}, "what is gone comes first");
+  monk.system.pools[0].value = 0;
+  assert.deepEqual(reason("Three"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "Ki"});
+  for ( const [file, data] of [["hud/action-bar", "action.reason"], ["actor/actor-sheet", "item.availability.reasonData"]] ) {
+    const template = readFileSync(new URL(`../templates/${file}.hbs`, import.meta.url), "utf8");
+    assert.ok(template.includes(`need=${data}.need left=${data}.left`), file);
+  }
+});
+
 test("Legendary Resistance's counter shows its setting: When it matters by default, the creature's own", () => {
   const dragon = creature();
   dragon.system.pools.push({id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3});

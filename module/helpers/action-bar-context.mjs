@@ -200,7 +200,10 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     };
     const controllerShort = (action) => {
         const discovery = controllerPayment(action);
-        return (!discovery || (discovery.status === "available")) ? [] : (discovery.failures ?? [{ code: discovery.code }]);
+        if (!discovery || (discovery.status === "available"))
+            return [];
+        const failures = discovery.failures ?? [{ code: String(discovery.code) }];
+        return failures.map(failure => ({ ...failure, amount: failure.requirement?.amount ?? null, payer: controller }));
     };
     // The counters it spends as its button uses it, which the bar marks: its controller's for a controlled creature's
     // Action (the counters shown are the controller's), else its own default payment.
@@ -222,7 +225,34 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return capped.get(key);
     };
     const resourceLabels = new Map(bar.resources.map(resource => [resource.id, resource.label]));
-    // Why it is not available, in words: its item is not ready, or what has run out ("no 3rd-level slot left").
+    // What can't be paid, in words: what blocks it, what has run out ("no 3rd-level slot left") or how much is missing; null for neither.
+    const unpaid = (failures) => {
+        // It has slots, all too low to summon anything.
+        if (failures.some(({ code }) => code === "SUMMONS_NOTHING"))
+            return { key: "WILDPATH.REFUSAL.SummonsNothing", name: "" };
+        // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
+        if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {
+            return { key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: "" };
+        }
+        const lacking = failures.filter(({ code }) => code === "INSUFFICIENT_RESOURCE").map(({ resourceId, amount, payer = actor }) => {
+            const id = String(resourceId);
+            return { id, payer, capId: CAP_IDS[id] ?? id, need: Number(amount) || 0, label: resourceLabels.get(id) ?? localize(ECONOMY_LABELS[id] ?? id) };
+        });
+        const either = (entries) => listed([...new Set(entries.map(({ label }) => label))], "disjunction");
+        // Something leaves its creature none of it (Stunned): that, not that it is spent.
+        const blocked = lacking.filter(({ payer, capId }) => (payer.system?.resourceCaps?.[capId] === 0) && capNames(payer, capId));
+        if (blocked.length)
+            return { key: "WILDPATH.ACTIONBAR.Blocked", name: either(blocked), by: capNames(blocked[0].payer, blocked[0].capId) };
+        const leftOf = ({ id, payer }) => economyResourcesFromActorResources(payer.system ?? {}).find(resource => resource.id === id)?.current ?? 0;
+        const short = lacking.map(entry => ({ ...entry, left: leftOf(entry) }));
+        // "No Bonus Action or Action left": neither is left, true whether either or both would pay.
+        const empty = short.filter(({ left }) => !left);
+        if (empty.length)
+            return { key: "WILDPATH.ACTIONBAR.Reason.Spent", name: either(empty) };
+        const [least] = short.sort((a, b) => a.need - b.need);
+        return least ? { key: "WILDPATH.ACTIONBAR.Reason.TooFew", name: least.label, need: least.need, left: least.left } : null;
+    };
+    // Why it is not available, in words: its item is not ready, or what it can't pay.
     const reason = (action) => {
         if (!itemReady(action))
             return { key: attunementAsked(action) === "unattuned" ? "WILDPATH.REFUSAL.EquipUnattuned" : "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? "" };
@@ -240,25 +270,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         if (action.payment?.unpaidReason && action.payment.failures?.length)
             return { key: action.payment.unpaidReason, name: "" };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
-        // It has slots, all too low to summon anything.
-        if (failures.some(({ code }) => code === "SUMMONS_NOTHING"))
-            return { key: "WILDPATH.REFUSAL.SummonsNothing", name: "" };
-        // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
-        if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {
-            return { key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: "" };
-        }
-        const lacking = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE").map(failure => String(failure.resourceId)))];
-        const labelOf = (id) => resourceLabels.get(id) ?? localize(ECONOMY_LABELS[id] ?? id);
-        // Something leaves its creature none of it (Stunned): that, not that it is spent.
-        const payer = (controller ?? actor);
-        const caps = payer.system?.resourceCaps;
-        const blocked = lacking.filter(id => (caps?.[CAP_IDS[id] ?? id] === 0) && capNames(payer, CAP_IDS[id] ?? id));
-        if (blocked.length)
-            return { key: "WILDPATH.ACTIONBAR.Blocked", name: listed(blocked.map(labelOf), "disjunction"),
-                by: capNames(payer, CAP_IDS[blocked[0]] ?? blocked[0]) };
-        // "No Bonus Action or Action left": neither is left, true whether either or both would pay.
-        if (lacking.length)
-            return { key: "WILDPATH.ACTIONBAR.Reason.Spent", name: listed([...new Set(lacking.map(labelOf))], "disjunction") };
+        const why = unpaid(failures);
+        if (why)
+            return why;
         // Nothing it has can pay it (no spell slot of any level): the choice it can't pay by name (a lang key from the Action
         // Builder, or its own words), else its cost.
         if (action.payment?.unpaidChoice)

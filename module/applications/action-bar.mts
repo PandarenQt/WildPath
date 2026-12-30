@@ -1,5 +1,5 @@
 import {actionBarContext, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut} from "../helpers/action-bar-context.mjs";
-import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
+import type {KnownDefenses, OddsEntry, Reason} from "../helpers/action-bar-context.mjs";
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
@@ -135,7 +135,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const {escapeHTML} = globals.foundry.utils;
     for ( const action of context.groups.flatMap(group => group.actions) ) {
       // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
-      const {reason} = action as {reason?: {key: string; name: string; by?: string}};
+      const {reason} = action as {reason?: Reason};
       Object.assign(action, {tooltipName: escapeHTML(action.label)},
         reason && {reason: {...reason, name: escapeHTML(reason.name), by: escapeHTML(reason.by ?? "")}});
       if ( !action.odds ) continue;

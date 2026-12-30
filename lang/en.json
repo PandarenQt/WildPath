@@ -1549,6 +1549,7 @@
       "KnockOutHint": "While on, this creature's melee attacks knock out a creature they drop to 0 Hit Points instead of killing it.",
       "Reason": {
         "Spent": "No {name} left",
+        "TooFew": "{name}: needs {need}, {left} left",
         "NoResource": "No {name} to spend",
         "LoadingShot": "Loading: this weapon fires once with each Action",
         "SlotThisTurn": "Already used a spell slot this turn",

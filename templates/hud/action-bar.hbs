@@ -71,7 +71,7 @@
             {{#unless @first}}<wbr>{{/unless}}
             <span class="bar-entry">
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
-                    {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
+                    {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by need=action.reason.need left=action.reason.left}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
                     aria-label="{{action.label}}">
               <img src="{{action.img}}" alt="" width="28" height="28">
               <span class="bar-action-label">{{action.label}}</span>

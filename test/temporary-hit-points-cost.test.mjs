@@ -38,7 +38,7 @@ test("the Builder accepts it, says it in words and tests it; the bar lists it as
   const shown = temp => actionBarContext({actor: {name: "Ada", items: [item], effects: [], system: system(temp)}});
   assert.deepEqual(shown(8).resources.map(resource => resource.id), ["economy.action"]);
   const [action] = shown(3).groups.flatMap(group => group.actions);
-  assert.deepEqual([action.enabled, action.reason], [false, {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.TemporaryHitPoints"}]);
+  assert.deepEqual([action.enabled, action.reason], [false, {key: "WILDPATH.ACTIONBAR.Reason.TooFew", name: "WILDPATH.RESOURCES.TemporaryHitPoints", need: 5, left: 3}]);
 });
 
 /** `plan`s committed by a creature with `temp` now, its payment planned on 8. */

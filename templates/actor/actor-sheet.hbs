@@ -291,7 +291,7 @@
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main">
               <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
-              {{#unless (and item.facts.length item.availability.enabled)}}<span class="row-detail">{{localize item.availability.reason name=item.availability.reasonData.name by=item.availability.reasonData.by armor=item.availability.reasonData.by}}</span>{{/unless}}
+              {{#unless (and item.facts.length item.availability.enabled)}}<span class="row-detail">{{localize item.availability.reason name=item.availability.reasonData.name by=item.availability.reasonData.by need=item.availability.reasonData.need left=item.availability.reasonData.left armor=item.availability.reasonData.by}}</span>{{/unless}}
               {{#if item.facts}}<span class="row-detail">{{#each item.facts as |fact|}}<span class="row-fact">{{fact}}{{#unless @last}} ·{{/unless}}</span> {{/each}}</span>{{/if}}
               {{#if item.longUse}}<span class="row-detail">{{item.longUse}}</span>{{/if}}
               {{> enchantments item=item}}

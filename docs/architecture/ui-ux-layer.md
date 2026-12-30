@@ -34,7 +34,7 @@ model through `actionBarContext` (`helpers/action-bar-context.mts`).
     carousel's button, so one handler asks and advances; the bar learns of the question from the carousel's render hook;
   - the creature's Actions grouped by their cost, in one order for every creature (Actions, Bonus Actions, Reactions, free,
     then other costs in the order of its Items); an unaffordable one is greyed, and its tooltip says why
-    ("Fireball: no 3rd-level slot left", or that its magic item must be equipped and attuned);
+    ("No 3rd-level slot left", "Ki: needs 3, 1 left", or that its magic item must be equipped and attuned);
   - its active conditions, with stack levels.
 - **Use:** a click calls the real `Item.use()`, so the authority decides everything.
 - **Updates:** it re-renders when that creature, its Items or its effects change.
