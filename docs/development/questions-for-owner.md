@@ -2143,3 +2143,5 @@ Numbers for a greatsword, 65% to hit, at levels 1 / 5 / 11, for the one round it
 ### Q185. Opportunity Attacks on a change of height (2026-12-30)
 - (a) Should a creature that leaves reach by flying straight up provoke one (yes / no)? Built: no, only a move that also goes sideways does.
   Rec. yes, by the rules it leaves the reach.
+- (b) Should flying straight up or down cost movement (yes / no)? Built: no, only the squares moved sideways count. Rec. yes, by the rules
+  every foot flown counts.

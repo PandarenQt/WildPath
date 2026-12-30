@@ -87,9 +87,11 @@
   A step of a move in a fight of 30 Tokens takes about 13 ms instead of 33. An area Action meets only the lasting areas at its heights
   and on its Level. 5,657 tests pass, Quench 115 of 115. To know: Actors converted before surfaces existed need Refresh items before their
   own spells make one; no GM connected means no End Turn; fights of 60 Tokens take 25 to 30 ms a step.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** The plan's batches are built. Left: a live check of the
-  small repairs that check gave (lane v35: height-only moves, a reaction prompt nobody answers). The rest waits for the owner's answers
-  (`questions-for-owner.md`), or for the word to reconvert the premium books. Release 1.1.0 needs the owner's word.
+- **Done (2026-12-31): the small repairs of that check, tried live.** Moves of height alone enter and leave areas; a reaction prompt nobody
+  answers in 10 minutes ends the move in plain words, the GM's own too; a suppressed effect ends in time; a turn start stops when its fight
+  is deleted. 5,671 tests pass, Quench 115 of 115. Known: a fight deleted while its lair round is being written still logs an error.
+- **Next: the owner.** The plan's batches (owner, 2026-12-30: keep building until nothing planned is left) are all built and tried live.
+  What is left waits for answers (`questions-for-owner.md`), for the word to reconvert the premium books, or for the word to publish 1.1.0.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
