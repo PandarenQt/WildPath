@@ -223,7 +223,7 @@ export function registerFoundryV14MultiplayerResolution({
     repeatSaves: (actor, token, effectIds) => automation.repeatSaves(actor, token, effectIds)
       .catch(error => logger.warn("Wild Path | A repeated save failed", error))};
   // Read as an Action completes: the adapters below are built after the coordinator.
-  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts,
+  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts, fights,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
     teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event)), toMarks: event => (teleporting = teleports.toMarks(event))}});
   // The newest Action, kept on the active GM's client so it can be taken back from its card.
@@ -540,7 +540,7 @@ export function registerFoundryV14MultiplayerResolution({
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
   // How a fight begins: who is Surprised, asked of the active GM before the first Initiative roll.
-  const fights = createFoundryFights({game, logger, ask: {surprised: askSurprised}});
+  const fights = createFoundryFights({game, logger, riderOf: mount => mounts.riderControlling(mount), fromUuid: globalThis.fromUuid ?? (() => null), ask: {surprised: askSurprised}});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[SURPRISE_QUERY] = fights.handleSurprise;
   const forcedTurns = createFoundryForcedTurns({game, coordinator, logger});
   const teleports = createFoundryTeleports({game, logger});
@@ -2405,7 +2405,7 @@ export const COMPLETION_STEPS = Object.freeze({
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
 export async function afterReactionCompleted({resolutionId, state: settled, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
-  falling, pushes, summons, masteries, steps=COMPLETION_STEPS}) {
+  falling, pushes, summons, masteries, fights, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // A state's parts are frozen, and Foundry writes into the data a document is made from.
   const state = structuredClone(settled);
@@ -2452,13 +2452,15 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Nor the `action.received` Triggers of those it reached.
   steps.reportReached({resolutionId, options: {actor}, state, initiatorUserId, used: reactionUsed(state)}, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
+  // Nor whom it draws into the fight.
+  fights.afterResolution({state}).catch(stepFailed("JoinFight"));
   // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
   await steps.releaseHeldSpell({options: {actor}, state});
 }
 
 /** What a completed Action does (the coordinator's afterCompleted), in this order. */
 export async function afterActionCompleted(completed, {game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments,
-  teleports, mounts, masteries, gmPrompts, steps=COMPLETION_STEPS}) {
+  teleports, mounts, masteries, gmPrompts, fights, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // Its own copy of the state: a state's parts are frozen, and Foundry writes into the data a document is made from.
   const event = {...completed, state: structuredClone(completed.state), options: configuredOptions(completed)};
@@ -2531,6 +2533,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await steps.grantRests(event, {game, fromUuid});
   // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
   await teleports.toMarks(event);
+  // Whom it draws into the fight, not awaited: an Initiative roll may wait on its roller.
+  fights.afterResolution(event).catch(stepFailed("JoinFight"));
   // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
   steps.reportDropped(event, dropped, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A drop trigger failed", error));

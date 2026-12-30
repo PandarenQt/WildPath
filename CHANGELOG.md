@@ -5,6 +5,7 @@
 **For players and GMs**
 
 - As a fight begins, before Initiative is rolled, the GM is asked about the creatures that notice no enemy: those left ticked are Surprised. Nothing is asked when everyone notices an enemy. New world setting, on by default: Suggest who is Surprised.
+- Creatures drawn into a fight join it: a creature outside it that attacks, damages or forces a save on someone in it, or takes that from them, rolls Initiative and joins, and the current turn stays. Healed and helped creatures don't. New world settings: Creatures drawn into a fight join it (on) and Allies who join along (a distance, 0 by default).
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.

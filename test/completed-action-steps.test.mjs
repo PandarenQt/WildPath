@@ -7,7 +7,7 @@ import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "..
 const REPORTS = ["reportDropped", "reportTests", "reportHealed", "reportReached", "raiseActionPoolChanges"];
 const ADAPTERS = {areas: ["reach", "create", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
   falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution", "onDamaged"], enchantments: ["afterResolution"],
-  teleports: ["afterResolution", "toMarks"], mounts: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
+  teleports: ["afterResolution", "toMarks"], mounts: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"], fights: ["afterResolution"]};
 const RETURNS = {"dying.afterResolution": ["Actor.killed"], "dying.droppedBy": ["dropped"], "summons.afterResolution": ["summoned"],
   actionCompletedFollowUps: {reported: true}};
 
@@ -41,7 +41,7 @@ const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActi
   "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
   "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
   "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
-  "gmPrompts.afterResolution", "grantChosenItems", "grantRests", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
+  "fights.afterResolution", "gmPrompts.afterResolution", "grantChosenItems", "grantRests", "markCasterConcentration", "masteries.afterResolution", "mounts.afterResolution", "openLock", "pushes.afterResolution",
   "recordActed", "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportHealed", "reportReached", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
   "summons.onDamaged", "swapInitiative", "teleports.afterResolution", "teleports.toMarks"];
@@ -52,7 +52,7 @@ test("a completed Action runs every step once, each finished before the next", a
   const result = await afterActionCompleted({resolutionId: "r", options: {action: scroll, actor: "hero"},
     state: {actionDefinition: {scroll: true}, input: {check: "check"}}}, run.ports);
   assert.deepEqual(run.names(), ACTION_STEPS);
-  assert.deepEqual(run.early, []);
+  assert.deepEqual(run.early.filter(entry => !entry.endsWith("during fights.afterResolution")), [], "but an Initiative roll of one drawn into the fight is not waited for");
   assert.deepEqual(result, {reported: true}, "its follow-ups hold its creature");
   assert.deepEqual(run.warned.sort(), ["reportDropped", "reportHealed", "reportReached", "reportTests"], "a failed Trigger is told, and stops nothing");
 
@@ -86,10 +86,10 @@ test("a completed reaction runs every step of its own once, each finished before
   const state = {sourceEvent, actionDefinition: {tags: ["spell"]}};
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
-    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "grantRests", "masteries.afterResolution", "pushes.afterResolution",
+    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "fights.afterResolution", "grantRests", "masteries.afterResolution", "pushes.afterResolution",
     "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportHealed", "reportReached", "reportTests", "summons.onDamaged"]);
-  assert.deepEqual(run.early.filter(entry => !entry.endsWith("during masteries.afterResolution")), [],
-    "an Opportunity Attack's Graze or Topple is not waited for: the Action it answers waits meanwhile");
+  assert.deepEqual(run.early.filter(entry => !/during (?:masteries|fights)\.afterResolution$/u.test(entry)), [],
+    "an Opportunity Attack's Graze or Topple, or an Initiative roll, is not waited for: the Action it answers waits meanwhile");
   assert.deepEqual(run.argsOf("masteries.afterResolution"), [{state}]);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
 

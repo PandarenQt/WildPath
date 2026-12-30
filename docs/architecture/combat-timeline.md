@@ -83,6 +83,17 @@ with no GM connected nothing happens.
     `startCombat({askInitiative: false})` does not ask.
   - shortcut: a creature added to the fight after that window is not judged; the GM marks it by hand.
 
+**Creatures drawn into a fight (2026-12-30).** `joinFights` (on). When an Action or a reaction completes, `fights.afterResolution` on the
+active GM's client adds its user and those it was hostile to to the started fight that any of them is in.
+- `hostileTargets` reads the completed state: each creature attacked (a miss too), forced to save or damaged, and one of the other
+  side given an effect by an Action that does not heal. An Action that is `sourceless` (a fall, the GM's own damage) draws nobody in. A contest alone is not hostile.
+- `entering` leaves out one already in the fight (`inFight`: a linked creature by any Token), in any other Combat, begun or not, an object,
+  a vehicle, a dead creature, a summon with no turn of its own (`summonInitiative`) and one whose controller fights. A controlled mount
+  gives its rider; the mount's place follows as ever. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
+- `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
+  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here. V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
+  An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
+
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait

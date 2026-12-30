@@ -40,6 +40,14 @@
         "Name": "Suggest who is Surprised",
         "Hint": "On: before Initiative is rolled, the GM is asked about the creatures that notice no enemy, and chooses which are Surprised. No question when every creature notices one. Off: mark creatures Surprised yourself."
       },
+      "JoinFights": {
+        "Name": "Creatures drawn into a fight join it",
+        "Hint": "On: a creature outside the fight that attacks, damages or forces a save on someone in it, or takes that from them, joins it and rolls Initiative. Helped or healed creatures don't. Off: add creatures yourself."
+      },
+      "JoinAlliesRadius": {
+        "Name": "Allies who join along",
+        "Hint": "When a creature is drawn into a fight, those on its side within this many feet join too. 0: none."
+      },
       "OneSpellSlotPerTurn": {
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
@@ -3235,6 +3243,7 @@
         "RemoveSummonImport": "removing a summoned creature's world Actor",
         "RestoreSummonImport": "importing a restored summon's creature again",
         "Initiative": "an initiative trigger",
+        "JoinFight": "adding a creature to the fight",
         "RefillTurn": "giving Actions and movement back",
         "Ammunition": "Ammunition",
         "Contagion": "Contagion",
