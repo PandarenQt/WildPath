@@ -10,7 +10,7 @@ import {isPlainSerializableData, sanitizeActionIntentPayload} from "../module/he
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {createPhysicalDiceProvider, createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {
-  areaCovers, areaExpired, areaFields, areaTicks, createFoundryPersistentAreas, DERIVED_AREA_COLORS, OBJECT_IMG, objectActorData,
+  areaCovers, areaExpired, areaFields, areaTicks, createFoundryPersistentAreas, DERIVED_AREA_COLORS, isLaid, OBJECT_IMG, objectActorData,
   sectionTokenPlacement, spellAreasWithin
 } from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {automationTriggers} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -582,8 +582,16 @@ test("a hidden area (a set trap) is seen by GMs only until it springs, then by e
   assert.equal(region.visibility, 1, "the GM's only");
   await areas.apply(region, region.flags.wildpath.area, targetToken, "area.exited");
   assert.equal(region.visibility, 1, "nothing sprang");
-  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  const [state] = await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
   assert.deepEqual([region.visibility, targetActor.system.resources.health.value], [2, 20], "sprung: seen by everyone");
+  assert.equal(state.actionDefinition.metadata.laid, true, "nobody's hostile act (foundry-v14-fights)");
+});
+
+test("an area lies in wait, or for good, unless something of its own ends it or it goes with a creature", () => {
+  const laid = (persistence, attached=false) => isLaid({attached, persistence});
+  assert.deepEqual([{}, {hidden: true, duration: {unit: "hour", value: 1}}, {clock: {}}].map(each => laid(each)), [true, true, true]);
+  assert.deepEqual([{duration: {unit: "minute", value: 1}}, {concentration: true}, {clock: {ends: 2}}].map(each => laid(each)), [false, false, false]);
+  assert.equal(laid({}, true), false, "an aura, a summon's flames");
 });
 
 test("a trigger with once: \"turn\" keeps its own record: an entering neither repeats nor cancels the turn end's repeat", async t => {

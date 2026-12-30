@@ -113,6 +113,7 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
 
   /** @override Foundry's roll, by the dice policy; closed unrolled, its initiative stays as it was. */
   async rollInitiative(formula) {
+    await globalThis.game?.wildpath?.fights?.beforeInitiative?.(this.parent);
     const shown = await this.rollInitiativeDice(formula);
     const natural = formula ? null : shown?.result.natural;
     return shown ? this.update({initiative: shown.result.total},

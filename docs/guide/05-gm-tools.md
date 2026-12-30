@@ -104,6 +104,7 @@ The amount is rolled once for everyone. Each creature then takes it as from any 
 For a wrong target or a mistyped die. The chat card of the newest Action has a **Take back** link that only you see. It asks first, as it can't be undone.
 
 - What the Action cost, and the Hit Points, Temporary Hit Points, death saves and conditions of every creature it changed, go back to what they were. Reactions to it and what it set off, such as a fall, go back too. So do effects it ended on its targets, such as a spell ended by Dispel Magic, a creature's phase it began, and a neutral creature it turned hostile.
+- A creature the Action drew into a fight stays in it. Remove it in the combat tracker.
 - Lasting areas, summoned creatures, ended concentration, moved creatures, changed forms, items, spells and enchantments on items, and ammunition stay as they are now. The card lists which of these to check. A creature whose form ended keeps its own Hit Points. For an area or a summon, end the caster's concentration, or delete it.
 - It works for the newest Action only, until one of its creatures changes again or your page reloads. The link is on the active GM's screen only.
 - An attack made during a move can be taken back once the move is over. The reactions to that attack are included, the move is not.
@@ -231,6 +232,16 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 **Starting a combat.** If a creature has no initiative yet, **Start Combat** names it and asks: **Roll and start**, **Start anyway**, or **Cancel**.
 
+**A fight that starts itself.** When a creature takes a hostile Action against the other side and no fight runs on the scene, you are asked whether to start one. The window lists the creature, its targets, and everyone on either side who notices them or is within 30 feet, all ticked. Untick those who stay out, and those who aren't surprised, then press **Start the fight**: they roll Initiative and the fight begins. The Action itself goes on and counts whatever you answer.
+
+Close the window, or untick everyone, to start none. That scene then stays quiet until 10 minutes of world time have passed, a scene is activated, or you have run another fight there. You aren't asked about Actions against objects, neutral creatures or the creature's own side, nor when the creature or its target is in a combat you are setting up. The world setting **Offer to start a fight** turns this off.
+
+**Who is surprised.** When the first Initiative of a fight is rolled, by you or a player, you are asked about the creatures that notice no enemy: the enemies are Invisible after hiding, hidden by you, in the dark or behind walls. Untick those that aren't surprised and press **Continue**; the others get the Surprised condition. Close the window, and nobody gets it. Initiative is rolled after you answer, so a player who rolls may wait for you, a minute at most. You are asked once in each fight, and not at all if everyone notices an enemy or you already marked a creature in it Surprised. The world setting **Suggest who is Surprised** turns this off.
+
+**Creatures drawn in.** During a fight, a creature outside it joins when it attacks, damages or forces a saving throw on someone in it, or when someone in it does that to the creature. Giving an enemy a harmful effect counts too. It rolls Initiative the usual way: a player for their own creature, you for the rest. The current turn doesn't change. A creature you have hidden joins hidden.
+
+These don't join: anyone only healed or helped, objects, vehicles, the dead, and a creature that is in another combat, even one you haven't started. For a ridden mount, its rider joins. For a summon that acts on its summoner's turn, the summoner does. A trap or a glyph that goes off draws nobody in and starts no fight. If you remove a creature from the fight, it joins again only with a new hostile Action. The world setting **Creatures drawn into a fight join it** turns this off. **Allies who join along** also brings those on its side within the distance you choose.
+
 **Choosing who goes next.** With the setting **Allies next to each other choose who goes next** on, you can press **Go next** under any creature in a frame, your monsters too. The button is **Go now** while the creature whose turn it is has done nothing: the other one goes first, and the first goes on after it. Players need nobody's yes for this. Initiative numbers don't change. A creature hidden from the players between two of them doesn't part their group and keeps its own place, so nothing tells them it is there. Roll or type a new initiative for a creature, and it stands by that number again.
 
 **If your page reloads.** A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. The same message comes when another GM takes over in the middle of it. If the current creature's turn never started, it starts once your page is back.
@@ -245,7 +256,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.
   - After each Long Rest its creature saves against it.
-- **Surprised.** Mark a creature Surprised from its Token HUD. It rolls initiative with Disadvantage, and the condition ends after that roll.
+- **Surprised.** You can also mark a creature Surprised from its Token HUD. It rolls initiative with Disadvantage, and the condition ends after that roll.
 
 ## Monster attack riders
 

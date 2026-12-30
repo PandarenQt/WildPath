@@ -98,6 +98,7 @@ Hooks.once("init", () => {
   CONFIG.Combat.documentClass = WildPathCombat;
   WildPathCombat.registerTurnWorkQuery();
   WildPathCombat.registerGoNextQuery();
+  WildPathCombat.registerRollQuery();
   CONFIG.Combatant.documentClass = WildPathCombatant;
   CONFIG.Token.documentClass = WildPathTokenDocument;
   // Foundry's vision reads Blinded by its own id; WildPath's condition is `blinded`. Blindsight is a detection mode.
@@ -236,6 +237,15 @@ Hooks.once("init", () => {
 
   // Identical monsters share one initiative roll (Q163 (a), Combat#rollInitiative).
   setting("sharedInitiative", {type: Boolean, default: true});
+
+  // How a fight begins (foundry-v14-fights): the GM is asked who is Surprised before Initiative is rolled.
+  setting("suggestSurprise", {type: Boolean, default: true});
+  // Whoever takes or makes a hostile Action in a fight joins it, and its allies within that many feet (0: none).
+  setting("joinFights", {type: Boolean, default: true});
+  setting("joinAlliesRadius", {type: Number, default: 0, range: {min: 0, max: 120, step: 5}});
+
+  // A hostile Action where no fight runs asks the GM whether one starts.
+  setting("offerFights", {type: Boolean, default: true});
 
   // Heroic Inspiration (BG3, G8): the GM may spend a player character's point to reroll a monster's d20.
   setting("inspirationMonsterRerolls", {type: Boolean, default: true});

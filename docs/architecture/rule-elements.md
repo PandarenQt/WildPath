@@ -2361,7 +2361,8 @@ is `repeatSave`. shortcut: a death asks nothing that wards off an instant death;
   the Incapacitated of a failed save that has its creature "transported to a ... demiplane" (`sentToDemiplane`: Banishment, a
   gold dragon's Banish), with the same save outcome, duration and concentration. By hand ("banished:" notes): the kinds
   Banishment doesn't return after its full minute, and the space a gold dragon chooses for its creature's return.
-- **Surprised** (2024): its Initiative roll has Disadvantage (`initiative` RollMode). The GM marks it from the Token HUD;
+- **Surprised** (2024): its Initiative roll has Disadvantage (`initiative` RollMode). The GM marks it from the Token HUD,
+  or confirms who is as the fight begins (combat-timeline.md, "How a fight begins");
   once its Combatant's initiative is set, the active GM ends it. Live (14.369): a Surprised creature rolled `2d20kl`, and
   Surprised was gone after.
 - **Half, Three-Quarters and Total Cover**: its creature's cover wherever it stands, the better of this and the walls'

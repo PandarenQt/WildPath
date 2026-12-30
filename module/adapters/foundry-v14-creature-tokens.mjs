@@ -28,6 +28,10 @@ export function combatantOf(token, combat) {
         return null;
     return [...(combat?.combatants ?? [])].find(entry => (entry.tokenId === token.id) && (entry.sceneId === token.parent?.id)) ?? null;
 }
+/** Whether `token`'s creature is in `combat`: by this Token, or a linked one by any of its Tokens or none. */
+export function inFight(token, combat) {
+    return Boolean(combatantOf(token, combat)) || (token.actorLink === true) && [...(combat.combatants ?? [])].some(({ actorId }) => Boolean(actorId) && (actorId === token.actorId));
+}
 /** The combat holding `token`'s Combatant, a started one before one not begun yet (initiative comes first); or null. */
 export function combatOf(token, game = globalThis.game) {
     const holding = [...(game?.combats ?? [])].filter(combat => combatantOf(token, combat));

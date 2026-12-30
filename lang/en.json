@@ -36,6 +36,22 @@
         "Name": "Identical monsters share one Initiative roll",
         "Hint": "On: monsters of the same kind roll Initiative once and act on the same number; one that joins later takes it too. One with another bonus, Advantage or Disadvantage rolls apart, and a number you change by hand stays. Off: each monster rolls its own."
       },
+      "SuggestSurprise": {
+        "Name": "Suggest who is Surprised",
+        "Hint": "On: before Initiative is rolled, the GM is asked about the creatures that notice no enemy, and chooses which are Surprised. No question when every creature notices one. Off: mark creatures Surprised yourself."
+      },
+      "JoinFights": {
+        "Name": "Creatures drawn into a fight join it",
+        "Hint": "On: a creature outside the fight that attacks, damages or forces a save on someone in it, or takes that from them, joins it and rolls Initiative. Helped or healed creatures don't. Off: add creatures yourself."
+      },
+      "JoinAlliesRadius": {
+        "Name": "Allies who join along",
+        "Hint": "When a creature is drawn into a fight, those on its side within this many feet join too. 0: none."
+      },
+      "OfferFights": {
+        "Name": "Offer to start a fight",
+        "Hint": "On: when a creature takes a hostile Action against the other side and no fight runs on the scene, the GM is asked whether to start one, with whom, and who is Surprised. Off: start fights from the combat tracker."
+      },
       "OneSpellSlotPerTurn": {
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
@@ -3201,6 +3217,19 @@
       "Stale": "Something changed while this action was being set up. Try it again.",
       "Cancelled": "This action was cancelled."
     },
+    "FIGHT": {
+      "StartTitle": "Start a fight?",
+      "StartHint": "{name} took a hostile Action in {scene}. Those left ticked join the fight and roll Initiative. Close this window to start none.",
+      "StartConfirm": "Start the fight",
+      "Fighters": "In the fight",
+      "SurpriseTitle": "Who is surprised?",
+      "SurpriseHint": "These creatures notice no enemy as the fight begins. Those left ticked are Surprised.",
+      "SurpriseConfirm": "Continue",
+      "Surprised": "Surprised",
+      "Hidden": "{name} (hidden)",
+      "SurpriseFailed": "Wild Path: {name} couldn't be made Surprised. Set it from its Token.",
+      "WaitForGM": "Waiting for the GM before Initiative is rolled."
+    },
     "NOTICE": {
       "SceneUnlit": "Nothing lights this scene, so players without Darkvision see only their own space. For daylight, turn on Global Illumination in the scene's configuration, on the Visibility tab. If it is meant to be dark, leave it.",
       "SceneUnits": "Wild Path counts distances in feet, but this scene's grid is in \"{units}\". In the scene's grid settings, use ft: a 1.5 m square is 5 ft.",
@@ -3222,6 +3251,7 @@
         "RemoveSummonImport": "removing a summoned creature's world Actor",
         "RestoreSummonImport": "importing a restored summon's creature again",
         "Initiative": "an initiative trigger",
+        "JoinFight": "starting or joining a fight",
         "RefillTurn": "giving Actions and movement back",
         "Ammunition": "Ammunition",
         "Contagion": "Contagion",

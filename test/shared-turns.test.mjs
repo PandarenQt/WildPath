@@ -43,6 +43,16 @@ class FakeFoundryCombat {
     this.turn = combatTurn;
     this.setupTurns(); // `previous` stays as it is without turn events
   }
+  /** Combatant._preCreateOperation: the turn stays on its Combatant. */
+  async createEmbeddedDocuments(_type, data) {
+    await null; // the server
+    const running = this.combatant?.id;
+    const made = data.map(entry => ({...entry, id: entry.tokenId, initiative: null, flags: {wildpath: {}}, players: this.players?.[entry.tokenId] ?? []}));
+    for ( const combatant of made ) this.combatants.set(combatant.id, combatant);
+    this.turn = [...this.combatants.values()].sort(this._sortCombatants).findIndex(({id}) => id === running);
+    this.setupTurns();
+    return made;
+  }
   updateSource(changes) { Object.assign(this, changes); }
   async update(changes, options={}) {
     await this._preUpdate(changes, options, GM);
@@ -430,4 +440,48 @@ test("a fight begun again leaves nobody waiting", async t => {
   combat.round = 0;
   await combat._preUpdate({round: 1, turn: 0}, {}, null);
   assert.deepEqual([wildpath("a").turnHeld, wildpath("a").turnPlace], [0, null]);
+});
+
+test("a creature that joins a fight rolls once, hidden as its Token is, and the running turn stays; End Turn waits for its roll", async t => {
+  const {combat, scene, advance, order} = await fight(t, [["a", 20, ann], ["foe", 5, foe]], 1);
+  const token = (id, extra={}) => ({id, name: id, actorId: id, parent: scene, ...extra});
+  const rolled = [];
+  let roll;
+  const rolling = new Promise(resolve => { roll = resolve; });
+  combat.rollInitiative = async ids => {
+    rolled.push(...ids);
+    await rolling;
+    return combat.updateEmbeddedDocuments("Combatant", ids.map(_id => ({_id, initiative: 12})));
+  };
+  // Two Actions that end at once, both striking the wolf.
+  const joined = Promise.all([combat.join([token("wolf", {hidden: true})]), combat.join([token("wolf"), token("bear")])]);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([rolled, combat.combatants.get("wolf").hidden, combat.combatant.id], [["wolf", "bear"], true, "foe"]);
+  const advanced = advance();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(combat.combatant.id, "foe", "waits");
+  roll();
+  await joined;
+  assert.equal(await advanced, "a");
+  assert.deepEqual([order(), combat.round], ["a bear wolf foe", 2]);
+});
+
+test("a player who is connected rolls for their own creature that joins, on their client and only as a GM's client asks", async t => {
+  const {combat, scene} = await fight(t, [["a", 20, ann], ["foe", 5, foe]]);
+  WildPathCombat.registerRollQuery();
+  const handler = CONFIG.queries["wildpath.rollInitiative"];
+  const [here, asked] = [[], []];
+  combat.rollInitiative = async ids => { here.push(ids); };
+  const away = {id: "ann", active: false}, there = {id: "bo", active: true, query: async (name, data) => { asked.push([name, data]); }};
+  combat.players = {cat: [away], dog: [away, there]};
+  await combat.join(["cat", "dog", "wolf"].map(id => ({id, actorId: id, parent: scene})));
+  assert.deepEqual([here, asked], [[["cat", "wolf"]], [["wildpath.rollInitiative", {combatId: "fight", ids: ["dog"]}]]]);
+  there.query = async () => { throw new Error("gone"); };
+  combat.players.owl = [there];
+  await combat.join([{id: "owl", actorId: "owl", parent: scene}]);
+  here.length = 0;
+  await handler({combatId: "fight", ids: ["dog"]}, {user: {id: "ann", isGM: false}});
+  assert.deepEqual(here, []);
+  await handler({combatId: "fight", ids: ["dog"]}, {user: GM});
+  assert.deepEqual(here, [["dog"]]);
 });

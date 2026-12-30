@@ -441,15 +441,18 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     }
   }
 
+  /** The rider a mount follows in the turn order: the one controlling it, or null. */
+  const riderControlling = (mount: MountToken) => ridersOf(mount).find(each => controlledBy(mount, each)) ?? null;
+
   /** A place in the turn order set or changed: a controlled mount's follows its rider's (one rider's: two would move it without end). */
   async function onInitiative(combatant: MountCombatant) {
     const token = combatant.token;
     if ( !isActiveGM() || !token ) return;
     for ( const mount of [mountOf(token), token] ) {
-      const rider = mount && ridersOf(mount).find(each => controlledBy(mount, each));
+      const rider = mount && riderControlling(mount);
       if ( rider ) await keepOrder(mount, rider);
     }
   }
 
-  return {afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onSceneCreated, onSceneDeleted, onEffectCreated, onEffectDeleted, onInitiative};
+  return {afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onSceneCreated, onSceneDeleted, onEffectCreated, onEffectDeleted, onInitiative, riderControlling};
 }

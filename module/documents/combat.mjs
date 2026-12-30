@@ -1,6 +1,6 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
-import {turnPlace} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {inFight, turnPlace} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {goNext, leadOf, turnActors} from "../adapters/foundry-v14-turn-groups.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
@@ -13,12 +13,16 @@ import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit
 
 const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThis.Combat;
 
+const ROLL_QUERY = "wildpath.rollInitiative";
 const TURN_WORK_QUERY = "wildpath.turnWork";
 const GO_NEXT_QUERY = "wildpath.goNext";
 /** How long the last turn's work may run before whoever passes the turn is told it waits for it. */
 const TURN_WORK_NOTICE_MS = 1000;
 /** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
 const TURN_WORK_TIMEOUT_MS = 60_000;
+
+/** Who is Surprised is settled before the first roll of a fight (adapters/foundry-v14-fights.mts). */
+const beforeInitiative = combat => globalThis.game?.wildpath?.fights?.beforeInitiative?.(combat);
 
 const sharedTurns = () => globalThis.game?.settings?.get?.("wildpath", "sharedTurns") === true;
 
@@ -117,6 +121,41 @@ export default class WildPathCombat extends FoundryCombatDocument {
       .catch(error => console.warn("Wild Path | A change of the turn order failed", error));
     this.#turnWork = Promise.allSettled([this.#turnWork, begun]);
     return written;
+  }
+
+  /**
+   * `tokens` join this fight, each with an Initiative roll, on the active GM's client; one in it already is left alone. The
+   * running turn stays where it is (V14 keeps it on its Combatant), and an advance waits for this, as Foundry writes the turn's
+   * place with it (`#turnSettled`).
+   */
+  async join(tokens) {
+    const placed = this.#ordered.then(() => {
+      const entering = tokens.filter(token => !inFight(token, this));
+      return entering.length ? this.createEmbeddedDocuments("Combatant", entering.map(({id, parent, actorId, hidden}) =>
+        ({tokenId: id, sceneId: parent.id, actorId, hidden}))) : [];
+    });
+    this.#ordered = placed.catch(() => {});
+    const rolled = placed.then(combatants => this.#rollFor(combatants));
+    this.#turnWork = Promise.allSettled([this.#turnWork, rolled]);
+    return rolled;
+  }
+
+  /** Rolls each one's Initiative where it is rolled as a rule: a connected player's on their client, the rest here. */
+  async #rollFor(combatants) {
+    const rollers = Map.groupBy([...combatants].filter(({initiative}) => !Number.isFinite(initiative)), combatant => combatant.players?.find(user => user.active) ?? null);
+    await Promise.all([...rollers].map(([user, theirs]) => {
+      const ids = theirs.map(({id}) => id);
+      // One whose player has gone or takes longer stays without Initiative, to roll from the tracker.
+      return user ? user.query(ROLL_QUERY, {combatId: this.id, ids}, {timeout: TURN_WORK_TIMEOUT_MS}).catch(() => false) : this.rollInitiative(ids);
+    }));
+  }
+
+  /** Lets the active GM's client have a player roll for their own creatures (`#rollFor`). */
+  static registerRollQuery() {
+    CONFIG.queries[ROLL_QUERY] = async ({combatId, ids}={}, {user}={}) => {
+      if ( user?.isGM ) await game.combats.get(combatId)?.rollInitiative(ids);
+      return true;
+    };
   }
 
   /** The running turn's start where Foundry runs none, as it runs one only when it advances the turn itself. */
@@ -230,6 +269,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
       // A physical roll closed leaves some without: not started, and Start asks again.
       if ( !["roll", "start"].includes(answer) || ((answer === "roll") && missing().length) || this.started ) return this;
     }
+    // Initiative set by hand was never rolled here, and a 2014 creature is Surprised whatever it is.
+    if ( askInitiative ) await beforeInitiative(this);
+    if ( this.started ) return this;
     return super.startCombat();
   }
 
@@ -569,6 +611,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
     // Each Combatant's d20 as rolled, for `initiative.rolled`: told with the write, not stored.
     const naturals = {};
     const requested = new Set(typeof ids === "string" ? [ids] : ids);
+    if ( requested.size ) await beforeInitiative(this);
     const shares = globalThis.game?.settings?.get?.("wildpath", "sharedInitiative") !== false;
     const likeness = new Map(shares ? [...this.combatants.values()].filter(entry => entry.isOwner)
       .map(entry => [entry, entry.initiativeLikeness(formula)]) : []);

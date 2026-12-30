@@ -432,6 +432,21 @@ test("Identical monsters share one initiative roll, prompt and card; others roll
   assert.deepEqual(off.order(), {g1: 13, g2: 4, g3: 5}, "the setting off: each its own");
 });
 
+test("Who is Surprised is settled before a roll looks at its creature", async () => {
+  const {combat, game, asked} = goblins({roster: [{id: "g1"}, {id: "g2"}]});
+  const waited = [];
+  game.wildpath.fights = {beforeInitiative: async fight => {
+    waited.push(fight);
+    combat.combatants.get("g1").actor.getRollModes = () => [{mode: "disadvantage"}];
+  }};
+  await combat.rollInitiative(["g1", "g2"]);
+  assert.deepEqual([waited, asked.map(({rollMode}) => rollMode)], [[combat], ["disadvantage", "normal"]], "one Surprised rolls apart from its kind");
+  await combat.rollInitiative([]);
+  const alone = Object.assign(combat.combatants.get("g2"), {parent: combat, update: async () => {}});
+  await alone.rollInitiative();
+  assert.equal(waited.length, 2, "not for nobody, and for one Combatant rolled by itself");
+});
+
 test("Shared initiative: one roll, a late joiner, a reroll, a number set by hand and a closed prompt", async () => {
   const physical = (typed, roster) => goblins({policy: "physical", typed: typed.map(natural => natural ? {natural} : {ok: false, status: "cancelled"}), roster});
   const one = physical([10], [{id: "g1"}, {id: "g2"}]);

@@ -69,6 +69,46 @@ which is told and not run. A fight in which no turn was ever recorded is left al
 roll the missing ones and start, start anyway, or cancel. One rolled later sorts before the creature already acting and loses its
 first turn. `startCombat({askInitiative: false})` does not ask (Quench, macros).
 
+**How a fight begins (2026-12-30).** `foundry-v14-fights.mts`, after Baldur's Gate 3. The active GM's client judges and writes;
+with no GM connected nothing happens.
+- **Surprise** (`suggestSurprise`, on). `Combat#rollInitiative` (Foundry sends every roll of the tracker and `Actor#rollInitiative`
+  through it), `Combatant#rollInitiative` and `Combat#startCombat` wait for `fights.beforeInitiative` before anything is
+  rolled or read of the creature, as Surprised changes the roll and who shares it. Another client asks the active GM's
+  (`wildpath.surprise`, at most 60 seconds) and is told only that it waits, as the reason could tell of a hidden creature.
+  - `suggestedSurprised` lists each combatant on a side (`sideOf`, as a place's rules, and a secret Token with the hostile ones, as `tokensHostile`) that notices no combatant of the other
+    side: it sees it (`tokenSees`: Invisible, light, fog, planes, walls), is not Unconscious, and the GM hasn't hidden the other. One of
+    no side, an object, a vehicle, a dead creature or one immune to Surprised is never listed; nor is anyone when a hostile combatant has no Token to judge by.
+  - 2024: only those without Initiative, judged again when the window is answered. 2014: all of them.
+  - `flags.wildpath.surpriseAsked` on the Combat (optional) keeps it to one window; a combatant Surprised already means the GM has judged it.
+    `startCombat({askInitiative: false})` does not ask.
+  - shortcut: a creature added to the fight after that window is not judged; the GM marks it by hand.
+
+**Creatures drawn into a fight (2026-12-30).** `joinFights` (on). When an Action or a reaction completes, `fights.afterResolution` on the
+active GM's client adds its user and those it was hostile to to the started fight that any of them is in.
+- `hostileTargets` reads the completed state: each creature attacked (a miss too), forced to save or damaged, and one of the other
+  side given an effect by an Action that does not heal. An Action that is `sourceless` (a fall, the GM's own damage) draws nobody in, nor one a lasting area ran that lies in wait or for good
+  (`metadata.laid`, `isLaid`: a trap, a glyph, a mold). A contest alone is not hostile.
+- `entering` leaves out one already in the fight (`inFight`: a linked creature by any Token), in any other Combat, begun or not, an object,
+  a vehicle, a dead creature and one whose controller fights. One that acts on another's turn stands for that one (`standsFor`): a controlled mount
+  for its rider, whose place it follows as ever, and a summon with no turn of its own (`summonInitiative`) for its summoner on the Scene. So whoever strikes
+  a familiar of someone in the fight, or is struck by it, joins (`takesPart`). A creature with several linked Tokens joins once.
+- Taking the Action back leaves whoever joined in the fight. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
+- `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
+  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here. V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
+  An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
+
+**A fight offered (2026-12-30).** `offerFights` (on). Two steps of a completed Action or reaction, on the active GM's client:
+- `fights.prepare`, the first step, judges who would fight and who is Surprised, before what ends with the Action (Invisible, a life) has
+  ended. It gives null without a creature of the other side among `hostileTargets`, with a started Combat on the Scene, or with the user or a
+  target in any Combat (the GM is setting it up). Listed are these and each creature of either side that notices one of them or is within 30
+  feet, by the same rules as `entering`.
+- `fights.afterResolution` asks once those the Action killed are dead: no window unless living creatures of both sides are left. One window
+  a Scene at a time; an Action that completes meanwhile is not added to it, and its creatures join with their next hostile Action. The Action's completion does not wait.
+- Confirmed, it uses a Combat begun meanwhile (only `join`), else one not begun that holds someone chosen or nobody, else a new one. Surprised is
+  given before `join` rolls, `surpriseAsked` is set so nothing asks again, and `startCombat` follows (it asks only if someone still lacks Initiative).
+- The Action's user is never listed as Surprised.
+- Declined, the Scene is quiet for 600 seconds of world time, until a Scene is activated, or until a hostile Action finds a started fight there. This is kept in the GM client's memory, so a reload clears it.
+
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait
