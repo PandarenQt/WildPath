@@ -68,3 +68,23 @@ test("a floor between an aura's bearer and a creature stops it (Q168); a hole ov
   assert.deepEqual([reached([]), reached([{elevation: 10}]), reached([{elevation: 10, hole: () => true}]), reached([{elevation: 10}], 0)],
     [true, false, true, true]);
 });
+
+test("a creature with Tokens on two Scenes bears and feels auras only on the one it is on: its fight's, else the active one", t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  const aura = {id: "protection", radius: 10, affects: "allies", ruleElements: [{type: "FlatModifier"}]};
+  const scenes = ["cave", "town"].map(id => Object.assign(world(v14SquareGrid(), [["paladin", 0, 0, {auras: [aura]}], [`${id}-ally`, 1, 0], ["bard", (id === "cave") ? 1 : 9, 0]]), {id}));
+  const [cave, town] = scenes;
+  // The paladin and the bard are one linked Actor each; every other creature is on one Scene.
+  for ( const id of ["paladin", "bard"] ) {
+    town[id].actor = cave[id].actor;
+    cave[id].actor.getDependentTokens = () => [cave[id], town[id]];
+  }
+  const {ownersFor} = createFoundryAuras();
+  const reached = () => { invalidateRules(); return [cave["cave-ally"], town["town-ally"], cave.bard, cave.paladin].map(({actor}) => ownersFor(actor).length); };
+  globalThis.game = {combats: []};
+  town.active = true;
+  assert.deepEqual(reached(), [0, 1, 0, 1], "both are in town, the bard far off, though their Tokens in the cave stand together");
+  globalThis.game = {combats: [{started: true, combatants: ["paladin", "bard"].map(tokenId => ({tokenId, sceneId: "cave"}))}]};
+  assert.deepEqual(reached(), [1, 0, 1, 1], "they fight in the cave, whichever Scene is active");
+});

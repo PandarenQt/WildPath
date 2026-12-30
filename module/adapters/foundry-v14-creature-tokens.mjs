@@ -141,6 +141,11 @@ export function creatureToken(actor, game = globalThis.game) {
     const tokens = creatureTokens(actor);
     return tokens.find(token => combatOf(token, game)?.started) ?? tokens.find(token => token.parent?.active) ?? tokens[0] ?? null;
 }
+/** Whether `token`'s creature is where that Token stands: one with Tokens on several Scenes is on creatureToken's alone. */
+export function isWhereItIs(token) {
+    const actor = token.actor;
+    return creatureTokens(actor).every(other => other.parent === token.parent) || (creatureToken(actor)?.parent === token.parent);
+}
 /** Where a lasting thing begins now in `combat`: its round, its turn and whose turn it is; null outside combat. */
 export function combatStart(combat) {
     if (!combat)

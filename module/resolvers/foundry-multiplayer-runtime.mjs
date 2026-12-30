@@ -5197,8 +5197,14 @@ function followPlaceRules(game) {
   // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
   follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
     ? creaturesOf(region.parent?.tokens) : []));
-  follow(["updateScene", "deleteScene"], scene => creaturesOf(scene.tokens));
-  follow(["createCombat", "updateCombat", "deleteCombat"], combat => collectionContents(combat.combatants).map(combatant => combatant.actor));
+  // Another Scene activated or a fight begun or ended tells which Scene a creature with Tokens on several is on (isWhereItIs).
+  follow(["updateScene", "deleteScene"], (scene, changed) => besideAuras((changed?.active === undefined) ? [] : collectionContents(game.scenes), creaturesOf(scene.tokens)));
+  const fighting = (combat, around) => {
+    const actors = collectionContents(combat.combatants).map(combatant => combatant.actor);
+    return besideAuras(around ? actors.flatMap(actor => tokensOf(actor, game).map(token => token.parent)) : [], actors);
+  };
+  follow(["createCombat", "updateCombat"], (combat, changed) => fighting(combat, changed?.round !== undefined));
+  follow(["deleteCombat"], combat => fighting(combat, true));
   follow(["createCombatant", "deleteCombatant"], combatant => [combatant.actor]);
   // The world's Actors were prepared before its Scenes were there.
   refreshPlaceRules([...collectionContents(game.actors), ...collectionContents(game.scenes).flatMap(scene => creaturesOf(scene.tokens))], {game});

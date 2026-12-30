@@ -175,6 +175,12 @@ export function creatureToken<T extends PlacedToken>(actor: Creature<T> | null |
   return tokens.find(token => combatOf(token, game)?.started) ?? tokens.find(token => token.parent?.active) ?? tokens[0] ?? null;
 }
 
+/** Whether `token`'s creature is where that Token stands: one with Tokens on several Scenes is on creatureToken's alone. */
+export function isWhereItIs(token: PlacedToken & {actor?: unknown}): boolean {
+  const actor = token.actor as Creature<PlacedToken> | null | undefined;
+  return creatureTokens(actor).every(other => other.parent === token.parent) || (creatureToken(actor)?.parent === token.parent);
+}
+
 /** When a lasting thing began (a summon, an area): its combat, round and turn, and the Combatant whose turn it was. */
 export interface CombatStart {combatId: string; round: number; turn: number | null; combatantId?: string}
 interface TurnCombat {id: string; round: number; turn: number | null; combatant?: {id?: string} | null; turns?: Array<{id?: string}> | null}
