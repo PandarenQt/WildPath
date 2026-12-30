@@ -262,11 +262,11 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   assert.deepEqual(groups.map(group => [group.id, group.actions.map(action => action.id)]),
     [["spell-0", ["bolt"]], ["spell-3", ["fireball"]], ["items", ["wand-fireball"]]]);
   assert.equal(groups[0].label, "WILDPATH.ACTIONBAR.Group.SpellsCantrips");
-  assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId]), [[3, "spell-slot"], [5, "spell-slot"]],
-    "a spent 4th-level slot has no button");
+  assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId, slot.reason]), [[3, "spell-slot", undefined],
+    [4, "spell-slot", {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "4th-level slot"}], [5, "spell-slot", undefined]], "a spent 4th-level slot says so");
   // What the bar marks: the Action and the cheapest slot for the spell's own button, each slot's own for its button.
   assert.deepEqual([groups[0].actions[0].spends, groups[1].actions[0].spends, groups[1].actions[0].slots.map(slot => slot.spends)],
-    ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "economy.action spell-slot.5"]]);
+    ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "", "economy.action spell-slot.5"]]);
   assert.equal(groups[0].actions[0].slots, undefined, "a cantrip spends no slot");
   // A free cast at its level (Spell Mastery's metadata.freeCastLevel) carries its label's data for the tooltip.
   const slot = fireball.system.definition.configuration[0];
@@ -280,6 +280,33 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   const barred = actionBarContext({actor}).groups.flatMap(group => group.actions);
   assert.deepEqual(barred.filter(action => action.id !== "bolt").map(action => [action.id, action.enabled, action.slots]),
     [["fireball", false, undefined], ["wand-fireball", false, undefined]]);
+});
+
+test("a slot too low for what its spell summons is told apart from one that is spent; neither is offered", async () => {
+  const {discoverActionConfigurationChoices} = await import("../module/helpers/action-configuration.mjs");
+  const actorSystem = {...creature().system, pools: [[2, 1], [3, 0], [4, 1], [5, 0]].map(([slot, value]) => ({id: `spell-slot.${slot}`, value, max: (slot === 5) ? 0 : 1}))};
+  const [{options, payment}] = discoverActionConfigurationChoices({definition: srdItem("find-steed-summon-flying-steed").system.definition, actorSystem})
+    .requests.filter(request => request.type === "resource");
+  const slots = entries => entries.map(({resources, metadata, failure}) => [resources[0].resourceId, metadata.castingLevel, failure?.code]);
+  assert.deepEqual([slots(options), slots(payment.unpayable)], [[["spell-slot.4", 4, undefined]],
+    [["spell-slot.2", 2, "SUMMONS_NOTHING"], ["spell-slot.3", 3, "INSUFFICIENT_RESOURCE"]]], "nor a level it has no slots of");
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /\{\{#if slot\.reason\}\}aria-disabled="true"/u);
+  assert.match(template, /localize slot\.reason\.key name=slot\.reason\.name/u);
+});
+
+test("clicking a greyed slot shows why and casts nothing", async t => {
+  barGlobals(t, {});
+  const opened = [], used = [];
+  globalThis.game = {tooltip: {activate: element => opened.push(element)}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?slots");
+  const bar = new WildPathActionBar();
+  bar.actor = {uuid: "Actor.hero", items: {get: () => ({use: async options => used.push(options)})}};
+  const slot = disabled => ({dataset: {itemId: "a", choiceId: "spell-slot", optionId: "o"}, getAttribute: () => disabled});
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.useSlot.call(bar, {}, slot("true"));
+  assert.deepEqual([opened.length, used.length], [1, 0]);
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.useSlot.call(bar, {}, slot(null));
+  assert.deepEqual([opened.length, used.length], [1, 1]);
 });
 
 test("a Ritual's slot button is named as one, unless its creature casts it free anyway (Spell Mastery)", async () => {

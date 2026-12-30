@@ -11,6 +11,7 @@
 - A creature that joins the turn order ahead of the current turn counts as not having acted yet, for features that ask for that.
 - When something stops a creature from acting or moving, the action bar names it: "Action blocked: Stunned" on the counter and on each Action it blocks, not "No Action left".
 - An Action that costs more than you have left says so ("Ki: needs 3, 1 left"), not that none is left.
+- A spell's slot buttons keep their place: a level you can't use now is greyed out and says why, instead of disappearing.
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.

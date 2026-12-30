@@ -199,6 +199,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   #describe(from: Element) {
     const button = from.closest<HTMLElement>(".bar-action, .bar-slot");
     if ( !button || button.dataset.described ) return;
+    // A slot that can't be used now says why, not what the spell would do with it.
+    if ( button.dataset.choiceId && (button.getAttribute("aria-disabled") === "true") ) return;
     button.dataset.described = "true";
     const actor = this.shownActor;
     const id = button.dataset.itemId ?? "";
@@ -329,6 +331,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
 
   /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
   static async #onUseSlot(this: WildPathActionBar, event: Event, target: HTMLElement) {
+    if ( target.getAttribute("aria-disabled") === "true" ) return void globals.game.tooltip?.activate(target);
     const {itemId, choiceId, optionId} = target.dataset;
     if ( !itemId || !choiceId || !optionId ) return;
     const actor = this.shownActor;

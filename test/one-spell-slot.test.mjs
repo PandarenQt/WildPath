@@ -56,6 +56,8 @@ test("a cast without a slot is still offered, and only that, by the bar and the 
   const options = () => discoverActionConfigurationChoices({definition: smite.system.definition, actorSystem: foundryActorSystemSnapshot(actor)})
     .requests[0].options.flatMap(option => option.resources.map(resource => resource.resourceId));
   assert.deepEqual(options(), ["paladins-smite"]);
+  assert.deepEqual(entry.slots.map(slot => [slot.level, slot.spends, slot.reason?.key]).filter(([,, reason]) => reason),
+    [1, 2].map(level => [level, "", "WILDPATH.ACTIONBAR.Reason.SlotThisTurn"]), "its slots are shown, with why they can't pay");
   actor.flags.wildpath.onceUsed = {};
   assert.deepEqual(options().sort(), ["paladins-smite", "spell-slot.1", "spell-slot.2"], "nothing cast yet this turn");
 });

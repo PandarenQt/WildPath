@@ -398,7 +398,8 @@ Tactile and confident: a control you press.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
   rows rather than spreading under the sidebar.
 - A toggle for the creature itself (Knock out) follows the turn's counters, tinted Lantern Gold while pressed.
-- Spell slot buttons sit beside a spell, and odds chips are small dark badges.
+- Spell slot buttons sit beside a spell; a level that can't be used now is dashed and at 45% opacity, and its tooltip says why.
+- Odds chips are small dark badges.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.
 
 ### Combat Carousel (signature)

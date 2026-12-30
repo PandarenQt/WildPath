@@ -66,10 +66,10 @@ function spellLevel(definition) {
 }
 const resourceIds = (payment) => (payment?.resources ?? []).flatMap(resource => resource.resourceId ?? []);
 /**
- * The slots a spell can be cast with now. `slots`, when the slot is its only choice: a button for each, by level, with
- * what it spends beside `cost`. `cheapest`: what the first of them spends.
+ * The slots a spell is cast with. `slots`, when the slot is its only choice: a button for each its creature has, by level,
+ * with what it spends beside `cost`; one it can't pay with now says why (`unpaid`). `cheapest`: what the first of them spends.
  */
-function slotChoices(item, actor, cost) {
+function slotChoices(item, actor, cost, unpaid) {
     const actorSystem = actor.system;
     const definition = definitionOf(item, { actorSystem }).definition;
     const discovery = definition ? discover({ definition, actorSystem, resources: economyResourcesFromActorResources(actorSystem ?? {}, slotTurnOf(actor)) }) : null;
@@ -77,11 +77,16 @@ function slotChoices(item, actor, cost) {
     const request = requests.find(entry => (entry.type === "resource") && entry.options?.length);
     if (!request)
         return { slots: null, cheapest: [] };
-    return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null : request.options.map(option => ({ choiceId: request.id,
-            optionId: option.paymentOptionId ?? option.id, level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
-            // Its button's text in place of its level (a Ritual).
-            ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
-            labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ") })) };
+    const button = (option) => ({ choiceId: request.id, optionId: option.paymentOptionId ?? option.id,
+        level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+        // Its button's text in place of its level (a Ritual).
+        ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
+        labelData: option.labelData });
+    const usable = request.options.map(option => ({ ...button(option), spends: [...cost, ...resourceIds(option)].join(" ") }));
+    const spent = (request.payment?.unpayable ?? []).filter(option => resourceIds(option).some(id => id.startsWith("spell-slot.")))
+        .map(option => ({ ...button(option), spends: "", reason: unpaid([option.failure]) ?? { key: "WILDPATH.ACTIONBAR.Unavailable", name: "" } }));
+    return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null
+            : spent.length ? [...usable, ...spent].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) : usable };
 }
 const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -286,7 +291,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const enabled = action.enabled && ready(action);
         const cost = enabled ? spendsOf(action) : [];
         // A spell with a slot to choose, while usable.
-        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost) : null;
+        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost, unpaid) : null;
         return { id: action.id, label: action.label,
             img: action.img ?? "icons/svg/sword.svg", enabled,
             disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
@@ -295,7 +300,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             odds: oddsView(odds[action.id ?? ""] ?? []),
             // What it spends, its cheapest slot included: resource ids, joined by spaces.
             spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
-            // A spell whose only choice is its slot: one button per slot level it can use now.
+            // A spell whose only choice is its slot: one button per slot level its creature has.
             ...(slot ? { slots: slot.slots } : {}),
             // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
             ...(((action.group === "reaction") || (items.get(action.id ?? "")?.flags?.wildpath?.turnEndOffer === true))

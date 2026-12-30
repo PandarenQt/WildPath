@@ -71,8 +71,9 @@ Live: Player1's bar showed Prone's summary on hover, and the common actions as a
   Contingency's stored spell's), else Cantrips: `spellLevelOf`, the level its scroll casts at too. A magic item's
   Actions (`flags.wildpath.grantedBy`) go in Items.
   Reactions stay together, with their Always, Ask or Never settings.
-- **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level it can use now
-  (a spent level has none). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
+- **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level its creature has;
+  one that can't pay now is greyed, with the engine's reason (2026-12-30: the resource request's `payment.unpayable`, each a
+  payment option with its `failure`; never among its `options`, so nothing offers it). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
   the authority checks like any choice. The spell's own button still opens the dialog.
 
 Live (two browsers): Player1's bar showed Cantrips, 1st level and 3rd level groups, Fireball with a "3" button.

@@ -37,7 +37,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - Dragging, holding the button down or holding a key does not attack.
 - It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 
-- **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly.
+- **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly. A level you can't use now is greyed out: hover it to see why.
 - **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose **Ritual**. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.

@@ -80,9 +80,10 @@ const GROUP_LABELS: Record<string, string> = {
 /** After the Actions by cost: spells by level, then magic items' Actions (Baldur's Gate 3's bar). */
 export const EXTRA_GROUPS: readonly string[] = [...Array.from({length: 10}, (_, level) => `spell-${level}`), "items"];
 const definitionOf = actionDefinitionFromAction as (item: unknown, options: Data) => {ok: boolean; definition?: Data | null};
-const discover = discoverActionConfigurationChoices as (options: Data) => {ok: boolean; requests?: Array<{id: string; type: string;
-  options?: Array<{id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number; slotLevel?: number; freeCastAs?: {name?: string}};
-    resources?: Array<{resourceId?: string}>}>}>};
+interface PaymentOption {id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number; slotLevel?: number; freeCastAs?: {name?: string}};
+  resources?: Array<{resourceId?: string}>}
+const discover = discoverActionConfigurationChoices as (options: Data) => {ok: boolean; requests?: Array<{id: string; type: string; options?: PaymentOption[];
+  payment?: {unpayable?: Array<PaymentOption & {failure: Failure}>}}>};
 
 /**
  * The group an Action is listed in, on the bar and the sheet: spells by level and magic items' Actions together (Baldur's
@@ -108,21 +109,26 @@ const resourceIds = (payment: {resources?: Array<{resourceId?: string}>} | null 
   (payment?.resources ?? []).flatMap(resource => resource.resourceId ?? []);
 
 /**
- * The slots a spell can be cast with now. `slots`, when the slot is its only choice: a button for each, by level, with
- * what it spends beside `cost`. `cheapest`: what the first of them spends.
+ * The slots a spell is cast with. `slots`, when the slot is its only choice: a button for each its creature has, by level,
+ * with what it spends beside `cost`; one it can't pay with now says why (`unpaid`). `cheapest`: what the first of them spends.
  */
-function slotChoices(item: unknown, actor: BarActor, cost: readonly string[]) {
+function slotChoices(item: unknown, actor: BarActor, cost: readonly string[], unpaid: (failures: readonly Failure[]) => Reason | null) {
   const actorSystem = actor.system;
   const definition = definitionOf(item, {actorSystem}).definition;
   const discovery = definition ? discover({definition, actorSystem, resources: economyResourcesFromActorResources(actorSystem ?? {}, slotTurnOf(actor))}) : null;
   const requests = discovery?.ok ? discovery.requests ?? [] : [];
   const request = requests.find(entry => (entry.type === "resource") && entry.options?.length);
   if ( !request ) return {slots: null, cheapest: []};
-  return {cheapest: resourceIds(request.options![0]), slots: (requests.length > 1) ? null : request.options!.map(option => ({choiceId: request.id,
-    optionId: option.paymentOptionId ?? option.id, level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+  const button = (option: PaymentOption) => ({choiceId: request.id, optionId: option.paymentOptionId ?? option.id,
+    level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
     // Its button's text in place of its level (a Ritual).
     ...(option.metadata?.freeCastAs?.name ? {name: option.metadata.freeCastAs.name} : {}),
-    labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ")}))};
+    labelData: option.labelData});
+  const usable = request.options!.map(option => ({...button(option), spends: [...cost, ...resourceIds(option)].join(" ")}));
+  const spent = (request.payment?.unpayable ?? []).filter(option => resourceIds(option).some(id => id.startsWith("spell-slot.")))
+    .map(option => ({...button(option), spends: "", reason: unpaid([option.failure]) ?? {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""}}));
+  return {cheapest: resourceIds(request.options![0]), slots: (requests.length > 1) ? null
+    : spent.length ? [...usable, ...spent].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) : usable};
 }
 
 const signed = (value: number) => (value < 0 ? `${value}` : `+${value}`);
@@ -330,7 +336,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     const enabled = action.enabled && ready(action);
     const cost = enabled ? spendsOf(action) : [];
     // A spell with a slot to choose, while usable.
-    const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost) : null;
+    const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost, unpaid) : null;
     return {id: action.id, label: action.label,
     img: action.img ?? "icons/svg/sword.svg", enabled,
     disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
@@ -339,7 +345,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     odds: oddsView(odds[action.id ?? ""] ?? []),
     // What it spends, its cheapest slot included: resource ids, joined by spaces.
     spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
-    // A spell whose only choice is its slot: one button per slot level it can use now.
+    // A spell whose only choice is its slot: one button per slot level its creature has.
     ...(slot ? {slots: slot.slots} : {}),
     // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
     ...(((action.group === "reaction") || ((items.get(action.id ?? "")?.flags?.wildpath as Data | undefined)?.turnEndOffer === true))
