@@ -5249,7 +5249,8 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
     target: hit?.target ?? firstRollTarget(input),
     chooser: values.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: values.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: kind, componentId: component.id ?? null}
+    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: kind, componentId: component.id ?? null,
+      ...((modifier && values.breakdown && (index === modifierComponentIndex(values))) ? {breakdown: values.breakdown} : {})}
   });
 }
 

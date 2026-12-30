@@ -332,6 +332,11 @@ total it took the place of with what caused it (`was`). `replacedD20` (`helpers/
 earlier d20, and `foldReplaced` leaves its own row off a card only where the same readers see both; a hidden first roll
 leaves no trace. A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
 than GMs read has the rows only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
+Damage and healing dice are told as they counted (`damageDetails`): each face with what it counts as (a minimum, a die
+rolled again, one made its highest), the ones left out, dice taken at their highest unrolled, and the half a creature that
+saved takes. Damage whose dice changed after its roll is shown at the total it counts at, as a floored d20 is, and the
+separate roll of the new dice is left off. Resistance, Immunity and a failure halved by the creature's own Evasion are never told. The parts
+of its modifier are its attack's `damageStatistic` (`actionCombatStatistics`).
 Messages from before have no details and look as they did.
 
 ## Future Compatibility

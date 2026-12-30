@@ -1737,7 +1737,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())
       },
-      ...(statistics.damage ? {damage: statistics.damage} : {}),
+      ...(statistics.damage ? {damage: {...statistics.damage, ...damageRecord(actor, sourceToken, statistics.damageStatistic)}} : {}),
       ...((healingStatistic || Object.keys(maximumByTarget).length) ? {healing: {...healingStatistic,
         ...(Object.keys(maximumByTarget).length ? {maximumByTarget} : {})}} : {}),
       ...((statistics.attack || attackRollMode) ? {attack: {...(statistics.attack ?? {}),
@@ -3493,6 +3493,11 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   // Its rules see all its damage rules do (attackTags: a spell attack, its weapon and the weapon's kind).
   const context = {...seenOf(target), tags: attackTags(actor, definition, {item: action, ability}).tags};
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
+}
+
+/** `{breakdown}`: where a creature's damage modifier comes from (rollRecord), its `damageStatistic`'s (actionCombatStatistics). */
+export function damageRecord(actor, token, statistic) {
+  return statistic ? {breakdown: rollRecord({roller: actor, token, parts: nameOf => statisticParts(statistic, statistic.ability ?? null, nameOf)})} : {};
 }
 
 /** Where an attack roll's number comes from (rollRecord), a declared one's or a reaction's, on `target` with its `sources`. */

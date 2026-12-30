@@ -16,7 +16,7 @@ import {zeroHpAgainst} from "./foundry-v14-zero-hp.mjs";
 import {combineRollModes} from "../helpers/rolls.mjs";
 import {hostileTurns, tokensHostile} from "./foundry-v14-hostility.mjs";
 import {type ActsFrom, type OriginToken, actingOrigins, actingSight, standingFrom} from "./foundry-v14-acting-origin.mjs";
-import {addConcentrationHolders, attackFacts, attackRecord, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers,
+import {addConcentrationHolders, attackFacts, attackRecord, damageRecord, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers,
   withActorDefense} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
@@ -157,6 +157,7 @@ function reactionChildState({args, game, reactor, measured=reactor, target, targ
   // Its Modifiers only make up `modifierTotal`; the rest goes with it as on a declared attack (its critical range, its weapon
   // and working bindings, which its attack events carry).
   const {modifiers: _modifiers, ...attackStatistics} = (statistics.attack ?? {}) as Data;
+  const damageParts = (damageRecord as unknown as (a: unknown, t: unknown, s: unknown) => Data)(reactor.actor, reactor, (statistics as Data).damageStatistic);
   const ignored = (ignoredDefenses as unknown as (a: unknown, o: Data) => Data | null)(reactor.actor, {tags: attackDefinitionTags, attack: definition.attack, context,
     item: reactionItem});
   const targetSystem = foundryActorSystemSnapshot(actor);
@@ -226,7 +227,7 @@ function reactionChildState({args, game, reactor, measured=reactor, target, targ
     ...(ownRoll.check ? {check: ownRoll.check} : {}),
     // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.
     damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))
-      ? {...(statistics.damage ?? {}), critical: true} : statistics.damage,
+      ? {...(statistics.damage ?? {}), ...damageParts, critical: true} : statistics.damage && {...statistics.damage, ...damageParts},
     ...(statistics.healing ? {healing: statistics.healing} : {}),
     ...effectDcBonuses(reactor.actor, definition, reactionItem),
     selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,

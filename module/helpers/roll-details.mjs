@@ -15,8 +15,10 @@ export function requestBreakdown(request) {
 }
 const naturalMark = (natural, floor = 0) => ((natural === 20) || ((natural === 1) && (floor <= 1)) ? { natural } : {});
 /** What anyone who sees the roll sees of it anyway: its dice show its mode, its 1 or 20 and what it took the place of. */
-export function plainDetails({ mode, natural, was }) {
-    return (mode || natural || was) ? { ...(mode ? { mode } : {}), ...(natural ? { natural } : {}), ...(was ? { was } : {}) } : null;
+export function plainDetails({ d20: _d20, parts, reasons: _reasons, floor: _floor, toHit: _toHit, open: _open, total, dice, again, ...marks }) {
+    const changed = dice?.some(die => (die.counts !== undefined) || die.out);
+    const plain = { ...marks, ...(changed ? { dice } : {}), ...(again ? { again } : {}), ...((changed && (total !== undefined)) ? { total } : {}) };
+    return Object.keys(plain).length ? plain : null;
 }
 /** `details` once something set its d20 to `natural` (Portent, Stroke of Luck), for a new `total`. */
 export function replacedDetails(details, natural, total) {
@@ -51,19 +53,54 @@ export function rollDetails(request, result) {
 export function replacedTotalOf(message) {
     return message?.whisper?.length ? null : message?.flags?.wildpath?.rollDetails?.total ?? message?.rolls?.[0]?.total ?? null;
 }
+/**
+ * What a card may tell of a rolled damage or healing `request`: its dice as they counted (at least a minimum, rolled again,
+ * the lower of two rolls left out, at their highest) and where its modifier came from. `dealt`: what it came to for each
+ * creature. What Resistance or Immunity made of it is never told. Null for one with nothing to tell.
+ */
+export function damageDetails(request, result, dealt = []) {
+    const { rerolledFaces, empowered } = dealt[0]?.metadata ?? {};
+    let changed = 0;
+    const dice = (result?.dice ?? []).flatMap((die, term) => {
+        const minimum = Number(die.modifiers?.map(modifier => /^min(\d+)$/u.exec(modifier)?.[1]).find(Boolean)) || 0;
+        return (die.results ?? []).map((entry, index) => {
+            const rolled = Number(entry.result);
+            if ((entry.active === false) || entry.discarded)
+                return { rolled, out: true };
+            const floored = Math.max(rolled, minimum);
+            const counts = (term === 0) ? rerolledFaces?.[index] ?? floored : floored;
+            // The rolled total has its minimums in it already.
+            changed += counts - floored;
+            return { rolled, ...((counts === rolled) ? {} : { counts }) };
+        });
+    });
+    const known = requestBreakdown(request);
+    const half = dealt.map(({ metadata }) => metadata?.saveOutcomeDamagePolicy).find(policy => policy?.success && (policy.multiplier === 0.5))?.adjustedAmount;
+    const told = Boolean(known?.parts.length) || dice.some(die => die.out || (die.counts !== undefined));
+    const details = {
+        // Neither rolled nor typed: rollEachComponent leaves such dice no faces to show.
+        ...((!dice.length && dealt.length && (rerolledFaces === null) && (empowered == null)) ? { highest: true } : {}),
+        ...((half != null) ? { half } : {}), ...(changed ? { was: { total: result.total } } : {}),
+        ...(told ? { ...(dice.length ? { dice } : {}), total: (result?.total ?? 0) + changed } : {}), ...((empowered && rerolledFaces) ? { again: true } : {}),
+        ...(known?.parts.length ? { parts: known.parts } : {}), ...(known?.open ? { open: true } : {})
+    };
+    return Object.keys(details).some(key => key !== "open") ? details : null;
+}
 const MODE_KEYS = { advantage: "WILDPATH.CHAT.Breakdown.AdvantageFrom", disadvantage: "WILDPATH.CHAT.Breakdown.DisadvantageFrom",
     normal: "WILDPATH.CHAT.Breakdown.CancelledBy" };
 /** One reason in words: "Advantage: Prone". */
 export const rollReasonText = ({ mode, name }, { localize, format }) => format(MODE_KEYS[mode] ?? MODE_KEYS.normal, { name: localize(name) });
 /** What a roll was, in words with an icon: read without colour, and by a screen reader. */
-function marksHtml({ mode, natural, was, total }, shownTotal, { localize, format, escape }) {
+function marksHtml({ mode, natural, was, total, highest, half }, shownTotal, { localize, format, escape }) {
     const mark = (css, words, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
     const now = total ?? shownTotal;
     return [
         (mode === "advantage") ? mark("advantage", escape(localize("WILDPATH.INSPECTOR.Mode.advantage")), "fa-angles-up")
             : (mode === "disadvantage") ? mark("disadvantage", escape(localize("WILDPATH.INSPECTOR.Mode.disadvantage")), "fa-angles-down") : "",
         natural ? mark(`natural-${natural}`, escape(format("WILDPATH.CHAT.Breakdown.Natural", { natural: `${natural}` }))) : "",
-        was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${was.total}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", { total: `${now}` }))}`}${was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : ""
+        was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${was.total}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", { total: `${now}` }))}`}${was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : "",
+        highest ? mark("highest", escape(localize("WILDPATH.CHAT.Breakdown.Highest"))) : "",
+        (half === undefined) ? "" : mark("half", escape(format("WILDPATH.CHAT.Breakdown.Half", { total: `${half}` })))
     ].filter(Boolean).join(" ");
 }
 /**
@@ -73,14 +110,17 @@ function marksHtml({ mode, natural, was, total }, shownTotal, { localize, format
 export function rollDetailsHtml(details, words, shownTotal = null) {
     const { localize, format, escape } = words;
     const marks = details ? marksHtml(details, shownTotal, words) : "";
-    if (!details?.d20 || !details.parts)
+    if (!(details?.parts || details?.dice))
         return marks && `<p class="wildpath-roll-details">${marks}</p>`;
     const row = (name, value, css = "") => `<div${css ? ` class="${css}"` : ""}><dt>${escape(localize(name))}</dt><dd>${value}</dd></div>`;
-    const { natural, counted, dropped } = details.d20;
+    const die = (rolled, counts) => ((counts === undefined) ? `${rolled}`
+        : escape(format("WILDPATH.CHAT.Breakdown.CountsAs", { rolled: `${rolled}`, counted: `${counts}` })));
+    const left = (rolled) => `<span class="dropped">${escape(format("WILDPATH.CHAT.Breakdown.Dropped", { rolled: `${rolled}` }))}</span>`;
+    const { d20, dice } = details;
     const rows = [
-        row("WILDPATH.CHAT.Breakdown.Die", [(counted === undefined) ? `${natural}` : escape(format("WILDPATH.CHAT.Breakdown.CountsAs", { rolled: `${natural}`, counted: `${counted}` })),
-            (dropped === undefined) ? "" : `<span class="dropped">${escape(format("WILDPATH.CHAT.Breakdown.Dropped", { rolled: `${dropped}` }))}</span>`].filter(Boolean).join(" ")),
-        ...details.parts.map(part => row(part.name, `${escape(part.value)}${(part.rolled === undefined) ? "" : ` (${part.rolled})`}`)),
+        ...(d20 ? [row("WILDPATH.CHAT.Breakdown.Die", [die(d20.natural, d20.counted), ...((d20.dropped === undefined) ? [] : [left(d20.dropped)])].join(" "))] : []),
+        ...(dice ? [row("WILDPATH.CHAT.Breakdown.Dice", dice.map(({ rolled, counts, out }) => (out ? left(rolled) : die(rolled, counts))).join(", "))] : []),
+        ...(details.parts ?? []).map(part => row(part.name, `${escape(part.value)}${(part.rolled === undefined) ? "" : ` (${part.rolled})`}`)),
         ...(details.floor ? [row("WILDPATH.CHAT.Breakdown.Floor", `${details.floor}`)] : []),
         ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", `${details.total}`, "total")])
     ];

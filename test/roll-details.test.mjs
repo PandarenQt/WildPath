@@ -6,7 +6,7 @@ import {rollRecord} from "../module/adapters/foundry-v14-roll-breakdown.mjs";
 import {onRollCardRender} from "../module/adapters/foundry-v14-chat-card-interactions.mjs";
 import {statisticParts} from "../module/helpers/breakdowns.mjs";
 import {projectResolutionResultForCard, projectRollRequestForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
-import {requestBreakdown, rollDetails, rollDetailsHtml} from "../module/helpers/roll-details.mjs";
+import {damageDetails, requestBreakdown, rollDetails, rollDetailsHtml} from "../module/helpers/roll-details.mjs";
 import {createD20RollRequest, createRollResult} from "../module/helpers/rolls.mjs";
 
 const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
@@ -127,4 +127,35 @@ test("the roll prompt tells what the roll adds and the least and most it can com
   assert.match(content, /aria-describedby="wildpath-roll-about"/u);
   for ( const line of ["Might +3, Bless +1d4, Other rules +2", "Advantage: Prone", "Lowest total 7, highest 29"] ) assert.ok(content.includes(line), line);
   assert.doesNotMatch(content, /17/u);
+});
+
+test("damage dice are told as they counted: at least a minimum, one left out, one rolled again; a save's half; what was rolled stays readable", () => {
+  const die = (results, modifiers = []) => ({number: results.length, faces: 6, modifiers, results});
+  const active = result => ({result, active: true});
+  const request = {type: "damage", definition: {modifierTotal: 3}, metadata: {rollKind: "damage", breakdown: {parts: [{name: "Might", value: "+3"}], reasons: [], open: true}}};
+  const lines = (dice, total, dealt) => text(rollDetailsHtml(damageDetails(request, {total, dice}, dealt), words, total));
+  assert.deepEqual(lines([die([active(1), active(5)], ["min3"])], 11), ["Breakdown Dice 1 counts as 3, 5", "Might +3", "Total 11"]);
+  assert.deepEqual(lines([die([{result: 2, active: false}, active(6)])], 9)[0], "Breakdown Dice (dropped 2), 6");
+  const again = {metadata: {rollRequestId: "d", empowered: 1, rerolledFaces: [4, 5]}};
+  assert.deepEqual(lines([die([active(1), active(5)])], 9, [again]), ["Was 9, now 12 Breakdown Dice 1 counts as 4, 5", "Might +3", "Total 12"]);
+  const saved = {metadata: {saveOutcomeDamagePolicy: {success: true, multiplier: 0.5, adjustedAmount: 4}}};
+  assert.equal(lines([die([active(1), active(5)])], 9, [{metadata: {}}, saved])[0], "Halved on a save: 4 Breakdown Dice 1, 5");
+  assert.equal(damageDetails({type: "damage"}, {total: 4, dice: []}, [{metadata: {saveOutcomeDamagePolicy: {success: false, multiplier: 0.5, adjustedAmount: 2}}}]), null,
+    "a failure halved by its creature's own Evasion is not told");
+  assert.deepEqual(damageDetails({type: "damage"}, {total: 12, dice: []}, [{metadata: {rerolledFaces: null}}]), {highest: true});
+  assert.equal(damageDetails({type: "damage"}, {total: 4, dice: [die([active(4)])]}), null, "plain dice with nothing added need no line");
+});
+
+test("damage rolled again shows its new total in one row; a foe's tells its dice, never where its modifier came from", () => {
+  const roll = {evaluated: true, total: 9};
+  const request = {id: "d", type: "damage", visibility: "public", definition: {modifierTotal: 3, dice: [{number: 2, faces: 6}]},
+    metadata: {rollKind: "damage", breakdown: {parts: [{name: "Secret Blade", value: "+3"}], reasons: []}}};
+  const rolls = projectResolutionResultForCard(sanitizeResolutionResultForTransport({state: {id: "r", status: "completed",
+    rollResults: [{requestId: "d", type: "damage-roll", rollRequest: request, rollResult: {total: 9, dice: [{faces: 6, results: [{result: 1}, {result: 5}]}], raw: {foundryRoll: roll}}},
+      {requestId: "e", type: "damage-roll", rollRequest: {id: "e", type: "custom", visibility: "public", metadata: {rollKind: "damage-empowered"}}, rollResult: {total: 4}}],
+    results: {damageResolution: {results: [{components: [{metadata: {rollRequestId: "d", empowered: 1, rerolledFaces: [4, 5]}}]}]}}}}),
+  {messageMode: "public", initiatorUserId: "gm-a", gmUserIds: ["gm-a"]}).rolls;
+  assert.deepEqual(rolls.map(({requestId, total, foundryRoll, details}) => [requestId, total, foundryRoll, details]), [["d", 12, null,
+    {was: {total: 9}, dice: [{rolled: 1, counts: 4}, {rolled: 5}], again: true, total: 12}]]);
+  assert.doesNotMatch(JSON.stringify(rolls), /Secret/u);
 });

@@ -567,7 +567,10 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled
         && [weaponId, ...weaponFormIds].includes(effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon)))) ? {magical: true} : {}),
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
-    } : null
+    } : null,
+    // What its damage modifier is made of, for its roll's card.
+    ...(modifierTotal ? {damageStatistic: {totalModifier: modifierTotal, trace: damageStatistic?.trace ?? null,
+      ...(weapon ? {ability: statistic.ability ?? null, abilityModifier: abilityLeftOut ? Math.min(statistic.abilityModifier, 0) : statistic.abilityModifier} : {})}} : {})
   };
 }
 

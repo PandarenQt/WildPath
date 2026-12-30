@@ -12,7 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
-import {plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
+import {damageDetails, plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
 import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
@@ -451,6 +451,9 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     ?? null;
   // Several creatures' saves say whose each is.
   const several = normalizeArray(current.targets).length > 1;
+  // What each damage or healing roll came to, for each creature.
+  const dealt = Map.groupBy([current.results?.damageResolution, current.results?.healingResolution].flatMap(resolution => normalizeArray(resolution?.results))
+    .flatMap(entry => normalizeArray(entry?.components)).filter(component => component?.metadata?.rollRequestId), component => component.metadata.rollRequestId);
   return clonePlainData({
     resolutionId: current.id ?? result?.resolutionId ?? null,
     status: current.status ?? result?.status ?? null,
@@ -509,7 +512,9 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null,
         ...(replaced.row ? {...replaced.row, rerolledBy: entry.rerolledBy} : {}),
-        ...detailsOf(rollDetails(request, entry.rollResult))
+        // Damage dice rolled again (Empowered Spell): told on the damage they changed, where that is seen.
+        ...((request?.metadata?.rollKind === "damage-empowered") ? {rolledAgain: true} : {}),
+        ...detailsOf(rollDetails(request, entry.rollResult) ?? damageDetails(request, entry.rollResult, dealt.get(requestId)))
       }];
     }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
@@ -615,7 +620,9 @@ function replacedD20(rolls, entries, index, entry) {
  */
 function foldReplaced(rolls, shown) {
   const folded = new Set();
-  return rolls.filter(shown).map(({replaces, rerolledBy, ...entry}) => {
+  const seen = rolls.filter(shown);
+  const again = seen.some(entry => entry.details?.again);
+  return seen.filter(entry => !(again && entry.rolledAgain)).map(({replaces, rerolledBy, ...entry}) => {
     if ( !replaces || !shown(replaces) || (replaces.total === null) ) return entry;
     folded.add(replaces.by);
     return {...entry, details: {...entry.details, was: {total: replaces.total, ...(rerolledBy ? {by: rerolledBy} : {})}}};
@@ -756,6 +763,8 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
     },
     rolls: foldReplaced(normalizeArray(data.rolls), shown)
+      // Damage whose dice were changed since is shown at what it counts, as a floored total.
+      .map(entry => ((entry.details?.dice && entry.details.was) ? {...entry, rollResult: {total: entry.details.total}} : entry))
       .map(entry => ({
         requestId: entry.requestId ?? null,
         type: entry.type ?? null,

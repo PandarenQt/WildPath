@@ -7,6 +7,7 @@ import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mj
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {projectResolutionResultForCard, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
@@ -202,6 +203,9 @@ test("Empowered Spell: a choice beside the other option; its lowest damage die b
   assert.equal(reroll.formula, "1d6", "only the 1 (below the average 3.5) is rolled again");
   const damage = state.mutationPlans.find(entry => entry.type === "durabilityDamage");
   assert.equal(damage.plan.amount, 21, "16 with the 1 become a 6");
+  const {rolls} = projectResolutionResultForCard(sanitizeResolutionResultForTransport({state}), {messageMode: "gm", initiatorUserId: "gm", gmUserIds: ["gm"]});
+  assert.deepEqual(rolls.map(({total, details}) => [total, details]), [[21, {was: {total: 16}, dice: [{rolled: 1, counts: 6}, {rolled: 4}, {rolled: 6}, {rolled: 5}],
+    again: true, total: 21}]], "one row on its card: what was dealt, and what was rolled");
 });
 
 test("Empowered Spell on two sizes of dice (Ice Storm) rolls each size's low dice again and counts both", async () => {
