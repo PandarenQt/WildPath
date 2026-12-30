@@ -2113,10 +2113,14 @@ After an Action its targets stay chosen, as Foundry does, so the next Action goe
 ### Q178. The party frame (2026-12-30)
 - (a) **Each other's Hit Points.** May players see the Hit Points, death saves and concentration of the other players' characters in
   the party frame (yes / no)? Built: no, only their own; the GM sees all. Rec. yes, as in Baldur's Gate 3.
-- (b) **Concentration elsewhere.** The party frame hides which spell an ally concentrates on; the turn order and the landing page show
-  it. Should they hide it too (yes / no)? Rec. no: show it everywhere, the party frame included, if (a) is yes.
+- (b) **Concentration elsewhere.** Answered 2026-12-30: only the turn order shows what an ally concentrates on; the party frame and
+  the landing page show it to the owner and the GM.
 
 ### Q179. How often Lucky asks (2026-12-30)
-In a tried fight of 4 rounds "When it matters" asked 16 times for a feature with 3 uses.
-- (a) **The default.** Keep "When it matters", or start with "Only to cancel" (asks only when it would cancel Disadvantage on your
-  roll or Advantage against you)? Each player can change it either way. Rec. "Only to cancel".
+Answered 2026-12-30: it starts on "Only to cancel". So does every feature that only touches its creature's own rolls and attacks on it; one for
+another creature's roll starts on "When it matters".
+
+### Q180. Balance of the weapon actions (2026-12-30; the setting is off by default)
+Numbers for a greatsword, 65% to hit, at levels 1 / 5 / 11, for the one round it is used.
+- (a) **Butt Strike** (Bonus Action, 1d4 plus the ability modifier) adds 54% / 29% / 20% damage. Keep it (yes / no)? Rec. yes: once per Short Rest.
+- (b) **Bleeding Cut** adds about 1 damage on average, the weakest of the eleven. Make it stronger, 1d4 a turn for 3 turns (yes / no)? Rec. yes.
