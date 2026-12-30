@@ -228,6 +228,16 @@ test("an attack sees its attacker's first turn; a joiner's or another's turn is 
   // `acted`: whether it has had a turn yet, the running one included.
   assert.deepEqual([requiresContext(at("a").actor, {game}).acted, requiresContext(at("b").actor, {game}).acted,
     requiresContext(at("a").actor, {game: {}}).acted], [true, false, false]);
+  // In round 3: b joined ahead of the running turn, so it has not acted; its first turn comes in round 4, a's was in round 1.
+  const late = (round, turnOf, flags) => {
+    const {at, game} = fight([{id: "b"}, {id: "a"}], {turnOf, round});
+    for ( const entry of game.combats[0].combatants ) entry.flags = {wildpath: flags[entry.tokenId]};
+    return ["a", "b"].map(id => { const {acted, firstTurn} = requiresContext(at(id).actor, {game}); return [acted, firstTurn, combatTurnContext(at(id), null, game).firstTurn]; });
+  };
+  const veteran = {turnStarted: 3, firstTurn: 1};
+  assert.deepEqual(late(3, "a", {a: veteran, b: {}}), [[true, false, false], [false, false, false]]);
+  assert.deepEqual(late(4, "b", {a: veteran, b: {turnStarted: 4, firstTurn: 4}}), [[true, false, false], [true, true, true]]);
+  assert.deepEqual(late(5, "b", {a: veteran, b: {turnStarted: 5, firstTurn: 4}})[1], [true, false, false]);
 });
 
 test("a reaction sees each creature's size against the source's and the subtypes of source and target", () => {

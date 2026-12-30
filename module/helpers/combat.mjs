@@ -47,6 +47,9 @@ export const turnKeyOf = combat => `${combat.id}:${combat.round}:${combat.combat
 /** Whether a Combatant's turn began in `round` and waits, an ally having taken over (Combat#takeTurn): it goes on with no second start. */
 export const heldTurn = (combatant, round) => Boolean(round) && (combatant?.flags?.wildpath?.turnHeld === round);
 
+/** The round of a Combatant's first turn in its fight, as its start recorded it (Combat#_onStartTurn): 1 until it has had one. */
+export const beganIn = combatant => combatant?.flags?.wildpath?.firstTurn ?? 1;
+
 /**
  * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
  * preparing one asks whose turn it is, so as a world loads with a combat under way it would make itself again, without end.
@@ -224,11 +227,11 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     ownTurn: !fight || runningTurnOf(actor, fight),
     // Whether it may spend its movement now other than by moving (`movementTurn`: standing up).
     movementTurn: movementTurn(actor, {game}),
-    // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
-    firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
+    // ... and whether that is its first turn of this combat (beganIn). False outside a started combat.
+    firstTurn: runningTurnOf(actor, fight) && (fight.round === beganIn(fight.combatant)),
     // Whether it has had a turn in that combat, the running one included (2024 Alert's swap comes before it).
-    acted: Boolean(fight) && ((fight.round > 1) || (fight.turns ?? []).slice(0, (fight.turn ?? 0) + 1)
-      .some(entry => combatantActorUuid(entry) === actor?.uuid)),
+    acted: Boolean(actor?.uuid) && (runningTurnOf(actor, fight) || [...(fight?.combatants ?? [])]
+      .some(entry => (entry.flags?.wildpath?.turnStarted > 0) && (combatantActorUuid(entry) === actor.uuid))),
     // Whether it is first in that combat's Initiative order.
     firstInOrder: Boolean(fight?.turns?.[0]) && (combatantActorUuid(fight.turns[0]) === actor?.uuid),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one

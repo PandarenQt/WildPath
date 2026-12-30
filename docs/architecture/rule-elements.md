@@ -479,8 +479,8 @@ included, also has:
     `requires`: `turnFacts`): its creature made an attack roll, or got an effect with that status, this combat turn. A
     `turn.ended` Trigger reads the turn that ended ("it ends if you didn't attack on your turn"). With `around.on: "others"`
     they are the Trigger's own creature's, as its `conditions` are, not those of the creature whose turn it is.
-  - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
-    2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
+  - `attack.firstTurn`: true on the attacker's first turn of its started combat: round 1, or the round its first turn
+    started in for one that joined later (`flags.wildpath.firstTurn` on its Combatant: `beganIn`). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
     `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact
     `round` of the event source's combat (null outside one), so "on your first turn" is `data.ownTurn: true` with `{equals:
     {path: "round", value: 1}}`.
@@ -501,7 +501,7 @@ included, also has:
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
-    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat, the running one included);
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat by its Combatant's recorded turn start, or has it now);
   - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
     only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).

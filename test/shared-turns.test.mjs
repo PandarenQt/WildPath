@@ -556,3 +556,16 @@ test("an Initiative changed by hand while an ally waits passes over nobody still
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.deepEqual([joined.order(), joined.combat.combatant.id], ["foe late b a c", "b"]);
 });
+
+test("the first turn a creature starts in a fight is recorded, in the round it joined or the next; one begun again starts anew", async t => {
+  const {combat, advance, wildpath} = await fight(t, [["a", 20, ann], ["foe", 5, foe]]);
+  await advance();
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("foe").firstTurn], [1, 1]);
+  await combat.combatants.get("foe").update({"flags.wildpath.turnStarted": 0, "flags.wildpath.firstTurn": null}); // as one that joined ahead of the turn
+  await advance();
+  await advance();
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("a").turnStarted, wildpath("foe").firstTurn], [1, 2, 2]);
+  combat.round = 0;
+  await combat._preUpdate({round: 1, turn: 0}, {}, null);
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("foe").firstTurn], [null, null]);
+});

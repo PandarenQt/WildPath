@@ -93,6 +93,7 @@
 - An Initiative changed by hand while a creature waits for an ally that went first no longer costs anyone their turn that round: they go right after the current turn, and keep that place until their Initiative changes or is rolled again.
 - An effect that lasts until the end of your next turn no longer ends a turn early when a creature joins the turn order ahead of you, when you are last in the order, or when an ally went first that turn.
 - What began this turn is still known after a creature joins the turn order ahead of you or an ally takes over, so a spell's "on your later turns" Action keeps waiting.
+- A creature that joins a fight after round 1 has a first turn of its own for features that ask for it, and does not count as having acted before that.
 
 **For homebrew**
 

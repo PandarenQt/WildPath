@@ -404,7 +404,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const ran = [...this.combatants].filter(({flags}) => ["turnStarted", "turnEnded", "turnPlace", "turnHeld"].some(key => flags?.wildpath?.[key]));
     if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
       ran.map(({id, flags}) => ({_id: id, ...(flags.wildpath.turnPlace ? {"flags.wildpath.turnPlace": null} : {}), ...(flags.wildpath.turnHeld ? {"flags.wildpath.turnHeld": 0} : {}),
-        "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0,
+        "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0, ...(flags.wildpath.firstTurn ? {"flags.wildpath.firstTurn": null} : {}),
         "flags.wildpath.turnStartedOpen": false, "flags.wildpath.turnEndedOpen": false})), {turnEvents: false});
     return undefined;
   }
@@ -413,12 +413,14 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * Whether this combatant's turn start or end (`key`: "turnStarted" or "turnEnded", the last round whose one ran, on its
    * flags) has yet to run in its context's round, recorded before it runs. Foundry sends both again when the turn order is
    * stepped back and forward, which is no new turn: such a start only refills and ends what lasts until it (_onStartTurn).
+   * Its first start in this fight records its round (`flags.wildpath.firstTurn`: beganIn), as one may join late.
    * shortcut: a combatant moved later in the order after its turn gets no second turn that round, and one dying or burning
    * only since its first start waits for the next round's; upgrade if a table asks.
    */
   async #firstTime(combatant, key, {round}) {
-    if ( Number(round) <= (combatant?.flags?.wildpath?.[key] ?? 0) ) return false;
-    await this.#recordTurn(combatant, key, round, true);
+    const last = combatant?.flags?.wildpath?.[key] ?? 0;
+    if ( Number(round) <= last ) return false;
+    await this.#recordTurn(combatant, key, round, true, ((key === "turnStarted") && !last) ? {"flags.wildpath.firstTurn": round} : {});
     return true;
   }
 
@@ -429,8 +431,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
   }
 
   /** `open` while that start or end still runs: left so, the GM's page went away in the middle of it (tellCutTurns). */
-  async #recordTurn(combatant, key, round, open=false) {
-    await combatant?.update?.({[`flags.wildpath.${key}`]: round, [`flags.wildpath.${key}Open`]: open}, {render: false, turnEvents: false});
+  async #recordTurn(combatant, key, round, open=false, more={}) {
+    await combatant?.update?.({[`flags.wildpath.${key}`]: round, [`flags.wildpath.${key}Open`]: open, ...more}, {render: false, turnEvents: false});
   }
 
   /**

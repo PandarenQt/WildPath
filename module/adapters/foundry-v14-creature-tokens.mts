@@ -4,6 +4,7 @@
  */
 import {WILDPATH} from "../config.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {beganIn} from "../helpers/combat.mjs";
 
 interface PlacedToken {id?: string; parent?: {id?: string; active?: boolean} | null}
 interface Creature<T> {isToken?: boolean; token?: T | null;
@@ -200,12 +201,11 @@ export function ownTurnCombat(token: PlacedToken | null | undefined,
   return (placed?.id && (combat!.combatant?.id === placed.id)) ? combat : null;
 }
 
-/**
- * Whether it is `token`'s first turn of its started combat now: round 1, on its turn.
- * shortcut: a creature that joins from round 2 on has none; upgrade by recording each Combatant's first turn.
- */
-export const firstTurnOf = (token: PlacedToken | null | undefined, game?: CombatsGame<FightingCombat & TurnCombat> | null) =>
-  ownTurnCombat(token, game ?? undefined)?.round === 1;
+/** Whether it is `token`'s first turn of its started combat now (beganIn: a later round than 1 for one that joined then). */
+export function firstTurnOf(token: PlacedToken | null | undefined, game?: CombatsGame<FightingCombat & TurnCombat> | null): boolean {
+  const combat = ownTurnCombat(token, game ?? undefined);
+  return Boolean(combat) && (combat!.round === beganIn(combatantOf(token, combat)));
+}
 
 /**
  * What an attack's predicates see of its attacker's started combat: its `round`, whether this is the attacker's first

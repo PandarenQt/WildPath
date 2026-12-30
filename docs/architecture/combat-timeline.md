@@ -45,7 +45,8 @@ the order is then stepped forward. Each Combatant therefore keeps the last round
 that ran does only its repeatable part: it refills the creature's turn resources and pools and the movement of those it
 controls, and ends the effects that last until it, so nothing it spent since a mistaken Next stays spent. It gives no
 second death save, turn-start trigger, burning or recharge (`startTurn({again: true})`). A start the Combat had
-already passed (`actor.startTurn` refuses it) is not kept as run. A fight begun again from round 0 clears both. shortcut:
+already passed (`actor.startTurn` refuses it) is not kept as run. Its first start in the fight also records its round (`firstTurn`, optional), so a creature that joins from
+round 2 on has a first turn too. A fight begun again from round 0 clears them. shortcut:
 a combatant moved later in the order after its turn gets no second one that round, and one that began dying or burning
 only after its first start waits for the next round's.
 
