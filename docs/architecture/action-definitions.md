@@ -1400,7 +1400,7 @@ poison 1d4 for 10, any other as fire), and a move that ends underwater ends it. 
 has no save, and its damage does not grow with the source. Not checked live.
 
 **Weapon actions** (Baldur's Gate 3, `weaponActions`: `off`, `characters` or `all`; off by default; 2026-12-30). `WILDPATH.WEAPON_ACTIONS`
-(config.mjs) is the whole list, one row for each: `name` (a lang key), `img`, `when` (a predicate on the weapon's tags: `melee`,
+(config.mjs) is the whole list, one row for each: `name` and `hint` (lang keys; the hint is what its button's tooltip says it does), `img`, `when` (a predicate on the weapon's tags: `melee`,
 `ranged`, `category:martial`, `base:longsword`, its properties, `damage:slashing`, `reach`, `mastery:topple` for the mastery in use),
 `reach` (feet its attack reaches farther) and `action`, laid over the weapon's own definition. No code knows a row by name, so another
 module adds one by adding an entry. `helpers/weapon-actions.mts`:

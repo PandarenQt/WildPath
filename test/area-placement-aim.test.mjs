@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {GLIDE_WAIT, cancelPicking, isPicking, placeFoundryArea, placeFoundryGlide} from "../module/applications/area-placement.mjs";
+import {askAndPaint} from "../module/applications/paint-surface.mjs";
 import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
@@ -211,4 +212,28 @@ test("a glide nobody answers is let go of, so the next fall is asked for", async
     assert.equal(await fall, null);
   }
   assert.equal(isPicking(), false);
+});
+
+test("painting a surface says where to click once, not again for each of its clicks", async t => {
+  const {scene, caster} = casterScene();
+  const [told, painted, heard] = [[], [], {}];
+  const view = {addEventListener: (name, handler) => { heard[name] = handler; }, removeEventListener() {}};
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  setGlobals(t, {addEventListener: view.addEventListener, removeEventListener() {},
+    foundry: {applications: {api: {DialogV2: {input: async () => ({surface: "water", size: 5, rounds: ""})}}}},
+    canvas: {scene, app: {view}, canvasCoordinatesFromClient: point => point, dimensions: {sceneRect: {x: 0, y: 0, width: 1000, height: 1000}},
+      grid: Object.assign(Object.create(scene.grid), {sizeX: 100, sizeY: 100}),
+      interface: {grid: {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer() {}, highlightPosition() {}}}},
+    game: {user: {id: "gm", color: 1, isGM: true}, users: {activeGM: {id: "gm"}}, i18n: {localize: key => key},
+      wildpath: {areas: {paint: async ({fields}) => { painted.push(fields.length); }}}},
+    ui: {notifications: {info: text => told.push(text), warn: text => assert.fail(text)}}});
+  const painting = askAndPaint({Token: function Token() { return caster; }});
+  for ( let click = 1; click <= 3; click++ ) {
+    await settled();
+    heard.pointerdown({clientX: 100 * click + 50, clientY: 150, button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}});
+  }
+  await settled();
+  cancelPicking();
+  await painting;
+  assert.deepEqual([told, painted], [["WILDPATH.AREA.PlaceRadial"], [1, 1, 1]]);
 });

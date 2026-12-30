@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {WILDPATH} from "../module/config.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext, actionUnavailableReason} from "../module/helpers/action-bar-context.mjs";
@@ -159,6 +160,15 @@ test("a client names one, the authority builds it: a made-up row, weapon or shap
   assert.equal(commonActionId("common:weapon:bleed:weapon"), "weapon:bleed:weapon");
   assert.ok(made("weapon:bleed:weapon"));
   for ( const id of ["weapon:nothing:weapon", "weapon:bleed:other", "weapon:jar:weapon", "weapon:bleed", "weapon:toString:weapon"] ) assert.equal(made(id), null, id);
+});
+
+test("its tooltip says what it does, and nothing of its weapon, which may be unidentified", () => {
+  const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const localize = key => key.split(".").reduce((node, part) => node?.[part], lang);
+  for ( const [key, {hint}] of Object.entries(WILDPATH.WEAPON_ACTIONS) ) assert.ok(localize(hint), key);
+  const item = weapon("longsword-phb");
+  const {system} = weaponAction(hero([{...item, system: {...item.system, description: "Secret"}}]), "weapon:bleed:weapon", {whose: "characters", localize});
+  assert.equal(system.description, "On a hit, the target makes the save or is Bleeding for 3 rounds. Once per Short Rest, whichever weapon makes it.");
 });
 
 test("what counts on the weapon counts on its weapon action, and the DC is the attack's", () => {

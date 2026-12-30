@@ -22,8 +22,8 @@ interface WeaponItem {id?: string | null; type?: string; name?: string; flags?: 
 interface Pool {id?: string; value?: number}
 interface Wielder {uuid?: string; type?: string; items?: Iterable<WeaponItem>; system?: {training?: {masteries?: string[]}; pools?: Pool[]};
   _source?: {system?: {pools?: Pool[]}}}
-/** `when`: the weapons it is for, a predicate over their tags (weaponTags). `reach`: feet its melee attack reaches farther. */
-export interface WeaponActionRow {name: string; img: string; when: unknown; reach?: number; action: Definition}
+/** `hint`: what its tooltip says it does. `when`: the weapons it is for, a predicate over their tags (weaponTags). `reach`: feet its melee attack reaches farther. */
+export interface WeaponActionRow {name: string; hint?: string; img: string; when: unknown; reach?: number; action: Definition}
 /** Whose weapons have them: nobody's, the characters', or every creature's. */
 export type WeaponActionsFor = "off" | "characters" | "all";
 
@@ -119,7 +119,8 @@ export function weaponAction(actor: unknown, id: string, {localize=(key: string)
     ...(wielder.uuid ? {source: {type: "actor", ref: `uuid:${wielder.uuid}`, uuid: wielder.uuid}} : {})};
   const action = {id: `common-${id}`, uuid: `common:${id}`, type: "action", name, img: row.img, weaponItem: itemId,
     flags: {wildpath: {...item.flags?.wildpath}},
-    activationCost: {} as Data, effects: item.effects, system: {active: true, definition, ruleElements: item.system!.ruleElements ?? []}, actor};
+    activationCost: {} as Data, effects: item.effects, system: {active: true, definition,
+      description: [row.hint, "WILDPATH.WEAPONACTION.Uses"].flatMap(key => key ? [localize(key)] : []).join(" "), ruleElements: item.system!.ruleElements ?? []}, actor};
   const read = (actionDefinitionFromAction as (item: unknown) => {definition?: Data})(action).definition ?? definition;
   action.activationCost = (actionDefinitionActivationCost as (definition: Data) => Data)(read);
   return action;

@@ -103,7 +103,8 @@ export function weaponAction(actor, id, { localize = (key) => key, whose = "off"
         ...(wielder.uuid ? { source: { type: "actor", ref: `uuid:${wielder.uuid}`, uuid: wielder.uuid } } : {}) };
     const action = { id: `common-${id}`, uuid: `common:${id}`, type: "action", name, img: row.img, weaponItem: itemId,
         flags: { wildpath: { ...item.flags?.wildpath } },
-        activationCost: {}, effects: item.effects, system: { active: true, definition, ruleElements: item.system.ruleElements ?? [] }, actor };
+        activationCost: {}, effects: item.effects, system: { active: true, definition,
+            description: [row.hint, "WILDPATH.WEAPONACTION.Uses"].flatMap(key => key ? [localize(key)] : []).join(" "), ruleElements: item.system.ruleElements ?? [] }, actor };
     const read = actionDefinitionFromAction(action).definition ?? definition;
     action.activationCost = actionDefinitionActivationCost(read);
     return action;

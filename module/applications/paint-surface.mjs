@@ -39,8 +39,9 @@ export async function askAndPaint({canvas=globalThis.canvas, ui=globalThis.ui, g
   const level = canvas.level ? {level: canvas.level.id, elevation: Number(canvas.level.elevation?.base) || 0} : {};
   const sourceToken = new Token({...canvas.grid.getTopLeftPoint({x: rect.x + (rect.width / 2), y: rect.y + (rect.height / 2)}),
     width: 1, height: 1, ...level}, {parent: scene});
-  for (;;) {
-    const placed = await placeFoundryArea({definition, sourceToken});
+  // Said once: a notice for every click piles up over the map and takes the next click.
+  for ( let hint; ; hint = null ) {
+    const placed = await placeFoundryArea({definition, sourceToken, hint});
     const result = placed && foundryAreaFootprint({definition, sourceToken, points: placed.points});
     // Esc, or the GM went to another Scene.
     if ( !result?.ok || (canvas.scene !== scene) ) return;

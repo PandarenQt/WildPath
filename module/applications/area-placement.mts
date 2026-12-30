@@ -49,7 +49,9 @@ const LAYER = "wildpath-area-placement";
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({definition, sourceToken, marked=[]}: {definition: Definition; sourceToken: SourceToken;
+export function placeFoundryArea({definition, sourceToken, marked=[], hint=areaPlacementHint(definition)}: {definition: Definition; sourceToken: SourceToken;
+  /** What the GM or player is told to click; null when it was said for the area before (paint-surface.mjs). */
+  hint?: string | null;
   /** Fields shown in amber: the area being moved (`moveArea.each`), or those this use already placed (`count`). */
   marked?: readonly unknown[]}) {
   const {canvas, game} = globalThis as unknown as Globals;
@@ -70,7 +72,7 @@ export function placeFoundryArea({definition, sourceToken, marked=[]}: {definiti
   let last: {key: string; cells: Highlight[]} | null = null;
   return pickPoints({
     needed,
-    hint: areaPlacementHint(definition),
+    hint,
     highlight: (points, cursor) => {
       const place = placeOf(cursor);
       const key = place && `${points.length} ${place}`;

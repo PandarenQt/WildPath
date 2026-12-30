@@ -19,7 +19,7 @@ const LAYER = "wildpath-area-placement";
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
+export function placeFoundryArea({ definition, sourceToken, marked = [], hint = areaPlacementHint(definition) }) {
     const { canvas, game } = globalThis;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
     const needed = areaClickCount(definition);
@@ -39,7 +39,7 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
     let last = null;
     return pickPoints({
         needed,
-        hint: areaPlacementHint(definition),
+        hint,
         highlight: (points, cursor) => {
             const place = placeOf(cursor);
             const key = place && `${points.length} ${place}`;
