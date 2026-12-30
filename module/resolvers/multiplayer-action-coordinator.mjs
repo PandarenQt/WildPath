@@ -977,6 +977,13 @@ export function createMultiplayerActionCoordinator({
     }
     // Claim before yielding: concurrent duplicate envelopes cannot create two children.
     record.processedRequestIds.add(requestKey({id: response.requestId, resolutionId: execution.state.id}, execution.state));
+    // A reaction that broke as it was chosen: its chooser hears of it too, beside the user of what it answered (who hears
+    // nothing of an automatic Trigger's: `onFailure`).
+    const tellChooser = async reason => {
+      if ( !response.value?.candidateId || (!record.onFailure && (envelope.senderUserId === record.initiatorUserId)) ) return;
+      await sendError({resolutionId: execution.state.id, recipientUserId: envelope.senderUserId,
+        code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_RESOLUTION_FAILED, reason: String(reason).slice(0, 1024)});
+    };
     let resumed;
     try {
       resumed = await (record.host && !execution.nested ? record.host.resume : resumeResolution)({
@@ -985,10 +992,7 @@ export function createMultiplayerActionCoordinator({
         services: record.services
       });
     } catch (error) {
-      // A reaction that broke as it was chosen: its chooser hears of it too, beside the user of what it answered.
-      if ( response.value?.candidateId && (envelope.senderUserId !== record.initiatorUserId) ) await sendError({
-        resolutionId: execution.state.id, recipientUserId: envelope.senderUserId,
-        code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_RESOLUTION_FAILED, reason: String(error?.message ?? error).slice(0, 1024)});
+      await tellChooser(error?.message ?? error);
       return failUnexpectedly(record, error);
     }
     if ( record.cancelled ) return cancelledByGM(record);
@@ -999,6 +1003,8 @@ export function createMultiplayerActionCoordinator({
     if ( response.value?.candidateId && (chosen?.metadata?.reactionCandidateId === response.value.candidateId) ) {
       (record.reactionChoosers ??= new Map()).set(chosen.id, envelope.senderUserId);
     }
+    // A stage turns what it throws into a failed state.
+    if ( !resumed.ok && !resumed.waiting ) await tellChooser(resumed.reason ?? resumed.state?.errors?.find(entry => entry?.reason)?.reason ?? resumed.code);
     if ( !resumed.ok && !resumed.waiting && !execution.nested ) {
       return sendAuthorityError(record, resumed, {requestId: response.requestId, resolutionId: execution.state.id});
     }

@@ -5,7 +5,7 @@ import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reac
 import {foundryBeforeStepReaction} from "../module/adapters/foundry-v14-reaction-services.mjs";
 import {createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
-import {afterActionCancelled, buildFoundryActionUseIntent, preparedSaveInput} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {afterActionCancelled, buildFoundryActionUseIntent, foundryActionIntentToStagedOptions, preparedSaveInput} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {actorSystemAfterPayments} from "../module/resolvers/resource-resolver.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {actorSystem, fakeActor, counterattackFixture, fakeTokenDocument, runtimeClients, runtimeStatistic, settled, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
@@ -282,6 +282,25 @@ for ( const spends of [true, false] ) test(`a riposte ${spends ? "never offers t
   const {state} = gm.getRecord(declared.resolutionId);
   assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
   assert.deepEqual([asked, rolls, targetActor.system.pools[0].value], [spends ? ["gm"] : ["gm", "player"], [], 0]);
+});
+
+for ( const heard of [true, false] ) test(`a reaction that breaks as it is chosen tells its chooser once, beside ${heard ? "whoever hears of the Trigger it answers" : "the user it answers"}`, async t => {
+  const {targetActor, game, intent} = counterattackFixture(t);
+  Object.assign(targetActor, {hasPlayerOwner: true, testUserPermission: user => user?.isGM || (user?.id === "player-a")});
+  targetActor.items[0].system.ruleElements[0].data.policy = "ask";
+  const told = [], failures = [];
+  const ports = who => ({logger: {warn() {}, error() {}, debug() {}}, notify: ({error}) => error && told.push([who, error.reason]),
+    promptPorts: [createTestPromptAdapter({id: who, queue: Array.from({length: 3}, () => request => request.payload.options[0].value)})],
+    rollProviders: [{...createTestRollProvider(), execute: request => createTestRollProvider({result: {natural: 18,
+      total: 18 + (request.expected?.modifierTotal ?? 0)}}).execute(request)}]});
+  const {gm} = runtimeClients({game, gm: ports("gm"), player: ports("player")});
+  const resolved = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game});
+  resolved.services.reactions.createChildState = () => { throw new Error("broken"); };
+  // The player's own Trigger, whose failure only `onFailure` hears, or the GM's Action.
+  await gm.resolveAuthorityAction({resolutionId: "run", resolved, initiatorUserId: heard ? "player-a" : "gm-a",
+    ...(heard ? {onFailure: error => failures.push(error.reason)} : {})});
+  for ( let tick = 0; tick < 20; tick++ ) await settled();
+  assert.deepEqual([told.sort(), failures], heard ? [[["player", "broken"]], ["broken"]] : [[["gm", "broken"], ["player", "broken"]], []]);
 });
 
 test("the Concentration save an Opportunity Attack's damage forces offers its creature's Heroic Inspiration", async t => {
