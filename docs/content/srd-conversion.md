@@ -998,7 +998,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Metamagic | classes24 | Metamagic (feature) | — |
 | Meteor Swarm | spells24 | Meteor Swarm (automated) | — |
 | Midnight Tears | equipment24 | Midnight Tears (automated) | — |
-| Mimic | actors24 | Mimic (5 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Adhesive (Object Form Only) (Expend Use): unread: its Disadvantage, which its text names, is by hand; Pseudopod (attack): unread: its Disadvantage, which its text names, is by hand |
+| Mimic | actors24 | Mimic (5 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Mind Blank | spells24 | Mind Blank (automated) | — |
 | Mind Spike | spells24 | Mind Spike (automated) | effect: "Spiked" marks its creature (narrative) |
 | Mindless Rage | classes24 | Mindless Rage (feature) | — |
@@ -1555,7 +1555,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Torch | equipment24 | Torch (automated), Torch (Light) (automated) | — |
 | Torch | equipment24 | Torch (automated), Torch (Light) (automated) | — |
 | Torch | equipment24 | Torch (automated), Torch (Light) (automated) | — |
-| Torpor | equipment24 | Torpor (automated) | unread: its change of Speed, which its text names, is by hand |
+| Torpor | equipment24 | Torpor (automated) | — |
 | Tough | actors24 | Tough (3 items) | — |
 | Tough Boss | actors24 | Tough Boss (5 items) | — |
 | Trance | origins24 | Trance (feature) | — |

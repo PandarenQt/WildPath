@@ -11,7 +11,7 @@ import {repeatSaveDefinition, repeatSaveGroups} from "../module/adapters/foundry
 import {saveContext} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
-import {srdItem} from "./fixtures/packed.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
 // SRD rules that were by hand until 2026-12-30, each read from its converted pack entry.
 const holds = (rule, context) => evaluatePredicate(rule.predicate, context).ok;
@@ -142,4 +142,21 @@ test("Helm of Brilliance: a d20's 1 strikes who fails and destroys it, any other
   };
   assert.deepEqual(used(1), {asked: 2, damage: [10], destroyed: 1, errors: []});
   assert.deepEqual(used(2), {asked: 1, damage: [], destroyed: 0, errors: []});
+});
+
+test("Torpor halves Speed, and a Mimic's grapple gives Disadvantage to escape it, only as long as the condition lasts", () => {
+  const {definition: torpor} = srdItem("torpor").system;
+  const mimic = packed("srd-creatures", "mimic").items.filter(item => item.system.definition?.effects?.some(effect => effect.conditionId === "grappled"));
+  assert.equal(mimic.length, 2, "Pseudopod and Adhesive");
+  for ( const definition of [torpor, ...mimic.map(item => item.system.definition)] ) {
+    assert.equal(validateActionDefinition(definition).ok, true);
+    const [condition, beside] = definition.effects;
+    assert.deepEqual(beside.metadata.endsWhen, [{when: "statusEnds", status: condition.conditionId}]);
+    assert.deepEqual([beside.saveOutcomePolicy, beside.maxSize], [condition.saveOutcomePolicy, condition.maxSize]);
+    assert.deepEqual(ruleIssues(beside.ruleElements), []);
+  }
+  assert.deepEqual(torpor.effects[1].ruleElements[0].data, {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5});
+  const [rule] = mimic[0].system.definition.effects[1].ruleElements;
+  assert.deepEqual([rule.type, rule.data.mode], ["RollMode", "disadvantage"]);
+  assert.deepEqual(["grappled", "restrained", null].map(escapes => holds(rule, {check: {escapes}})), [true, false, false]);
 });

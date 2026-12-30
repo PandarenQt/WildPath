@@ -2315,6 +2315,18 @@ function levelDice(expression) {
 // Improved Cunning Strike (rogue level 11): two of them on one Sneak Attack, each with its own die.
 const CUNNING_USES = {type: "table", key: {type: "class-level", class: "rogue"}, rows: {1: 1, 11: 2}};
 // A Devious Strikes option's one effect, with its own duration (the feature's shared text would give each a repeated save).
+/**
+ * What a text gives a creature "while" it has the condition the same use gave it: the words (the condition captured, else a
+ * grapple), the effect's name and picture, and its rule. No duration of its own: it ends as the condition does.
+ */
+const WHILE_HELD = Object.freeze([
+  // Torpor.
+  [/\bSpeed is halved while the creature is (\w+) in this way\b/iu, "Halved Speed", "icons/svg/downgrade.svg",
+    {type: "Modifier", data: {domains: ["speed.multiplier"], modifierType: "untyped", value: 0.5}}],
+  // A Mimic's Pseudopod and Adhesive.
+  [/\bAbility checks made to escape this grapple have Disadvantage\b/iu, "Disadvantage to Escape", "icons/svg/net.svg",
+    {type: "RollMode", predicate: {equals: {path: "check.escapes", value: "grappled"}}, data: {domains: ["check"], mode: "disadvantage"}}]
+]);
 /** Daze (2024): once its creature moves, takes an action or a Bonus Action, the other two are capped at 0 this turn. */
 const spentAny = resource => ({atLeast: {path: `actorSystem.resources.${resource}.spent`, value: 1}});
 const DAZED = Object.freeze([
@@ -18277,6 +18289,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
       ...(carrier.duration ? {duration: structuredClone(carrier.duration)} : {}),
       ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", predicate: {hasCondition: conditionId},
         data: {resources: ["healing"], maximum: 0}}]});
+  }
+  // What else its creature suffers for as long as that condition lasts (WHILE_HELD), beside it the same way.
+  for ( const [words, name, img, rule] of WHILE_HELD ) {
+    const said = words.exec(plainText(document));
+    const conditionId = said?.[1]?.toLowerCase() ?? "grappled";
+    const carrier = said && effects.find(effect => (effect.type === "condition") && (effect.conditionId === conditionId) && (effect.appliesTo !== "source"));
+    if ( carrier ) effects.push(withEndings({id: `effect-${effects.length + 1}`, type: "effect", name, slug: slugify(name), img,
+      ...(carrier.saveOutcomePolicy ? {saveOutcomePolicy: carrier.saveOutcomePolicy} : {}), ...(carrier.maxSize ? {maxSize: carrier.maxSize} : {}),
+      ruleElements: [{schemaVersion: 1, id: slugify(name), ...structuredClone(rule)}]}, [{when: "statusEnds", status: conditionId}]));
   }
   // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): those rows end on
   // damage (a turned creature's below), and as another creature shakes it awake (the common Free, no check).

@@ -600,9 +600,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Mimic [mmMimic000000000]": [
-    "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "Adhesive (Object Form Only) (Expend Use): unread: its Disadvantage, which its text names, is by hand",
-    "Pseudopod (attack): unread: its Disadvantage, which its text names, is by hand"
+    "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Mind Spike [phbsplMindSpike0]": [
     "effect: \"Spiked\" marks its creature (narrative)"
@@ -960,9 +958,6 @@
   "Tome of Understanding [dmgTomeOfUnderst]": [
     "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
-  ],
-  "Torpor [dmgTorpor0000000]": [
-    "unread: its change of Speed, which its text names, is by hand"
   ],
   "Transport via Plants [phbsplTransportv]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"

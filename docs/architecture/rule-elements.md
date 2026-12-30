@@ -1858,7 +1858,7 @@ the save DC of its creature's spells (Innate Sorcery). `dc.feature` is the same 
 DC is worked out from the creature (`dc.valueExpression`; a fixed number stays), and `dc.escape` raises the escape DC of each hold
 its Actions give (`metadata.escapeDC`: a number or `"save"`; a grapple). All three see the Action's tags. An escape check's context names what it escapes (`check.escapes`:
 `grappled` or `restrained`, any condition a hold is, and absent for a custom-effect hold: wave E B15), so a RollMode on
-`check` can answer it alone (Powerful Build). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
+`check` can answer it alone (Powerful Build; a Mimic's grapple, whose escape has Disadvantage). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
 hold it may be used on, and a hold whose tag one of the attempter's Forbids bars is not offered to it (a lockout:
 action-definitions.md, "Any effect can be a hold"). An attack's roll-mode rules
 see the Action's tags (`tagsAny: ["spell"]`).
