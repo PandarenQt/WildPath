@@ -95,6 +95,7 @@
 - What began this turn is still known after a creature joins the turn order ahead of you or an ally takes over, so a spell's "on your later turns" Action keeps waiting.
 - A creature that joins a fight after round 1 has a first turn of its own for features that ask for it, and does not count as having acted before that.
 - A creature can no longer be thrown to a space its thrower can't see, such as one in darkness its senses don't reach, or while the thrower is Blinded (a Kraken's Fling).
+- An attack on several targets (rays, beams) works out its attacker's extra damage for each target: a bonus that holds against one creature only, such as one for a nearby target, no longer goes to all of them or to none. Extra damage you deal once a turn goes to the first creature hit that it counts against, once.
 
 **For homebrew**
 

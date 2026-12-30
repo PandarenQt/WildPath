@@ -1572,11 +1572,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, seenOf}) : null;
   const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken: measured, seenOf}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
-  // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
+  // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs), and the attacker's
+  // own are read for each of them.
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
-  // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
-  // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
-  // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
+  // shortcut: with several targets the attacker's damage modifier, its weapon's replaced die and what its rules make of its
+  // damage dice still read the first target's facts; upgrade by reading those per target when content needs it.
   const firstAttack = definition?.attack ? seenOf(targetEntries[0]) : null;
   const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
   // The creatures its damage counts twice or half on (`double`, `half`), each judged by its own facts, an attack's or not.

@@ -1988,8 +1988,8 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   whose own `RollOutcome`s the damage statistics read (`getRollOutcomes`' `item`, as `getExtraDamage`). Maximized dice
   are not also rolled twice, so a once-a-turn Savage Attacker (`bestOfTwo`) is not spent on them. A 20's extra damage
   whose text says "When you attack a creature" excludes the `object` type (`naturalTwentyRule`: Sword of Sharpness, Sword
-  of Life Stealing). shortcut: with several targets it reads the first target's type, as the attacker's extra damage
-  does; each weapon attack has one.
+  of Life Stealing). shortcut: with several targets the maximum reads the first target's type (the extra damage each
+  its own); each weapon attack has one.
 - `damage-types` (2026-12-06, gap cluster fw-companion) on `damage.*`, `{damageTypes: [...]}` (required): each of the
   attack's own damage parts (not its extra damage) may deal one of those types instead of its own. The part carries its
   own type first, then the others (`actionCombatStatistics`: `damageTypeOptions`; the part's `metadata.damageTypeOptions`),
@@ -2607,6 +2607,11 @@ disadvantage".
   attacker and in the same transaction (a `sourceUpdate` plan). A miss uses nothing. Each turn counts, not only the
   attacker's own, so it can apply again on another creature's turn (an opportunity attack). Outside combat there
   is no limit.
+- An attack on several targets reads the attacker's own rules for each of them (its distance, an ally beside it). One
+  holding alike on all is one part, as on a single target; one holding on some is a part meant for those
+  (`metadata.targetRefs`, as a target's own mark is). A `once: "turn"` one is dealt to one creature and spent once: the
+  damage stage keeps it for the first hit it could count on (`withExtrasOnTheirHits`), and a part that rides no hit is
+  not rolled.
 - `actor.getExtraDamage(domains, {item, tags})` collects these rules, including the acting Action's own.
   `actionCombatStatistics` adds them for the runtime and for reaction Actions.
 - **An effect's, from its giver (2026-11-01).** On an effect, `data.metadata.fromSource: true` works its expression's
@@ -2646,7 +2651,7 @@ writes 19 for "a 19 or 20").
 - `attack.hit` carries its `extra:<rule id>` tag only when a hit showed the number, and its `once: "turn"` use is spent
   only then. The tag is the whole event's: on an attack of several targets, a rider keyed on it answers every creature
   hit, not only the one whose d20 showed the number. Both judge the hits it rode (`hitsRidden`): a once-a-turn
-  extra rides only a repeatable attack's first hit, so a later ray's 20 deals, spends and tags nothing.
+  extra rides only the first hit it could count on, so a later ray's 20 deals, spends and tags nothing.
 - A hit rider with no extra damage reads the d20 itself on `attack.hit`: `event.data.attackResults.0.roll.die` is the
   first result's kept d20 (`{atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}}`: Vorpal Sword, Nine
   Lives Stealer; reactions.md, "Attack facts on every attack event"). It is the first result's, not each ray's.
