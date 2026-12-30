@@ -28,7 +28,7 @@ import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapt
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
 import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
@@ -964,7 +964,9 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
     return;
   }
   if ( typeof globalThis.ui?.notifications?.warn === "function" ) {
-    globalThis.ui.notifications.warn(noticeText(refusalMessage(event.error)));
+    // A reaction this user chose that could not be made (the coordinator's tellFailedReaction) is named.
+    const reason = refusalMessage(event.error), action = event.error.data?.reaction;
+    globalThis.ui.notifications.warn(noticeText(action ? globalThis.game?.i18n?.format?.("WILDPATH.NOTIFY.ReactionFailed", {action, reason}) ?? reason : reason));
     logger?.debug?.("Wild Path | Action refused", event.error);
   } else {
     logger?.warn?.("Wild Path | Multiplayer action resolution failed", event.error);
@@ -1119,6 +1121,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const knockingOut = configured?.effectiveDefinition ?? definition;
   const knockOut = knockOutAsked && (knockingOut?.attack?.type === "melee");
   if ( knockOutAsked && !authorityAction && !canKnockOut(knockingOut) ) return refused("WILDPATH.REFUSAL.KnockOut");
+  if ( !authorityAction && tooFarGone(definition, actor) ) return refused("WILDPATH.REFUSAL.Down", {name: actor.name ?? ""});
   if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: shownName(action)});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
   // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature

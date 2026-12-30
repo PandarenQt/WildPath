@@ -792,6 +792,17 @@ test("an Action that takes a minute or longer is greyed in a started combat, say
   assert.equal(strike().enabled, true);
 });
 
+test("a dead or Unconscious creature's free Action is greyed, saying why", () => {
+  const actor = creature();
+  actor.items[0].system.definition = {...actor.items[0].system.definition, costs: {allOf: []}};
+  const strike = () => actionBarContext({actor, conditions}).groups.flatMap(group => group.actions)[0];
+  assert.equal(strike().enabled, true);
+  for ( const status of ["dead", "unconscious"] ) {
+    actor.statuses = new Set([status]);
+    assert.deepEqual([strike().enabled, strike().reason], [false, {key: "WILDPATH.REFUSAL.Down", name: actor.name ?? "", by: ""}]);
+  }
+});
+
 test("an Action is greyed on another creature's turn, saying why; not for a GM", t => {
   const previous = globalThis.game;
   t.after(() => { globalThis.game = previous; });

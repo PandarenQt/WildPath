@@ -2986,6 +2986,44 @@ test("an Action that takes a minute or longer is refused in a started combat, as
   }
 });
 
+test("a dead or Unconscious creature starts no Action, free ones included, unless it is meant for that state", async t => {
+  const free = {...meleeStrikeDefinition(), costs: {allOf: []}};
+  const staged = async (definition, status, extra={}) => {
+    const fixture = syntheticRuntimeFixture(t, definition);
+    if ( status ) fixture.sourceActor.statuses = new Set([status]);
+    if ( extra.type ) fixture.sourceActor.type = extra.type;
+    const senderUserId = extra.senderUserId ?? "player-a";
+    // What the authority runs (a Trigger answering the drop) is not the creature's own use.
+    const action = extra.trigger ? {id: definition.id, type: "action", name: definition.label, system: {definition}} : null;
+    return foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId, game: fixture.game, ...(action ? {action} : {})});
+  };
+  for ( const status of ["dead", "unconscious"] ) {
+    for ( const senderUserId of ["player-a", "gm-a"] ) {
+      const refused = await staged(free, status, {senderUserId});
+      assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+      assert.match(refused.reason, /REFUSAL.Down/);
+    }
+    assert.equal((await staged({...free, requires: {any: [{hasCondition: status}, {equals: {path: "x", value: 1}}]}}, status)).ok, true, "its `requires` asks for it");
+    assert.match((await staged({...free, requires: {missingCondition: status}}, status)).reason, /REFUSAL.Down/);
+    assert.equal((await staged(free, status, {trigger: true, senderUserId: "gm-a"})).ok, true, "a Trigger's");
+    assert.equal((await staged(free, status, {type: "vehicle"})).ok, true, "a vehicle");
+  }
+  for ( const status of [null, "stunned", "incapacitated"] ) assert.equal((await staged(free, status)).ok, true, String(status));
+});
+
+test("a failed authority Action whose failure someone hears tells its player nothing", async t => {
+  const fixture = syntheticRuntimeFixture(t);
+  const told = [], heard = [];
+  const {gm} = runtimeClients({game: fixture.game, gm: {logger: {warn() {}, error() {}}}, player: {notify: ({error}) => error && told.push(error.code)}});
+  for ( const onFailure of [null, error => heard.push(error.reason)] ) {
+    const resolved = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
+    resolved.options.selectedPaymentOptionId = "no-such-way";
+    await gm.resolveAuthorityAction({resolutionId: `run-${onFailure ? 1 : 0}`, resolved, initiatorUserId: "player-a", onFailure});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual([told.length, heard.length], onFailure ? [1, 1] : [1, 0]);
+  }
+});
+
 test("the authority uses unattuned gear's Action only when the Action says so", async t => {
   const staged = async (attunement, state, active=true) => {
     const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), ...(attunement ? {attunement} : {})});

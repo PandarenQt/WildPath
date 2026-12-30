@@ -16,6 +16,7 @@ import {
   createResolutionPipelineStage,
   createResolutionRequest,
   createResolutionState,
+  failResolutionState,
   failResolutionStage,
   updateResolutionState,
   validateResolutionStateSerializable,
@@ -631,12 +632,20 @@ export function createReactionChildResolution({
     state: child.state
   };
 
-  const created = createChildState({
-    parentState: parent,
-    candidate,
-    baseChildState: child.state
-  });
-  const made = createResolutionState(created?.state ?? created);
+  let made;
+  try {
+    const created = createChildState({
+      parentState: parent,
+      candidate,
+      baseChildState: child.state
+    });
+    made = createResolutionState(created?.state ?? created);
+  } catch (error) {
+    // Impossible by now (`impossible`: a creature it needs is gone): the reaction alone fails, before it pays, and what it
+    // answers goes on. Its chooser is told (the coordinator's tellFailedReaction). Any other error is a fault, and stops all.
+    if ( error?.impossible !== true ) throw error;
+    made = failResolutionState(child.state, {code: error.code, reason: error.message});
+  }
   // An attack that knocks out does so with what its own creature adds on the hit (a smite) too.
   const added = parent.input?.context?.knockOut && parent.source?.tokenId && (made.source?.tokenId === parent.source.tokenId)
     && !made.actionDefinition?.attack;

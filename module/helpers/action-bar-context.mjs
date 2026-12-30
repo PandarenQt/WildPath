@@ -10,7 +10,7 @@ import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared, switchedOffReason } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
-import { requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn } from "./combat.mjs";
+import { requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
 const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
@@ -170,6 +170,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     // affordable); the authority judges the cast as configured.
     const forbidden = (action) => {
         const raw = rawDefinition(action) ?? null;
+        if (tooFarGone(raw, actor))
+            return { reason: "WILDPATH.REFUSAL.Down" };
         const forbid = actor.forbiddingRule?.(raw) ?? null;
         const item = items.get(action.id ?? "");
         if (!forbid || !raw || !item)

@@ -364,7 +364,8 @@ An Action with `actsFrom` (helpers/acting-origin.mjs) is used from the space of 
   there (`opportunityOrigins`, foundry-v14-reaction-provider). One Reaction pays for either. A choice with a cost pays for one
   use and gives none. A reaction's own prompt leaves the `act-from` options out (`whereOffered`): what is offered already says
   where it is made from. The step's relations and `toSource` have one more entry, `<token>@<origin>`; the reaction names the
-  space (`payload.actFrom`) and is judged again when it is made. No other reaction is measured from there. A creature whose
+  space (`payload.actFrom`) and is judged again when it is made; if that creature is gone by then it fails unpaid, and its chooser
+  is told (reactions.md). No other reaction is measured from there. A creature whose
   own Item replaces its Opportunity Attack gets none there, unless that Item reacts `asOpportunity`.
 - **Authority**: the intent names the creature (`actFrom: {tokenId}`). The active GM's client finds it again among those the
   Action allows: on the same Scene and plane, alive, bonded, within the distance, and not hidden from the player who asks.

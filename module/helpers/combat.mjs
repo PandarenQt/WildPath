@@ -146,6 +146,22 @@ export function tooLongForCombat(definition, actor, game=globalThis.game) {
   return Boolean(definition?.longUse) && (fightOf(actor, game) !== null);
 }
 
+/** The conditions in which a creature starts no Action of its own. */
+const DOWN = ["dead", "unconscious"];
+/** Whether a `requires` asks for that state (its condition, or 0 Hit Points): such an Action is meant for it. */
+const asksDown = predicate => Array.isArray(predicate) ? predicate.some(asksDown) : Boolean(predicate) && (DOWN.includes(predicate.hasCondition)
+  || [predicate.equals, predicate.atMost].some(part => (part?.value === 0) && String(part.path).endsWith("resources.health.value"))
+  || asksDown(predicate.all) || asksDown(predicate.any));
+
+/**
+ * Whether `actor` is dead or Unconscious and so can't start this Action, free or not, in or out of a fight: their caps
+ * (`ResourceCap`) refuse only what costs an Action, Bonus Action or Reaction. Not a vehicle, nor an Action whose
+ * `requires` asks for that state. What the authority runs (a Trigger, a lasting area) is never asked.
+ */
+export function tooFarGone(definition, actor) {
+  return (actor?.type !== "vehicle") && [...(actor?.statuses ?? [])].some(status => DOWN.includes(status)) && !asksDown(definition?.requires);
+}
+
 /**
  * What `actor` did this combat turn: whether it made an attack roll (`attackedThisTurn`: `flags.wildpath.attackTurn`), and
  * the statuses of its effects begun in it (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the

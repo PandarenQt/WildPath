@@ -27,7 +27,10 @@ const ACTION_PATTERNS = Object.freeze([
   [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied/i, "WILDPATH.REFUSAL.ChoiceMissing"],
   [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"],
   [/^Not at level /, "WILDPATH.REFUSAL.SlotLevel"],
-  [/^SUMMONS_NOTHING$/, "WILDPATH.REFUSAL.SummonsNothing"]
+  [/^SUMMONS_NOTHING$/, "WILDPATH.REFUSAL.SummonsNothing"],
+  // A reaction chosen after a creature it needs went away (foundry-v14-reaction-services).
+  [/^ORIGIN_GONE$/, "WILDPATH.REFUSAL.OriginGone"],
+  [/^TARGET_GONE$/, "WILDPATH.REFUSAL.Gone"]
 ]);
 
 /**
@@ -87,14 +90,29 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/blocked|occupied|wall/i, "WILDPATH.REFUSAL.Blocked"]
 ]);
 
+/** The lang key of a known reason, else null. */
+function knownKey(error, patterns, codes) {
+  const reason = String(error?.reason ?? error?.code ?? "");
+  return patterns.find(([pattern]) => pattern.test(reason) || pattern.test(String(error?.code ?? "")))?.[1]
+    ?? (Object.hasOwn(codes, reason) ? codes[reason] : null);
+}
+
+/** What stops an automatic Action in ordinary play: nobody it can reach, what it costs used up, a choice closed or cancelled. */
+const ORDINARY = new Set(["WILDPATH.NOTIFY.PaymentUnavailable", ...["OptionUnavailable", "NeedsTarget", "TargetFirst", "NoValidTargets",
+  "OutOfRange", "ChoiceMissing", "Cancelled", "NobodyToAnswer"].map(key => `WILDPATH.REFUSAL.${key}`)]);
+const STOPPED_CODES = new Set(["PROMPT_CANCELLED", "REQUIRED_REQUEST_CANCELLED", MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM,
+  MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]);
+
+/** Whether an automatic Action's failure is ordinary play, not a fault its GM can mend. */
+export const ordinaryFailure = error => STOPPED_CODES.has(error?.code) || ORDINARY.has(knownKey(error, ACTION_PATTERNS, ACTION_FAILURE_KEYS));
+
 function message(error, game, patterns, failedKey, genericKey, codes={}) {
   const i18n = game?.i18n;
   const reason = String(error?.reason ?? error?.code ?? "");
   if ( error?.code === MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED ) return reason;
   if ( ROLL_REJECTION_CODES.has(error?.code) ) return i18n?.localize?.("WILDPATH.NOTIFY.RollRejected") ?? reason;
-  const known = patterns.find(([pattern]) => pattern.test(reason) || pattern.test(String(error?.code ?? "")));
-  if ( known ) return i18n?.localize?.(known[1]) ?? reason;
-  if ( Object.hasOwn(codes, reason) ) return i18n?.localize?.(codes[reason]) ?? reason;
+  const known = knownKey(error, patterns, codes);
+  if ( known ) return i18n?.localize?.(known) ?? reason;
   return game?.user?.isGM ? (i18n?.format?.(failedKey, {reason}) ?? reason) : (i18n?.localize?.(genericKey) ?? reason);
 }
 

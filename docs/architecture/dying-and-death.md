@@ -213,6 +213,13 @@ When it runs:
 
 Stunned, Unconscious and Dead are Incapacitated:
 - **No actions.** A `ResourceCap` caps Actions, Bonus Actions and Reactions at 0.
+- **Nothing of its own while dead or Unconscious (2026-12-30).** Those caps refuse only what costs an Action, Bonus Action
+  or Reaction, so a free Action, a Legendary Action or one paid from a pool alone still passed. `tooFarGone` (helpers/combat)
+  refuses them all to a creature with `dead` or `unconscious`, in or out of a fight, for its player and the GM alike: the
+  bar greys the button and the authority refuses it (`WILDPATH.REFUSAL.Down`). Exempt: an Action whose `requires` asks for
+  that state (`hasCondition` of either, or 0 Hit Points; no SRD Action does), a vehicle, and all the authority runs by
+  itself (Triggers, lasting areas, used Actions). Death saves, rests and ending an effect are no Actions. Stunned or
+  Incapacitated alone still allow a free Action.
 - **Concentration ends.** The condition's `endsConcentration` makes the active GM end every effect the
   creature sustains, on any creature (`sustainedEffects`: matched by its Actor or Token ref, or an Item of it).
   Its lasting concentration areas end with their marker (`endConcentrationOnIncapacitation`).

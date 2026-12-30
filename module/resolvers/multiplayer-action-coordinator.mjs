@@ -120,8 +120,9 @@ export function createMultiplayerActionCoordinator({
      * that user's own Action), who then answers its creature's choices and gets its result; else the authority itself.
      * `holdsActor`: part of its creature's own Action (a drawn ray), so that creature acts again only once it is done,
      * follow-ups included; an area's tick or a Trigger never holds its creature.
+     * `onFailure({code, reason})`: hears why it failed in place of its user (an automatic Trigger's, which its GM is told).
      */
-    async resolveAuthorityAction({resolutionId, resolved, onComplete=null, initiatorUserId=null, holdsActor=false}={}) {
+    async resolveAuthorityAction({resolutionId, resolved, onComplete=null, initiatorUserId=null, holdsActor=false, onFailure=null}={}) {
       if ( activeGMId() !== localUserId ) return failure(MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY,
         "Only the active GM may start an authoritative Action.");
       if ( !resolved?.ok ) return resolved ?? failure(MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, "No resolved Action.");
@@ -129,7 +130,7 @@ export function createMultiplayerActionCoordinator({
       const options = resolved.options ?? resolved;
       const record = newRecord(resolutionId, {
         initiatorUserId: initiatorUserId ?? localUserId, state: null, host: null,
-        options: {...options, id: resolutionId}, onComplete, holdsActor: holdsActor === true,
+        options: {...options, id: resolutionId}, onComplete, onFailure, holdsActor: holdsActor === true,
         services: resolved.services ?? options.services ?? {targetActors: options.targetActors ?? null},
         requestContext: resolved.requestContext ?? options.requestContext ?? {}
       });
@@ -567,6 +568,7 @@ export function createMultiplayerActionCoordinator({
       if ( isTerminalState(execution.state) ) {
         if ( execution.nested ) {
           await publishChildResult(record, execution.state);
+          await tellFailedReaction(record, execution.state);
           await childFollowUps(record, execution.state);
           const completed = completeActiveChildResolution(record, execution);
           record.state = completed.state;
@@ -983,11 +985,20 @@ export function createMultiplayerActionCoordinator({
         services: record.services
       });
     } catch (error) {
+      // A reaction that broke as it was chosen: its chooser hears of it too, beside the user of what it answered.
+      if ( response.value?.candidateId && (envelope.senderUserId !== record.initiatorUserId) ) await sendError({
+        resolutionId: execution.state.id, recipientUserId: envelope.senderUserId,
+        code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_RESOLUTION_FAILED, reason: String(error?.message ?? error).slice(0, 1024)});
       return failUnexpectedly(record, error);
     }
     if ( record.cancelled ) return cancelledByGM(record);
     record.state = replaceResolutionInTree(record.state, execution.path, resumed.state);
     rememberResolutionState(record, resumed.state);
+    // Who chose this reaction, told if it can't be made (tellFailedReaction).
+    const chosen = activeResolutionExecution(record.state)?.state;
+    if ( response.value?.candidateId && (chosen?.metadata?.reactionCandidateId === response.value.candidateId) ) {
+      (record.reactionChoosers ??= new Map()).set(chosen.id, envelope.senderUserId);
+    }
     if ( !resumed.ok && !resumed.waiting && !execution.nested ) {
       return sendAuthorityError(record, resumed, {requestId: response.requestId, resolutionId: execution.state.id});
     }
@@ -1148,6 +1159,20 @@ export function createMultiplayerActionCoordinator({
     } catch (error) {
       (logger ?? console).warn("Wild Path | Result publication failed", error);
     }
+  }
+
+  /**
+   * A chosen reaction that failed as it was run (its target out of reach, a creature it needs gone) committed nothing and
+   * has no card: the user who chose it is told why, once. A cancelled one (countered, its prompt closed) is told as that.
+   */
+  async function tellFailedReaction(record, state) {
+    const userId = record.reactionChoosers?.get(state.id);
+    if ( !userId || (state.status !== RESOLUTION_STATE_STATUS.FAILED) ) return;
+    record.reactionChoosers.delete(state.id);
+    const error = state.errors.find(entry => entry?.reason) ?? state.errors[0];
+    (logger ?? console).warn("Wild Path | A chosen reaction could not be made", error);
+    await sendError({resolutionId: state.id, recipientUserId: userId, code: error?.code ?? MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_RESOLUTION_FAILED,
+      reason: error?.reason ?? null, data: {reaction: String(state.actionDefinition?.label ?? "")}});
   }
 
   /** Whether the card of this Action (or of the reaction it now resolves) will be whispered, as the chat card adapter decides it. */
@@ -1343,7 +1368,8 @@ export function createMultiplayerActionCoordinator({
       status: record.state?.status ?? null,
       ...clonePlainData(extra, "error.extra")
     };
-    await sendError({
+    if ( record.onFailure ) record.onFailure({code: payload.code, reason: payload.reason});
+    else await sendError({
       resolutionId: record.resolutionId,
       requestId: extra.requestId ?? null,
       recipientUserId: record.initiatorUserId,
