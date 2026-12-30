@@ -1,6 +1,6 @@
 # WildPath — Current Project State
 
-## Current state (verified 2026-12-29)
+## Current state (verified 2026-12-30)
 
 - **Release 1.0.0 (2026-12-29, owner-approved; GitHub only).** The 62 findings of the release review, two audits and three
   playtests, the answers to Q170 and Q171, three small fixes, and 96 general rule and converter parts that the item books
@@ -23,13 +23,18 @@
   refused; before it meant no end. Round one was tried live (14.369, two clients). Round two is in, also tried live (5,150 tests, 0 failed):
   unreducible damage, range penalties, shared subclasses, scroll and rest settings, a rest as an outcome, food and water, falls and
   held-up creatures, attached creatures, rules of a place, hidden Ethereal creatures, checks in a save's place, targets' pools,
-  afflictions as data, two creature types and alignment. Round three is in (5,239 tests, 0 failed; not tried live yet):
+  afflictions as data, two creature types and alignment. Round three is in, also tried live (5,265 tests, 0 failed):
   Actions used from another creature's space, temporary gear and spells, take and give, being reached by an Action, size as a step,
   several concentrations, casting levels raised or capped, traded Initiative, senses and hiding limited to some creatures, forced
   turns, more related creatures, auras with Speeds and Triggers, gear that controls a creature, a companion limit, items that grow,
   recipes and harvesting. The owner's own answers to Q172 and Q175 (2026-12-30) are in with it: Opportunity Attacks from another
   creature's space, a place's rules for one side, Exhaustion at 0 on by default, the turn order without creatures a player can't see
-  for their plane, and an enemy's roll decided by a rule that names enemies. Still to do: a second reading of the item books' authored rules (local data).
+  for their plane, and an enemy's roll decided by a rule that names enemies. The item books' authored rules
+  (local data) were read a second time and 41 items played. Not tried live: a place's rules for one side on a whole Scene or a
+  fight, a decided ability check, walls and cover from another creature's space, a third client. Known and left: a missed
+  Opportunity Attack offers no Heroic Inspiration; an Opportunity Attack from a space whose creature is gone does nothing and
+  says nothing; an automatic rule whose Action fails tells the GM nothing; a creature at 0 Hit Points can use Actions without a
+  cost outside combat; "begun this turn" goes by place in the turn order, so mounting mid-turn can miss it.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
