@@ -4,6 +4,10 @@
 
 **For players and GMs**
 
+- Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
+- New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
+- The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
+- Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
 - Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
 - New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
 - Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.

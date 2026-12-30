@@ -63,6 +63,25 @@ was not outlined, since the authority does not target it either. Escape cancelle
     shows only its header (2026-12-28).
   - Every button's tooltip names it, with its odds below when there are any.
 
+**Two levels of tooltip (2026-12-30, U17).** An element marked `data-tip` has a tooltip of Wild Path's own, over Foundry's
+TooltipManager, which is neither replaced nor changed.
+- **When.** `describeTooltips` (`module/applications/tooltips.mts`) writes `data-tooltip-html` as the element is pointed at or focused,
+  before Foundry's own listener shows it. Nothing is worked out as a row or button is drawn; `data-tooltip-text` is what it says until then.
+- **What.** One view model a kind (`module/helpers/tooltips.mts`) and one template a kind (`templates/tooltips/`), which escapes every name:
+  - `actionTip`: an Action or a slot (the bar, the sheet's rows). Short: why it can't be used, cost, range, attack or save, damage, odds, warnings;
+    for one without such numbers the start of its text. Full: duration, materials, what gives the odds their Advantage, its text.
+  - `itemTip`: gear and features on the sheet. Short: slot, armor, stage and the start of the text. Full: weight, price, metal and the text.
+  - `conditionTip`: a condition (the bar, the sheet, the turn order, the party frame), or a whole portrait with the creature's name. Short:
+    the rules summary (on a portrait the names alone) and the time left. Full: every summary, and what gave the effect (`effectSourceName`).
+  - `rollTip`: a number of the sheet. Short: its parts (`breakdowns.mts`). Full: what gives that check or save Advantage or Disadvantage.
+- **Which level.** The client setting `tooltipDetail` (short by default); the keybinding `tooltipDetails` (X) shows the full level while held.
+  Foundry runs no keybinding while a button has the focus, so the key is also heard on the document then, never in a text field.
+- **Screen readers** read both levels at once: what waits for the full level is hidden from the eye alone (`for-readers`). What the element's own
+  name says is `aria-hidden` in the tooltip, so it is not read twice. Only the description's text waits for them too.
+- **Not told.** A player's unidentified Item: its shown name and text only, no numbers, price or odds. Secret sections of a text: to no one.
+  A passage in a tagged language: to the GM alone. What gave an effect: to the GM, and to the creature's owner when a player's creature gave it.
+- **Not changed.** Chat cards have no tooltips: Breakdown opens in place. Counters, hints and settings keep Foundry's plain ones.
+
 Live: Player1's bar showed Prone's summary on hover, and the common actions as a row of icons.
 
 **Spells by level, items, and slots on the button (2026-10-15, after Baldur's Gate 3).**
