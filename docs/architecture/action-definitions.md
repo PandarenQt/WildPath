@@ -376,6 +376,8 @@ debuff with its own rules.
   Point drain gated on Poisoned is "Subsequent Failures" (restSaveEffects in the converter, on any save its creature
   repeats every so often while it has the condition). shortcut: `hasCondition`
   reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
+- **A part for none of its targets is not rolled (2026-12-30).** A damage part whose `predicate` leaves out every target (Power Word
+  Kill's dice on one it kills) is 0 and unrolled (`onlyForSomebody`), so nobody rolls or types dice that go to nobody.
 - **By how many attacks hit (2026-12-29).** A row's or a damage part's `predicate` also reads, of an Action with attacks
   (`attackCounts`), `hitsOnTarget` and `missesOnTarget`: how many of them hit and missed that creature (a row on its user:
   all of them). "If at least two hit the same creature" is `{atLeast: {path: "hitsOnTarget", value: 2}}`, "if all hit it" is
@@ -741,7 +743,7 @@ result, so every hit on one creature is its own damage for its Concentration, a 
 saves. The damage dice are rolled once for the Action and every hit deals that roll, as every target of any Action does.
 A reaction to the damage answers one hit: its reduction (Stone's Endurance) comes off a creature's first damage result and
 its redirect (Protective Bond) moves only that one.
-A user who aimed from the action bar with nothing targeted already gave the shares by clicking a creature more than once
+A user who aimed with nothing targeted already gave the shares by clicking a creature more than once
 (`pickFoundryTargets`): they travel as each `targetRefs[].count`, and the targeting stage takes them as its decisions
 (`withAimedShares`) only when every target has one and they add up to the count. Any others are ignored, and it asks.
 Magic Missile's more darts per level raise the count (`scaleTargets`), and so its instances; no die is added to a dart.
@@ -1072,6 +1074,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
 | Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
+| Jump | A long jump to the space its player clicks (`metadata.jump`, `applications/jump.mts`; movement-paths.md, "Jumping"): no cost of its own, only the move. Not while Prone or mounted. With `bonusActionJump`, Baldur's Gate 3's: a Bonus Action, `metadata.jump.feet` far without a run-up, for at most 10 feet of movement (2026-12-30) |
+| Dip | Only with the `dipWeapons` world setting, and with something to dip in (below): a Bonus Action that adds the source's damage to one of its weapons (2026-12-30) |
 | Mount | While its user's first target is a creature it may ride (`mayMount`: living, not hostile, no vehicle, a size larger or more: `targeting.minSizeAboveSource: 1`): half its Speed of movement on its own turn, and a choice, controlled or independent, that keeps one of its two `ridden` effects (independent alone for a character, or a mount another rider controls); a creature its user doesn't own is asked (`willingUnless`); then its creature gets on (`mount: "on"`, companions.md, Mounts) (2026-12-28) |
 | Dismount | Only while riding: half its Speed of movement on its own turn; its creature gets off (`mount: "off"`; with a save, whoever failed it does) (2026-12-28) |
 | Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
@@ -1381,6 +1385,20 @@ its Action.
 
 Help covers the 2024 attack assist; Help (a check) the other half. Live (two browsers): Player1's Help on the Bandit Captain, then an Unarmed Strike while Prone, rolled `1d20 + 1`
 (the advantage cancelled Prone's disadvantage) and Distracted ended.
+
+**Dip** (Baldur's Gate 3, `dipWeapons`, off by default). `dipsNear` (`adapters/foundry-v14-dip.mts`) lists the damage types to dip
+in within 10 feet: a lasting area's `persistence.dip` (without it, fire or poison its triggers deal; none hidden from players), a
+condition's `dip` (Burning) or an effect's `metadata.dip` on a creature there, and the creature's own equipped gear with
+`system.dip`. No name is read. The bar and the authority both look, so the client names only the weapon and, of several sources,
+which. The effect is an `ExtraDamage` on `weapon:{{weapon}}` for the rounds `WILDPATH.DIPS` gives the type (fire 1d4 for 3,
+poison 1d4 for 10, any other as fire), and a move that ends underwater ends it. shortcut: one dipped weapon at a time; a poison
+has no save, and its damage does not grow with the source. Not checked live.
+
+With the `helpRevives` world setting (Baldur's Gate 3, off by default) Help on another creature at 0 Hit Points, stable or
+not, is healing of 1 instead (`HELP_UP`, `isDowned`), refused on a hostile one. Completed, it ends the creature's Prone, what can be put out and each
+hold another may free it from (`metadata.endsEffects`, `endEffectsWhenEscaped`). An Item's own Help was
+written by the converter and keeps the common rule. `commonActionRules(settings)` reads all such settings for the bar and
+the authority.
 
 Not yet: Magic (a spell or magic item's own Action already is one).
 
@@ -2061,7 +2079,8 @@ For a spell above the level it was cast at, its caster makes an ability check wi
 10 + that spell's level (2026-10-21), rolled as a sheet check (its bonuses and the table's dice policy); the spell ends
 on a success, and the GM is told which ended and which stayed.
 
-**A lasting area as its target (2026-10-31).** With no creature targeted, `Item#use` lists the lasting spell areas
+**A lasting area as its target (2026-10-31).** With no creature targeted, its user clicks one as for any Action (`aimTargets`); a click on
+an empty space, taken only while there is one to pick that its user knows of (`dispelChoices`: none on a creature they can't see, no hidden area), or an Action used where there is no canvas, has `Item#use` list the lasting spell areas
 within the Action's range (`spellAreasWithin`: measured between the nearest spaces, as targets are) and its player
 picks one. The intent carries `dispelArea: {regionId}`.
 - The authority finds the Region again within range from the caster's own Token, and refuses a Region out of range,

@@ -310,6 +310,28 @@ test("a Bastion map open since before another's save keeps both: its own edits g
   }
 });
 
+test("an open Bastion map follows its members' facilities: one added, removed or given another space", async t => {
+  const saved = {foundry: globalThis.foundry, game: globalThis.game, Hooks: globalThis.Hooks};
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.foundry = {utils: {hasProperty: (object, key) => key in object}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { constructor(options) { this.options = options; } render() { this.renders = (this.renders ?? 0) + 1; } async _onFirstRender() {} _onClose() {} }}}};
+  const hooks = new Map();
+  globalThis.Hooks = {on: (name, listener) => { hooks.set(name, listener); return name; }, off: (name, id) => hooks.delete(id)};
+  const {WildPathBastionMap} = await import("../module/applications/bastion-map.mjs?follows");
+  const member = (id, shared) => ({id, type: "character", isOwner: true, items: [], system: {bastion: {shared: {id: shared}}}});
+  const [ann, bob, eve] = [member("ann", "g"), member("bob", "g"), member("eve", "")];
+  globalThis.game = {actors: [ann, bob, eve]};
+  const map = new WildPathBastionMap(ann);
+  await map._onFirstRender({}, {});
+  for ( const name of ["createItem", "updateItem", "deleteItem"] ) hooks.get(name)({type: "facility", parent: bob});
+  assert.equal(map.renders, 3);
+  hooks.get("updateItem")({type: "gear", parent: ann});
+  hooks.get("updateItem")({type: "facility", parent: eve});
+  assert.equal(map.renders, 3);
+  map._onClose({});
+  assert.equal(hooks.size, 0);
+});
+
 test("a Bastion map is laid out from the keyboard: arrows move, Space gives a square, Delete clears it, and Tab comes back to it", async t => {
   const saved = {foundry: globalThis.foundry, game: globalThis.game};
   t.after(() => Object.assign(globalThis, saved));

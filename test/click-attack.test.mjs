@@ -7,6 +7,7 @@ import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-at
 import {toggleKnockOut} from "../module/helpers/action-bar-context.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
+import {jumpLanding, jumpTo} from "../module/applications/jump.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
@@ -136,6 +137,12 @@ test("on its turn a player's click attacks the enemy in reach; beyond it, it say
 function walks(token, walls=[]) {
   const {document} = token;
   Object.defineProperty(document, "_source", {configurable: true, get: () => ({x: document.x, y: document.y, elevation: 0})});
+  // The spaces of the direct way, each once.
+  document.getCompleteMovementPath = ([from, to]) => {
+    const steps = Math.max(1, Math.round(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / 100));
+    const along = (a, b, step) => a + (Math.round((b - a) * step / steps / 100) * 100);
+    return Array.from({length: steps + 1}, (_, step) => ({x: along(from.x, to.x, step), y: along(from.y, to.y, step)}));
+  };
   document.toObject = () => ({x: document.x, y: document.y, width: 1, height: 1, elevation: 0});
   document.getOccupiedGridSpaceOffsets = (position=document) => [{i: position.x / 100, j: position.y / 100}];
   const at = ({x, y}) => `${x / 100},${y / 100}`;
@@ -149,6 +156,55 @@ function walks(token, walls=[]) {
   return Object.assign(token, {getSnappedPosition: point => point,
     constrainMovementPath: path => [path, path.some(point => walls.includes(at(point)))]});
 }
+
+test("Jump lands where its player clicks: within its length and movement, with nothing in the way", async t => {
+  const {me, foe, goblin, hero, resources} = table(t, {apart: 3});
+  walks(me); walks(foe);
+  Object.assign(me.document.parent.grid, {getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100}),
+    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 20})});
+  Object.assign(me.document, {object: me, getCenterPoint: (at=me.document) => ({x: at.x + 50, y: at.y + 50})});
+  hero.system.abilities = {might: {value: 20}};
+  const field = (i, j) => ({x: (i * 100) + 50, y: (j * 100) + 50});
+  const judged = (...points) => { const landingAt = jumpLanding(me.document, {}); return points.map(point => landingAt(point).key ?? "ok"); };
+  assert.deepEqual(judged(field(2, 0), field(3, 0), field(2, 2), field(0, 0), field(0, 3)),
+    ["ok", "WILDPATH.JUMP.TooFar", "ok", "WILDPATH.JUMP.Here", "WILDPATH.JUMP.TooFar"], "10 feet standing, of Might 20");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(4, 0)).key, "WILDPATH.JUMP.Blocked", "an enemy on the way");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).ok, true, "Baldur's Gate 3's goes its own distance");
+  walks(me, ["1,0"]);
+  assert.deepEqual(judged(field(2, 0)), ["WILDPATH.JUMP.Blocked"], "a wall");
+  walks(me);
+  resources.movement.value = 5;
+  assert.deepEqual(judged(field(2, 0)), ["WILDPATH.JUMP.NoMovement"]);
+  resources.movement.value = 10;
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).ok, true, "for 10 feet of movement");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).key, "WILDPATH.TELEPORT.Occupied");
+  foe.document.object = {visible: false};
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).ok, true, "one its player can't see is not told of");
+  delete foe.document.object;
+  goblin.statuses.add("dead");
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(3, 0)).ok, true, "a corpse takes no space up");
+  // 20 feet jumped already this turn: that was the turn's leap, and Might 20 goes 10 feet standing.
+  me.document.movementHistory = [{x: 400, y: 0, action: "walk", movementId: "a"}, {x: 0, y: 0, action: "jump", movementId: "a"}];
+  assert.equal(jumpLanding(me.document, {feet: 30})(field(0, 5)).key, "WILDPATH.JUMP.TooFar", "said before the Bonus Action is spent");
+  me.document.movementHistory = [];
+  assert.equal(await jumpTo(me.document, {x: 200, y: 0}, {}), true);
+  assert.deepEqual(me.document.moves, [[["2,0"], "dragging"]]);
+});
+
+test("landing a jump in Difficult Terrain takes an Acrobatics check of 10, or its creature falls Prone", async t => {
+  const {me, hero} = table(t);
+  const fallen = [];
+  me.document.object = me;
+  me.document.parent.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: () => true}];
+  hero.toggleStatusEffect = async id => { fallen.push(id); };
+  for ( const [total, prone] of [[10, []], [9, ["prone"]]] ) {
+    walks(me);
+    fallen.length = 0;
+    hero.rollTest = async ({skill}) => { assert.equal(skill, "acrobatics"); return {total}; };
+    await jumpTo(me.document, {x: total * 100, y: 0}, {});
+    assert.deepEqual(fallen, prone);
+  }
+});
 
 test("the way to an enemy: the cheapest one within the movement left, around walls and creatures, never telling of an unseen one", t => {
   const {me, foe, goblin} = table(t, {apart: 4});
@@ -345,6 +401,9 @@ test("the page is marked while a creature is picked, a second pick included, and
   const second = aim();
   await first;
   assert.deepEqual([...classes], ["wildpath-picking"]);
+  // The sheet it was used from folds to its header meanwhile, so it does not lie over the board.
+  assert.match(readFileSync(new URL("../styles/wildpath.css", import.meta.url), "utf8"),
+    /body\.wildpath-picking \.application\.wildpath\.sheet \{ height: [^;]+!important;/u);
   heard.keydown(event({key: "Escape"}));
   assert.equal(await second, null);
   assert.deepEqual([[...classes], focused], [[], 2]);
@@ -488,6 +547,59 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   assert.equal(await second, true);
   assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
   assert.deepEqual([...targets], [me]);
+});
+
+test("an Action that also ends areas or spells on objects lets its user click a creature; an empty space asks which effect, if there is one", async t => {
+  const {me, foe, hero, goblin} = table(t);
+  const {heard, event} = board(t);
+  restoreGlobals(t, "Item", "foundry");
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const [targets, declared, hints, asked] = [new Set(), [], [], []];
+  for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}});
+  game.user.targets = targets;
+  ui.notifications.info = hint => void hints.push(hint);
+  globalThis.foundry = {utils: {escapeHTML: String},
+    applications: {api: {DialogV2: {input: async ({content}) => { asked.push(content); return {target: "object:blade"}; }}}}};
+  hero.system.pools = [{id: "spell-slot.3", value: 1, max: 1}];
+  hero.toObject = () => ({system: hero.system});
+  const spell = srdItem("dispel-magic-phbsplDispelMagi");
+  const dispel = new WildPathItem({...spell, id: "dispel", uuid: "Actor.hero.Item.dispel", actor: hero});
+  dispel.system.getActivationCost = () => spell.system.definition.costs;
+  const cast = async (...xs) => {
+    targets.clear();
+    const used = dispel.use({aim: true, configuration: {choices: {}}});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    for ( const x of xs ) heard.pointerdown(event({clientX: x, clientY: 50}));
+    assert.equal(await used, true);
+    const {targetRefs, dispelObject} = declared.pop();
+    return [targetRefs.map(ref => ref.tokenId), dispelObject ?? null, hints.pop()];
+  };
+  assert.deepEqual(await cast(550, 150), [["foe"], null, "WILDPATH.AIM.Choose"], "with nothing else in range an empty space is no answer");
+  goblin.items.push({name: "Blade", effects: [{uuid: "blade", name: "Magic Weapon", flags: {wildpath: {enchantment: {spellLevel: 2}}}}]});
+  assert.deepEqual(await cast(150), [["foe"], null, "WILDPATH.AIM.ChooseOrEffect"]);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(await cast(550), [[], {effectUuid: "blade"}, "WILDPATH.AIM.ChooseOrEffect"]);
+  assert.equal(asked.length, 1);
+  // A creature this user can't see is not told of by what it carries, nor an area by lying in wait, but their own is known.
+  const plain = [["foe"], null, "WILDPATH.AIM.Choose"];
+  foe.document.hidden = true;
+  assert.deepEqual(await cast(150), plain, "a hidden creature's blade");
+  foe.document.hidden = false;
+  foe.document.object = {visible: false};
+  assert.deepEqual(await cast(150), plain, "an unseen creature's blade");
+  game.user.isGM = true;
+  assert.deepEqual((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "the GM knows");
+  game.user.isGM = false;
+  const area = {id: "glyph", visibility: 1, flags: {wildpath: {area: {label: "Glyph", castLevel: 3, sourceActorRef: "Actor.goblin", fields: [{x: 1, y: 0}],
+    topology: "square", persistence: {hidden: true}}}}};
+  canvas.scene.regions = [area];
+  assert.deepEqual(await cast(150), plain, "an area only the GM sees");
+  area.visibility = 2;
+  assert.equal((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "found");
+  Object.assign(area, {visibility: 1}).flags.wildpath.area.sourceActorRef = "Actor.hero";
+  assert.equal((await cast(150))[2], "WILDPATH.AIM.ChooseOrEffect", "its own");
 });
 
 test("the card over a creature says what the attack or the aimed Action would do to it, worked out once for each, and goes with the aim", async t => {

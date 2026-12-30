@@ -5,7 +5,7 @@
  */
 export async function useItem(uuid) {
   const item = await fromUuid(uuid);
-  if ( typeof item?.use === "function" ) return item.use();
+  if ( typeof item?.use === "function" ) return item.use({aim: true});
   ui.notifications.warn(game.i18n.localize("WILDPATH.ITEM.MacroGone"));
   return false;
 }

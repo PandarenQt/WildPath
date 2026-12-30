@@ -95,8 +95,15 @@ test("a player reads what their gear and Bastion facility are; an unidentified o
   assert.deepEqual(await facts(mail), {"Weight (lb.)": 55, "Price (GP)": 75, Armor: "Heavy armor"});
   mail._source = {system: {identified: false, unidentified: {name: "Old mail"}}};
   assert.equal("Price (GP)" in (await facts(mail)), false);
-  const study = {...itemOf("chain-mail-"), type: "facility", system: {modifiers: [], ruleElements: [], kind: "special", level: 5, hirelings: 1, order: "craft"}};
-  assert.deepEqual(await facts(study), {Kind: "Special facility", "Character level": 5, Hirelings: 1, "Its order": "Craft"});
+  const study = {...itemOf("chain-mail-"), type: "facility", system: {modifiers: [], ruleElements: [], kind: "special", level: 5, size: "roomy", hirelings: 1, order: "craft"}};
+  assert.deepEqual(await facts(study), {Kind: "Special facility", "Character level": 5, Space: "Roomy", Hirelings: 1, "Its order": "Craft"});
+});
+
+test("the GM sets a facility's space on its sheet, one of the three the map and the costs know", async () => {
+  const study = {...itemOf("chain-mail-"), type: "facility", system: {modifiers: [], ruleElements: [], kind: "special", level: 5, size: "cramped", order: ""}};
+  const {facilitySpaces} = await sheetOf(study)._prepareContext({});
+  assert.deepEqual(Object.entries(facilitySpaces).map(([space, key]) => [space, game.i18n.localize(key)]), [["cramped", "Cramped"], ["roomy", "Roomy"], ["vast", "Vast"]]);
+  assert.match(readFileSync("templates/item/header.hbs", "utf8"), /<select name="system\.size">\{\{selectOptions facilitySpaces selected=system\.size/u);
 });
 
 test("a sheet drawn again takes the title its item's shown name now makes", () => {

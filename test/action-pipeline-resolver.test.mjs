@@ -1553,6 +1553,31 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
   assert.deepEqual([reduced.dealt, reduced.rows.at(-1)], [15, ["fixed-damage", {key: "WILDPATH.CHAT.Roll.LessDamage"}, 3, "gm-only"]]);
 });
 
+test("damage that takes a creature to 0 says so on its card, and a save that spares it all leaves no row", () => {
+  const services = {targetActors: {"token-orc": {system: {resources: {health: {value: 20, max: 30, temp: 0}}}}}};
+  const rows = natural => {
+    const definition = {schemaVersion: 1, id: "action:glare", label: "Glare", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      save: {ability: "wits", dc: {value: 15}}, damage: [{id: "all", expression: {type: "constant", value: 0}, damageType: "untyped", toZero: true,
+        saveOutcomePolicy: {success: "none", failure: "full"}}]};
+    const asked = planStagedActionResolution({id: `resolution:glare-${natural}`, actorSystem: actorSystem(1), action: actionItem(definition),
+      source: {actorId: "actor-source"}, targeting: orcAt(12), durability: {targetSystems: {"token-orc": {resources: {health: {value: 20, max: 30, temp: 0}}, pools: []}}}, services}).state;
+    const {state} = respond(asked, {total: natural, die: natural, metadata: {visibility: "public"}}, services);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return sanitizeResolutionResultForTransport({state}).rolls.slice(1).map(entry => [entry.label.key, entry.rollResult.total]);
+  };
+  assert.deepEqual(rows(3), [["WILDPATH.CHAT.Roll.ToZero", 20]]);
+  assert.deepEqual(rows(18), []);
+});
+
+test("an offer set to Always changes a d20 without asking, unless two options stand open", () => {
+  const option = (add, extra) => ({value: `rune:${add}`, name: "Rune", add, label: add, payerRef: "Actor.hero", always: true,
+    plan: {ok: true, updates: {"system.pools.0.value": 0}, payments: []}, ...extra});
+  const first = (id, options) => orcStrikesHero(id, {rollMode: "normal", rollModeOffer: {chooser: "source-controller", options}}).pendingRequests[0];
+  assert.equal(first("resolution:always", [option("advantage")]).payload.rollRequest.rollMode, "advantage");
+  assert.equal(first("resolution:always-two", [option("advantage"), option("disadvantage")]).type, RESOLUTION_REQUEST_TYPES.CHOICE);
+  assert.equal(first("resolution:always-not", [option("advantage", {always: undefined})]).type, RESOLUTION_REQUEST_TYPES.CHOICE);
+});
+
 test("a damage roll's card row names the type a Critical Hit dealt, not the one asked for (live, 1.0)", () => {
   const row = (id, die) => {
     const definition = {schemaVersion: 1, id: "action:blade", label: "Blade", costs: {allOf: []},

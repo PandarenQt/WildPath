@@ -20,6 +20,22 @@
         "Name": "Shove as a Bonus Action (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Shove (to knock Prone or push 5 feet) costs a Bonus Action instead of an Action. Off: it takes an Action, as in the 2024 rules."
       },
+      "BonusActionJump": {
+        "Name": "Jump as a Bonus Action (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: the Jump action costs a Bonus Action and at most 10 feet of movement. It goes 15 feet, and about 3 feet more for every 2 points of Might above 10, with no run-up. Off: Jump costs only the movement, as in the 2024 rules."
+      },
+      "DipWeapons": {
+        "Name": "Dip weapons (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: within 10 feet of fire or poison, Dip coats a weapon as a Bonus Action. Fire adds 1d4 Fire damage for 3 turns, poison 1d4 Poison for 10. Water washes it off. Off: there is no Dip."
+      },
+      "CampSupplies": {
+        "Name": "Camp supplies for a Long Rest (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3: the camp supplies each character uses for a Long Rest. 10 each is the game's 40 for a party of four. A day's food counts 10, and gear can have its own value on its sheet. With too few, none are used and the rest is partial: Hit Points, spell slots and other resources come back up to half their maximum. 0: off."
+      },
+      "HelpRevives": {
+        "Name": "Help gets a downed ally up (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: Help on a creature at 0 Hit Points brings it to 1 Hit Point and ends its Prone, Burning and anything another creature can free it from. Off: Help does nothing for it, and first aid only makes it stable, as in the 2024 rules."
+      },
       "CreaturesBlockMovement": {
         "Name": "Creatures block movement",
         "Hint": "On: a creature can't move through a hostile creature's space unless that creature is Tiny or they are two sizes apart, and no creature can end its move in another's space. The GM's own drags are not checked. Off: any creature may move through or stop in any space."
@@ -210,7 +226,9 @@
         "Taken": "Uses lost",
         "Added": "{name} (new total {total})",
         "Subtracted": "{name} (subtracted; new total {total})",
-        "Decided": "{name} changes the result"
+        "Decided": "{name} changes the result",
+        "ToZero": "Damage down to 0 Hit Points",
+        "Effect": "{name}"
       },
       "Breakdown": {
         "Label": "Breakdown",
@@ -250,6 +268,9 @@
         "ShareHint": "Targeted {count} times",
         "CheckSuccess": "Check succeeded",
         "CheckFailure": "Check failed",
+        "Countered": "Stopped the Action",
+        "NotCountered": "Did not stop the Action",
+        "SomeHit": "{count} of {total} hit",
         "Untargeted": "No confirmed target: nothing applied",
         "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}",
         "PoolGained": "+{amount} {name}",
@@ -798,6 +819,7 @@
       "GoNow": "Go now",
       "GoNowFor": "Go now: {name}",
       "GoNowHint": "Takes its turn before the current creature, which has not done anything yet and goes on after it.",
+      "Acted": "Has acted this round",
       "Waiting": "Waiting",
       "WaitingHint": "Its turn has begun and goes on after its ally's.",
       "EndTurnAsk": "Action unspent. End turn?",
@@ -835,6 +857,11 @@
       "Escape": "Escape",
       "Free": "Free a Creature",
       "Slip": "Slip Free",
+      "Jump": "Jump",
+      "Dip": "Dip a Weapon",
+      "DipWeapon": "Weapon",
+      "DipIn": "Dip it in",
+      "Dipped": "Dipped Weapon",
       "Stand": "Stand Up",
       "Mount": "Mount",
       "Dismount": "Dismount",
@@ -1147,6 +1174,15 @@
       "Keep": "Let it roll",
       "Waiting": "Waiting on the GM before you roll."
     },
+    "JUMP": {
+      "Place": "Click where you land: up to {running} feet after 10 feet on foot, {standing} feet without. Press Esc to cancel.",
+      "PlaceWithin": "Click where you land: up to {feet} feet. Press Esc to cancel.",
+      "TooFar": "That space is too far to jump to.",
+      "NoMovement": "You don't have the movement left for that jump.",
+      "Blocked": "Something is in the way of that jump.",
+      "Here": "You stand there already.",
+      "NoToken": "Place your Token on this scene to jump."
+    },
     "TELEPORT": {
       "Place": "Click where you appear. Press Esc to cancel.",
       "OutOfRange": "That space is too far to teleport to.",
@@ -1268,8 +1304,12 @@
       "NoEquipment": "None of this",
       "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
       "Save": "{ability} saving throws",
-      "HitPoints": "Hit Points: +{value}",
-      "HitPointsRolled": "Hit Points: {die} + {fortitude} (rolled on confirm)",
+      "Chosen": "{count} of {of} chosen.",
+      "Spent": "{count} of {of} spent.",
+      "HitPoints": "Hit Points: {old} → {value}",
+      "HitPointsFirst": "Hit Points: {value}",
+      "HitPointsRolled": "Hit Points: {old} → {value} + {die} (rolled on confirm)",
+      "HitPointsMore": "What this level gives or lets you choose can add more.",
       "HitPointsRoll": "{name}: Hit Points for {class} level {level}",
       "Multiclass": "Multiclassing usually needs 13 in each class's primary abilities; short for {classes}.",
       "Step": {
@@ -1544,7 +1584,8 @@
       "Any": "Click the targets: {chosen} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
       "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
       "NoCreature": "Click a creature.",
-      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel."
+      "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel.",
+      "ChooseOrEffect": "Click the creature, or an empty space to pick a lasting area or a spell on an object. Press Esc to cancel."
     },
     "UNTARGETED": {
       "Title": "No confirmed target",
@@ -1732,6 +1773,11 @@
       "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "Supply": "Supply",
+      "CampSupplies": "Camp supplies",
+      "CampSuppliesHint": "What one of these is worth when a Long Rest uses camp supplies (a world setting). Empty: 10 for a day's food, else nothing.",
+      "Dip": "Dip",
+      "DipHint": "While it is equipped, such as a lit torch, a weapon can be dipped in it to add this damage. Used when the setting Dip weapons is on.",
+      "DipNone": "Nothing",
       "SupplyHint": "Food or water that journeys use, when the setting Food and water on journeys is on.",
       "SupplyPerDay": "Used per day",
       "SupplyKind": {
@@ -1768,6 +1814,9 @@
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
       "Granted": "The benefits of a {rest}: {names}.",
+      "Supplies": "Camp supplies: a Long Rest uses {need} of {have}.",
+      "SuppliesUsed": "Camp supplies used: {need}.",
+      "SuppliesShort": "Too few camp supplies ({have} of {need}): a Long Rest is partial. Hit Points, spell slots and other resources come back up to half their maximum.",
       "Swap": "Choose {count}. You may change {swaps}.",
       "SwapSpells": "Tick up to {count}. New ones among them: at most {swaps}.",
       "SwapStale": "{name}'s choices were already changed in another window. This answer was not used.",
@@ -2978,6 +3027,7 @@
       "PreparedOnly": "Prepared {count}",
       "PreparedHint": "Spells of 1st level or higher are cast only while prepared; your classes' tables say how many you may prepare.",
       "PreparedOver": "{name} has {count} spells prepared; their classes allow {limit}.",
+      "IdleAmmunition": "Its magic counts only while this stack is equipped.",
       "Unequipped": "Not equipped",
       "Skills": "Skills",
       "SkillProficiency": {
@@ -3318,6 +3368,7 @@
       "SceneUnits": "Wild Path counts distances in feet, but this scene's grid is in \"{units}\". In the scene's grid settings, use ft: a 1.5 m square is 5 ft.",
       "DismountNoRoom": "Wild Path: no free space beside the mount for {name}. Move its Token by hand.",
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
+      "WaitingOnReaction": "Waiting for {users} to answer for {names}. Press Shift+I to answer for them.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
       "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over, wear down or change the stage of {item} (no Item to act on, an Item without stages, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
@@ -3698,6 +3749,7 @@
       "Kind": "Kind",
       "Basic": "Basic facility",
       "Special": "Special facility",
+      "Space": "Space",
       "Hirelings": "Hirelings",
       "TakesOrder": "Its order",
       "IssueOrder": "Order this Bastion turn",

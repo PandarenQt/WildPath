@@ -272,6 +272,18 @@ Hooks.once("init", () => {
   // Baldur's Gate 3 rule (B3, off by default): Shove costs a Bonus Action instead of an Action.
   setting("bonusActionShove", {type: Boolean, default: false});
 
+  // Baldur's Gate 3 rule (B3, off by default): Help gets a creature at 0 Hit Points up with 1.
+  setting("helpRevives", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (B3, off by default): Jump costs a Bonus Action and at most 10 feet, and goes farther with no run-up.
+  setting("bonusActionJump", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (B3, off by default): Dip, a Bonus Action, coats a weapon in fire or poison near by.
+  setting("dipWeapons", {type: Boolean, default: false});
+
+  // Baldur's Gate 3 rule (B3, 0: off): the camp supplies each character needs for a Long Rest, or it is a partial one.
+  setting("campSupplies", {type: Number, default: 0, range: {min: 0, max: 40, step: 5}});
+
   // 2024 (Q163, off by default): one spell slot a turn to cast with, Divine Smite included (slotTurnOf).
   setting("oneSpellSlotPerTurn", {type: Boolean, default: false});
 

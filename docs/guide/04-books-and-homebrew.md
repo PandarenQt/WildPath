@@ -144,4 +144,4 @@ Press **Shift+I**, or **Inspect** on a chat card, to see how the 25 most recent 
 - health changes, effects, payments and errors;
 - the engine's stages, under **Stages**.
 
-It also shows whom an Action is waiting on, with **Answer for them**. When a player has not answered for 20 seconds, a notice tells you who it is. **Cancel Action** ends a running Action without applying it, if one is stuck: nothing is spent, and its creature can act again.
+It also shows whom an Action is waiting on, with **Answer for them**. When a player has not answered for 20 seconds, a notice tells you who it is. For a reaction it comes after 5 seconds and names the creature too; players don't see it. **Cancel Action** ends a running Action without applying it, if one is stuck: nothing is spent, and its creature can act again.

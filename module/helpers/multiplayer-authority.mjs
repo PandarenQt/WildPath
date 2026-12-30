@@ -416,7 +416,9 @@ function withFixedAmounts(rolls, resolution, kind) {
     const amount = Number(component?.metadata?.subtracted ?? component?.metadata?.saveOutcomeDamagePolicy?.originalAmount
       ?? component?.amount);
     const key = `${component?.id}:${result.targetContext?.instance ?? ""}`;
-    if ( component?.metadata?.rollRequestId || !(amount > 0) || seen.has(key) ) return [];
+    // Nothing was rolled and a save spared the creature all of it: there is nothing to add up.
+    const spared = component?.metadata?.saveOutcomeDamagePolicy?.multiplier === 0;
+    if ( component?.metadata?.rollRequestId || spared || !(amount > 0) || seen.has(key) ) return [];
     seen.add(key);
     return [{component, amount}];
   }));
@@ -427,7 +429,7 @@ function withFixedAmounts(rolls, resolution, kind) {
     const label = rollLabel({type: (kind === "healing") ? ROLL_TYPES.HEALING : ROLL_TYPES.DAMAGE, definition: {components: [component]}});
     const name = stringOrNull(component.metadata?.sourceName);
     return {requestId: null, type: `fixed-${kind}`, visibility: like?.visibility ?? ROLL_VISIBILITY.PUBLIC,
-      rollerKind: like?.rollerKind ?? null, label: (name && (label?.key === "WILDPATH.CHAT.Roll.Damage"))
+      rollerKind: like?.rollerKind ?? null, label: component.toZero ? {key: "WILDPATH.CHAT.Roll.ToZero"} : (name && (label?.key === "WILDPATH.CHAT.Roll.Damage"))
         ? {...label, key: "WILDPATH.CHAT.Roll.NamedDamage", name} : label, formula: null, rollResult: {total: amount}};
   });
   const cut = (at < 0) ? rolls.length : at + 1;
@@ -520,7 +522,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     outcomes: {
       attack: current.results?.attackResolution ?? null,
       save: checkedInstead(current),
-      check: current.results?.checkResolution ?? null,
+      check: (current.results?.checkResolution && current.actionDefinition?.counters) ? {...current.results.checkResolution, counters: true}
+        : current.results?.checkResolution ?? null,
       damage: current.results?.damageResolution ?? null,
       healing: current.results?.healingResolution ?? null,
       effects: current.results?.effectResolution ?? null,
@@ -731,7 +734,8 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // A save turned into a success, and by what when a feature or item did (Ring of Evasion: its name, as the card says).
       save: projectContestOutcome(data.outcomes?.save, ["success", "critical", "outcome"], ["succeededInstead", "check"], ["succeededBy"]),
       // The acting creature's own check: whether it succeeded, never its DC or margin.
-      check: data.outcomes?.check ? {success: data.outcomes.check.success === true} : null,
+      // `counters`: it decided whether the Action it answers was stopped, which the table sees.
+      check: data.outcomes?.check ? {success: data.outcomes.check.success === true, ...(data.outcomes.check.counters ? {counters: true} : {})} : null,
       movement: projectMovementOutcome(data.outcomes?.movement),
       // Who stayed up at 0 Hit Points and by what (Relentless Endurance): never its DC or roll.
       ...(normalizeArray(data.outcomes?.zeroHp).some(entry => entry?.kept === true) ? {zeroHp: normalizeArray(data.outcomes.zeroHp)

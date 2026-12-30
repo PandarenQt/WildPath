@@ -39,8 +39,8 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     return shared ? `wildpath-bastion-map-shared-${shared}` : `wildpath-bastion-map-${actor.id}`;
   }
 
-  /** The `updateActor` hook redrawing the map. */
-  #hook = null;
+  /** The hooks redrawing the map, each `[name, id]`. */
+  #hooks = [];
 
   /** The square Tab comes to: the last one that had the focus. */
   #stop = {x: 0, y: 0};
@@ -198,17 +198,22 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
 
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
-    // A change to a member's Bastion (or one joining or leaving) redraws it with what is stored now.
-    this.#hook = Hooks.on("updateActor", (actor, changes) => {
+    // A change to a member's Bastion (or one joining or leaving), or to its facilities, redraws it with what is stored now.
+    const onActor = (actor, changes) => {
       if ( (actor.type !== "character") || !foundry.utils.hasProperty(changes, "system.bastion") ) return;
       if ( this.members.includes(actor) || (this.groupId && foundry.utils.hasProperty(changes, "system.bastion.shared.id")) ) void this.render();
-    });
+    };
+    const onItem = item => {
+      if ( (item.type === "facility") && this.members.includes(item.parent) ) void this.render();
+    };
+    this.#hooks = [["updateActor", onActor], ...["createItem", "updateItem", "deleteItem"].map(name => [name, onItem])]
+      .map(([name, listener]) => [name, Hooks.on(name, listener)]);
   }
 
   _onClose(options) {
     super._onClose(options);
-    if ( this.#hook !== null ) Hooks.off("updateActor", this.#hook);
-    this.#hook = null;
+    for ( const [name, id] of this.#hooks ) Hooks.off(name, id);
+    this.#hooks = [];
   }
 
   _onRender(context, options) {

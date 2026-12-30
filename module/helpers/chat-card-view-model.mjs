@@ -25,6 +25,9 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
     shareHint: "WILDPATH.CHAT.Outcome.ShareHint",
     checkSuccess: "WILDPATH.CHAT.Outcome.CheckSuccess",
     checkFailure: "WILDPATH.CHAT.Outcome.CheckFailure",
+    countered: "WILDPATH.CHAT.Outcome.Countered",
+    notCountered: "WILDPATH.CHAT.Outcome.NotCountered",
+    someHit: "WILDPATH.CHAT.Outcome.SomeHit",
     untargeted: "WILDPATH.CHAT.Outcome.Untargeted",
     untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave",
     poolGained: "WILDPATH.CHAT.Outcome.PoolGained",
@@ -36,16 +39,16 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
     return {
         resolutionId: result.resolutionId ?? null,
         actionName: textOrNull(result.action?.name ?? result.action?.label),
-        check: !result.outcomes?.check ? null : result.outcomes.check.success
-            ? { label: CHAT_OUTCOME_KEYS.checkSuccess, tone: "success" } : { label: CHAT_OUTCOME_KEYS.checkFailure, tone: "failure" },
+        check: !result.outcomes?.check ? null : checkOutcome(result.outcomes.check),
         ...(result.outcomes?.untargeted ? { untargeted: { dc: result.outcomes.untargeted.dc ?? null,
                 label: (result.outcomes.untargeted.dc == null) ? CHAT_OUTCOME_KEYS.untargeted : CHAT_OUTCOME_KEYS.untargetedSave } } : {}),
         // A target the Action did nothing to is no longer among its targets, but is still named.
         targets: [...(result.targets ?? []), ...(result.outcomes?.unaffected ?? [])
                 .filter(spared => !(result.targets ?? []).some(target => sameTarget(spared, target)))].map(target => {
             // Several attacks at one creature (Scorching Ray's rays): its best, so a creature any of them hit shows the hit.
-            const attackEntry = attack.filter(entry => sameTarget(entry.target, target))
-                .reduce((best, entry) => ((!best || (attackRank(entry) > attackRank(best))) ? entry : best), undefined);
+            const attacks = attack.filter(entry => sameTarget(entry.target, target));
+            const hits = attacks.filter(entry => entry.hit).length;
+            const attackEntry = attacks.reduce((best, entry) => ((!best || (attackRank(entry) > attackRank(best))) ? entry : best), undefined);
             const saveEntry = save.find(entry => sameTarget(entry.target, target));
             const kept = (result.outcomes?.zeroHp ?? []).find(entry => sameTarget(entry.target, target));
             const checks = (result.outcomes?.concentration ?? []).filter(entry => sameTarget(entry.target, target));
@@ -64,6 +67,7 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
                 uuid: name ? textOrNull(target.uuid ?? target.actorRef) : null,
                 attack: attackEntry ? attackOutcome(attackEntry) : null,
                 save: saveEntry ? saveOutcome(saveEntry) : null,
+                ...((hits && (hits < attacks.length)) ? { hits: { label: CHAT_OUTCOME_KEYS.someHit, count: hits, total: attacks.length } } : {}),
                 ...(kept ? { staysUp: { label: CHAT_OUTCOME_KEYS.staysUp, name: textOrNull(kept.name) ?? "" } } : {}),
                 ...(checks.length ? { concentration: checks.every(entry => entry.kept === true)
                         ? { label: CHAT_OUTCOME_KEYS.concentrationKept, tone: "success" } : { label: CHAT_OUTCOME_KEYS.concentrationLost, tone: "failure" } } : {}),
@@ -97,6 +101,11 @@ export function chatVisibilityForMode(mode, { initiatorUserId = null, gmUserIds 
         case "self": return { whisper: initiatorUserId ? [initiatorUserId] : [...gmUserIds], blind: false };
         default: return { whisper: [], blind: false };
     }
+}
+/** The acting creature's own check; one that decides whether another Action is stopped says that instead. */
+function checkOutcome({ success, counters }) {
+    const key = counters ? (success ? "countered" : "notCountered") : (success ? "checkSuccess" : "checkFailure");
+    return { label: CHAT_OUTCOME_KEYS[key], tone: success ? "success" : "failure" };
 }
 function attackOutcome(entry) {
     if (entry.decoy)

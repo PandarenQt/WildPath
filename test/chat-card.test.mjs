@@ -100,6 +100,27 @@ test("several attacks at one creature (Scorching Ray's rays) show its best: a hi
   assert.deepEqual(card([[false, false], [false, false]]), {label: CHAT_OUTCOME_KEYS.miss, tone: "failure"});
 });
 
+test("several attacks at one creature that did not all hit say how many did; a check that may stop another Action says whether it did", () => {
+  const card = outcomes => createResolutionCardViewModel(projectResolutionResultForDisclosure({
+    resolutionId: "resolution:counted", status: "completed", initiatorUserId: "player-a",
+    targets: [{id: "goblin", actorRef: "Actor.goblin", name: "Goblin"}], outcomes}, DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE));
+  const hits = (...rolls) => card({attack: {results: rolls.map(hit => ({target: {actorRef: "Actor.goblin"}, hit}))}}).targets[0].hits;
+  assert.deepEqual(hits(false, true, true), {label: CHAT_OUTCOME_KEYS.someHit, count: 2, total: 3});
+  assert.deepEqual([hits(true, true), hits(false, false), hits(true)], [undefined, undefined, undefined], "one word says it all");
+  assert.deepEqual([true, false].map(success => card({check: {success, counters: true, dc: SECRET}}).check),
+    [{label: CHAT_OUTCOME_KEYS.countered, tone: "success"}, {label: CHAT_OUTCOME_KEYS.notCountered, tone: "failure"}]);
+  assert.deepEqual(card({check: {success: true}}).check, {label: CHAT_OUTCOME_KEYS.checkSuccess, tone: "success"});
+});
+
+test("an Action that only has its creature repeat a save posts no card of its own", async () => {
+  const foundry = fakeFoundry();
+  const publish = createFoundryV14ChatCardAdapter(foundry);
+  const action = {id: "again", system: {definition: {ends: {instead: {repeatSave: true}}}}};
+  const card = {resolutionId: "resolution:card", initiatorUserId: "player-a", messageMode: "public", actor: {id: "hero"}, action};
+  assert.equal((await publish({...card, result: {...publicResult(), rolls: []}})).posted, false);
+  assert.equal((await publish({...card, result: publicResult()})).posted, true, "one with a roll of its own does");
+});
+
 test("rolls entered by hand show what they are, the authority's formula and the validated total", async () => {
   const result = projectResolutionResultForDisclosure({
     resolutionId: "resolution:physical", status: "completed", initiatorUserId: "player-a",

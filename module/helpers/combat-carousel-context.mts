@@ -1,4 +1,4 @@
-import {goNext, turnFrames, turnGroup} from "../adapters/foundry-v14-turn-groups.mjs";
+import {goNext, stillToAct, turnFrames, turnGroup} from "../adapters/foundry-v14-turn-groups.mjs";
 import {heldTurn} from "./combat.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 
@@ -70,13 +70,14 @@ function groupRecap(combat: CarouselCombat, seen: readonly CarouselCombatant[], 
     next: next ? nameOf(next) : null};
 }
 
-export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null}: {combat: CarouselCombat; isGM?: boolean;
+export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null, user=sharedFor}: {combat: CarouselCombat; isGM?: boolean;
+  user?: Parameters<typeof turnFrames>[1] | null;
   sharedFor?: Parameters<typeof turnFrames>[1] | null; conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
   const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
-  // With shared turns on, for the user they are drawn for: each group's frame, over the turns this user sees, and who may go next.
+  // Each side's frame, over the turns this user sees; with shared turns on (`sharedFor`), who may go next too.
   const seen = combat.turns.filter(combatant => isGM || !(combatant.hidden || (combatant.visible === false)));
-  const frames = sharedFor ? turnFrames(seen as never, sharedFor) : null;
+  const frames = user ? turnFrames(seen as never, user) : null;
   const turns = combat.turns.flatMap((combatant, index) => {
     if ( !seen.includes(combatant) ) return [];
     const actor = combatant.actor ?? null;
@@ -95,6 +96,9 @@ export function combatCarouselContext({combat, isGM=false, conditions=[], shared
       canGoNow: sharedFor ? (goNext(combat as never, combatant.id, sharedFor, {now: true}) !== null) : false,
       // Its turn began, and an ally took over: it goes on after.
       waiting: (index !== current) && heldTurn(combatant, combat.round),
+      // By its own turn's record too, not its place alone: one that joined ahead of the current turn has not acted. Nor has one
+      // after it whose turn comes again, as when the GM steps the order back.
+      acted: (index < current) && !combatant.defeated && !stillToAct(combatant as never, combat.round),
       health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
         percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
       conditions: activeEffectViews(actor?.effects ?? [], conditions)

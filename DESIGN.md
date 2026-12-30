@@ -392,7 +392,7 @@ Tactile and confident: a control you press.
   Up to four uses are 7px marks, filled for left and hollow for spent: a circle for the Action, a triangle for the Bonus Action, a
   diamond for the Reaction, squares for the rest. Movement keeps its number beside a 40px bar. Pressing a counter shows only what
   spends it: Lantern Gold, underlined, with a border. One the pointed-at Action lacks has a dashed border. In high contrast
-  (forced colours) only a marked counter has a border, and the movement bar uses the system's colours.
+  (forced colours) only a marked counter has a border, the movement bar uses the system's colours, and icons stand on HUD Ink.
 - **Cost mark:** a 9px mark on the corner of each action's icon, in the colour and shape of the counter it takes: green circle
   (Action), orange triangle (Bonus Action), violet diamond (Reaction). A ring in HUD Parchment is free. The three colours belong
   to those marks only.
@@ -419,6 +419,9 @@ Tactile and confident: a control you press.
   bar and condition icons.
 - **Active turn:** a 2px Lantern Gold border with a 15% gold fill. A defeated creature is at 40% opacity. A
   concealed creature is at 60% and italic.
+- **Has acted this round:** its portrait is gray and at 55%, with a check on the corner. Its name, health and conditions stay clear.
+- **One side together:** a faint 1px frame on the tiles' own edge, which takes no room. With shared turns on it is clearer and stands 5px out, as
+  it then says who may trade places.
 - **Names:** a long name is cut before the mark at its end that tells it from others of its kind: "Gobl… (2)".
   First words shared with another creature's name give way to the rest: Goblin Warrior and Goblin Archer read "Warrior" and "Archer".
 - The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.

@@ -4,11 +4,33 @@
 
 **For players and GMs**
 
+- When play waits for a player's reaction, the GM is told after 5 seconds which player and which creature it is.
+- Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
+- New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
+- New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
+- New world setting, off by default, as in Baldur's Gate 3: a Long Rest uses camp supplies, a set number for each character. A day's food counts 10, and the GM can give other gear a value on its sheet. With too few, the rest is partial: Hit Points, spell slots and other resources come back up to half.
+- New world setting, off by default, as in Baldur's Gate 3: Help on an ally at 0 Hit Points gets it up with 1 Hit Point.
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.
 - Features used just before a d20, such as Restore Balance or Lucky, are now offered for checks and saves rolled from the character sheet too, not only on rolls an Action makes.
+- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
+- A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
+- Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
+- Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
+- Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
+- An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.
+- On a small screen with the sidebar open, the turn order no longer covers the sidebar's buttons.
+- Icons on the action bar and in the turn order, and the health bars there, show in Windows contrast themes too.
+- Fixed: with Foundry's light interface theme, the names on the action bar's buttons were too dark to read.
+- An open Bastion map follows a facility the GM gives another space, and one added or removed.
 - When you type in real dice, the window shows your bonuses by name and the lowest and highest total the roll can come to.
 - Damage in chat shows its dice as they counted: raised to a minimum, rolled again, or at their highest, and the half taken on a save. Breakdown still shows what was rolled, and what the damage bonus is made of.
+- The turn order marks who has acted this round: a gray portrait with a check. Point at a creature there, or Tab to it, and its Token on the board lights up if you can see it. Creatures of one side next to each other share a thin frame.
+- The level-up window shows your Hit Point maximum before and after the level, and each step says how many of its choices you have made, such as 2 of 3.
+- The GM can set a Bastion facility's space (Cramped, Roomy or Vast) on its sheet, and its player can read it there.
+- A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.
+- Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead. Its list no longer tells a player of an area hidden from them, or of what a creature they can't see carries.
+- An Action used from a character sheet or a hotbar macro with nobody targeted lets you click its targets, as one from the action bar does.
 - As a fight begins, before Initiative is rolled, the GM is asked about the creatures that notice no enemy: those left ticked are Surprised. Nothing is asked when everyone notices an enemy. New world setting, on by default: Suggest who is Surprised.
 - A hostile Action against the other side where no fight runs asks the GM whether to start one: who is in it and who is Surprised, in one window. The Action itself is not held up. Declined, that scene stays quiet for 10 minutes of world time or until a scene is activated. New world setting, on by default: Offer to start a fight.
 - Creatures drawn into a fight join it: a creature outside it that attacks, damages or forces a save on someone in it, or takes that from them, rolls Initiative and joins, and the current turn stays. Healed and helped creatures don't, and a trap that goes off draws nobody in. New world settings: Creatures drawn into a fight join it (on) and Allies who join along (a distance, 0 by default).
@@ -24,6 +46,7 @@
 - The action bar has a button, top right, that folds it to its name and this turn's counters, so you can see the map on a small screen. Click a counter to see the Actions that spend it. Your browser remembers it.
 - Fixed: the action bar and the turn order no longer stay a second after their creature or fight is gone.
 - A magic weapon that names its kind, such as Flame Tongue (melee) or Frost Brand (swords and glaives), offers only your weapons of that kind, and its tooltip says what it goes on.
+- Damage that only creatures above some Hit Points take, such as Power Word Kill's or Death Glare's, is no longer rolled or shown for a creature at or below them.
 - Another creature's damage after a successful save is also marked "before its defenses" for players.
 - Everything with a when-to-ask setting now has its toggle on the action bar: Portent and other features among your Reactions, and an Action such as Divine Smite beside its button.
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.

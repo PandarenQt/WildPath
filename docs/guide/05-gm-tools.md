@@ -141,6 +141,8 @@ Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest
 
 A character needs 16 hours between Long Rests. The rest window names anyone who had one less than 16 hours ago by the world's clock; you can still rest.
 
+With the setting **Camp supplies for a Long Rest** above 0, each character uses that many supplies: a day's food counts 10, and gear you give a **Camp supplies** value counts that. A Party Rest shares what the party carries; a rest from a sheet uses that character's own. With too few, none are used and the rest is partial: Hit Points, spell slots and other resources come back up to half their maximum, and Exhaustion and Short Rests stay as they were.
+
 Players can also rest from their own sheets; a Long Rest asks first, and the chat says who rested. During a fight those buttons refuse a player, but not you.
 
 **Casting before the slots come back.** At the end of a Long Rest, a player whose character has spell slots left, and a spell to cast with them, gets a small window. It lists the slots left, and the player casts from the sheet or the action bar as usual, then presses **Finish the rest**. In a Party Rest the 8 hours have already passed by then, so the new spells keep their full time. You see who is still casting, and **Finish the rest now** goes on without them. A player who isn't connected, or who leaves, is not waited for. Until the rest is finished, those characters can't start another. If your page reloads meanwhile, the hours have passed but nobody has recovered yet: take a Long Rest from each character's sheet, which doesn't move the clock.
@@ -197,6 +199,7 @@ Lists each character's orders first, and asks how many days the world moves on. 
   - **Recruit** adds up to 4 Bastion Defenders, as many as the facilities house.
   - **Empower, Harvest and Research** are listed; the facility's text says what you give.
 - The chat lists each order carried out.
+- You set a facility's space on its item sheet: Cramped (4 squares), Roomy (16) or Vast (36). It is the most the facility may cover on the map.
 - A character whose facilities all maintained has a Bastion event: drawn from the DMG's "Bastion Events" table when its converted module is enabled, else a d100. An Attack removes a defender for each 1 on 6d6 (d8s, and the stock used up, with a stocked Armory); any other
   event is yours to run.
 - Every order then goes back to Maintain.

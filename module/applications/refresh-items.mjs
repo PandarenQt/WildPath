@@ -5,7 +5,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applicatio
 const partKey = ({ actor, source, grantedBy }) => [actor.uuid, source.uuid, grantedBy].join(" ");
 /** The fields and `flags.wildpath` keys that are none of an Item's rules, by the word that names them (lang: REFRESH, Part). */
 const PARTS = { definition: "definition", description: "description", cost: "cost", price: "price", weight: "weight",
-    rarity: "rarity", supply: "supply", supplyPerDay: "supply", advancement: "levels", "spellcasting.cantrips": "spells", "spellcasting.spellbook": "spells",
+    rarity: "rarity", supply: "supply", supplyPerDay: "supply", campSupplies: "supply", advancement: "levels", "spellcasting.cantrips": "spells", "spellcasting.spellbook": "spells",
     "spellcasting.swaps.cantrips": "spells", "spellcasting.swaps.spells": "spells", prerequisites: "prerequisites", source: "source", conversion: "conversion" };
 /** What a refresh would change of an Item, in words: each part once, any other field or key as its rules. */
 export function refreshParts({ system, flags }) {

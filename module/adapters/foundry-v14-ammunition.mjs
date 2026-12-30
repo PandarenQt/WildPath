@@ -20,6 +20,20 @@
  */
 import {isCombatantOf, startedCombats} from "../helpers/combat.mjs";
 import {attackTags} from "../helpers/combat-statistics.mjs";
+import {unidentifiedName} from "../helpers/effect-sources.mjs";
+
+/** The kinds of ammunition a weapon fires; the Builder offers them as suggestions. */
+export const AMMUNITION_KINDS = Object.freeze(["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"]);
+
+/**
+ * Whether `item` is a stack of magic ammunition (a binding on it, or rules of its own) that is not equipped, so that its
+ * magic doesn't count: its row on the sheet says so. Not of one its player has yet to identify, which would tell it is magic.
+ */
+export function idleMagicAmmunition(item, {isGM=false}={}) {
+  return (item?.type === "gear") && (item.system?.active !== true) && AMMUNITION_KINDS.includes(item.flags?.wildpath?.source?.subtype)
+    && (isGM || (unidentifiedName(item) === null))
+    && ((item.system?.ruleElements ?? []).length > 0 || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment && !effect.disabled));
+}
 
 /** Its creature's gear of `kind` with some left, its equipped pieces first, else in its order. */
 export function ammunitionOf(actor, kind) {

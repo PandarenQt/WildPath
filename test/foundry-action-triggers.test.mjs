@@ -1002,6 +1002,14 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): one option per mod
   targetActor.items = [{id: "lucky", name: "Lucky", system: {active: true}, flags: {wildpath: {rollModeOffer: LUCKY}}}];
   assert.deepEqual(roll("save").options.map(option => [option.value, option.authority, Object.keys(option.plan.updates)]),
     [[`roll-mode-offer:${targetActor.uuid}:lucky:0:advantage`, undefined, ["system.pools.0.value"]]], "its own save, no Reaction");
+  // Its reaction setting: a sheet roll nothing hangs on (`idle`) is asked about only with Ask or Always; Never on none.
+  const setTo = (reactionPolicy, idle) => {
+    targetActor.items = [{...targetActor.items[0], flags: {wildpath: {rollModeOffer: LUCKY, reactionPolicy}}}];
+    return withRollModeOffers(targetToken, game, "save", {chooser: "target-controller", idle})?.options.map(option => option.always ?? false) ?? null;
+  };
+  assert.deepEqual(["matters", "ask", "always", "never"].map(policy => [setTo(policy, false), setTo(policy, true)]),
+    [[[false], null], [[false], [false]], [[true], [true]], [null, null]]);
+  setTo("matters", false);
   bearerAt("lucky-ally", 6, {offer: LUCKY, disposition: targetToken.disposition, statuses: []});
   const foeLucky = bearerAt("lucky-foe", 8, {offer: LUCKY, statuses: []});
   assert.deepEqual(roll("attack", foeLucky).options.map(option => [option.value, option.add]),

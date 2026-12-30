@@ -89,6 +89,7 @@ import {
   dealsDamageOnMiss,
   finalTargetRefs,
   gateShown,
+  effectEntrySkip,
   resolveActionDamage,
   raisedMaximum,
   resolveActionEffects,
@@ -1532,9 +1533,9 @@ function drawBonus(state, services, draw, group) {
  * creature when there is one. Until it is answered,
  * `{stage}`: the stage waits, keeping `input`. Then `{total, state}`, the roll recorded. A bad answer fails the stage.
  */
-function rollForTargets(current, {stageId, requestId, formula, targets, label, input, targetKey, reason, chooser}) {
+function rollForTargets(current, {stageId, requestId, formula, targets, label, name=null, input, targetKey, reason, chooser}) {
   const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId, chooser));
+  const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId, chooser, name));
   if ( !accepted ) return {stage: waitResolutionStage({
     state: updateResolutionState(current, {input, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
     request: rollResolutionRequest(current, rollRequest, {stageId, rollKind: "draw", payload: {label, targets: clonePlain(targets)}}),
@@ -1597,11 +1598,12 @@ function drawKeptParts(choice, option) {
 }
 
 /** A draw's roll, its user's to roll (the dice policy may prompt for physical dice), named for its creature. */
-function drawRollRequest(state, targets, formula, requestId, chooser=ROLL_AUTHORITY.SOURCE_CONTROLLER) {
+function drawRollRequest(state, targets, formula, requestId, chooser=ROLL_AUTHORITY.SOURCE_CONTROLLER, name=null) {
   return createDamageRollRequest({id: requestId, resolutionId: state.id, type: ROLL_TYPES.CUSTOM, formula,
     source: state.source ?? state.input?.source ?? null, target: (targets.length === 1) ? targets[0] : null,
     chooser, authority: {kind: chooser},
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "draw"}});
+    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "draw",
+      ...(name ? {labelKey: "WILDPATH.CHAT.Roll.Effect", labelName: name} : {})}});
 }
 
 /**
@@ -2100,12 +2102,15 @@ function createAttackOutcomeStage() {
       }
       // Heroic Inspiration may reroll it (a miss of a player's character, or a monster's attack by the GM's choice).
       // A foe's: its critical hit made normal (Guardian Emblem), or dice taken off unless its d20 hits anyway.
+      // Of several rays only the first is rolled again, so it alone is judged, whatever the others did.
+      const ofRoll = entries => entries.filter(entry => !(entry.targetContext?.instance > 0));
+      const [hits, misses] = [ofRoll(attackResolution.hits ?? []), ofRoll(attackResolution.misses ?? [])];
       const attackPolicy = {...ATTACK_DEFAULT_POLICY, ...(input.policies?.attack ?? {}), ...(attack.policy ?? {})};
       const reroll = attackResolution.ok ? inspirationReroll(state, input, {offer: attack.inspiration, roll: input.attack.roll, judge,
-        judged: judgedTest([...attackResolution.hits, ...attackResolution.misses], input.attack.roll),
-        critical: attackResolution.hits.some(hit => hit.critical),
-        naturalCritical: attackResolution.hits.some(hit => isNaturalCriticalHit(hit.roll?.die, attackPolicy)),
-        failed: !attackResolution.hits.length, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME, rollKind: "attack",
+        judged: judgedTest([...hits, ...misses], input.attack.roll),
+        critical: hits.some(hit => hit.critical),
+        naturalCritical: hits.some(hit => isNaturalCriticalHit(hit.roll?.die, attackPolicy)),
+        failed: !hits.length, key: "attack", stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME, rollKind: "attack",
         paid: new Set(rollModeCancelPayments(input).flatMap(spentPaths)),
         makeRollRequest: (suffix, bonus=0, rollMode=null) => attackRollRequestForState(state, input, {suffix, bonus, rollMode})}) : {};
       if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
@@ -2776,8 +2781,10 @@ function offerDeciders(offer) {
  * source for source), offered on any roll whose mode it would change; its record's `rolled` is the mode this d20 is
  * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
  * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
+ * A decider's only open option set to Always (`always`) is taken without asking; where the asker pays as it answers
+ * (`asks`, a sheet roll), it is told so instead (`automatic`).
  */
-function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], key, stageId, targets=[], paid=new Set()}) {
+function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], key, stageId, targets=[], paid=new Set(), asks=false}) {
   const cancels = normalizeRollMode(mode);
   // What the d20 would roll with now (`now`, from `base`'s sources): each option taken changes it for the deciders after.
   let now = cancels;
@@ -2789,8 +2796,9 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
     : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
     && !spentPaths(option).some(path => spent.has(path)) && !spentAround(state, option) && paysBesideAction(state, input, option);
-  const options = normalizeArray(offer?.options).filter(open);
-  if ( !options.length ) return {};
+  // Every decider, one with nothing to change yet too: an earlier answer may give the roll the mode its cancel answers.
+  const options = normalizeArray(offer?.options);
+  if ( !options.some(open) ) return {};
   const id = "roll-mode-offer";
   const taken = [];
   for ( const [round, entry] of offerDeciders({...offer, options}).entries() ) {
@@ -2799,12 +2807,14 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
     if ( !decider.options.length ) continue;
     const modal = (now === ROLL_MODES.ADVANTAGE) || (now === ROLL_MODES.DISADVANTAGE);
     const choiceId = requestIdFor(state, round ? `${id}:${key}:${round}` : `${id}:${key}`);
-    const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
+    const automatic = ((decider.options.length === 1) && decider.options[0].always) ? decider.options[0].value : null;
+    const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE})
+      ?? ((automatic && !asks) ? {response: {value: automatic}} : null);
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
       request: choiceRequest(state, {id: choiceId, stageId, chooser: decider.chooser, authority: decider.authority,
         title: "WILDPATH.ROLLMODEOFFER.Title",
-        payload: {id, label: `WILDPATH.ROLLMODEOFFER.${modal ? ((now === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage") : "Normal"}`,
+        payload: {id, ...(automatic ? {automatic} : {}), label: `WILDPATH.ROLLMODEOFFER.${modal ? ((now === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage") : "Normal"}`,
           labelData: {name: offer.rollerName ?? ""},
           options: [...decider.options.map(entry => ({value: entry.value, label: entry.label})),
             {value: "keep", label: "WILDPATH.ROLLMODEOFFER.Keep"}],
@@ -2836,7 +2846,7 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
 export async function decideRollModeOffer({id, offer, mode, sources=null, ask}) {
   let state = createResolutionState({id});
   for ( ;; ) {
-    const {wait, cancelled} = rollModeCancel(state, {}, {offer, mode, sources, key: "sheet", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
+    const {wait, cancelled} = rollModeCancel(state, {}, {offer, mode, sources, key: "sheet", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL, asks: true});
     if ( !wait ) {
       return cancelled ? {mode: firstRollMode(cancelled), changed: breakdownOf({}, {mode: firstRollMode(cancelled), cancelled}).breakdown.changed} : null;
     }
@@ -3153,7 +3163,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
         if ( own?.stop ) return own.stop;
         return continueResolutionStage({state: updateResolutionState(own?.state ?? state, {input: {...input, ...own?.patch}})});
       }
-      const fixed = withFixedModifier(input[kind]);
+      const fixed = (kind === "damage") ? onlyForSomebody(state, services, withFixedModifier(input.damage)) : withFixedModifier(input[kind]);
       const rolled = rollEachComponent(state, input, {id, kind, rollType, request,
         values: (kind === "damage") ? withCriticalDice(state, input, onlyForHit(fixed, damagedInstances(state, input)[0])) : fixed});
       if ( rolled.stop ) return rolled.stop;
@@ -3320,6 +3330,18 @@ function damagedInstances(state, input) {
   const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
     .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
   return [...instanceHits(state), ...missed];
+}
+
+/** Its damage with a part whose `predicate` leaves out every target 0 and unrolled (Power Word Kill's 12d12 on one it kills). */
+function onlyForSomebody(state, services, damage) {
+  const entries = state.results?.targetResolution?.targetContexts ?? [];
+  if ( !entries.length || !damage?.components?.some(component => component?.predicate) ) return damage;
+  const stateOf = targetStateOf(services);
+  const nobodys = ({id, predicate}) => predicate && entries.every(entry => {
+    const skip = effectEntrySkip({id, predicate}, {target: entry.target ?? entry, targetContext: entry}, null, stateOf, null, state.results?.attackResolution ?? null);
+    return skip && !skip.code;
+  });
+  return {...damage, components: damage.components.map(component => (((component?.amount == null) && nobodys(component)) ? {...component, amount: 0} : component))};
 }
 
 /**
@@ -4260,7 +4282,7 @@ function createEffectStage() {
       while ( missing.length ) {
         const {key, target, formula, label} = missing[0];
         const rolled = rollForTargets(current, {stageId: ACTION_PIPELINE_STAGE_IDS.EFFECTS, requestId: requestIdFor(current, key), formula,
-          targets: target ? [target] : [], label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
+          targets: target ? [target] : [], label, name: label, input: {...(state.input ?? {}), drawn}, targetKey: key, reason: `${label} is rolled as it lands.`});
         if ( rolled.stage ) return rolled.stage;
         drawn[key] = rolled.total;
         current = rolled.state;

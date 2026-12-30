@@ -82,7 +82,8 @@ export function createRollModeOffers({ game, logger = console, fromUuid, options
         const modes = (roll.modes ?? []).map(String);
         return decideOffer({ id: `sheet-roll:${globalThis.crypto.randomUUID()}`, offer, mode: combineRollModes(modes), sources: modes,
             ask: async (request) => {
-                const answer = await answerOf(request, roller);
+                // A feature set to Always is used without asking.
+                const answer = (request.payload?.automatic ?? await answerOf(request, roller));
                 const value = answer?.choices?.[request.payload?.id] ?? answer;
                 return (await pay(value, () => optionsFor(token, roll)?.options ?? [])) ? value : "keep";
             } });

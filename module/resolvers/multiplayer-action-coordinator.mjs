@@ -37,6 +37,8 @@ import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILI
 const MAX_PROMPT_ATTEMPTS = 3;
 /** How long another user may take to answer before the GM is told the Action waits on them (`onWaiting`). */
 export const WAITING_NOTICE_MS = 20_000;
+/** The same for a reaction, which holds up everybody at the table. */
+export const REACTION_NOTICE_MS = 5_000;
 const REPROMPT_CODES = new Set([ROLL_CODES.INVALID_MANUAL_RESULT, ROLL_CODES.INVALID_ROLL_RESULT]);
 import {
   completeStagedReactionChildResolution,
@@ -635,14 +637,21 @@ export function createMultiplayerActionCoordinator({
     return openExpectations(record).map(([, expectation]) => expectation).filter(expectation => expectation.expectedUserId !== localUserId);
   }
 
-  /** One notice naming whom these requests still wait on; one answered, released, taken over or cancelled meanwhile is not. */
+  /**
+   * One notice naming whom these requests still wait on, and for reactions, sooner, each creature that may react
+   * (`{actorId, tokenId}`); one answered, released, taken over or cancelled meanwhile is not.
+   */
   function noticeWhenWaiting(record, sent) {
-    if ( !onWaiting || !sent.length ) return;
-    setTimeout(() => {
-      const waiting = new Set(waitingExpectations(record));
-      const userIds = new Set(sent.filter(expectation => waiting.has(expectation)).map(expectation => expectation.expectedUserId));
-      if ( userIds.size ) onWaiting([...userIds]);
-    }, WAITING_NOTICE_MS);
+    if ( !onWaiting ) return;
+    const reacts = ({request}) => request.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE;
+    for ( const [expectations, wait] of [[sent.filter(reacts), REACTION_NOTICE_MS], [sent.filter(entry => !reacts(entry)), WAITING_NOTICE_MS]] ) {
+      if ( expectations.length ) setTimeout(() => {
+        const waiting = new Set(waitingExpectations(record));
+        const open = expectations.filter(expectation => waiting.has(expectation));
+        const reactors = open.filter(reacts).flatMap(({request}) => request.payload?.candidates?.[0]?.reactor ?? []);
+        if ( open.length ) onWaiting([...new Set(open.map(expectation => expectation.expectedUserId))], reactors);
+      }, wait);
+    }
   }
 
   async function routePendingRequests(record, execution=activeResolutionExecution(record.state)) {

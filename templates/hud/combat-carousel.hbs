@@ -1,13 +1,14 @@
 <div class="wildpath-combat-carousel">
   {{#if shown}}
     <span class="carousel-round">{{localize "WILDPATH.CAROUSEL.Round" round=round}}</span>
-    <ol class="carousel-turns">
+    <ol class="carousel-turns {{#unless shared}}quiet{{/unless}}">
       {{#each turns as |turn|}}
-        <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}} {{#if turn.frame}}shared shared-{{turn.frame}}{{/if}}"
+        <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}} {{#if turn.acted}}acted{{/if}} {{#if turn.frame}}shared shared-{{turn.frame}}{{/if}}"
             data-combatant-id="{{turn.id}}">
           <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tooltip-text="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
           {{#if turn.img}}<img src="{{turn.img}}" alt="" width="48" height="48">{{/if}}
-          {{#if turn.waiting}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Waiting"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.WaitingHint"}}"><i class="fa-solid fa-hourglass-half" inert></i></span>{{/if}}
+          {{#if turn.waiting}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Waiting"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.WaitingHint"}}"><i class="fa-solid fa-hourglass-half" inert></i></span>
+          {{else if turn.acted}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Acted"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.Acted"}}"><i class="fa-solid fa-check" inert></i></span>{{/if}}
           <span class="turn-name">{{#if turn.lead}}<span>{{turn.lead}}</span> {{/if}}<span class="turn-tail"><span class="turn-stem">{{turn.stem}}</span>{{#if turn.mark}} <span>{{turn.mark}}</span>{{/if}}</span></span>
           {{#if turn.health}}
             <span class="turn-health" role="meter" aria-valuemin="0" aria-valuemax="{{turn.health.max}}" aria-valuenow="{{turn.health.value}}"

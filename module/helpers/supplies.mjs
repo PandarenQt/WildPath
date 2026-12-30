@@ -65,3 +65,35 @@ export async function eatAndDrink({actors, now, until, foraged=[]}) {
   for ( const actor of worn ) await actor.toggleCondition("exhaustion");
   return worn.map(actor => actor.name);
 }
+
+/**
+ * How many camp supplies one of a gear Item is worth on a Long Rest (the `campSupplies` world setting, after Baldur's Gate
+ * 3): its own `system.campSupplies`, else 10 for a day's food; water and anything else none.
+ */
+export const campValue = ({system}) => system?.campSupplies ?? ((system?.supply === "food") ? 10 / Math.max(system.supplyPerDay ?? 1, 1) : 0);
+
+/**
+ * What the characters among `sleepers` need of camp supplies for a Long Rest at `each` a head, how much `carriers` have, and,
+ * when it is enough, how many are left of each Item used (`Map`); `left` null when it is too little: then none is used. Whole
+ * Items: the largest that fit first, then the smallest that covers the rest. Null when nobody needs any.
+ */
+export function campMeal(sleepers, each, carriers=sleepers) {
+  const need = each * sleepers.filter(actor => actor.type === "character").length;
+  if ( !(need > 0) ) return null;
+  const stock = carriers.flatMap(actor => [...(actor.items ?? [])]).filter(item => (item.type === "gear") && (item.system?.quantity > 0) && (campValue(item) > 0))
+    .sort((a, b) => campValue(b) - campValue(a));
+  const have = stock.reduce((sum, item) => sum + (campValue(item) * item.system.quantity), 0);
+  // The margin is for eighths and thirds that don't add up to a clean number.
+  if ( have < need - 1e-6 ) return {need, have, left: null};
+  const left = new Map();
+  let open = need;
+  for ( const item of stock ) {
+    const count = Math.min(item.system.quantity, Math.floor((open + 1e-6) / campValue(item)));
+    if ( count > 0 ) left.set(item, item.system.quantity - count);
+    open -= count * campValue(item);
+  }
+  // What is still open is less than one of any Item that has some left: the smallest of those.
+  const last = (open > 1e-6) ? stock.findLast(item => (left.get(item) ?? item.system.quantity) > 0) : null;
+  if ( last ) left.set(last, (left.get(last) ?? last.system.quantity) - 1);
+  return {need, have, left};
+}

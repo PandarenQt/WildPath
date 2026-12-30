@@ -124,6 +124,8 @@
 }
 .chat-message .wildpath:is(.chat-card, .resolution-card) :is(h3, h4, strong, dt, .target-name) { color: inherit; }
 .chat-message .wildpath :is(button, [tabindex]):focus-visible, .chat-message .wildpath-chat-button:focus-visible,
+/* Foundry gives every dt a black shadow, which blurs dark text on parchment. */
+:is(.wildpath, .wildpath-roll-details, .wildpath-configuration-preview) dt { text-shadow: none; }
 .chat-message .wildpath-roll-details summary:focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 1px; }
 /* Buttons WildPath adds to a card it did not draw (a core roll card, a GM prompt): the tokens are scoped to them above. */
 .chat-message .wildpath-chat-button {
@@ -794,7 +796,9 @@
 }
 #wildpath-action-bar .wildpath-action-bar > :not(.bar-groups) { flex: none; }
 /* While a place or a creature is picked on the canvas, only its header stays (area-placement.mts). */
-body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-header) { display: none; }
+body.wildpath-picking #wildpath-action-bar :is(.wildpath-action-bar > :not(.bar-header), .bar-fold) { display: none; }
+/* An open sheet the Action was used from does too, where it stands: it would lie over the board. */
+body.wildpath-picking .application.wildpath.sheet { height: var(--header-height, 36px) !important; min-height: 0; overflow: hidden; }
 /* Folded: its name and the turn's counters; a counter clicked still shows what spends it. */
 #wildpath-action-bar .folded > :is(.bar-pools, .bar-groups:not(.only)) { display: none; }
 /* Above them, so the counter clicked stays under the pointer. */
@@ -852,6 +856,8 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 /* High contrast draws a transparent edge and drops a gradient: only a marked counter keeps its edge, and the movement bar its parts. */
 @media (forced-colors: active) {
   #wildpath-action-bar .bar-resource:not(.would-spend, .planned, .not-enough, .lacking, :has([aria-pressed="true"])) { border-color: Canvas; }
+  /* White icons keep a dark ground under a light contrast theme. */
+  :is(#wildpath-action-bar, #wildpath-combat-carousel) img { forced-color-adjust: none; background: var(--wp-hud-bg); }
   #wildpath-action-bar .bar-meter { forced-color-adjust: none; --wp-hud-text: CanvasText; --wp-hud-muted: CanvasText; --wp-hud-accent: Highlight; }
 }
 /* A counter is a button that shows only what spends it; it looks as the plain counter did. */
@@ -998,6 +1004,9 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   position: fixed; top: 8px; left: 50%; transform: translateX(-50%) scale(var(--ui-scale, 1)); transform-origin: top; z-index: 70;
   max-width: calc(60vw / var(--ui-scale, 1)); pointer-events: auto;
 }
+/* On a small screen it stays off the open sidebar's tabs. */
+body:has(#sidebar-content.expanded) #wildpath-combat-carousel {
+  max-width: max(40vw / var(--ui-scale, 1), min(60vw / var(--ui-scale, 1), 100vw / var(--ui-scale, 1) - 720px)); }
 #wildpath-combat-carousel .wildpath-combat-carousel {
   display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.75rem;
@@ -1011,19 +1020,32 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 }
 #wildpath-combat-carousel .carousel-turn.active { border-color: var(--wp-hud-accent); background: color-mix(in srgb, var(--wp-hud-accent) 15%, transparent); }
 /* Shared turns: one frame around the creatures that choose who of them goes next, over the 4px gap between their tiles. */
-#wildpath-combat-carousel .carousel-turns:has(.shared) { padding: 4px; }
+#wildpath-combat-carousel .carousel-turns:not(.quiet):has(.shared) { padding: 4px; }
 #wildpath-combat-carousel .carousel-turn.shared { position: relative; }
 #wildpath-combat-carousel .carousel-turn.shared::before { content: ""; position: absolute; inset: -5px -6px -5px -2px; pointer-events: none;
   border: solid var(--wp-hud-muted); border-width: 1px 0; }
 #wildpath-combat-carousel .carousel-turn.shared-first::before { left: -5px; border-left-width: 1px; border-radius: 6px 0 0 6px; }
 #wildpath-combat-carousel .carousel-turn.shared-last::before { right: -5px; border-right-width: 1px; border-radius: 0 6px 6px 0; }
+/* Without shared turns the frame only shows who stands together: fainter, on the tiles' own edge, so the strip keeps its size, and
+   under the active tile's gold. */
+#wildpath-combat-carousel .carousel-turns.quiet { isolation: isolate; }
+#wildpath-combat-carousel .quiet .carousel-turn.shared::before { inset: -2px -6px -2px -2px; z-index: -1;
+  border-color: color-mix(in srgb, var(--wp-hud-text) 45%, transparent); }
+#wildpath-combat-carousel .quiet .carousel-turn.shared-last::before { right: -2px; }
+/* Forced colors draw every border: only the active tile keeps its own, and the frame goes over the others'. */
+@media (forced-colors: active) {
+  #wildpath-combat-carousel .carousel-turn:not(.active) { border-color: Canvas; }
+  #wildpath-combat-carousel .turn-health { forced-color-adjust: none; }
+  #wildpath-combat-carousel .quiet .carousel-turn.shared:not(.active)::before { z-index: auto; }
+}
 #wildpath-combat-carousel .carousel-turn > .turn-next { border: 1px solid var(--wp-hud-muted); border-radius: 4px; font-size: 0.65rem; line-height: 1.4;
   white-space: nowrap; }
 #wildpath-combat-carousel .carousel-turn > .turn-next:hover { border-color: var(--wp-hud-accent); }
-/* Its turn waits while an ally's goes first: a mark on the corner of its portrait. */
+/* Its turn waits while an ally's goes first, or is over: a mark on the corner of its portrait. */
 #wildpath-combat-carousel .carousel-turn:has(.turn-waiting) > button { position: relative; }
 #wildpath-combat-carousel .turn-waiting { position: absolute; top: 2px; right: 2px; padding: 2px 3px; border-radius: 3px; line-height: 1;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); }
+#wildpath-combat-carousel .carousel-turn.acted > button > img { filter: grayscale(1); opacity: 0.55; }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }

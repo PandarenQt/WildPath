@@ -180,6 +180,9 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **What it tells.** The Hit Point maximum before and after a class level (`hitPointsLine`) comes from two prepared copies of the creature
+  (V14's `Actor#clone`, stored nowhere), so rules that count levels (Dwarven Toughness) are in it; what this level's own steps add is not, and a
+  line says so. Each step says how many of its choices are made (`watchForm`, `data-chosen`).
 - **An empty sheet (2026-12-28).** While a character lacks a class, species or background, its sheet lists what is missing, with its
   ability scores while they are untouched (`creationSteps`). Each button lists the compendiums' Items of that type, within the
   world's source settings (`pickFromCompendiums`), and the one chosen goes through `_onDropItem` as a dropped one does.
@@ -1370,8 +1373,9 @@ roll stage before the d20 is requested (architecture approved, Q72):
     the offer lasts as that state does (Tasha's Storm Rune). Without such a marker it stays by hand.
   - Limits: the bearer must see the roller, as for every roll-mode offer, though Lucky's Disadvantage does not say so;
     `targeted` reads an attack with one target only; each decider is asked once, in order, so the roller's own decider
-    does not answer a mode a later one added (a Lucky attacker whose target imposed Disadvantage after it declined); an own Advantage offer (Lucky) is asked before every d20 its creature
-    rolls through an Action while it has points; a pool spent once in an Action is not offered again in it; an ungated
+    does not answer a mode a later one added (a Lucky attacker whose target imposed Disadvantage after it declined), though a
+    later decider's cancel is offered on a mode an earlier one added; an own Advantage offer (Lucky) is asked before every d20 its creature
+    rolls through an Action while it has points, unless its setting says otherwise (below); a pool spent once in an Action is not offered again in it; an ungated
     reaction-cost sentence and a gated one paid from a pool are not read; Storm Rune's "or until you're incapacitated"
     end is by hand; the premium books are not reconverted.
 - **Sheet rolls (2026-12-30, `adapters/foundry-v14-roll-mode-offers.mts`):** `Actor#rollTest` asks before its d20
@@ -1383,6 +1387,12 @@ roll stage before the d20 is requested (architecture approved, Q72):
   offered or declined; what `changed` it names no other side's feature. Not asked: a reroll (it keeps the roll's own mode), a roll its
   caller judges at once unless it `asks`, a creature with no Token on a Scene, and any roll while no GM is active. Another
   user's answer, the GM's too, is waited for 2 minutes, and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
+- **Its setting (2026-12-30).** Such a feature has the reaction toggle on the action bar (`holdsReactionPolicy`; reactions.md
+  "When it matters, Ask, Always or Never"), in an Action and on a sheet roll: Never leaves it out, Always uses it without asking
+  (`always` on the option, `payload.automatic` on the request; it still asks when its creature has more than one thing to choose), and Ask always asks. When it
+  matters asks too, but does not offer to *add* a mode to an `idle` roll: a sheet roll by a creature not in a started combat that
+  no GM roll request asked for (`asked`). Nothing the rules know of hangs on such a roll, so only Ask or Always spends a point on
+  it; a cancel is still offered, since it is rare. A test offer made before the roll has no setting and is always asked.
 - **Limits:** Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
   rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
   window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the

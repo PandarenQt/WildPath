@@ -330,7 +330,7 @@ of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` 
 every reader anyway: Advantage or Disadvantage, a natural 1 or 20 that counts as one (typed dice too), and for a reroll the
 total it took the place of with what caused it (`was`). `replacedD20` (`helpers/multiplayer-authority.mjs`) finds that
 earlier d20, and `foldReplaced` leaves its own row off a card only where the same readers see both; a hidden first roll
-leaves no trace. Of several rays only the first is ever rolled again, so its row is the one replaced. What rolled it again is
+leaves no trace. Of several rays only the first is ever rolled again, whatever the others did, so its row is the one replaced. What rolled it again is
 named as players may read it (`rerolledTold`: another side's feature by no name) except on a card GMs alone read. A GM-only card that the
 GM makes public later loses its rows for players as it is drawn (`data-gm-only`, `hideGmParts`). A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
 than GMs read has the rows only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
@@ -339,6 +339,11 @@ rolled again, one made its highest), the ones left out, dice taken at their high
 saved takes. Damage whose dice changed after its roll is shown at the total it counts at, as a floored d20 is, and the
 separate roll of the new dice is left off. Resistance, Immunity and a failure halved by the creature's own Evasion are never told. The parts
 of its modifier are its attack's `damageStatistic` (`actionCombatStatistics`).
+A public sheet roll of a Token the GM hid is spoken by "A creature" (`hiddenSpeaker`), as its Actions are.
+Damage worked out by an effect or a feature is named by it (`WILDPATH.CHAT.Roll.Effect`), damage that brings a creature to 0 is
+"Damage down to 0 Hit Points", and a fixed amount a save spared everyone is left off. Beside a creature some of several attacks
+hit stands how many did (`hits`); a check that stops an Action (`check.counters`) says whether it did. An effect whose Action
+only repeats its save (`ends.instead.repeatSave`) posts no card without a roll, as the save posts its own.
 Messages from before have no details and look as they did.
 
 ## Future Compatibility

@@ -6,7 +6,7 @@ import {createRollModeOffers} from "../module/adapters/foundry-v14-roll-mode-off
 const plan = {ok: true, updates: {"system.resources.reaction.value": 0}};
 
 /** `offers`: [value, payer, add?]; `answers`: each client's answers in turn, by user id; `stale`: the payer paid elsewhere meanwhile. */
-function table({offers, answers = {}, stale = false, gmOnline = true, owner = true}) {
+function table({offers, answers = {}, stale = false, always = false, gmOnline = true, owner = true}) {
   const log = [];
   const clients = {};
   const user = (id, isGM = false) => ({id, isGM, active: true, query: async (_name, data) => clients[id].handleQuery(structuredClone(data), {user: users[current]})});
@@ -23,7 +23,7 @@ function table({offers, answers = {}, stale = false, gmOnline = true, owner = tr
       optionsFor: () => {
         if ( !left.length ) return null;
         return {chooser: "target-controller", rollerName: "Ana", options: left.map(([value, payer, add]) => ({value, name: value, payerRef: `Actor.${payer}`,
-          label: value, ...(add ? {add} : {}), ...((payer === "ana") ? {} : {authority: (payer === "bo") ? {kind: "specific", userIds: ["bo", "gm"]} : {kind: "gm"}})}))};
+          label: value, ...(add ? {add} : {}), ...(always ? {always} : {}), ...((payer === "ana") ? {} : {authority: (payer === "bo") ? {kind: "specific", userIds: ["bo", "gm"]} : {kind: "gm"}})}))};
       },
       prompt: async request => { log.push([id, request.payload.label, request.payload.options.map(option => option.value)]);
         if ( stale ) left = [];
@@ -48,6 +48,22 @@ test("the roller and then the GM may each change one roll, the second asked abou
   const both = table({offers: [["luck", "ana", "advantage"], ["hex", "ogre", "disadvantage"]], answers: {ana: ["luck"], gm: ["hex"]}});
   assert.deepEqual(await both.roll([]), {mode: "normal", changed: [{mode: "advantage", name: "luck"}, {mode: "disadvantage", name: "hex"}]});
   assert.deepEqual(both.log.map(([id, label]) => [id, label]), [["ana", "WILDPATH.ROLLMODEOFFER.Normal"], ["gm", "WILDPATH.ROLLMODEOFFER.Advantage"]]);
+});
+
+test("a cancel is offered on the mode an earlier answer gave the roll, and not when it gave none", async () => {
+  const offers = [["luck", "ana", "advantage"], ["balance", "bo"]];
+  const taken = table({offers, answers: {ana: ["luck"], bo: ["balance"]}});
+  assert.equal((await taken.roll([])).mode, "normal");
+  assert.deepEqual(taken.log.map(([id, label]) => [id, label]), [["ana", "WILDPATH.ROLLMODEOFFER.Normal"], ["bo", "WILDPATH.ROLLMODEOFFER.Advantage"]]);
+  const kept = table({offers, answers: {ana: ["keep"], bo: ["balance"]}});
+  assert.equal(await kept.roll([]), null);
+  assert.deepEqual(kept.log.map(([id]) => id), ["ana"]);
+});
+
+test("a feature set to Always is paid and used on a sheet roll without asking", async () => {
+  const {log, roll} = table({offers: [["luck", "ana", "advantage"]], always: true});
+  assert.deepEqual(await roll([]), {mode: "advantage", changed: [{mode: "advantage", name: "luck"}]});
+  assert.deepEqual(log, []);
 });
 
 test("a feature spent while its bearer decided changes nothing; no GM, or a creature not the asker's, is offered nothing", async () => {

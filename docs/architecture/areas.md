@@ -85,8 +85,8 @@ as before; any other shape, or an area carried on an object (`onObject`, laid ou
 one, as it would be ignored. A thick wall's sections cut across its whole thickness (`wallSections`). A lasting area
 keeps its width in `flags.wildpath.area.width` (feet), so an Action that moves it (`moveArea`) lays it out at its new
 place as hollow or thick as it was made: the client's preview and the runtime's `foundryAreaMove` both read the area
-back with `areaOfFlag`. Not yet: the homebrew Action Builder
-shows the width field only for a line and drops a radial area's or a wall's width when it saves the area.
+back with `areaOfFlag`. The homebrew Action Builder
+shows the width field only for a line; a radial area's or a wall's width stays as long as its shape does.
 
 Live (GM, 14.369): a 9th-level wizard's SRD Wall of Fire, started at QA Saver and run east, covered 12 fields. QA Saver
 saved (9 of 19 fire) and QA Failer failed (19). Afterwards it is a lasting area (lastingArea): entering it or ending a
@@ -211,8 +211,7 @@ Scene and on a hex (odd-r) Scene. The layout was a caster, two goblins and a bys
 - An off-edge click only warned, and Escape cancelled without a card.
 - The `wildpath.areas` Quench batch pins the same layout on Foundry's own grids.
 
-Not yet: self-centered emanations, walls, `area.placement` policies other than these clicks, Regions
-that stay on the canvas, and gridless Scenes (refused: "Areas need a square or hex grid").
+Not yet: gridless Scenes (refused: "Areas need a square or hex grid").
 
 ## Persistent Areas
 
@@ -1444,6 +1443,9 @@ text (`trapFinding`); a trap set before this has none.
   (`flags.wildpath.noticed` on the Region), with a button that shows it to everyone.
 - `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
   text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
+
+**Dipping a weapon in one (2026-12-30).** `persistence.dip` is the damage type a weapon dipped in the area adds, or false for
+none; without it, an area whose triggers deal fire or poison damage counts (`adapters/foundry-v14-dip.mts`; action-definitions.md, "Dip").
 
 A Collapsing Roof springs once (2026-12-30, `budget.springs: 1`, "Springs" above): what it leaves deals its save and damage to
 everyone within 5 feet of its middle and stays, Difficult Terrain. That needs the Token that set it on the Scene, else its GM is

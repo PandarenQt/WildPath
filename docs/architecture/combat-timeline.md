@@ -297,6 +297,8 @@ issued its order for the turn (or Maintain). The GM's "Bastion Turn" tool among 
 unless changed, 0 for none), carries out each order and lists it in the chat, and sets every
 order back to Maintain, each one as soon as it is carried out; a second click while a turn runs does nothing
 (2026-10-23). The rules are pure, in `helpers/bastions.mjs`:
+- **Space.** `system.size` is Cramped, Roomy or Vast (4, 16 or 36 squares). The GM sets it on the facility's sheet; its
+  player raises it by paying (Enlarge), so the guard on the GM's fields (`GM_FIELDS`) leaves it alone.
 - **Joining.** A facility added to a character is checked (`WildPathItem#_preCreate`, `admitFacility`): a special one needs
   character level 5, its own level, and a free slot (2 at 5th, 4 at 9th, 5 at 13th, 6 at 17th; the sheet shows them); a
   basic one past the first two costs its space's gold (500, 1,000 or 3,000 gp), paid from the character's coins once the
@@ -357,6 +359,13 @@ water once in 24 hours of world time (`flags.wildpath.fedAt`; `module/helpers/su
 8), its own first, then what the others have over. One without enough of either gains 1 Exhaustion level; a successful forager and the dead need none. "Refresh items" fills the two fields on gear from before them. The converter marks
 rations and fresh water. shortcut: only journeys use supplies, not days in camp, and a vehicle's cargo is not read. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
+
+**Camp supplies (2026-12-30).** With the world setting `campSupplies` (Baldur's Gate 3's; 0: off, the default) each character needs that
+many for a Long Rest, by the party tool or the sheet. `campMeal` (`module/helpers/supplies.mjs`) takes them from the gear of those who
+rest (from the sheet, its own): `system.campSupplies` an Item, or 10 for a day's food when that is empty. They are used as the rest ends.
+With too few none are used, and the rest is partial (`Actor#rest` `partial`): Hit Points, resources and pools up to half their maximum,
+rounded down; no Short Rests back, no Exhaustion level less, no Long Rest off an effect that lasts some. Both windows say
+beforehand what it takes, and the chat what was used. An Action that gives a rest's benefits needs none. Not checked live.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests
 every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, and

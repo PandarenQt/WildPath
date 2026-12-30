@@ -1,3 +1,4 @@
+import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 import {startedContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
@@ -1571,7 +1572,7 @@ export default class WildPathActor extends Actor {
     // Before its d20, what may change its Advantage or Disadvantage (Restore Balance, Q72), for this roll only: a reroll
     // keeps the roll's own.
     const before = (asks && !rerolled && stands) ? await game.wildpath?.offerRollMode?.({token: stands, ability: used, skill, save,
-      modes: modes.map(entry => entry?.mode ?? entry)}) ?? null : null;
+      modes: modes.map(entry => entry?.mode ?? entry), asked: Boolean(asked)}) ?? null : null;
     const rollMode = before?.mode ?? combineRollModes(modes);
     // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that
     // judges it, as an Action's save does: a success wins.
@@ -1618,12 +1619,15 @@ export default class WildPathActor extends Actor {
     const known = {...rollDetails(request, result),
       ...(Number.isFinite(replaces) ? {was: {total: replaces, by: rerolledWith ?? "WILDPATH.INSPIRATION.Title"}} : {})};
     // On a card others read, where only a player's creature's came from; the GM's for another when the GMs alone get it.
-    const details = (known.open || ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"))) ? known : plainDetails(known);
+    const whispered = ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"));
+    const details = (known.open || whispered) ? known : plainDetails(known);
     const note = [rerolledWith ? game.i18n.format("WILDPATH.TESTOFFER.RerolledWith", {name: rerolledWith})
       : rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");
-    // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent).
-    const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
+    // Its Token speaks, so a Diviner who sees it may replace the d20 (adapters/foundry-v14-portent); one the GM hid is not
+    // named on a card others read, as on an Action's.
+    const message = await roll.toMessage({speaker: (whispered ? null : hiddenSpeaker(stands, game.i18n.localize("WILDPATH.REACTIONS.Event.Someone")))
+      ?? ChatMessage.getSpeaker({actor: this, token: stands}),
       flavor: foundry.utils.escapeHTML(`${label} (${formula}${note})`),
       // Its floor (Indomitable Might), for a later Portent on this card.
       flags: (judged && !details) ? {} : {wildpath: {...(details ? {rollDetails: details} : {}), ...(judged ? {} : {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
@@ -1717,8 +1721,10 @@ export default class WildPathActor extends Actor {
    * `granted`: an Action gives the rest's benefits (`rest`), and names the pools that paid for it, which stay spent: only what
    * recovers comes back (Hit Points, a lowered Hit Point maximum, resources and pools), as no rest was finished. Its
    * Exhaustion, Temporary Hit Points and effects lasting until a rest stay, and no Trigger on a rest runs.
+   * `partial`: a Long Rest without enough camp supplies (Baldur's Gate 3's): Hit Points, resources and pools come back up to
+   * half their maximum, rounded down; no Short Rest, no Exhaustion level and none of the Long Rests an effect lasts.
    */
-  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null, granted=null}={}) {
+  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null, granted=null, partial=false}={}) {
     if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
     // Read first: the rest writes to effects itself.
     const cast = new Set(before ? [...this.effects].filter(({id, _stats}) => !before.effects.has(id) || (before.effects.get(id) !== _stats?.modifiedTime)) : []);
@@ -1740,7 +1746,7 @@ export default class WildPathActor extends Actor {
     // answer settles; match the holder's own source here if the owner rules the hold is the curse's drains only.
     const held = new Set(long ? [...this.effects].filter(effect => !effect.disabled)
       .flatMap(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.holdsRests ?? []) : []);
-    if ( long ) for ( const effect of [...this.effects] ) {
+    if ( long && !partial ) for ( const effect of [...this.effects] ) {
       const left = effect.flags?.wildpath?.restsLeft ?? effect.flags?.wildpath?.conditionEffect?.definition?.restsLeft;
       if ( !left || justCast(effect) || (granted && !this.#lowersHealth(effect)) ) continue;
       if ( held.size && (effect.flags?.wildpath?.conditionEffect?.definition?.ruleElements ?? [])
@@ -1752,19 +1758,21 @@ export default class WildPathActor extends Actor {
     // 2024: a long rest also restores what a short rest does, and all health. A turn's Actions are long back after either.
     // A granted one in a fight gives none of the turn back.
     const recovers = value => (value === recovery) || ((value === "turn") && !granted) || (long && (value === "shortRest"));
+    // What one of `max` comes back to from `value`.
+    const restored = (value, max) => (partial ? Math.max(value, Math.floor(max / 2)) : max);
     const updates = {};
-    if ( long && !granted && this.flags?.wildpath?.shortRests ) updates["flags.wildpath.shortRests"] = 0;
+    if ( long && !granted && !partial && this.flags?.wildpath?.shortRests ) updates["flags.wildpath.shortRests"] = 0;
     // A contagion may hold its Exhaustion through a Long Rest, or its Hit Points too (Sewer Plague's Restlessness).
     const contagions = long ? startedContagions(this) : [];
     const exhausted = this.statuses?.has?.("exhaustion");
     const restless = contagions.some(contagion => contagion.noRestHealing) && exhausted;
-    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = health.max;
+    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = restored(health.value, health.max);
     // One that dropped to 0 since its rest began (`before`) wakes.
     const wakes = Boolean(before) && (health?.value === 0) && !restless && this.statuses?.has?.("unconscious");
     // 2024: Temporary Hit Points last until a Long Rest.
     if ( long && health?.temp && !before && !granted ) updates["system.resources.health.temp"] = 0;
     for ( const [id, resource] of Object.entries(this.system.resources) ) {
-      if ( recovers(resource.recovery) && !granted?.includes(id) ) updates[`system.resources.${id}.value`] = resource.max;
+      if ( recovers(resource.recovery) && !granted?.includes(id) ) updates[`system.resources.${id}.value`] = (resource.recovery === "turn") ? resource.max : restored(resource.value, resource.max);
     }
     const values = {};
     const grants = new Map(this.getGrantedResources().map(grant => [grant.id, grant]));
@@ -1774,26 +1782,27 @@ export default class WildPathActor extends Actor {
     if ( legacy && long ) {
       const hitDice = longRestHitDice(this.system.pools);
       for ( const resource of this.system.pools ) {
-        if ( (resource.id in hitDice) && (hitDice[resource.id] !== resource.value) ) values[resource.id] = hitDice[resource.id];
+        if ( (resource.id in hitDice) && (hitDice[resource.id] !== resource.value) ) values[resource.id] = Math.min(hitDice[resource.id], restored(resource.value, resource.max));
       }
     }
     for ( const resource of this.system.pools ) {
       if ( (legacy && long && String(resource.id).startsWith("hit-die.")) || granted?.includes(resource.id) ) continue;
       // Its grant's recovery when one grants it (a stored pool keeps the recovery it was created with).
       if ( recovers(grants.get(resource.id)?.recovery ?? resource.recovery) ) {
-        values[resource.id] = resource.max;
+        values[resource.id] = restored(resource.value, resource.max);
         continue;
       }
       // A partial refill (`GrantResource` `regain`): one use on a short rest, a wand's 1d6 + 1 charges.
       const grant = grants.get(resource.id);
       const amount = grant?.regain?.[recovery] ?? (long ? grant?.regain?.shortRest : null);
-      if ( (amount == null) || (resource.value >= resource.max) ) continue;
+      const most = restored(resource.value, resource.max);
+      if ( (amount == null) || (resource.value >= most) ) continue;
       const label = hiddenNames.get(grant.id) ?? grant.label;
       const regained = await rollAmount(amount, {actor: this, actorSystem: this.system},
         game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: label}));
       if ( !regained ) continue;
       const {total, rolls} = regained;
-      values[resource.id] = Math.min(resource.max, resource.value + Math.max(total, 0));
+      values[resource.id] = Math.min(most, resource.value + Math.max(total, 0));
       if ( rolls.length ) await rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
         flavor: foundry.utils.escapeHTML(game.i18n.format("WILDPATH.REST.Regained", {name: label, amount: values[resource.id] - resource.value}))},
       {messageMode: "gm"});
@@ -1810,7 +1819,7 @@ export default class WildPathActor extends Actor {
     // level left is one an effect owes (owed-levels.mjs).
     const exhaustion = [...this.effects].find(effect => effect.system?.type === "exhaustion");
     const owed = exhaustion ? owedLevels(exhaustion, this.effects) : 0;
-    if ( long && exhausted && !contagions.some(contagion => contagion.holdsExhaustion) && !(owed && ((exhaustion.system.level ?? 1) <= owed)) )
+    if ( long && !partial && exhausted && !contagions.some(contagion => contagion.holdsExhaustion) && !(owed && ((exhaustion.system.level ?? 1) <= owed)) )
       await this.toggleCondition("exhaustion", {levels: -1});
     // Then its save against each contagion it suffers.
     if ( long ) await globalThis.game?.wildpath?.contagions?.afterLongRest?.(this);

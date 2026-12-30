@@ -32,6 +32,7 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
+import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
 import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -126,7 +127,7 @@ import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
-import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
+import {AUTOMATION_EVENT_TYPES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {attackCounts} from "./action-resolver.mjs";
 import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
@@ -140,7 +141,7 @@ import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTa
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
-import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-actions.mjs";
+import {commonAction, commonActionId, commonActionRules, effectGroupKey} from "../helpers/common-actions.mjs";
 import {
   actionCombatStatistics,
   attackAbility,
@@ -240,7 +241,14 @@ export function registerFoundryV14MultiplayerResolution({
     activeGMUserId: () => game.users?.activeGM?.id ?? null,
     transport,
     onClientReady: userId => setPassBackAvailable(userId, true),
-    onWaiting: userIds => gmNotice("WILDPATH.NOTICE.WaitingOn", {users: userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ")}),
+    // Told to GMs only, so a hidden creature may be named.
+    onWaiting: (userIds, reactors=[]) => {
+      const users = userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ");
+      const names = reactors.map(({actorId, tokenId}) => [...(game.scenes ?? [])].map(scene => scene.tokens?.get?.(tokenId)).find(Boolean)?.name
+        ?? game.actors?.get?.(actorId)?.name).filter(Boolean);
+      if ( names.length ) gmNotice("WILDPATH.NOTICE.WaitingOnReaction", {users, names: [...new Set(names)].join(", ")});
+      else gmNotice("WILDPATH.NOTICE.WaitingOn", {users});
+    },
     promptPorts,
     rollProviders,
     rollContext,
@@ -434,7 +442,7 @@ export function registerFoundryV14MultiplayerResolution({
   // What may change a sheet roll's Advantage or Disadvantage before its d20 (Q72), asked and paid on the active GM's client.
   const rollModeOffers = createRollModeOffers({game, logger, fromUuid: uuid => globalThis.fromUuidSync?.(uuid) ?? null,
     optionsFor: (token, roll) => withRollModeOffers(token, game, roll.save ? "save" : "check", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
-      context: sheetRollContext(token.actor, token, roll, game)}),
+      context: sheetRollContext(token.actor, token, roll, game), idle: !roll.asked && !token.combatant?.combat?.started}),
     // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
     prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
     paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
@@ -4169,8 +4177,11 @@ export function sheetRollContext(actor, token, {ability=null, skill=null, save=n
  * A test offer made `before` the roll ("advantage", "disadvantage", a list of both, or "normal": the cancel) is one of
  * these too, reaching whom a test offer reaches (without a `range` or a `side`, its own rolls), its predicate judged over
  * the roll's `context`.
+ * Its Item's reaction setting counts (reactionPolicyOf): Never is not offered, Always is used without asking, and with When it
+ * matters a mode is not added to an `idle` roll: one made from the sheet out of combat that no roll request asked for, so
+ * nothing the rules know hangs on it. A cancel is, as it answers only a roll that has a mode.
  */
-export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}}={}) {
+export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}, idle=false}={}) {
   if ( !rollerToken?.parent ) return null;
   const format = (key, data) => game?.i18n?.format?.(key, data) ?? key;
   const options = [];
@@ -4185,6 +4196,9 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
     for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
       if ( !spec?.tests?.includes(test) || (item && !offerItemCounts(item, items, bearer)) ) continue;
+      // A test offer made before the roll has no setting, so it is always asked.
+      const policy = item ? reactionPolicyOf(item) : "ask";
+      if ( (policy === "never") || (idle && spec.add && (policy === "matters")) ) continue;
       if ( !item && spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       const own = token.id === rollerToken.id;
       if ( own ? spec.others : (spec.side === "self") ) continue;
@@ -4206,7 +4220,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
-          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}),
+          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}), ...((policy === "always") ? {always: true} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});
@@ -4864,16 +4878,18 @@ export async function endEffectsWhenChecked(actor, check) {
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
  * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
  * paid movement for and its group (`metadata.endsEffects`); so does an Escape or Free from a hold that asks no check, and
- * Stand its creature's every Prone, and Extinguish its every Burning.
+ * Stand its creature's every Prone, Extinguish its every Burning, and a Help that gets a creature up (`helpRevives`) what held it down.
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
-  // One without a check: Slip, Stand, or an Escape or Free that takes none (`escapeDC: "none"`).
-  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free"].includes(commonActionId(options?.action?.uuid));
+  // One without a check: Slip, Stand, an Escape or Free that takes none (`escapeDC: "none"`), or Help on a creature at 0 Hit Points.
+  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free", "help"].includes(commonActionId(options?.action?.uuid));
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
+  // Help got nobody up who can't regain Hit Points: it lies there as it did.
+  if ( (commonActionId(options?.action?.uuid) === "help") && (actor?.system?.resources?.health?.value === 0) ) return [];
   const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
   const escapeItem = check?.escapeItem ?? state?.actionDefinition?.metadata?.escapeItem;
@@ -5992,11 +6008,12 @@ export async function foundryCanCommitLocallyForMovement({intent=null, completio
 async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef=null, source={}, user=null}={}) {
   // A common action (Dash, Shove...) is built here from its id, never taken from the client.
   const common = commonActionId(ref);
-  let bonusShove = false;
-  try { bonusShove = game?.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
-    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
+    const rules = commonActionRules(game?.settings);
+    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, ...rules, target,
+      dips: ((common === "dip") && rules.dipWeapons) ? dipsNear(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : [],
+      disarms: true,
       lock: isLockAction(ref) ? lockBeside(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : null,
       mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});

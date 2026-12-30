@@ -37,6 +37,10 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
     return async function publishResult({ resolutionId, initiatorUserId, messageMode, actor, action, result }) {
         if (!action || result?.status !== "completed")
             return { ok: true, posted: false };
+        // One that only has its creature repeat a save rolled nothing itself: that save's own card follows.
+        if (action.system?.definition?.ends?.instead?.repeatSave
+            && !result.rolls?.length)
+            return { ok: true, posted: false };
         const foundry = foundryGlobals({ ChatMessage, Roll, renderTemplate, game });
         const conditions = globalThis.CONFIG?.WILDPATH?.CONDITIONS ?? {};
         const shown = createResolutionCardViewModel(result, { conditionNames: Object.fromEntries(Object.entries(conditions)

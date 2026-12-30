@@ -15,7 +15,7 @@ import {
 } from "../helpers/movement.mjs";
 import {freeMovementFeet, MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
 import {movementTracked, movementTurn} from "../helpers/combat.mjs";
-import {jumpCheck} from "./foundry-v14-jump.mjs";
+import {canJump, jumpCheck} from "./foundry-v14-jump.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "./foundry-v14-occupancy.mjs";
@@ -500,7 +500,7 @@ export function voluntaryMovementPolicies(token, {game=globalThis.game, elevatio
     // cost, so the extra is divided by it here: a crawl's extra foot and terrain's add up, 3 per foot. So does a dragged
     // creature's (foundry-v14-carry.mts).
     stepCostPolicy: (terrain || drags) && (step => {
-      const cost = terrain?.(step);
+      const cost = step.airborne ? null : terrain?.(step);
       const extra = (cost ? cost.amount - step.defaultAmount : 0) + (drags?.(step.toFootprint?.fields ?? []) ? step.defaultAmount : 0);
       return extra ? {source: "dragging", ...cost, amount: step.defaultAmount
         + (extra / willingCostMultiplier(step.movementMode ?? "walk", token.actor))} : null;
@@ -609,9 +609,11 @@ export async function authorizeFoundryMovementIntent({
     const jumps = movementTracked(documents.actor, {game}) ? movementJumps({intent: documents.intent, token: documents.token,
       origin: translated.originState, game}) : null;
     if ( jumps?.refused ) return movementApproval(false, {...jumps.refused, intent: documents.intent, path: translated.path});
-    if ( jumps?.saved ) {
+    if ( jumps ) {
+      // Over the ground, not through it: a jump pays no Difficult Terrain (a creature it drags still costs its foot).
       const priced = stepCostPolicy;
-      stepCostPolicy = step => (jumps.free(step.transitionIndex) ? {source: "leap", amount: 0} : priced?.(step) ?? null);
+      stepCostPolicy = step => (jumps.free(step.transitionIndex) ? {source: "leap", amount: 0}
+        : priced?.({...step, airborne: jumps.jumping(step.transitionIndex)}) ?? null);
     }
   }
   const resolvedMode = resolveMovementMeasurementMode({game, measurementMode});
@@ -716,7 +718,8 @@ function authorizeGridlessMovement({documents, game}) {
  * foot. Straight up or down (a height typed in the Token HUD) is free, as on a grid.
  */
 function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
-  const terrain = difficultTerrainPolicy(token);
+  const ground = difficultTerrainPolicy(token);
+  const jumps = canJump(token.actor);
   const {width, height} = token;
   const centre = {x: (Number(width) || 1) * scene.grid.size / 2, y: (Number(height) || 1) * scene.grid.size / 2};
   let feet = 0;
@@ -729,6 +732,7 @@ function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
     }
     const place = ({x, y, elevation}) => ({x, y, elevation: elevation ?? 0});
     const {distance} = scene.grid.measurePath([place(from), place(to)]);
+    const terrain = (jumps && (waypoint.action === "jump")) ? null : ground;
     const steps = terrain ? Math.max(Math.ceil(distance), 1) : 1;
     for ( let step = 0; step < steps; step++ ) {
       const part = (step + 0.5) / steps;
