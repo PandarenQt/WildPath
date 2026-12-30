@@ -348,9 +348,10 @@ Live (two browsers, 14.369):
   controls (`system.companion.controllers`) that this user owns.
 - **Disclosure:** as the carousel and the landing page. Names, portraits and conditions are everyone's; Hit Points, death saves and
   concentration (its marker among the effects too) only the owner's and the GM's. The turn order alone shows an ally's concentration (owner, 2026-12-30). A creature of an unlinked Token has that Token's name.
-- **Concentration** comes from the creature's own markers (`ownConcentrationViews`), so no other creature is asked.
+- **Concentration** (`concentrationsOf`, adapters/foundry-v14-concentration.mts; the turn order and the landing page read it too) comes from one look per drawing at every
+  creature's effects: most spells' effects are on their targets alone and leave the caster no marker. The turn order shows everyone's to everyone.
 - **Updates:** the list of creatures is kept (`roster`) and looked for again only when who is in it may have changed: an Actor made, deleted, given or
-  taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs.
+  taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs, or an effect somebody's concentration keeps.
 - **Commands:** `goToToken` (`hud-focus.mts`), as the carousel's. While `isPicking()`, `pickAt(token)` (`area-placement.mts`) is the aim's next click: the same
   `accept` and `take`, on that Token even where another lies over it. For an area or a landing it is a click on the Token's middle.
 - **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin clears

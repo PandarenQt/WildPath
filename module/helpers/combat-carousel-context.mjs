@@ -1,6 +1,6 @@
 import { goNext, stillToAct, turnFrames, turnGroup } from "../adapters/foundry-v14-turn-groups.mjs";
 import { heldTurn } from "./combat.mjs";
-import { activeEffectViews } from "./effect-views.mjs";
+import { viewsWithConcentrations } from "./effect-views.mjs";
 /** What the creature whose turn it is has not spent, for the End Turn button: its Action, Bonus Action and movement (feet). */
 export function unspentOnTurn(actor) {
     const left = (id) => Math.max(Number(actor?.system?.resources?.[id]?.value) || 0, 0);
@@ -47,7 +47,7 @@ function groupRecap(combat, seen, sharedFor) {
     return { still: group.slice(group.indexOf(combatant) + 1).filter(entry => sharedFor.isGM || (entry.actor?.isOwner === true)).map(nameOf),
         next: next ? nameOf(next) : null };
 }
-export function combatCarouselContext({ combat, isGM = false, conditions = [], sharedFor = null, user = sharedFor }) {
+export function combatCarouselContext({ combat, isGM = false, conditions = [], sharedFor = null, user = sharedFor, concentrationsOf = () => [] }) {
     // A combat not begun (round 0, no turn) shows its first round and creature.
     const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
     // Each side's frame, over the turns this user sees; with shared turns on (`sharedFor`), who may go next too.
@@ -77,7 +77,7 @@ export function combatCarouselContext({ combat, isGM = false, conditions = [], s
                 acted: (index < current) && !combatant.defeated && !stillToAct(combatant, combat.round),
                 health: owned && health && Number(health.max) > 0 ? { value: Number(health.value) || 0, max: Number(health.max),
                     percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100) } : null,
-                conditions: activeEffectViews(actor?.effects ?? [], conditions)
+                conditions: viewsWithConcentrations(actor?.effects ?? [], conditions, actor ? concentrationsOf(actor) : [])
             }];
     });
     // Of the names this user sees: a name cut short for a hidden creature would tell a player it is there.

@@ -1,4 +1,4 @@
-import { ownConcentrationViews } from "../adapters/foundry-v14-concentration.mjs";
+import { concentrationsOf } from "../adapters/foundry-v14-concentration.mjs";
 import { landingOf, landingPageContext, landingSceneChanges, withLink, LINK_TYPES } from "../helpers/landing-page.mjs";
 import { partyMembers } from "./party-rest.mjs";
 import { checkboxGroup } from "./sunlight-config.mjs";
@@ -26,7 +26,7 @@ export class WildPathLandingPage extends HandlebarsApplicationMixin(ApplicationV
         return landingPageContext({ scene: canvas.scene, party: partyMembers(game.actors), user: game.user,
             players: [...game.users].filter(user => !user.isGM), resolve, packVisible: pack => game.packs.get(pack)?.visible === true,
             icon: type => CONFIG[(type === "JournalEntryPage") ? "JournalEntry" : type]?.sidebarIcon ?? "fa-solid fa-link",
-            conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: actor => ownConcentrationViews(actor, game.i18n) });
+            conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: concentrationsOf() });
     }
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);

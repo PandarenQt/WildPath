@@ -1,4 +1,4 @@
-import { ownConcentrationViews } from "../adapters/foundry-v14-concentration.mjs";
+import { concentrationsOf, isSustained } from "../adapters/foundry-v14-concentration.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
 import { partyFrameContext, partyName, partyRoster } from "../helpers/party-frame-context.mjs";
 import { partyMembers } from "../helpers/related-creatures.mjs";
@@ -40,7 +40,7 @@ export class WildPathPartyFrame extends HandlebarsApplicationMixin(ApplicationV2
     async _prepareContext() {
         const { game, CONFIG } = globals;
         this.#members = partyFrameContext({ roster: currentRoster(), user: game.user,
-            conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: actor => ownConcentrationViews(actor, game.i18n) });
+            conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: concentrationsOf() });
         return { folded: foldedParts().includes(FOLDED), members: this.#members };
     }
     /** The creatures as last drawn, for their tooltips. */
@@ -132,7 +132,7 @@ export function refreshPartyFrame() {
             void frame?.close({ animate: false });
     }, 50);
 }
-/** Register the hooks that keep the frame on the party (called once the game is ready). Only its own creatures' changes draw it. */
+/** Register the hooks that keep the frame on the party (called once the game is ready). Only its own creatures' changes draw it, and what they may concentrate on elsewhere. */
 export function registerPartyFrame() {
     const { Hooks } = globals;
     const anew = () => { roster = null; refreshPartyFrame(); };
@@ -161,7 +161,7 @@ export function registerPartyFrame() {
     });
     for (const kind of ["Item", "ActiveEffect"])
         for (const change of ["create", "update", "delete"]) {
-            Hooks.on(`${change}${kind}`, (document) => { if (shows(document))
+            Hooks.on(`${change}${kind}`, (document) => { if (shows(document) || isSustained(document))
                 refreshPartyFrame(); });
         }
     refreshPartyFrame();

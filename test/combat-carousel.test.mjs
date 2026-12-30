@@ -325,3 +325,22 @@ test("a tile pointed at or focused highlights its Token on the board, one the us
   send("mouseleave");
   assert.deepEqual(seen, ["+a"], "a Token gone from the board is left alone");
 });
+
+test("everyone's concentration shows in the turn order, though its spell's effects are on others", async t => {
+  restoreGlobals(t, "foundry", "game", "CONFIG", "fromUuidSync");
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.fromUuidSync = () => null;
+  const kept = by => ({id: by, name: `Held by ${by}`, img: "x.svg", flags: {wildpath: {conditionEffect: {concentration: {sourceRef: `actor:${by}`}}}}});
+  const bard = {id: "bard", uuid: "Actor.bard", hasPlayerOwner: true, effects: [kept("ogre")]};
+  const ogre = {id: "ogre", uuid: "Actor.ogre", hasPlayerOwner: false, effects: [kept("bard")]};
+  const turns = [bard, ogre].map(actor => ({id: actor.id, name: actor.id, actor}));
+  globalThis.game = {combat: {id: "c", started: true, round: 1, turn: 0, turns, combatant: turns[0]}, settings: {get: () => false}, actors: [bard, ogre], scenes: [],
+    i18n: {lang: "en", localize: key => key, format: (_key, {area}) => `Concentrating: ${area}`}};
+  const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?concentration");
+  const seen = async isGM => {
+    game.user = {id: "u", isGM};
+    return (await new WildPathCombatCarousel()._prepareContext()).turns.map(turn => turn.conditions.map(({name}) => name).filter(name => name.startsWith("Conc")));
+  };
+  for ( const isGM of [false, true] ) assert.deepEqual(await seen(isGM), [["Concentrating: Held by bard"], ["Concentrating: Held by ogre"]]);
+});

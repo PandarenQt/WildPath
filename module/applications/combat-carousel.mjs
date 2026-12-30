@@ -1,3 +1,4 @@
+import { concentrationsOf } from "../adapters/foundry-v14-concentration.mjs";
 import { turnKeyOf } from "../helpers/combat.mjs";
 import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
 import { effectSourceName } from "../helpers/effect-views.mjs";
@@ -30,6 +31,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         const { i18n, user } = globals.game;
         const shared = globals.game.settings.get("wildpath", "sharedTurns") === true;
         const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
+            concentrationsOf: concentrationsOf(),
             user: user ?? null, sharedFor: shared ? user ?? null : null });
         this.#turns = context.turns;
         const { unspent: { action, bonus, movement }, recap } = context;

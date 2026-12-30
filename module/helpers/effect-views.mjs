@@ -10,6 +10,12 @@ export function effectSourceName(actor, id, user) {
         return null;
     return source.name ?? null;
 }
+/** activeEffectViews, with `concentrations` in place of their markers, or, not `shown`, with neither. */
+export function viewsWithConcentrations(effects, conditions, concentrations, shown = true) {
+    return [...(shown ? concentrations.map(({ text, img, remaining, cast }) => ({ id: `concentration${cast}`, name: text, img: img ?? "icons/svg/aura.svg",
+            summary: null, level: null, remaining })) : []),
+        ...activeEffectViews(effects, conditions, { without: concentrations.flatMap(({ markers }) => markers) })];
+}
 /** The time left on a temporary effect ("2 Rounds"), or null. */
 export const remainingOf = (effect) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
     && effect.duration?.label ? effect.duration.label : null);

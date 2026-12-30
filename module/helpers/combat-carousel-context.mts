@@ -1,6 +1,6 @@
 import {goNext, stillToAct, turnFrames, turnGroup} from "../adapters/foundry-v14-turn-groups.mjs";
 import {heldTurn} from "./combat.mjs";
-import {activeEffectViews} from "./effect-views.mjs";
+import {viewsWithConcentrations, type ConcentrationIcon} from "./effect-views.mjs";
 
 /**
  * What the in-play combat carousel shows (M6): the combat's turn order, each creature's portrait and active conditions, and its health only to those who own it. A hidden combatant shows to
@@ -70,7 +70,8 @@ function groupRecap(combat: CarouselCombat, seen: readonly CarouselCombatant[], 
     next: next ? nameOf(next) : null};
 }
 
-export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null, user=sharedFor}: {combat: CarouselCombat; isGM?: boolean;
+export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null, user=sharedFor, concentrationsOf=() => []}: {combat: CarouselCombat; isGM?: boolean;
+  concentrationsOf?: (actor: CarouselActor) => readonly ConcentrationIcon[];
   user?: Parameters<typeof turnFrames>[1] | null;
   sharedFor?: Parameters<typeof turnFrames>[1] | null; conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
@@ -101,7 +102,7 @@ export function combatCarouselContext({combat, isGM=false, conditions=[], shared
       acted: (index < current) && !combatant.defeated && !stillToAct(combatant as never, combat.round),
       health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
         percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
-      conditions: activeEffectViews(actor?.effects ?? [], conditions)
+      conditions: viewsWithConcentrations(actor?.effects ?? [], conditions, actor ? concentrationsOf(actor) : [])
     }];
   });
   // Of the names this user sees: a name cut short for a hidden creature would tell a player it is there.

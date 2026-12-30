@@ -24,7 +24,7 @@
 - Fixed: a button no longer repeats its name as its cost, such as "Paladin's Smite (Paladin's Smite)".
 - Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
 - Lucky and other features that give your own rolls Advantage, or attacks on you Disadvantage, ask less: by default only when they would cancel Disadvantage on your roll, or Advantage on a roll against you. Click the toggle beside the feature on the action bar for saving throws only, when it matters (as before), every time, without asking, or never. One you had set yourself keeps its setting.
-- The landing page no longer shows players which spell another player's character concentrates on. The turn order still does.
+- The landing page no longer shows players which spell another player's character concentrates on. The turn order still does, now also for a spell whose effects are only on its targets, such as Hypnotic Pattern or Hold Person.
 - New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
 - Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
 - After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.

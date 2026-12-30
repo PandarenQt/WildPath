@@ -53,8 +53,9 @@ test("the party: in sidebar order, its classes, and Hit Points only for the owne
 test("what an ally concentrates on shows to its owner and the GM only", () => {
   const marker = {id: "m", img: "aura.svg", name: "Concentrating: Bless", flags: {wildpath: {conditionEffect: {concentration: {}}}}};
   const party = [hero("Ash", "OWNER", {effects: [marker]}), hero("Bryn", "OBSERVER", {effects: [marker]})];
-  const shown = user => context(user, {party, concentrationsOf: () => [{markers: ["m"]}]}).party.map(({conditions}) => conditions.length);
-  assert.deepEqual([shown(PLAYER), shown(GM)], [[1, 0], [1, 1]]);
+  const shown = user => context(user, {party, concentrationsOf: () => [{text: "Concentrating: Bless", img: null, markers: ["m"], cast: ""}]})
+    .party.map(({conditions}) => conditions.map(({name}) => name).join());
+  assert.deepEqual([shown(PLAYER), shown(GM)], [["Concentrating: Bless", ""], ["Concentrating: Bless", "Concentrating: Bless"]]);
 });
 
 test("a player gets buttons only for what they may open; the GM sees which those are not", () => {

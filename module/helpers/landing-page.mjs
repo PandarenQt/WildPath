@@ -1,4 +1,4 @@
-import { activeEffectViews } from "./effect-views.mjs";
+import { viewsWithConcentrations } from "./effect-views.mjs";
 export const LINK_TYPES = ["JournalEntry", "JournalEntryPage", "Scene", "Actor", "Item", "RollTable", "Macro"];
 export const landingOf = (scene) => {
     const landing = scene?.flags?.wildpath?.landing;
@@ -30,7 +30,7 @@ export function landingPageContext({ scene, party, user, players = [], resolve, 
                 classes: [...actor.items].filter(item => item.type === "class").map(item => `${item.name} ${item.system?.levels ?? 1}`).join(" / "),
                 health: (owned && (max > 0)) ? { value, max, percent: Math.round(Math.min(Math.max(value / max, 0), 1) * 100) } : null,
                 // What an ally concentrates on shows in the turn order alone, not here or in the party frame (owner, 2026-12-30).
-                conditions: activeEffectViews(actor.effects ?? [], conditions, { without: owned ? [] : concentrationsOf(actor).flatMap(({ markers }) => markers) }) };
+                conditions: viewsWithConcentrations((actor.effects ?? []), conditions, concentrationsOf(actor), owned) };
         }),
         links: (landing.links ?? []).flatMap(uuid => {
             const document = resolve(uuid);

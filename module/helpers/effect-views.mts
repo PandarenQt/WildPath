@@ -26,6 +26,17 @@ export function effectSourceName(actor: EffectBearer | null | undefined, id: str
   return source.name ?? null;
 }
 
+/** What a creature concentrates on, as an icon among its conditions; `markers`: its own effects that say only that. */
+export interface ConcentrationIcon {text: string; img: string | null; remaining: string | null; markers: readonly string[]; cast: string}
+
+/** activeEffectViews, with `concentrations` in place of their markers, or, not `shown`, with neither. */
+export function viewsWithConcentrations(effects: Iterable<EffectLike> | undefined, conditions: readonly ConditionDefinition[],
+  concentrations: readonly ConcentrationIcon[], shown = true) {
+  return [...(shown ? concentrations.map(({text, img, remaining, cast}) => ({id: `concentration${cast}`, name: text, img: img ?? "icons/svg/aura.svg",
+    summary: null, level: null, remaining})) : []),
+  ...activeEffectViews(effects, conditions, {without: concentrations.flatMap(({markers}) => markers)})];
+}
+
 /** The time left on a temporary effect ("2 Rounds"), or null. */
 export const remainingOf = (effect: EffectLike) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
   && effect.duration?.label ? effect.duration.label : null);

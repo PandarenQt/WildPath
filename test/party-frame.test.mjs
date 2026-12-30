@@ -70,11 +70,13 @@ test("it is drawn when a creature of the party changes, never for another, and l
   assert.equal(seen.drawn, 4);
   await tell("updateToken", {parent: canvas.scene}, {name: "Rex"});
   assert.equal(seen.drawn, 5, "a creature goes by its Token's name");
+  await tell("createActiveEffect", {parent: {uuid: "goblin"}, flags: {wildpath: {conditionEffect: {concentration: {sourceRef: "actor:hero"}}}}});
+  assert.equal(seen.drawn, 6, "what somebody's concentration keeps on another creature");
   seen.wanted = false;
   // Being drawn at that moment, it is not `rendered`; Foundry closes it after.
   seen.frame.rendered = false;
   await tell("updateActor", hero, {system: {}});
-  assert.deepEqual([seen.drawn, seen.hidden], [5, 1], "the user turned it off");
+  assert.deepEqual([seen.drawn, seen.hidden], [6, 1], "the user turned it off");
 });
 
 test("copies of one Actor are told apart by their Tokens' names, whose number a long one keeps", () => {
@@ -96,12 +98,16 @@ test("a click goes to a creature's Token in sight, and one that is not says so",
   assert.deepEqual([seen.panned.length, seen.warned], [1, ["WILDPATH.PARTY.NotInSight hero"]]);
 });
 
-test("what it concentrates on is read from its own markers, no other creature asked", async t => {
-  setGlobals(t, {game: undefined});
-  const {ownConcentrationViews} = await import("../module/adapters/foundry-v14-concentration.mjs");
-  const i18n = {localize: () => "Concentrating: {area}"};
-  const marker = {id: "m", name: "Concentrating: Bless", img: null, flags: {wildpath: {concentrationMarker: true, conditionEffect: {concentration: {sourceRef: "token:x"}}}}};
-  const area = {id: "a", name: "Fog", flags: {wildpath: {areaRegion: "r", conditionEffect: {}}}};
-  assert.deepEqual(ownConcentrationViews({effects: [marker, area]}, i18n).map(({name, markers}) => [name, markers]), [["Bless", ["m"]]]);
-  assert.deepEqual(ownConcentrationViews({effects: [area]}, i18n), []);
+test("what it concentrates on is read from its spell's effects wherever they are, and from its own marker", async t => {
+  setGlobals(t, {game: undefined, fromUuidSync: uuid => ((uuid === "Actor.bard.Item.hypnosis") ? {name: "Hypnosis", img: "spell.webp"} : null)});
+  const {concentrationsOf} = await import("../module/adapters/foundry-v14-concentration.mjs");
+  const i18n = {localize: () => "Concentrating: {area}", format: (_key, {area}) => `Concentrating: ${area}`};
+  const kept = (id, by, more={}, flags={}) => ({id, name: id, img: `${id}.svg`, ...more, flags: {wildpath: {...flags, conditionEffect: {concentration: {sourceRef: `actor:${by}`,
+    originRef: `uuid:Actor.${by}.Item.hypnosis`}}}}});
+  const [bard, cleric, ogre] = ["bard", "cleric", "ogre"].map(id => ({id, uuid: `Actor.${id}`, effects: []}));
+  ogre.effects.push(kept("Charmed", "bard"), {id: "p", flags: {wildpath: {conditionEffect: {}}}});
+  cleric.effects.push(kept("m", "cleric", {name: "Concentrating: Fog"}, {concentrationMarker: true}));
+  const asked = concentrationsOf({actors: [bard, cleric, ogre], scenes: [], i18n});
+  assert.deepEqual([bard, cleric, ogre].map(actor => asked(actor).map(({text, img, markers}) => [text, img, markers])),
+    [[["Concentrating: Hypnosis", "spell.webp", []]], [["Concentrating: Fog", "m.svg", ["m"]]], []]);
 });
