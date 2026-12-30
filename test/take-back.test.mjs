@@ -404,6 +404,7 @@ test("the runtime keeps the newest Action and draws its button", () => {
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /createMultiplayerActionCoordinator\(\{\s+takeBack,/u);
   assert.match(runtime, /takeBack\.onRender\(message, html\)/u);
+  assert.match(runtime, /reach: event => takeBack\.follow\(\(\) => areas\.reach\(event\), "area"\)/u, "the surfaces it changed are listed");
   for ( const step of ["falling.onEffectCreated", "falling.onFlightEnded", "automation.onEffectCreated", "automation.onEffectDeleted"] ) {
     assert.ok(runtime.includes(`takeBack.follow(() => ${step}(`), `${step} runs as part of the Action that caused it`);
   }

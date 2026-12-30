@@ -24,7 +24,7 @@ import { withRecordedChoices } from "../helpers/level-up.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { turnKeyOf } from "../helpers/combat.mjs";
-import { laidPersistence, surfaceEndings, surfaceOf } from "../helpers/surfaces.mjs";
+import { isKindTrigger, laidPersistence, surfaceEndings, surfaceOf } from "../helpers/surfaces.mjs";
 import { evaluateValueExpression, fillContextPaths, selectTableRows } from "../helpers/value-expressions.mjs";
 /** A section Token's image when its `sections` names none: a standing object, not Foundry's creature silhouette. */
 export const OBJECT_IMG = "icons/svg/obelisk.svg";
@@ -895,7 +895,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!flag || !scene || !answers(flag, event))
             return [];
         const covered = coveredTokens(flag, scene).filter(token => !removedMarker(token));
-        const { runs, spent } = await dueRuns(region, flag, covered, event);
+        // What its surface's kind does as it appears is that turn's once (collectRuns); a spell's own trigger spends none of it.
+        const key = flag.persistence.triggers.some(trigger => isKindTrigger(flag.persistence, trigger))
+            ? turnKey((covered[0] ? combatOf(covered[0], game) : null) ?? game.combat) : null;
+        const { runs, spent } = await dueRuns(region, flag, covered, event, { key });
         const states = [];
         for (const [index, trigger] of flag.persistence.triggers.entries()) {
             const group = runs.filter(run => run.index === index);
@@ -1330,7 +1333,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * creature), but only by a damage type it deals: a `wind` needs an area. Aimed at an area itself (`options.aimedArea`,
      * areasEndedBy), it meets that one alone, by anything it names, and reaches the field nearest its user.
      * A surface (`persistence.surface`) changes there by its kind's rows too (surfaceEndings): everyone is told once of each
-     * change, then what it became is laid (laySurface), after every area has been judged, so no change sets off another.
+     * change, then what it became is laid (laySurface), after every area has been judged, so no change sets off another. A creature
+     * struck changes only a surface it stands in, not one it flies over; one painted (`areaFootprints.level`) only those on its Level.
+     * Returns the changes told, as an Action taken back leaves them.
      * shortcut: a lasting area's own later triggers do not reach, nor is its band of height compared, and an attack roll at an
      * area always hits; upgrade each when a table needs it.
      */
@@ -1340,15 +1345,18 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const aimed = options?.aimedArea;
         const scene = game.scenes?.get(aimed?.sceneId ?? placed?.sceneId ?? /^Scene\.([^.]+)\./u.exec(state?.source?.tokenRef ?? "")?.[1] ?? "");
         if (!scene || !definition || !isActiveGM() || (!placed && !aimed && options?.parentArea))
-            return;
+            return [];
         if (!sceneAreas(scene).some(({ flag }) => endingsOf(flag).length))
-            return;
+            return [];
         const struck = placed ? [] : definition.attack ? rolledTargets(state, { attack: definition.attack }) : outcomeTargets(state, {});
         const reached = placed?.footprints ?? struck.flatMap(target => {
             const token = scene.tokens.get(String(target?.tokenId ?? ""));
             const { footprint } = (token ? createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token) : {});
-            return footprint ? [footprint] : [];
+            return footprint ? [{ ...footprint, token }] : [];
         });
+        // The surface its own area lays there by its kind's rules (create, paint) is what is left of one that would turn into it.
+        const own = (definition.area?.persistence ?? {});
+        const lays = (placed && (laidPersistence(own) !== own)) ? own.surface : null;
         const castLevel = state?.configuration?.castingLevel ?? null;
         // A drawn part nobody drew (Prismatic Spray's Red when every creature drew Blue) was never dealt (the draw stage's parts).
         const drawn = state?.results?.drawResolution?.parts ?? {};
@@ -1372,7 +1380,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 continue;
             const fields = areaFields(flag, scene);
             const near = aimed ? nearestField(fields, String(state?.source?.tokenRef ?? "").split(".").at(-1), scene) : null;
-            const keys = new Set((near ? [{ fields: [near] }] : reached).flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
+            const level = [...(region.levels ?? [])][0] ?? null;
+            if (placed?.level && level && (placed.level !== level))
+                continue;
+            const touching = ending.surface ? reached.filter(({ token }) => !token || areaCovers(flag, token, { fields })) : reached;
+            const keys = new Set((near ? [{ fields: [near] }] : touching).flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
             const floor = floorOf(flag, scene);
             const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
             if (!lost.length)
@@ -1399,9 +1411,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                     : game.i18n?.format("WILDPATH.SURFACE.Gone", { name: surface.name })) ?? "");
             };
             const { to, over, keeps } = ending.surface ?? {};
-            const level = [...(region.levels ?? [])][0] ?? null;
-            const lay = (fields) => laying.push(() => laySurface(scene, { surface: to, fields, topology: flag.topology, level, floor,
-                caster: caster ?? null, from: flag, keeps: keeps === true }));
+            const lay = (fields) => {
+                if (to !== lays)
+                    laying.push(() => laySurface(scene, { surface: to, fields, topology: flag.topology, level, floor,
+                        caster: caster ?? null, from: flag, keeps: keeps === true }));
+            };
             // On top of what stays below it (electrified water), once.
             if (over && to) {
                 if (!withoutSurface(scene, to, lost, flag.topology, level).length)
@@ -1417,7 +1431,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             else
                 await end(region);
             if (surface)
-                tell(to ?? ending.leaves?.surface);
+                tell(to ?? (caster ? ending.leaves?.surface : null));
             if (to)
                 lay(kept.length ? lost : fields);
             if (!ending.leaves)
@@ -1427,11 +1441,21 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 continue;
             }
             // Ended whole, it lost every field, not only those reached.
-            await deriveArea(region, flag, caster, kept.length ? lost : fields, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null, floor });
+            const left = kept.length ? lost : fields;
+            const burnt = ending.leaves.surface && surfaceOf(ending.leaves) ? withoutSurface(scene, String(ending.leaves.surface), left, flag.topology, level) : left;
+            if (burnt.length)
+                await deriveArea(region, flag, caster, burnt, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null, floor });
         }
         await say([...told]);
         for (const lay of laying)
             await lay();
+        return [...told];
+    }
+    /** The other surfaces of an area's kind on its Scene that act by that kind's rules, as it does; none for any other area. */
+    function sameSurfaces(region, flag) {
+        const byKind = (each) => (each.persistence?.surface === flag.persistence?.surface)
+            && (each.persistence?.triggers ?? []).some(trigger => isKindTrigger(each.persistence, trigger));
+        return (region.parent && byKind(flag)) ? sceneAreas(region.parent).filter(other => (other.region.id !== region.id) && byKind(other.flag)) : [];
     }
     /** Lines everyone reads in chat, as one message. */
     async function say(lines) {
@@ -1481,7 +1505,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const named = surfaceOf({ surface });
         if (!scene || !named || !isActiveGM())
             return null;
-        await reach({ options: { areaFootprints: { sceneId, footprints: [{ fields }] } },
+        await reach({ options: { areaFootprints: { sceneId, footprints: [{ fields }], level } },
             state: { actionDefinition: { id: `surface:${surface}`, label: named.name, area: { persistence: { surface } } } } });
         const region = await laySurface(scene, { surface, fields, topology, level, floor: { height: elevation, level },
             duration: rounds ? { unit: "round", value: rounds } : null });
@@ -2020,7 +2044,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // Whose step it answers (`mover`): its anchor's only, the creature's own only, or either.
         const stepped = ({ mover }) => ((mover === "anchor") ? swept : ((mover !== "creature") || !(swept || appearing)));
         let fields = null;
+        // Surfaces side by side are one to who stands in them: what their kind does is done once a turn by all of them together,
+        // and one appearing passes by whoever stands in another already.
+        const same = sameSurfaces(region, flag);
         for (const token of tokens) {
+            const standing = (event === AREA_EVENTS.CREATED) && same.some(other => areaCovers(other.flag, token));
             if (!key && (event === AREA_EVENTS.EXITED))
                 for (const [slot, value] of Object.entries(flag.applied)) {
                     if ((value === "stay") && slot.startsWith(`${token.id}-`))
@@ -2036,7 +2064,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             const triggers = flag.persistence.triggers.map((trigger, index) => ({ trigger, index }))
                 .filter(({ trigger }) => trigger.on.includes(event) && whose(trigger) && (!creating || (trigger.once === "area"))
                 && (self(trigger) || !spares(flag, token)) && reaches(flag, trigger, token) && staged(trigger) && stepped(trigger)
-                && (times(trigger) > 0) && here(trigger));
+                && (times(trigger) > 0) && here(trigger) && !(standing && isKindTrigger(flag.persistence, trigger)));
             // A dead creature is an object: its area passes it by (an exit still releases it).
             if (!triggers.length || !token.actor || deadCreature(token.actor))
                 continue;
@@ -2047,7 +2075,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 : ((trigger.once === "turn") || self(trigger)) ? `${token.id}-${index}` : token.id);
             const spent = (entry) => ((entry.trigger.once === "area") ? !!flag.applied[slot(entry)]
                 : !!(mark(entry.trigger) && ((entry.trigger.once === "turn") || self(entry.trigger) || flag.persistence.oncePerTurn)
-                    && (flag.applied[slot(entry)] === mark(entry.trigger))));
+                    && ((flag.applied[slot(entry)] === mark(entry.trigger)) || (key && isKindTrigger(flag.persistence, entry.trigger)
+                        && same.some(other => other.flag.applied[slot(entry)] === key)))));
             const due = triggers.filter(entry => !spent(entry));
             // Each due trigger on a creature springs it once, one with no Action too (a glyph stepped on); once its springs are
             // used up the creatures after it are passed by.
@@ -2519,8 +2548,13 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if ((event !== AREA_EVENTS.EXITED) && removedMarker(token))
             return [];
         const [inside, outside] = event === AREA_EVENTS.EXITED ? [previous, position] : [position, previous];
-        return sceneAreas(token.parent).filter(({ region, flag }) => (carrying.get(token.id) !== region.id) && answers(flag, event)
+        const areas = sceneAreas(token.parent).filter(({ region, flag }) => (carrying.get(token.id) !== region.id) && answers(flag, event)
             && areaCovers(flag, token, { position: inside }) && !areaCovers(flag, token, { position: outside }));
+        // From one surface into another of its kind, or into two at once, is entering it once (sameSurfaces).
+        return (event !== AREA_EVENTS.ENTERED) ? areas : areas.filter(({ region, flag }, index) => {
+            const same = sameSurfaces(region, flag);
+            return !same.some(other => areaCovers(other.flag, token, { position: outside }) || areas.slice(0, index).some(area => area.region.id === other.region.id));
+        });
     }
     const entered = (token, step) => crossed(token, step, AREA_EVENTS.ENTERED);
     const exited = (token, step) => crossed(token, step, AREA_EVENTS.EXITED);

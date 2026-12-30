@@ -50,4 +50,9 @@ test("two sources' Burning due at its turn start are one 2d4 damage; another con
   assert.deepEqual(burning[0].expression, {type: "add", terms: [{type: "dice", number: 1, faces: 4}, {type: "dice", number: 1, faces: 4}]},
     "each instance's own 1d4: 2d4");
   assert.equal(applied.length, 2, "the Bleeding beside it is its own damage");
+  // Immune to it for now (Wet's ConditionImmunity), it burns no more until that ends.
+  for ( const effect of effects.slice(0, 2) ) effect.isSuppressed = true;
+  applied.length = 0;
+  await actor.applyConditionTriggers({events: [{type: "turn.started", actorId: "pc", data: {actorId: "pc"}}]});
+  assert.deepEqual(applied.map(entry => entry.damageType), ["bleeding"]);
 });

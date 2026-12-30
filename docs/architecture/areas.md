@@ -1085,9 +1085,16 @@ went with it, and the Dagger was back to 75%.
     `metadata.sourceless` as the GM's own damage is.
   - **How long.** Its kind's own time (fire, steam and electricity 2 rounds) unless `keeps`; one only Concentration held also gets its
     kind's time, as the caster's Concentration does not hold the new one.
-  - **Stacking.** Two surfaces of one kind never lie on one square (`withoutSurface`). Different kinds may, each acting for itself,
-    each once a turn on each creature (`oncePerTurn`). Changes are all judged first and laid afterwards, so one Action never sets off a second
-    change, and an area's own triggers reach nothing.
+  - **Stacking.** A change or the GM's paint never lays a second surface of one kind on one square (`withoutSurface`; one an Action
+    itself lays may overlap another's). Surfaces of one kind that act by their kind's rules (`isKindTrigger`) are one to a creature (`sameSurfaces`),
+    in a fight or not: all of them together act on it once a turn, their appearing included, and stepping from one into the next is no
+    entering. Different kinds may overlap, each acting for itself. Changes are all judged first and laid afterwards, so one Action never sets off a second
+    change, and an area's own triggers reach nothing. Where an Action's own area, or the paint, is the kind the old one would become, that one
+    alone is laid, with its own duration.
+  - **In the air.** A creature struck over a surface it does not stand in changes nothing there; an Action's area still reaches at any height
+    (below). Paint changes only surfaces of its own Level.
+  - **Taken back.** An Action taken back leaves the changed surfaces as they are and lists them (`reach` returns the changes told).
+  - **Switched off** while surfaces lie there: they keep acting as they are until they end or are deleted, and nothing changes them any more.
   - **Told once.** One chat message for each Action, a line for each change. A surface that runs out says nothing, as any area.
   - `trigger.passes: true` (any lasting area): what it does to a creature walking in does not stop its move. Water wets whoever wades in.
   - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
@@ -1095,7 +1102,8 @@ went with it, and the Dagger was back to 75%.
     It first changes what it lies on, as a spell making that surface would.
   - Converted: ice and web Difficult Terrain (Ice Storm, Sleet Storm, Web), Web's burning, Create Water's rain (`water`) and Oil's Douse
     Space (`oil`, which now burns only once lit). The SRD's Grease says it is nonflammable, so it has no kind.
-  - Homebrew: a module adds a kind to `CONFIG.WILDPATH.SURFACES` and its rows to `CONFIG.WILDPATH.SURFACE_CHANGES`.
+  - Homebrew: a module adds a kind to `CONFIG.WILDPATH.SURFACES` and its rows to `CONFIG.WILDPATH.SURFACE_CHANGES`. A trigger's Action id is kept behind the
+    kind's (`surface:<kind>:<id>`).
   - shortcut: Baldur's Gate 3 checks a surface at half the distance walked into it; here entering it is enough, as for any area.
 - **Ended by what reaches it (2026-11-29, gap-analysis framework 7, first slice).** `persistence.endsWhenReached: [{actions,
   fields?, leaves?}]` (copied into the flag) names the Actions whose area ends it. `actions` is a Predicate judged on the

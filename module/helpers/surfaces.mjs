@@ -24,10 +24,13 @@ export function laidPersistence(persistence) {
     const surface = surfaceOf(persistence);
     if (!surface)
         return null;
-    const { triggers = [], ...rules } = structuredClone(kinds()[surface.kind].persistence);
+    const { triggers = [], ...rules } = structuredClone(kinds()[surface.kind].persistence ?? {});
     return { ...rules, ...persistence, triggers: triggers.map(trigger => ({ ...trigger,
-            action: { schemaVersion: 1, id: `surface:${surface.kind}`, label: surface.name, costs: { allOf: [] }, ...trigger.action } })) };
+            action: { schemaVersion: 1, label: surface.name, costs: { allOf: [] }, ...trigger.action,
+                id: [`surface:${surface.kind}`, ...(trigger.action.id ? [trigger.action.id] : [])].join(":") } })) };
 }
+/** Whether a trigger is its surface's kind's (laidPersistence), the same in every surface of that kind, not a spell's own. */
+export const isKindTrigger = (persistence, trigger) => Boolean(persistence?.surface) && `${trigger.action?.id}:`.startsWith(`surface:${persistence.surface}:`);
 /** What changes an area by its surface, after what its own `endsWhenReached` says. */
 export function surfaceEndings(persistence) {
     const kind = surfaceOf(persistence)?.kind;

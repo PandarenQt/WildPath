@@ -6,7 +6,10 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {laidPersistence, surfaceEndings} from "../module/helpers/surfaces.mjs";
 import {areasEndedBy, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {paintedSurface} from "../module/applications/paint-surface.mjs";
-import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {damageProfileFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver.mjs";
+import {v14Dimensions, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 import {lastingAreaFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
@@ -254,6 +257,123 @@ test("painted under a creature, electrified water shocks it and water makes it W
 test("Wet: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning", () => {
   const rules = WILDPATH.CONDITIONS.wet.ruleElements.map(({type, data}) => [type, data.damageTypes ?? data.conditions]);
   assert.deepEqual(rules, [["GrantResistance", ["fire"]], ["GrantVulnerability", ["cold", "lightning"]], ["ConditionImmunity", ["burning"]]]);
+});
+
+test("a surface laid under a creature, its turn's start and another of its kind side by side are one hit a turn", async t => {
+  const {scene, game, targetActor, targetToken, areas} = lastingAreaFixture(t, {rollProviders: [createTestRollProvider({result: {total: 3}})]});
+  world(t);
+  const at = {x: targetToken.x / scene.grid.size, y: targetToken.y / scene.grid.size};
+  const paint = fields => areas.paint({sceneId: scene.id, surface: "electrified", topology: "square", fields});
+  await paint([at]);
+  const beside = await paint([{x: at.x + 1, y: at.y}]);
+  const [combat, health] = [game.combat, () => targetActor.system.resources.health.value];
+  const combatant = {id: "target", tokenId: targetToken.id, token: targetToken, combat};
+  Object.assign(combat, {started: true, combatant, combatants: [combatant], turns: [combatant]});
+  game.combats = [combat];
+  for ( const [round, left] of [[2, 27 - 3], [3, 27 - 6]] ) {
+    combat.round = round;
+    await areas.onTurn("turn.started", {combatant});
+    await areas.apply(beside, beside.flags.wildpath.area, targetToken, "area.entered");
+    assert.equal(health(), left, `round ${round}`);
+  }
+  // Laid on its own turn, then walked back into.
+  combat.round = 4;
+  await scene.regions[0].delete();
+  const again = await paint([at]);
+  await areas.apply(again, again.flags.wildpath.area, targetToken, "area.entered");
+  await areas.onTurn("turn.started", {combatant});
+  assert.equal(health(), 27 - 9);
+});
+
+test("out of a fight too: two surfaces of one kind are entered once, and two laid at once act once on who stands in both", async t => {
+  world(t);
+  const scene = sceneOf([["a", 4, 4]]);
+  const token = scene.tokens.get("a");
+  const ran = [];
+  const areas = adapterOf(scene, ran);
+  token.getOccupiedGridSpaceOffsets = ({x, y}={x: 400, y: 400}) => [0, 1].flatMap(i => [0, 1].map(j => ({i: (y / 100) + i, j: (x / 100) + j})));
+  Object.assign(token, {width: 2, height: 2});
+  lies(scene, "water", [{x: 4, y: 4}, {x: 4, y: 5}]);
+  lies(scene, "water", [{x: 5, y: 4}, {x: 5, y: 5}]);
+  await areas.reach(reaching(block(4, 4), "lightning"));
+  assert.deepEqual([lying(scene).filter(([kind]) => kind === "electrified").length, ran.length], [2, 1]);
+  const step = (from, to) => areas.entered(token, {previous: {x: from * 100, y: 400, elevation: 0}, position: {x: to * 100, y: 400, elevation: 0}})
+    .filter(({flag}) => flag.persistence.surface === "electrified").length;
+  assert.deepEqual([step(1, 4), step(1, 3), step(3, 4)], [1, 1, 0], "into both; into one; from one into the other");
+});
+
+test("a creature struck in the air changes no surface below it", async t => {
+  const said = world(t);
+  const scene = sceneOf([["caster", 0, 0], ["bird", 4, 4]]);
+  lies(scene, "grease", block(4, 4));
+  const bolt = {options: {}, state: {source: {tokenRef: "Scene.scene.Token.caster"}, targets: [{id: "bird", tokenId: "bird"}],
+    actionDefinition: {...reaching([], "fire").state.actionDefinition, targeting: {type: "single"}}}};
+  scene.tokens.get("bird").elevation = 30;
+  assert.deepEqual(await adapterOf(scene).reach(bolt), []);
+  assert.deepEqual([lying(scene).length, said], [1, []]);
+  scene.tokens.get("bird").elevation = 0;
+  assert.deepEqual(await adapterOf(scene).reach(bolt), ["Grease turns into Burning ground."], "told, as an Action taken back leaves it");
+  assert.deepEqual(lying(scene).map(([kind]) => kind), ["grease", "fire"]);
+});
+
+test("two oils poured on one space burn there as one fire", async t => {
+  const {area} = srdItem("oil-douse-space-14wrsq71y6fv4n00").system.definition;
+  world(t);
+  const scene = sceneOf();
+  for ( const _flask of [1, 2] ) lies(scene, "oil", block(4, 4, 1), structuredClone(area.persistence));
+  await adapterOf(scene).reach(reaching(block(4, 4), "fire"));
+  assert.deepEqual(lying(scene), [["fire", "4,4"]]);
+});
+
+test("painted fire on grease lasts as long as the GM said; paint changes only its own Level", async t => {
+  world(t);
+  const scene = sceneOf();
+  scene.levels = new Map([["low", {elevation: {bottom: 0}}], ["high", {elevation: {bottom: 20}}]]);
+  lies(scene, "grease", block(4, 4)).levels = ["low"];
+  const paint = level => adapterOf(scene).paint({sceneId: "scene", surface: "fire", topology: "square", fields: block(4, 4), rounds: 5, level});
+  await paint("high");
+  assert.deepEqual(lying(scene).map(([kind]) => kind), ["grease", "fire"]);
+  await paint("low");
+  assert.deepEqual(scene.regions.map(({levels, flags: {wildpath: {area: {persistence}}}}) => [levels[0], persistence.surface, persistence.duration.value]),
+    [["high", "fire", 5], ["low", "fire", 5]]);
+});
+
+test("on hexes the squares are hexes: only those reached change", async t => {
+  world(t);
+  const scene = sceneOf();
+  scene.grid = v14HexGrid(FOUNDRY_GRID_TYPES.HEXODDR);
+  const fields = [{q: 1, r: 1}, {q: 2, r: 1}];
+  const areas = adapterOf(scene);
+  await areas.paint({sceneId: "scene", surface: "water", topology: "hex", fields});
+  await areas.paint({sceneId: "scene", surface: "ice", topology: "hex", fields: fields.slice(1)});
+  assert.deepEqual(scene.regions.map(({flags: {wildpath: {area}}}) => [area.persistence.surface, area.fields]), [["water", fields.slice(0, 1)], ["ice", fields.slice(1)]]);
+});
+
+test("another module's kind: its own rules, none at all, and one that is gone; switched off, what lies there stays as it is", async t => {
+  world(t);
+  t.after(() => ["slime", "dust"].forEach(kind => { delete WILDPATH.SURFACES[kind]; }));
+  WILDPATH.SURFACES.slime = {name: "Slime", persistence: {duration: {unit: "round", value: 1}, triggers: [{on: ["area.created"], action: {id: "sting"}}]}};
+  WILDPATH.SURFACES.dust = {name: "Dust"};
+  assert.deepEqual([laidPersistence({surface: "slime"}).triggers[0].action.id, laidPersistence({surface: "dust"}).triggers, laidPersistence({surface: "gone"})],
+    ["surface:slime:sting", [], null]);
+  const scene = sceneOf([["a", 4, 4]]);
+  const ran = [];
+  const areas = adapterOf(scene, ran);
+  await areas.paint({sceneId: "scene", surface: "slime", topology: "square", fields: block(4, 4)});
+  await areas.paint({sceneId: "scene", surface: "grease", topology: "square", fields: block(4, 4)});
+  assert.equal(ran.length, 1);
+  world(t, {on: false});
+  assert.deepEqual(await areas.reach(reaching(block(4, 4), "fire")), []);
+  assert.equal(await areas.paint({sceneId: "scene", surface: "fire", topology: "square", fields: block(4, 4)}), null);
+  assert.deepEqual(lying(scene).map(([kind]) => kind), ["slime", "grease"]);
+});
+
+test("Wet beside a creature's own Resistance, Vulnerability or Immunity: each counts once", () => {
+  const taken = (damageType, ...own) => adjustDamageResult({ok: true, target: {id: "t"}, components: [{id: "d", amount: 11, damageType}], total: 11},
+    damageProfileFromRuleElements([WILDPATH.CONDITIONS.wet, WILDPATH.CONDITIONS.wet, {ruleElements: own.map(type => ({schemaVersion: 1, id: type, type, data: {damageTypes: [damageType]}}))}]))
+    .damageResult.total;
+  assert.deepEqual([taken("fire"), taken("fire", "GrantResistance"), taken("fire", "GrantVulnerability"), taken("fire", "GrantImmunity")], [5, 5, 10, 0]);
+  assert.deepEqual([taken("cold"), taken("cold", "GrantVulnerability"), taken("cold", "GrantResistance"), taken("cold", "GrantImmunity")], [22, 22, 10, 0]);
 });
 
 test("the converter gives an area its kind where its text says it is one", () => {

@@ -27,6 +27,7 @@
 - Fixed: an ally you clicked to help or heal no longer stays your target, so your next attack doesn't strike it.
 - Landing a jump in Difficult Terrain says what its Acrobatics check is for. A Baldur's Gate 3 jump of 10 feet is no longer refused for a creature that can't jump that far standing.
 - Fixed: a question asked before someone else's roll closes once its 2 minutes are over.
+- Fixed: Burning or Bleeding no longer deals damage to a creature that is immune to that condition for now, such as one an aura protects.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
 - An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.

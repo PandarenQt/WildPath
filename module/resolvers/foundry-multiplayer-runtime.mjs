@@ -227,7 +227,10 @@ export function registerFoundryV14MultiplayerResolution({
     repeatSaves: (actor, token, effectIds) => automation.repeatSaves(actor, token, effectIds)
       .catch(error => logger.warn("Wild Path | A repeated save failed", error))};
   // Read as an Action completes: the adapters below are built after the coordinator.
-  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, mounts, masteries, gmPrompts, fights,
+  const completionPorts = () => ({game, logger, automation, endings, dying,
+    // The surfaces it changes stay changed once it is taken back, and what they did is part of it.
+    areas: {...areas, reach: event => takeBack.follow(() => areas.reach(event), "area")},
+    falling, pushes, summons, enchantments, mounts, masteries, gmPrompts, fights,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
     teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event)), toMarks: event => (teleporting = teleports.toMarks(event))}});
   // The newest Action, kept on the active GM's client so it can be taken back from its card.
