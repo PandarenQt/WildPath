@@ -387,6 +387,10 @@ test("Winked Out from existing parts (wave D B12): a blanket Unaffected and Forb
     assert.equal(winkedOut.unaffectingRule(action)?.name, "Winked Out", `nor be affected: ${action.id}`);
   }
   assert.deepEqual(winkedOut.getResourceCaps(), {movement: 0}, "nor move");
+  assert.deepEqual([winkedOut.resourceCapNames("movement"), winkedOut.resourceCapNames("action")], [["Winked Out"], []], "and what holds it is told by name");
+  const slowest = creature({effects: [["Mud", 10], ["Net", 0], ["Vines", 0]].map(([name, maximum]) => effect(name, [
+    {schemaVersion: 1, id: name, type: "ResourceCap", data: {resources: ["movement"], maximum}}]))});
+  assert.deepEqual(slowest.resourceCapNames("movement"), ["Net", "Vines"], "only what holds it that low");
 });
 
 test("the SRD Antimagic Field's held effects (wave D AM1): spells, magic items' Actions and teleports barred, a magic weapon's attack not", async () => {

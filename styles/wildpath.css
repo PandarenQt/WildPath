@@ -27,6 +27,9 @@
   --wp-hud-text: #f2e8d5;
   --wp-hud-muted: rgba(242, 232, 213, 0.7);
   --wp-hud-accent: #e0b44c;
+  --wp-hud-action: #7fd18b;
+  --wp-hud-bonus: #ff9f68;
+  --wp-hud-reaction: #c3a6ff;
   --wp-hud-health: #4caf50;
   --wp-hud-health-track: #5a1e1e;
   font-family: var(--font-body, sans-serif);
@@ -787,10 +790,42 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-pools { color: var(--wp-hud-muted); }
 #wildpath-action-bar .bar-pools .bar-resource:is(.depleted, .would-spend) { color: var(--wp-hud-text); }
 #wildpath-action-bar .bar-spell-slots { display: inline-flex; flex-wrap: wrap; align-items: center; padding-left: 4px; }
-#wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
+#wildpath-action-bar .bar-resource.depleted { opacity: 0.5; }
+#wildpath-action-bar .depleted .bar-counter { text-decoration: line-through; }
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
-#wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
+#wildpath-action-bar .bar-resource:is(.would-spend, .planned) { border-color: var(--wp-hud-accent); }
+/* More than is left (a path too long, an Action it can't pay for): dashed, as what is not available is. */
+#wildpath-action-bar .bar-resource:is(.not-enough, .lacking) { border: 1px dashed var(--wp-hud-danger); opacity: 1; }
+/* Few uses one by one: full ones are left, hollow ones spent. No wider than the number they stand for. */
+#wildpath-action-bar .bar-pips { display: inline-flex; gap: 2px; font-size: 7px; }
+#wildpath-action-bar .bar-pips i { --fa-width: auto; }
+/* What of the turn an Action takes, on its icon's corner: the colour and shape of that counter's marks; a ring is free. */
+#wildpath-action-bar .bar-icon { position: relative; flex: none; display: flex; }
+#wildpath-action-bar .bar-takes { --fa-width: auto; position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 4px; background: var(--wp-hud-bg); font-size: 9px; line-height: 1; }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-circle:not(.takes-free) { color: var(--wp-hud-action); }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-triangle { color: var(--wp-hud-bonus); }
+#wildpath-action-bar :is(.bar-takes, .bar-pips i).fa-diamond { color: var(--wp-hud-reaction); }
+/* Movement: what is left, and in gold the part a planned path takes of it. */
+#wildpath-action-bar .bar-meter { width: 40px; height: 6px; border: 1px solid var(--wp-hud-muted); border-radius: 3px;
+  background: linear-gradient(to right, var(--wp-hud-text) min(var(--after, 100%), var(--left)), var(--wp-hud-accent) 0 var(--left), transparent 0); }
+/* A homebrew pool's name of any length: over more lines, not out of the bar. */
+#wildpath-action-bar .bar-pools > .bar-resource .bar-counter { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+#wildpath-action-bar :is(.bar-count, .bar-pips, .bar-meter) { flex: none; }
+/* High contrast draws a transparent edge and drops a gradient: only a marked counter keeps its edge, and the movement bar its parts. */
+@media (forced-colors: active) {
+  #wildpath-action-bar .bar-resource:not(.would-spend, .planned, .not-enough, .lacking, :has([aria-pressed="true"])) { border-color: Canvas; }
+  #wildpath-action-bar .bar-meter { forced-color-adjust: none; --wp-hud-text: CanvasText; --wp-hud-muted: CanvasText; --wp-hud-accent: Highlight; }
+}
+/* A counter is a button that shows only what spends it; it looks as the plain counter did. */
+#wildpath-action-bar .bar-counter { position: relative; display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: inherit; text-shadow: none; }
+#wildpath-action-bar .bar-counter:hover { background: color-mix(in srgb, var(--wp-hud-text) 18%, transparent); }
+#wildpath-action-bar .bar-counter[aria-pressed="true"] { color: var(--wp-hud-accent); text-decoration: underline; text-underline-offset: 3px; }
+#wildpath-action-bar .bar-resource:has([aria-pressed="true"]) { border-color: var(--wp-hud-accent); opacity: 1; }
+#wildpath-action-bar .bar-groups [hidden] { display: none; }
+#wildpath-action-bar .bar-none { color: var(--wp-hud-muted); }
+#wildpath-action-bar .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The padding leaves room for focus rings. */
 #wildpath-action-bar .bar-groups { min-height: 2.25rem; overflow-y: auto; padding: 1px 3px; white-space: nowrap;
   scrollbar-color: var(--wp-hud-muted) transparent; }
@@ -823,6 +858,8 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-odds { font-size: var(--font-size-11, 11px); font-weight: bold; padding: 0 4px; border-radius: 3px;
   background: rgba(0, 0, 0, 0.45); }
 #wildpath-action-bar .bar-policy { width: auto; min-width: 0; padding: 2px 4px; line-height: 1; }
+#wildpath-action-bar .bar-setting { display: flex; align-items: center; gap: 4px; }
+#wildpath-action-bar .bar-setting img { border: none; }
 #wildpath-action-bar .bar-policy.policy-always { color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-policy.policy-never { opacity: 0.6; }
 #wildpath-action-bar :is(.bar-knock-out, .bar-end-turn) { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
@@ -1045,6 +1082,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* A spell's slot buttons, by level: cast with that slot, no dialog. */
 #wildpath-action-bar .bar-slots { display: inline-flex; gap: 1px; }
 #wildpath-action-bar .bar-slot { width: auto; min-width: 18px; padding: 0 3px; line-height: 1.2; font-size: var(--font-size-11, 11px); }
+#wildpath-action-bar .bar-slot[aria-disabled="true"] { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
 /* Skills (G8): a proficiency select, the skill and its ability, and the check bonus. */
 .wildpath.sheet .skills-block .skill-list { list-style: none; margin: 0; padding: 0; columns: 240px; column-gap: 0.75rem; }
 .wildpath.sheet .skills-block .skill-row { break-inside: avoid; display: grid; grid-template-columns: 7.5em 1fr auto; gap: 4px; align-items: center; }
@@ -1110,6 +1148,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
+  #wildpath-action-bar .bar-counter { min-height: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name, #wildpath-combat-carousel .turn-next { min-height: 24px; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
@@ -1119,7 +1158,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel :is(.carousel-next, .turn-next) { min-height: 44px; }

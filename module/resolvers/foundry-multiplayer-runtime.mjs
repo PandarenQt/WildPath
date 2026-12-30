@@ -128,7 +128,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {attackCounts} from "./action-resolver.mjs";
 import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs";
-import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
+import {seenBy, shownContributionName} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
@@ -4440,18 +4440,12 @@ function saverContext(saver, context) {
 function rollModeReasons(sources, {user, scene, action}) {
   const reasons = new Map();
   for ( const source of sources ) {
-    const bearer = contributionSource(source)?.bearerTokenId;
-    const token = bearer ? [...(scene?.tokens ?? [])].find(entry => entry.id === bearer) : null;
-    const name = (bearer && !user?.isGM && !(token && seenBy(user, token))) ? "WILDPATH.REASONS.Unseen"
-      // The Action's own rule for its saver (Charm Person's) is on no document.
-      : contributionName(source, action?.name);
+    // The Action's own rule for its saver (Charm Person's) is on no document.
+    const name = shownContributionName(source, {user, scene, fallback: action?.name});
     reasons.set(`${source.mode}|${name}`, {mode: source.mode, name});
   }
   return [...reasons.values()];
 }
-
-/** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
-const seenBy = (user, token) => user?.isGM || (!token.hidden && (token.object?.visible !== false));
 
 /**
  * The odds of `action` against each of `targetTokens`, from the authority's own numbers: for an attack, the chance

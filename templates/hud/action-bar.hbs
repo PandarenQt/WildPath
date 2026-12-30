@@ -1,6 +1,13 @@
 <div class="wildpath-action-bar">
 {{#*inline "counter"}}
-  <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.capped}} data-tooltip="{{localize "WILDPATH.ACTIONBAR.Capped"}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
+  {{!-- A click shows only the Actions that spend it. --}}
+  <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}">
+    <button type="button" class="bar-counter" name="only:{{resource.id}}" data-action="onlyResource" aria-pressed="false"
+            data-tooltip="{{#if level}}{{resource.label}}<br>{{/if}}{{#if resource.cap}}{{localize resource.cap.key name=resource.cap.tooltipName by=resource.cap.tooltipBy}}<br>{{/if}}{{localize "WILDPATH.ACTIONBAR.OnlyHint"}}">{{#if level}}{{localize "WILDPATH.ACTIONBAR.SlotLevel" level=level}}{{else}}{{resource.label}}{{/if}}
+      {{#if resource.pips}}<span class="bar-pips" inert>{{#each resource.pips.left as |left|}}<i class="{{#if left}}fa-solid{{else}}fa-regular{{/if}} {{../resource.pips.icon}}"></i>{{/each}}</span>{{/if}}
+      <span class="bar-count {{#if resource.pips}}for-readers{{/if}}" data-current="{{resource.current}}" data-count="{{resource.current}}/{{resource.maximum}}">{{resource.current}}/{{resource.maximum}}</span>
+      {{#if (ne resource.meter undefined)}}<span class="bar-meter" style="--left: {{resource.meter}}%" data-maximum="{{resource.maximum}}" inert></span>{{/if}}
+      {{#if resource.cap}}<span class="for-readers">{{localize resource.cap.key name=resource.cap.name by=resource.cap.by}}</span>{{/if}}</button>
     {{#if resource.policy}}
       <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
               data-tooltip="{{resource.policy.label}}" aria-label="{{resource.label}}: {{localize resource.policy.label}}">
@@ -54,7 +61,7 @@
         {{#if counters.slots.length}}
           <span class="bar-spell-slots">{{localize "WILDPATH.ACTIONBAR.SpellSlots"}}
             {{#each counters.slots as |slot|}}
-              <span class="bar-resource {{#if slot.depleted}}depleted{{/if}}" data-resource-id="{{slot.id}}" data-tooltip="{{slot.label}}">{{localize "WILDPATH.ACTIONBAR.SlotLevel" level=slot.level}} {{slot.current}}/{{slot.maximum}}</span>
+              {{> counter resource=slot level=slot.level}}
             {{/each}}
           </span>
         {{/if}}
@@ -69,19 +76,24 @@
           {{#each group.actions as |action|}}
             {{!-- A line breaks only at a <wbr>, so a group's name stays with its first Action; a creature's name, of any length, may not (above). --}}
             {{#unless @first}}<wbr>{{/unless}}
-            <span class="bar-entry">
-            <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
-                    {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
-                    aria-label="{{action.label}}">
-              <img src="{{action.img}}" alt="" width="28" height="28">
+            <span class="bar-entry" data-costs="{{action.costs}}">
+            {{#if action.setting}}
+              <button type="button" class="bar-policy bar-setting policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
+                      data-tooltip="<strong>{{action.tooltipName}}</strong><br>{{localize action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
+                <img src="{{action.img}}" alt="" width="20" height="20"><i class="fa-solid {{action.policy.icon}}" inert></i></button>
+            {{else}}
+            <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}" data-lacks="{{action.lacks}}"
+                    {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by need=action.reason.need left=action.reason.left}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
+                    aria-label="{{action.label}}{{#if action.takes}} ({{localize action.takes.label}}){{/if}}">
+              <span class="bar-icon"><img src="{{action.img}}" alt="" width="28" height="28">{{#if action.takes}}<i class="bar-takes takes-{{action.takes.kind}} {{#if (eq action.takes.kind "free")}}fa-regular{{else}}fa-solid{{/if}} {{action.takes.icon}}" inert></i>{{/if}}</span>
               <span class="bar-action-label">{{action.label}}</span>
               {{#if action.odds}}<span class="bar-odds">{{action.odds.badge}}</span>{{/if}}
             </button>
             {{#if action.slots}}
               <span class="bar-slots">
                 {{#each action.slots as |slot|}}
-                  <button type="button" class="bar-slot" name="slot:{{group.id}}:{{action.id}}:{{slot.optionId}}" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-choice-id="{{slot.choiceId}}"
-                          data-option-id="{{slot.optionId}}" data-tooltip="{{localize slot.label level=slot.labelData.level}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{#if slot.name}}{{localize slot.name}}{{else}}{{slot.level}}{{/if}}</button>
+                  <button type="button" class="bar-slot" name="slot:{{group.id}}:{{action.id}}:{{slot.optionId}}" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-lacks="{{slot.lacks}}" data-choice-id="{{slot.choiceId}}"
+                          data-option-id="{{slot.optionId}}" {{#if slot.reason}}aria-disabled="true" {{/if}}data-tooltip="{{localize slot.label level=slot.labelData.level}}{{#if slot.reason}}<br>{{localize slot.reason.key name=slot.reason.name by=slot.reason.by need=slot.reason.need left=slot.reason.left}}{{/if}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{#if slot.name}}{{localize slot.name}}{{else}}{{slot.level}}{{/if}}</button>
                 {{/each}}
               </span>
             {{/if}}
@@ -90,6 +102,7 @@
                       data-tooltip="{{action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{/if}}
+            {{/if}}
             </span>
           {{/each}}
           </div>
@@ -97,6 +110,7 @@
       {{else}}
         <span class="bar-empty">{{localize "WILDPATH.ACTIONBAR.NoActions"}}</span>
       {{/each}}
+      <span class="bar-none" role="status"></span>
     </div>
   {{/if}}
 </div>

@@ -1,17 +1,19 @@
 import { createActionBarViewModel } from "./ui-view-models.mjs";
 import { pickLabel } from "./combat-statistics.mjs";
-import { reactionPolicyOf } from "./automation-events.mjs";
+import { holdsReactionPolicy, reactionPolicyOf } from "./automation-events.mjs";
 import { attunementLets } from "./effect-sources.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
-import { discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
+import { choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
 import { actionDefinitionFromAction, actionDefinitionActivationCost } from "./action-definitions.mjs";
-import { economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
+import { ACTOR_RESOURCE_TO_ECONOMY_ID, economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
 import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared, switchedOffReason } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
+/** The Actor's own name of each built-in economy resource (`economy.bonus-action`: `bonus`), as its caps name it. */
+const CAP_IDS = Object.fromEntries(Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID).map(([own, id]) => [id, own]));
 const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
 /** How each reaction setting shows on its toggle. */
@@ -64,10 +66,10 @@ function spellLevel(definition) {
 }
 const resourceIds = (payment) => (payment?.resources ?? []).flatMap(resource => resource.resourceId ?? []);
 /**
- * The slots a spell can be cast with now. `slots`, when the slot is its only choice: a button for each, by level, with
- * what it spends beside `cost`. `cheapest`: what the first of them spends.
+ * The slots a spell is cast with. `slots`, when the slot is its only choice: a button for each its creature has, by level,
+ * with what it spends beside `cost`; one it can't pay with now says why (`unpaid`). `cheapest`: what the first of them spends.
  */
-function slotChoices(item, actor, cost) {
+function slotChoices(item, actor, cost, unpaid) {
     const actorSystem = actor.system;
     const definition = definitionOf(item, { actorSystem }).definition;
     const discovery = definition ? discover({ definition, actorSystem, resources: economyResourcesFromActorResources(actorSystem ?? {}, slotTurnOf(actor)) }) : null;
@@ -75,13 +77,35 @@ function slotChoices(item, actor, cost) {
     const request = requests.find(entry => (entry.type === "resource") && entry.options?.length);
     if (!request)
         return { slots: null, cheapest: [] };
-    return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null : request.options.map(option => ({ choiceId: request.id,
-            optionId: option.paymentOptionId ?? option.id, level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
-            // Its button's text in place of its level (a Ritual).
-            ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
-            labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ") })) };
+    const button = (option) => ({ choiceId: request.id, optionId: option.paymentOptionId ?? option.id,
+        level: option.metadata?.slotLevel ?? option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+        // Its button's text in place of its level (a Ritual).
+        ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
+        labelData: option.labelData });
+    const usable = request.options.map(option => ({ ...button(option), spends: idList([...cost, ...resourceIds(option)]) }));
+    const spent = (request.payment?.unpayable ?? []).filter(option => resourceIds(option).some(id => id.startsWith("spell-slot.")))
+        .map(option => ({ ...button(option), spends: "", lacks: (option.failure.code === "INSUFFICIENT_RESOURCE") ? idList(resourceIds(option)) : "", reason: unpaid([option.failure]) ?? { key: "WILDPATH.ACTIONBAR.Unavailable", name: "" } }));
+    return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null
+            : spent.length ? [...usable, ...spent].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) : usable };
 }
+/** Resource ids as one attribute of the bar: a homebrew pool's id may hold a space. */
+export const idList = (ids) => ids.map(encodeURIComponent).join(" ");
 const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
+/** The shape of each turn counter's uses on the bar; every other counter's is a square. */
+const TURN_ICONS = { "economy.action": "fa-circle", "economy.bonus-action": "fa-triangle", "economy.reaction": "fa-diamond" };
+const takesView = (kind) => kind && { kind, icon: TURN_ICONS[`economy.${kind}`] ?? "fa-circle", label: ECONOMY_LABELS[`economy.${kind}`] ?? "WILDPATH.BUILDER.Costs.Free" };
+/** The most uses a counter shows one by one; more are a number. */
+const PIPS_AT_MOST = 4;
+/** How a counter shows beside its number: its uses one by one when they are few (a full one is left), movement as a bar. */
+function meterView({ id, current, maximum }) {
+    if (!maximum)
+        return {};
+    if (id === "economy.movement")
+        return { meter: Math.round(100 * current / maximum) };
+    if (maximum > PIPS_AT_MOST)
+        return {};
+    return { pips: { icon: TURN_ICONS[id] ?? "fa-square", left: Array.from({ length: maximum }, (_, index) => index < current) } };
+}
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 /**
  * How an Action's odds show: a badge with the chance (a range over several targets), and one tooltip line per target
@@ -136,11 +160,11 @@ export function defenseParts(entry, { damage, condition, format }) {
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
         .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
 }
+const policyView = (item) => ({ id: policyOf(item), ...POLICY_VIEWS[policyOf(item)] });
 /** A creature's Legendary Resistance setting (When it matters by default), as its toggle shows it. */
 function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;
-    const id = policyOf({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
-    return { id, ...POLICY_VIEWS[id] };
+    return policyView({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
 }
 export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, targetInRange = () => false, without = [] }) {
     const bar = viewModel({ actor });
@@ -198,16 +222,87 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     };
     const controllerShort = (action) => {
         const discovery = controllerPayment(action);
-        return (!discovery || (discovery.status === "available")) ? [] : (discovery.failures ?? [{ code: discovery.code }]);
+        if (!discovery || (discovery.status === "available"))
+            return [];
+        const failures = discovery.failures ?? [{ code: String(discovery.code) }];
+        return failures.map(failure => ({ ...failure, amount: failure.requirement?.amount ?? null, payer: controller }));
     };
     // The counters it spends as its button uses it, which the bar marks: its controller's for a controlled creature's
     // Action (the counters shown are the controller's), else its own default payment.
     const spendsOf = (action) => (controller
         ? resourceIds(controllerPayment(action)?.options?.[0])
         : resourceIds(action.payment?.options?.find(option => option.id === action.payment?.defaultOptionId)));
+    // Every counter it may be paid with, usable or not: what choosing a counter shows. Not one whose own rule keeps it from
+    // paying for this (Haste's extra Action).
+    const pays = economyResourcesFromActorResources((controller ?? actor).system ?? {});
+    // The capabilities its button's own cost asks for: its controller's cost where it has one.
+    const askedBy = (action) => {
+        const own = controller ? actionDefinitionActivationCost({ costs: rawDefinition(action)?.controllerCosts }) : null;
+        const paid = [...(own?.allOf ?? []), ...(own?.anyOf ?? []).flat()].map(({ capability }) => capability);
+        return { own: paid, any: paid.length ? paid : (action.cost?.branches ?? []).flat().map(({ capability }) => capability) };
+    };
+    // What of the turn it takes, for its button's mark: the counter it spends now, else what its cost asks; `free` for
+    // nothing at all, null for only a pool's or movement.
+    const takes = (action, spent) => {
+        const { any } = askedBy(action);
+        if (!any.length || (action.enabled && !controller && action.payment?.defaultOptionId && !spent.length))
+            return "free";
+        const paid = spent.length ? any.filter(capability => pays.some(({ id, paymentCapabilities }) => spent.includes(id) && paymentCapabilities.includes(capability))) : any;
+        const turn = ["action", "bonus-action", "reaction"];
+        return turn.find(kind => spent.includes(`economy.${kind}`)) ?? turn.find(kind => paid.includes(kind)) ?? null;
+    };
+    const costsOf = (action, spent) => {
+        const raw = rawDefinition(action);
+        const asked = new Set(controller ? askedBy(action).own
+            : [...askedBy(action).any,
+                ...choiceCapabilities(spellLevel(raw) === null ? raw : definitionOf(items.get(action.id ?? ""), { actorSystem: actor.system }).definition)]);
+        const kept = new Set((action.payment?.failures ?? []).flatMap(({ code, resourceId }) => ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
+        return [...new Set([...pays.filter(({ id, paymentCapabilities }) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({ id }) => id), ...spent])];
+    };
+    const lacksOf = (failures) => idList([...new Set(failures.flatMap(({ code, resourceId }) => ((code === "INSUFFICIENT_RESOURCE") && resourceId) || []))]);
     const ready = (action) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
+    // In the game's language: "Stunned and Slowed", "Bonus Action or Action".
+    const listed = (names, type) => {
+        const lang = globalThis.game?.i18n?.lang ?? "en";
+        return new Intl.ListFormat(lang, { type }).format(names);
+    };
+    // Each looked up once: a Stunned creature's every Action asks.
+    const capped = new Map();
+    const capNames = (creature, id) => {
+        const key = `${creature === actor}:${id}`;
+        if (!capped.has(key))
+            capped.set(key, listed((creature.resourceCapNames?.(id) ?? []).map(localize), "conjunction"));
+        return capped.get(key);
+    };
     const resourceLabels = new Map(bar.resources.map(resource => [resource.id, resource.label]));
-    // Why it is not available, in words: its item is not ready, or what has run out ("no 3rd-level slot left").
+    // What can't be paid, in words: what blocks it, what has run out ("no 3rd-level slot left") or how much is missing; null for neither.
+    const unpaid = (failures) => {
+        // It has slots, all too low to summon anything.
+        if (failures.some(({ code }) => code === "SUMMONS_NOTHING"))
+            return { key: "WILDPATH.REFUSAL.SummonsNothing", name: "" };
+        // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
+        if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {
+            return { key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: "" };
+        }
+        const lacking = failures.filter(({ code }) => code === "INSUFFICIENT_RESOURCE").map(({ resourceId, amount, payer = actor }) => {
+            const id = String(resourceId);
+            return { id, payer, capId: CAP_IDS[id] ?? id, need: Number(amount) || 0, label: resourceLabels.get(id) ?? localize(ECONOMY_LABELS[id] ?? id) };
+        });
+        const either = (entries) => listed([...new Set(entries.map(({ label }) => label))], "disjunction");
+        // Something leaves its creature none of it (Stunned): that, not that it is spent.
+        const blocked = lacking.filter(({ payer, capId }) => (payer.system?.resourceCaps?.[capId] === 0) && capNames(payer, capId));
+        if (blocked.length)
+            return { key: "WILDPATH.ACTIONBAR.Blocked", name: either(blocked), by: capNames(blocked[0].payer, blocked[0].capId) };
+        const leftOf = ({ id, payer }) => economyResourcesFromActorResources(payer.system ?? {}).find(resource => resource.id === id)?.current ?? 0;
+        const short = lacking.map(entry => ({ ...entry, left: leftOf(entry) }));
+        // "No Bonus Action or Action left": neither is left, true whether either or both would pay.
+        const empty = short.filter(({ left }) => !left);
+        if (empty.length)
+            return { key: "WILDPATH.ACTIONBAR.Reason.Spent", name: either(empty) };
+        const [least] = short.sort((a, b) => a.need - b.need);
+        return least ? { key: "WILDPATH.ACTIONBAR.Reason.TooFew", name: least.label, need: least.need, left: least.left } : null;
+    };
+    // Why it is not available, in words: its item is not ready, or what it can't pay.
     const reason = (action) => {
         if (!itemReady(action))
             return { key: attunementAsked(action) === "unattuned" ? "WILDPATH.REFUSAL.EquipUnattuned" : "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? "" };
@@ -225,19 +320,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         if (action.payment?.unpaidReason && action.payment.failures?.length)
             return { key: action.payment.unpaidReason, name: "" };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
-        // It has slots, all too low to summon anything.
-        if (failures.some(({ code }) => code === "SUMMONS_NOTHING"))
-            return { key: "WILDPATH.REFUSAL.SummonsNothing", name: "" };
-        // A slot is left, but a spell was cast with one this turn (the only limit on what a slot pays for).
-        if (failures.some(({ code, resourceId }) => (code === "RESOURCE_RESTRICTION_FAILED") && String(resourceId).startsWith("spell-slot."))) {
-            return { key: "WILDPATH.ACTIONBAR.Reason.SlotThisTurn", name: "" };
-        }
-        const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
-                .map(failure => resourceLabels.get(String(failure.resourceId)) ?? localize(ECONOMY_LABELS[String(failure.resourceId)] ?? String(failure.resourceId))))];
-        // "No Bonus Action or Action left": neither is left, true whether either or both would pay; in the game's language.
-        const lang = globalThis.game?.i18n?.lang ?? "en";
-        if (spent.length)
-            return { key: "WILDPATH.ACTIONBAR.Reason.Spent", name: new Intl.ListFormat(lang, { type: "disjunction" }).format(spent) };
+        const why = unpaid(failures);
+        if (why)
+            return why;
         // Nothing it has can pay it (no spell slot of any level): the choice it can't pay by name (a lang key from the Action
         // Builder, or its own words), else its cost.
         if (action.payment?.unpaidChoice)
@@ -251,26 +336,47 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const enabled = action.enabled && ready(action);
         const cost = enabled ? spendsOf(action) : [];
         // A spell with a slot to choose, while usable.
-        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost) : null;
+        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost, unpaid) : null;
         return { id: action.id, label: action.label,
             img: action.img ?? "icons/svg/sword.svg", enabled,
             disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
                 : "REQUIRES_NOT_MET") : "ITEM_NOT_READY",
             ...(enabled ? {} : { reason: reason(action) }),
             odds: oddsView(odds[action.id ?? ""] ?? []),
-            // What it spends, its cheapest slot included: resource ids, joined by spaces.
-            spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
-            // A spell whose only choice is its slot: one button per slot level it can use now.
+            // What it spends, its cheapest slot included (idList).
+            spends: idList([...cost, ...(controller ? [] : (slot?.cheapest ?? []))]),
+            costs: idList(costsOf(action, cost)),
+            takes: takesView(takes(action, cost)),
+            // The counters it can't be used for want of; a vehicle's own aren't shown.
+            lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
+            // A spell whose only choice is its slot: one button per slot level its creature has.
             ...(slot ? { slots: slot.slots } : {}),
-            // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
-            ...(((action.group === "reaction") || (items.get(action.id ?? "")?.flags?.wildpath?.turnEndOffer === true))
-                ? { policy: { id: policyOf(items.get(action.id) ?? commonById.get(action.id ?? "")),
-                        ...POLICY_VIEWS[policyOf(items.get(action.id) ?? commonById.get(action.id ?? ""))] } } : {}) };
+            // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and that of any other Action
+            // whose setting is read (a smite's Bonus Action after a hit, a turn-end offer).
+            ...(((action.group === "reaction") || holds(items.get(action.id ?? "")))
+                ? { policy: policyView(items.get(action.id ?? "") ?? commonById.get(action.id ?? "")) } : {}) };
     };
+    const holds = (item) => !!item && holdsReactionPolicy(item, [...items.values()]);
+    // The settings of what is no Action, so no button shows them (Portent's dice, a feature's reaction), with the reactions.
+    const settings = controller ? [] : [...items.values()].filter(item => (item.type !== "action") && (item.system?.active !== false) && holds(item))
+        .map(item => ({ id: item.id ?? null, label: item.name ?? "", img: item.img ?? "icons/svg/aura.svg", enabled: true, setting: true,
+        odds: null, spends: "", costs: "", policy: policyView(item) }));
     // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
     const commonActions = common.length ? viewModel({ actor, actions: common }).actions : [];
+    // What lowers a counter, by name where its creature can tell.
+    const capView = (resource) => {
+        const by = capNames(actor, resource.source?.slug ?? resource.id);
+        return { key: !by ? "WILDPATH.ACTIONBAR.Capped" : resource.maximum ? "WILDPATH.ACTIONBAR.LoweredBy" : "WILDPATH.ACTIONBAR.Blocked", name: resource.label, by };
+    };
+    if (settings.length && !bar.groups.some(group => group.id === "reaction")) {
+        // After the turn's other Actions, where the reactions of any creature are.
+        const before = bar.groups.filter(group => ["action", "bonus-action"].includes(group.id)).length;
+        bar.groups.splice(before, 0, { id: "reaction", label: "reaction", actions: [] });
+    }
     const resources = [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({ id: resource.id, label: resource.label,
         current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
+        ...meterView(resource),
+        ...(resource.capped ? { cap: capView(resource) } : {}),
         // Legendary Resistance has a setting like a reaction's: the creature's own, as a common reaction's is.
         ...(resource.id === "legendary-resistance" ? { policy: legendaryPolicy(actor) } : {}) }));
     const ofTurn = (id) => ECONOMY_ORDER.includes(id);
@@ -297,7 +403,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                     .filter(action => (placeOf(group.id, action) === groupId) && !barredUnprepared(items.get(action.id ?? ""))
                     && !switchedOffReason(items.get(action.id ?? ""))));
                 const label = actionGroupLabel(groupId, bar.groups.find(group => group.id === groupId)?.label);
-                return actions.length ? [{ id: groupId, label, actions: actions.map(view(groupId)) }] : [];
+                const views = [...actions.map(view(groupId)), ...((groupId === "reaction") ? settings : [])];
+                return views.length ? [{ id: groupId, label, actions: views }] : [];
             }),
             ...(commonActions.length ? [{ id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common")) }] : [])],
         conditions: activeEffectViews(actor.effects ?? [], conditions, { without })

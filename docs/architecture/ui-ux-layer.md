@@ -34,7 +34,7 @@ model through `actionBarContext` (`helpers/action-bar-context.mts`).
     carousel's button, so one handler asks and advances; the bar learns of the question from the carousel's render hook;
   - the creature's Actions grouped by their cost, in one order for every creature (Actions, Bonus Actions, Reactions, free,
     then other costs in the order of its Items); an unaffordable one is greyed, and its tooltip says why
-    ("Fireball: no 3rd-level slot left", or that its magic item must be equipped and attuned);
+    ("No 3rd-level slot left", "Ki: needs 3, 1 left", or that its magic item must be equipped and attuned);
   - its active conditions, with stack levels.
 - **Use:** a click calls the real `Item.use()`, so the authority decides everything.
 - **Updates:** it re-renders when that creature, its Items or its effects change.
@@ -71,13 +71,40 @@ Live: Player1's bar showed Prone's summary on hover, and the common actions as a
   Contingency's stored spell's), else Cantrips: `spellLevelOf`, the level its scroll casts at too. A magic item's
   Actions (`flags.wildpath.grantedBy`) go in Items.
   Reactions stay together, with their Always, Ask or Never settings.
-- **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level it can use now
-  (a spent level has none). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
+- **Slot buttons.** A spell whose only choice is its slot shows a small button for each slot level its creature has;
+  one that can't pay now is greyed, with the engine's reason (2026-12-30: the resource request's `payment.unpayable`, each a
+  payment option with its `failure`; never among its `options`, so nothing offers it). Clicking one casts it with that slot, with no dialog: `Item.use({configuration})`, which
   the authority checks like any choice. The spell's own button still opens the dialog.
 
 Live (two browsers): Player1's bar showed Cantrips, 1st level and 3rd level groups, Fireball with a "3" button.
 Clicking it went straight to placing the area; the 3rd-level slot was spent. With the Action spent, the buttons read
 "Fireball: no Action left".
+
+**Movement after a path (2026-12-30).** The Token ruler works out what a path leaves; `movementAfterPath(actor)` (token-ruler.mts)
+keeps it for the path this user plans, and `watchPlannedPath` tells the bar, which writes it on its movement counter ("30 → 15")
+without being drawn anew. Each creature dragged has its own. It is what the counter will read: free feet (`movement.free`) are walked
+first, and outside a fight nothing is shown, since a walk costs nothing there. The ruler's `refresh` without this user's plan ends it,
+as its `clear` and `destroy` do.
+
+**One counter's Actions (2026-12-30).** Each counter is a button. Choosing it hides the entries whose `data-costs` does not
+name it, in the drawn bar, and opens folded groups without saving that. `costs` (action-bar-context.mts) is every resource
+that may pay for an Action, usable or not: those that pay a capability of its cost, or of its choices (`choiceCapabilities`);
+`spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature or when the bar closes. `costs`, `spends` and `lacks` are `idList`s: each id URI-encoded, as a homebrew pool's may hold a space. Escape is taken
+in the capture phase only while something is hidden and nothing is dragged, so Foundry's own Escape works otherwise.
+
+**How a counter shows (2026-12-30).** `meterView`: up to four uses as marks (their number stays for screen readers), movement
+as a bar beside its number, anything else as a number. `lacks` names the counters an
+Action or slot can't be used for want of (`INSUFFICIENT_RESOURCE` only), which the bar marks while it is pointed at.
+
+**What a button takes (2026-12-30).** `takes` marks each button with the turn counter it spends now (a Bonus Action the Action
+pays for is marked as an Action), else what its cost asks: its controller's cost where it has one. Null for a pool's or
+movement only.
+
+**Every reaction setting has a toggle (2026-12-30).** `holdsReactionPolicy(item, items)` (automation-events.mjs) says whether
+anything reads an Item's setting: its reaction Triggers, an automatic Trigger with a `use` choice, `turnEndOffer` or
+`portentDice`. An Action shows the toggle beside its button; any other Item has a small picture of its own at the end of the
+Reactions. A Trigger that says how it is answered (`policy`) reads no setting, so it has none. An effect's reactions have none
+either: their setting has no Item to be kept on.
 
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a

@@ -1,5 +1,6 @@
 import {
   SLOT_CAST_TAGS,
+  ECONOMY_AVAILABILITY,
   economyResourcesFromActorResources,
   normalizeActivationCost,
   resolvePaymentOptions,
@@ -286,6 +287,21 @@ export function validateResolvedActionConfiguration({
 
 /* -------------------------------------------- */
 
+/** What an Action's choices may spend, by capability: a spell's slots, the points a number is paid with, an option's added cost. */
+export function choiceCapabilities(definition) {
+  const asked = cost => { const {anyOf, allOf} = normalizeActivationCost(cost); return (anyOf ?? [allOf ?? []]).flat().map(({capability}) => capability); };
+  return normalizeArray(definition?.configuration).flatMap(choice => [...(choice?.cost ? asked(choice.cost) : []),
+    ...[choice, ...normalizeArray(choice?.options)].flatMap(entry => normalizeArray(entry?.effects)).concat(Object.values(choice?.effectsByResourceId ?? {}).flat()).flatMap(effect => {
+      switch ( normalizeEffectType(effect?.type ?? effect?.kind) ) {
+        case "add-cost": return activationCostRequirements(effect.cost ?? effect.paymentCost ?? effect.activationCost).map(({capability}) => capability);
+        case "spend-amount": return [effect.resourceId, ...normalizeArray(effect.pools).map(pool => pool?.resourceId)].filter(Boolean);
+        default: return [];
+      }
+    })]);
+}
+
+/* -------------------------------------------- */
+
 /** A resolved configuration with its preview: the Action as configured, each formula written out, and what pays for it. */
 export function createResolvedActionPreview(options) {
   const resolved = resolveActionConfiguration(options);
@@ -440,8 +456,16 @@ function createChoiceRequest({
     });
     // A slot too low for every creature the Action may summon is not offered (Summon Flying Steed below level 4).
     const creatures = summonCreatures(actionDefinition);
-    const options = discovery.options.map(option => createPaymentChoiceOption(option, choiceDefinition, resourceById))
-      .filter(option => !creatures.length || !creatures.every(creature => summonsNothing(actionDefinition.summon, creature, option.metadata.castingLevel)));
+    const payable = discovery.options.map(option => createPaymentChoiceOption(option, choiceDefinition, resourceById));
+    const options = payable.filter(option => !creatures.length
+      || !creatures.every(creature => summonsNothing(actionDefinition.summon, creature, option.metadata.castingLevel)));
+    // What its creature has that would pay but can't now (a spent slot), once each, with why: shown, never offered.
+    const spent = new Map(discovery.failures.filter(({code, resourceId}) => (code !== ECONOMY_AVAILABILITY.NO_ELIGIBLE_RESOURCE) && (resourceById.get(resourceId)?.maximum > 0)
+      && !payable.some(option => option.resources.some(resource => resource.resourceId === resourceId))).map(failure => [failure.resourceId, failure]));
+    const unpayable = [...payable.filter(option => !options.includes(option)).map(option => ({...option, failure: {code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING}})),
+      ...[...spent.values()].map(({code, resourceId, requirement}) => ({
+        ...createPaymentChoiceOption({id: resourceId, resources: [{resourceId, capability: requirement.capability, amount: requirement.amount}]}, choiceDefinition, resourceById),
+        failure: {code, resourceId, amount: requirement.amount}}))];
     if ( discovery.options.length && !options.length ) Object.assign(discovery, {status: "unavailable", code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING,
       failures: [{code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING}]});
     return {
@@ -458,7 +482,8 @@ function createChoiceRequest({
           label: option.label,
           metadata: clonePlain(option.metadata)
         })),
-        failures: clonePlain(discovery.failures ?? [])
+        failures: clonePlain(discovery.failures ?? []),
+        unpayable
       },
       metadata: {
         ...base.metadata,

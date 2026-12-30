@@ -6,7 +6,11 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 
 - **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
 - **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
-  Hover an Action or a spell slot button and the counters it would spend are outlined.
+  A counter of four or fewer shows a mark for each: filled is left, hollow is spent. Movement has a bar as well.
+  Each Action's icon has the same mark on its corner: a circle takes your Action, a triangle your Bonus Action, a diamond your Reaction, and a ring is free. No mark means it takes only a pool such as Ki, or movement.
+  In a fight, the movement counter shows what a path leaves you while you drag your Token: 30 → 15. Below 0 is too far.
+  Click a counter to show only the Actions that spend it, also those you can't use now. Click it again or press Escape to show all.
+  Hover an Action or a spell slot button and the counters it would spend are outlined. The ones it lacks get a dashed edge.
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. Damage and healing lead with the least and most you can roll without a Critical Hit, then the dice: "4~11 Fire (1d8 + 3)". A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
 - **Costly materials**: a spell whose material has a price names it in its tooltip, its choices and its chat card. Wild Path takes
@@ -37,7 +41,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - Dragging, holding the button down or holding a key does not attack.
 - It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 
-- **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly.
+- **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly. A level you can't use now is greyed out: hover it to see why.
 - **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose **Ritual**. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.
@@ -45,7 +49,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
 - **On your turn.** In a started combat you use Actions and Bonus Actions, and move, only on your own turn. Reactions, Legendary Actions and a readied Action are for other creatures' turns, and so is a move someone gives you. A creature you control that has no place in the turn order acts on your turn. The GM can do any of this at any time.
-- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it isn't your turn. A creature that is dead or Unconscious can't use any Action, not even a free one. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
+- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it isn't your turn. If something stops you from acting, it is named: "Action blocked: Stunned". The counter says it too. A cost you can pay only in part says so: "Ki: needs 3, 1 left". A creature that is dead or Unconscious can't use any Action, not even a free one. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
 **On a number key.** Drag an Action from your sheet to Foundry's hotbar, and its slot uses it. Drag anything else there and its slot opens it.
 
@@ -100,6 +104,8 @@ Each reaction on the bar has a toggle that cycles through four policies:
 - **Ask**: you are asked every time it could be used.
 - **Always**: it is used for you, without asking, even when it changes nothing.
 - **Never**: it is never offered.
+
+An Action you are offered after a hit, such as Divine Smite, has the toggle too. A feature without a button, such as Portent, shows as a small picture with its toggle at the end of your Reactions.
 
 A reaction is offered only when you can pay for it. Its prompt has one button for each option, with its cost, so one click answers. A spell you can cast at several levels has a button for each slot. **No reaction** (**Don't use** when the choice costs no Reaction, such as Divine Smite) is last and is the default: Enter, Escape or closing the prompt spends nothing. The Tab key goes from it to the first reaction. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."
 

@@ -94,6 +94,45 @@ test("an Action an effect caps at 0 (Incapacitated) reads as spent and unavailab
   assert.equal(actionBarContext({actor: uncapped, conditions}).resources[0].depleted, false, "a resource it never had is not spent");
 });
 
+test("a creature something leaves without Actions is told what: on the counter, and by each Action it can't take", async () => {
+  const {actionUnavailableReason} = await import("../module/helpers/action-bar-context.mjs");
+  const hero = creature();
+  Object.assign(hero.system.resources, {action: {value: 0, max: 0}, bonus: {value: 0, max: 0}, movement: {value: 5, max: 5}});
+  Object.assign(hero.system, {resourceCaps: {action: 0, bonus: 0, movement: 5}});
+  hero.resourceCapNames = id => ({action: ["COND.Stunned", "Slowed"], bonus: ["COND.Stunned"], movement: ["Mud"]})[id] ?? [];
+  const localize = key => ({"COND.Stunned": "Stunned", "WILDPATH.RESOURCES.Action": "Action", "WILDPATH.RESOURCES.BonusAction": "Bonus Action",
+    "WILDPATH.RESOURCES.Movement": "Movement"})[key] ?? key;
+  const {resources, groups} = actionBarContext({actor: hero, conditions, localize});
+  const cap = id => resources.find(resource => resource.id === `economy.${id}`).cap;
+  assert.deepEqual([cap("action"), cap("movement"), cap("reaction")], [
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"}, {key: "WILDPATH.ACTIONBAR.LoweredBy", name: "Movement", by: "Mud"}, undefined]);
+  assert.deepEqual(groups.flatMap(group => group.actions).map(entry => entry.reason), [
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"}, {key: "WILDPATH.ACTIONBAR.Blocked", name: "Bonus Action", by: "Stunned"}]);
+  // A vehicle's Action its crew pays for: what blocks the one who pays.
+  const oar = {...action("Row", "movement"), system: {...action("Row", "movement").system, definition: {controllerCosts: [{capability: "action", amount: 1}]}}};
+  const boat = {...creature(), items: [oar]};
+  assert.deepEqual(actionUnavailableReason({actor: boat, action: oar, controller: hero, localize}),
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"});
+});
+
+test("a cost larger than what is left says how much it needs and how much is left, not that nothing is", () => {
+  const monk = creature();
+  const costs = (id, ...allOf) => ({id, type: "action", name: id, system: {getActivationCost: () => ({allOf})}});
+  monk.items = [costs("Three", {capability: "ki", amount: 3}), costs("Both", {capability: "ki", amount: 3}, {capability: "reaction", amount: 1}),
+    {...costs("Either"), system: {getActivationCost: () => ({anyOf: [[{capability: "ki", amount: 4}], [{capability: "ki", amount: 3}]]})}}];
+  const reason = id => actionBarContext({actor: monk, conditions}).groups.flatMap(group => group.actions).find(entry => entry.id === id).reason;
+  const short = {key: "WILDPATH.ACTIONBAR.Reason.TooFew", name: "Ki", need: 3, left: 2};
+  assert.deepEqual([reason("Three"), reason("Either")], [short, short], "the cheaper way of two");
+  monk.system.resources.reaction.value = 0;
+  assert.deepEqual(reason("Both"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.Reaction"}, "what is gone comes first");
+  monk.system.pools[0].value = 0;
+  assert.deepEqual(reason("Three"), {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "Ki"});
+  for ( const [file, data] of [["hud/action-bar", "action.reason"], ["actor/actor-sheet", "item.availability.reasonData"]] ) {
+    const template = readFileSync(new URL(`../templates/${file}.hbs`, import.meta.url), "utf8");
+    assert.ok(template.includes(`need=${data}.need left=${data}.left`), file);
+  }
+});
+
 test("Legendary Resistance's counter shows its setting: When it matters by default, the creature's own", () => {
   const dragon = creature();
   dragon.system.pools.push({id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3});
@@ -223,12 +262,15 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   assert.deepEqual(groups.map(group => [group.id, group.actions.map(action => action.id)]),
     [["spell-0", ["bolt"]], ["spell-3", ["fireball"]], ["items", ["wand-fireball"]]]);
   assert.equal(groups[0].label, "WILDPATH.ACTIONBAR.Group.SpellsCantrips");
-  assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId]), [[3, "spell-slot"], [5, "spell-slot"]],
-    "a spent 4th-level slot has no button");
+  assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId, slot.reason]), [[3, "spell-slot", undefined],
+    [4, "spell-slot", {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "4th-level slot"}], [5, "spell-slot", undefined]], "a spent 4th-level slot says so");
   // What the bar marks: the Action and the cheapest slot for the spell's own button, each slot's own for its button.
   assert.deepEqual([groups[0].actions[0].spends, groups[1].actions[0].spends, groups[1].actions[0].slots.map(slot => slot.spends)],
-    ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "economy.action spell-slot.5"]]);
+    ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "", "economy.action spell-slot.5"]]);
   assert.equal(groups[0].actions[0].slots, undefined, "a cantrip spends no slot");
+  // What choosing a counter shows: every slot that may pay, spent or not.
+  assert.deepEqual([groups[0].actions[0].costs, groups[1].actions[0].costs],
+    ["economy.action", "economy.action spell-slot.3 spell-slot.4 spell-slot.5"]);
   // A free cast at its level (Spell Mastery's metadata.freeCastLevel) carries its label's data for the tooltip.
   const slot = fireball.system.definition.configuration[0];
   fireball.system.definition.configuration[0] = {...slot, cost: {anyOf: [...slot.cost.anyOf, []]}, metadata: {freeCastLevel: 3}};
@@ -241,6 +283,33 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   const barred = actionBarContext({actor}).groups.flatMap(group => group.actions);
   assert.deepEqual(barred.filter(action => action.id !== "bolt").map(action => [action.id, action.enabled, action.slots]),
     [["fireball", false, undefined], ["wand-fireball", false, undefined]]);
+});
+
+test("a slot too low for what its spell summons is told apart from one that is spent; neither is offered", async () => {
+  const {discoverActionConfigurationChoices} = await import("../module/helpers/action-configuration.mjs");
+  const actorSystem = {...creature().system, pools: [[2, 1], [3, 0], [4, 1], [5, 0]].map(([slot, value]) => ({id: `spell-slot.${slot}`, value, max: (slot === 5) ? 0 : 1}))};
+  const [{options, payment}] = discoverActionConfigurationChoices({definition: srdItem("find-steed-summon-flying-steed").system.definition, actorSystem})
+    .requests.filter(request => request.type === "resource");
+  const slots = entries => entries.map(({resources, metadata, failure}) => [resources[0].resourceId, metadata.castingLevel, failure?.code]);
+  assert.deepEqual([slots(options), slots(payment.unpayable)], [[["spell-slot.4", 4, undefined]],
+    [["spell-slot.2", 2, "SUMMONS_NOTHING"], ["spell-slot.3", 3, "INSUFFICIENT_RESOURCE"]]], "nor a level it has no slots of");
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /\{\{#if slot\.reason\}\}aria-disabled="true"/u);
+  assert.match(template, /localize slot\.reason\.key name=slot\.reason\.name/u);
+});
+
+test("clicking a greyed slot shows why and casts nothing", async t => {
+  barGlobals(t, {});
+  const opened = [], used = [];
+  globalThis.game = {tooltip: {activate: element => opened.push(element)}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?slots");
+  const bar = new WildPathActionBar();
+  bar.actor = {uuid: "Actor.hero", items: {get: () => ({use: async options => used.push(options)})}};
+  const slot = disabled => ({dataset: {itemId: "a", choiceId: "spell-slot", optionId: "o"}, getAttribute: () => disabled});
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.useSlot.call(bar, {}, slot("true"));
+  assert.deepEqual([opened.length, used.length], [1, 0]);
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.useSlot.call(bar, {}, slot(null));
+  assert.deepEqual([opened.length, used.length], [1, 1]);
 });
 
 test("a Ritual's slot button is named as one, unless its creature casts it free anyway (Spell Mastery)", async () => {
@@ -1018,4 +1087,188 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
   const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
   assert.match(slot, /^<strong>Level 1 spell slot<\/strong>.*Ends your concentration on Haste\.$/u);
+});
+
+test("a counter shows the Actions it pays for, usable or not: either cost, a choice's added cost and the points an amount is paid with", () => {
+  const either = {...action("Smite", "action"), system: {getActivationCost: () => ({anyOf: [[{capability: "bonus-action", amount: 1}], [{capability: "ki", amount: 9}]]})}};
+  const added = action("Flurry", "action");
+  added.system.definition = {id: "flurry", costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [
+    {id: "more", type: "option", options: [{id: "no"}, {id: "yes", effects: [{type: "add-cost", cost: {allOf: [{capability: "ki", amount: 1}]}}]}]}]};
+  const hands = action("Hands", "action");
+  hands.system.definition = {id: "hands", costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [
+    {id: "points", type: "number", effects: [{type: "spend-amount", resourceId: "ki"}]}]};
+  const hero = {...creature({action: 0}), items: [action("Strike", "action"), either, added, hands]};
+  const costs = Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions).map(entry => [entry.id, entry.costs]));
+  assert.deepEqual(costs, {Strike: "economy.action", Smite: "economy.bonus-action ki", Flurry: "economy.action ki", Hands: "economy.action ki"});
+});
+
+test("clicking a counter shows only the Actions that spend it, in folded groups too; clicking it again or Escape shows all", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  let bar = null;
+  barGlobals(t, {ApplicationV2: class { rendered = true; async render() { bar = this; } async close() {} }});
+  const hooks = [];
+  globalThis.window = {addEventListener: (type, listener) => { hooks.push([type, listener]); }};
+  t.after(() => { delete globalThis.window; });
+  globalThis.Hooks = {on: () => {}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const hero = {...creature(), uuid: "Actor.hero", isOwner: true};
+  globalThis.game = {user: {character: hero, targets: []}, settings: {get: (_scope, key) => ((key === "foldedBarGroups") ? ["common"] : null)},
+    i18n: {localize: key => key, format: key => key}};
+  const {WildPathActionBar, registerActionBar} = await import("../module/applications/action-bar.mjs?only");
+  registerActionBar();
+  t.mock.timers.tick(60);
+  const entry = costs => ({dataset: {costs}, hidden: false});
+  const group = (id, open, entries) => ({dataset: {group: id}, open, hidden: false, entries, querySelectorAll: () => entries});
+  const [action, common] = [group("action", true, [entry("economy.action"), entry("economy.action ki")]), group("common", false, [entry("ki")])];
+  const counter = id => {
+    const button = {pressed: "false", setAttribute(_name, value) { this.pressed = value; }};
+    return {dataset: {resourceId: id}, button, classList: {toggle() {}}, querySelector: selector => ((selector === ".bar-counter") ? button : null), closest() { return this; }};
+  };
+  const counters = ["economy.action", "ki", "rage"].map(counter);
+  const none = {textContent: ""};
+  const groups = {style: {}, offsetWidth: 500, offsetHeight: 80, querySelectorAll: () => [action, common], querySelector: () => none};
+  bar.element = {querySelector: selector => ((selector === ".bar-groups") ? groups : null), querySelectorAll: () => counters};
+  const click = index => WildPathActionBar.DEFAULT_OPTIONS.actions.onlyResource.call(bar, {}, counters[index]);
+  const shown = () => [action, common].map(({hidden, open, entries}) => [hidden, open, entries.map(each => each.hidden)]);
+  const all = [[false, true, [false, false]], [false, false, [false]]];
+  click(1);
+  assert.deepEqual(shown(), [[false, true, [true, false]], [false, true, [false]]]);
+  assert.deepEqual([counters.map(({button}) => button.pressed), groups.style], [["false", "true", "false"], {minWidth: "500px", minHeight: "80px"}],
+    "the bar keeps its size, so the counter stays under the pointer");
+  click(1);
+  assert.deepEqual([shown(), groups.style, counters[1].button.pressed], [all, {minWidth: "", minHeight: ""}, "false"]);
+  click(2);
+  assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[true, true], "WILDPATH.ACTIONBAR.NoneSpend"]);
+  click(0);
+  assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[false, true], ""], "another counter takes its place");
+  // Escape: ours only while something is hidden, and never a field's or a window's.
+  const [[type, listener]] = hooks;
+  // A drag under way is Foundry's to end.
+  globalThis.canvas.currentMouseManager = {};
+  assert.equal(type, "keydown");
+  const press = (key, inField=false) => {
+    let kept = 0;
+    listener({key, target: {closest: () => (inField ? {} : null)}, preventDefault: () => { kept++; }, stopImmediatePropagation: () => { kept++; }});
+    return kept;
+  };
+  assert.deepEqual([press("Escape"), shown()[1][0]], [0, true]);
+  globalThis.canvas.currentMouseManager = null;
+  assert.deepEqual([press("a"), press("Escape", true), shown()[1][0]], [0, 0, true]);
+  assert.deepEqual([press("Escape"), shown(), press("Escape")], [2, all, 0], "the next Escape is Foundry's");
+  // A pool whose id has a space; and a bar closed and shown again starts with every Action.
+  counters.push(counter("ki points"));
+  common.entries[0].dataset.costs = "ki%20points";
+  click(3);
+  assert.deepEqual(shown(), [[true, true, [true, true]], [false, true, [false]]]);
+  const redrawn = {...bar.element, addEventListener() {}, setAttribute() {}};
+  bar.element = redrawn;
+  Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
+  await bar._onFirstRender({}, {});
+  assert.equal(press("Escape"), 0, "nothing was hidden any more");
+});
+
+test("what blocks a counter or a slot is escaped in the tooltip only, and a pool whose id has a space is found by its Actions", async t => {
+  barGlobals(t, {escapeHTML: text => text.replaceAll("<", "&lt;")});
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const bless = {...srdItem("bless-phbsplBless00000"), id: "bless"};
+  const items = [bless, action("Kick", "ki points"), {...action("Leap", "ki points"), system: {getActivationCost: () => ({allOf: [{capability: "ki points", amount: 9}]})}}];
+  const hero = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)}), resourceCapNames: () => ["Ogre <x>"]};
+  hero.system.resourceCaps = {bonus: 0, "spell-slot.1": 0};
+  hero.system.resources.bonus = {value: 0, max: 0};
+  hero.system.pools = [{id: "spell-slot.1", label: "L1", value: 0, max: 2}, {id: "spell-slot.2", label: "L2", value: 1, max: 2}, {id: "ki points", label: "Ki", value: 2, max: 3}];
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?blocked");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  const {resources, groups} = await bar._prepareContext();
+  const {by, tooltipBy} = resources.find(({id}) => id === "economy.bonus-action").cap;
+  assert.deepEqual([by, tooltipBy], ["Ogre <x>", "Ogre &lt;x>"], "a screen reader's text is no HTML");
+  const entry = id => groups.flatMap(group => group.actions).find(view => view.id === id);
+  assert.equal(entry("bless").slots[0].reason.by, "Ogre &lt;x>");
+  assert.deepEqual([entry("Kick").costs, entry("Kick").spends, entry("Leap").lacks], ["ki%20points", "ki%20points", "ki%20points"]);
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /data-tooltip="[^\n]*by=resource\.cap\.tooltipBy\}\}<br>/u);
+  assert.match(template, /for-readers">\{\{localize resource\.cap\.key name=resource\.cap\.name by=resource\.cap\.by\}\}/u);
+});
+
+test("a counter of few uses shows them one by one, each turn counter in a shape of its own; movement is a bar, more is a number", () => {
+  const hero = creature({action: 0});
+  hero.system.resources.movement.value = 15;
+  hero.system.pools = [{id: "spell-slot.1", label: "L1", value: 2, max: 4}, {id: "ki", label: "Ki", value: 5, max: 5}];
+  assert.deepEqual(actionBarContext({actor: hero, conditions}).resources.map(({id, pips, meter}) => [id, pips?.icon, pips?.left, meter]), [
+    ["economy.action", "fa-circle", [false], undefined], ["economy.bonus-action", "fa-triangle", [true], undefined],
+    ["economy.reaction", "fa-diamond", [true], undefined], ["economy.movement", undefined, undefined, 50],
+    ["spell-slot.1", "fa-square", [true, true, false, false], undefined], ["ki", undefined, undefined, undefined]]);
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /class="bar-count \{\{#if resource\.pips\}\}for-readers/u, "a screen reader still reads the number");
+});
+
+test("an Action that can't be paid names the counters it lacks, for the bar to mark; one stopped by anything else names none", () => {
+  const items = [action("Strike", "action"), action("Kick", "ki"), action("Jab", "bonus-action")];
+  const hero = {...creature({action: 0}), items};
+  hero.system.pools[0].value = 0;
+  const lacks = () => Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions).map(entry => [entry.id, entry.lacks]));
+  assert.deepEqual(lacks(), {Strike: "economy.action", Kick: "ki", Jab: ""});
+  hero.system.resources.action.value = 1;
+  hero.forbiddingRule = () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"});
+  assert.deepEqual(lacks(), {Strike: "", Kick: "ki", Jab: ""});
+});
+
+test("each bar button is marked with what of the turn it takes: the counter it spends now, free, or nothing for a pool's", () => {
+  const costing = (id, cost) => ({...action(id, "action"), system: {getActivationCost: () => cost}});
+  const ask = capability => ({capability, amount: 1});
+  const items = [action("Strike", "action"), action("Jab", "bonus-action"), action("Shield", "reaction"), action("Kick", "ki"),
+    costing("Talk", {allOf: []}), costing("Either", {anyOf: [[ask("bonus-action")], [ask("ki")]]})];
+  const hero = {...creature(), items};
+  const marks = () => Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions)
+    .map(({id, takes}) => [id, takes && [takes.kind, takes.icon, takes.label]]));
+  assert.deepEqual(marks(), {Strike: ["action", "fa-circle", "WILDPATH.RESOURCES.Action"], Jab: ["bonus-action", "fa-triangle", "WILDPATH.RESOURCES.BonusAction"],
+    Shield: ["reaction", "fa-diamond", "WILDPATH.RESOURCES.Reaction"], Kick: null, Talk: ["free", "fa-circle", "WILDPATH.BUILDER.Costs.Free"], Either: null},
+    "Either is paid with Ki while it has some");
+  hero.system.pools[0].value = 0;
+  assert.equal(marks().Either[0], "bonus-action");
+  Object.assign(hero.system.resources, {action: {value: 0, max: 1}, bonus: {value: 0, max: 1}});
+  const spent = marks();
+  assert.deepEqual([spent.Strike[0], spent.Jab[0], spent.Either[0]], ["action", "bonus-action", "bonus-action"], "a greyed one keeps its mark");
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /aria-label="\{\{action\.label\}\}\{\{#if action\.takes\}\} \(\{\{localize action\.takes\.label\}\}\)/u);
+});
+
+test("a controlled creature's Action is marked with what it costs its controller, a vehicle's own with its own cost", () => {
+  const own = {allOf: [{capability: "action", amount: 1}]};
+  const roll = {...action("Roll", "action"), system: {getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}};
+  const ram = {...action("Ram", "action"), system: {getActivationCost: () => own, definition: {costs: own}}};
+  const [first, second] = actionBarContext({actor: {...creature(), items: [ram, roll]}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups.flatMap(group => group.actions);
+  assert.deepEqual([first, second].map(({id, takes, costs}) => [id, takes.kind, costs]).sort(), [["Ram", "action", ""], ["Roll", "bonus-action", "economy.bonus-action"]]);
+});
+
+test("every setting that is read has a button: on its Action, else on its own among the reactions; one nothing reads has none", async t => {
+  const trigger = data => ({type: "Trigger", data});
+  const withRules = (item, ...ruleElements) => ({...item, system: {...item.system, ruleElements}});
+  const feature = (id, ...rules) => withRules({id, type: "feature", name: id, img: `${id}.svg`}, ...rules);
+  const use = {configuration: [{id: "use"}]};
+  const named = action("Named", "action");
+  named.system = {...named.system, definition: {id: "named-action"}};
+  const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
+    {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
+    feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
+    feature("names", trigger({kind: "reaction", reaction: {actionId: "named-action"}})),
+    feature("recovery", trigger({event: "rest.completed", action: use})), feature("plain", trigger({event: "rest.completed", action: {}})),
+    {...feature("off", trigger({kind: "reaction", action: {}})), system: {active: false, ruleElements: [trigger({kind: "reaction", action: {}})]}}];
+  const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
+  assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
+  const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, Named: "matters", foretelling: "never", ward: "matters", recovery: "matters"});
+  assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
+    [["foretelling", true, "foretelling.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
+  assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
+    .flatMap(group => group.actions).filter(entry => entry.setting), [], "not on its controller's bar");
+  // Its click changes that Item's setting.
+  barGlobals(t);
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  const written = [];
+  bar.actor = {uuid: "Actor.a", items: {get: id => ({...items.find(item => item.id === id), setFlag: async (...args) => { written.push(args); }})}};
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "foretelling"}, closest: () => null});
+  assert.deepEqual(written, [["wildpath", "reactionPolicy", "matters"]]);
 });

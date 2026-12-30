@@ -105,11 +105,43 @@ export function movementWarnings(token, positions) {
     return [...opportunityThreats(token, positions).map(name => i18n.format("WILDPATH.RULER.Threat", { name })),
         ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", { name }))];
 }
+/** The movement left after the path this user plans now (below 0: too far), by creature: several Tokens are dragged at once. */
+const planned = new Map();
+let watcher = null;
+/** The movement `actor` has left after the path this user plans for it, or null while there is none. */
+export const movementAfterPath = (actor) => planned.get(actor) ?? null;
+/** Call `callback` whenever that changes (the action bar's movement counter). */
+export function watchPlannedPath(callback) { watcher = callback; }
+function planPath(actor, left) {
+    if (left === movementAfterPath(actor))
+        return;
+    if (left === null)
+        planned.delete(actor);
+    else
+        planned.set(actor, left);
+    watcher?.();
+}
 /** Use the WildPath Token ruler (at init). */
 export function registerTokenRuler() {
     const { TokenRuler } = globals.foundry.canvas.placeables.tokens;
     class WildPathTokenRuler extends TokenRuler {
         static WAYPOINT_LABEL_TEMPLATE = "systems/wildpath/templates/hud/waypoint-label.hbs";
+        /** @inheritDoc The end of this user's plan (dropped, cancelled) ends what the action bar shows of it. */
+        refresh(rulerData) {
+            super.refresh(rulerData);
+            if (!(globals.game.user?.id in rulerData.plannedMovement))
+                planPath(this.token.actor, null);
+        }
+        /** @inheritDoc A Token taken off the canvas (deleted, another Scene viewed) plans nothing. */
+        clear() {
+            super.clear();
+            planPath(this.token.actor, null);
+        }
+        /** @inheritDoc As clear(), which Foundry does not call then. */
+        destroy() {
+            super.destroy();
+            planPath(this.token.actor, null);
+        }
         _getWaypointLabelContext(waypoint, state) {
             const context = super._getWaypointLabelContext(waypoint, state);
             if (!context || waypoint.next || (waypoint.stage === "passed"))
@@ -124,12 +156,19 @@ export function registerTokenRuler() {
             // Without a grid the authority charges whole feet (authorizeGridlessMovement).
             const [start, ...waypoints] = plannedPath(waypoint);
             // As the authority: a jump has a length only in an encounter.
-            const jumps = movementTracked(actor) ? jumpCheck(this.token.document, { origin: start, waypoints }) : null;
+            const tracked = movementTracked(actor);
+            const jumps = tracked ? jumpCheck(this.token.document, { origin: start, waypoints }) : null;
             const planned = waypoint.measurement.cost - ((start.stage === "passed") ? start.measurement.cost : 0) - (jumps?.saved ?? 0);
             // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
             const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
             const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
+            // What the counter will read: the feet an effect gives are walked first, and on another creature's turn only those are;
+            // outside a fight a walk costs nothing.
+            if ((waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id)) {
+                const after = ((left === null) || !tracked || !(own || free)) ? null : (left < 0) ? left : own ? Math.min(left, speed) : null;
+                planPath(actor, (after === null) ? null : Math.round(after * 100) / 100);
+            }
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize((own || free) ? "WILDPATH.RULER.Over" : "WILDPATH.ACTIONBAR.Reason.OwnTurn")
                             : i18n.format("WILDPATH.RULER.Left", { distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units }), over: left < 0 }),

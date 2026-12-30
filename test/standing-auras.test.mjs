@@ -10,6 +10,7 @@ const {default: WildPathActor, invalidateRules} = await import("../module/docume
 const {createFoundryAuras} = await import("../module/adapters/foundry-v14-auras.mjs");
 const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
 const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+const {shownContributionName} = await import("../module/helpers/contribution-names.mjs");
 const {AURA_ONLY, defaultRule, ruleGaps, rowsToRules, rulesToRows} = await import("../module/helpers/rule-builder.mjs");
 
 const speed = value => ({schemaVersion: 1, id: "speed", type: "Modifier", data: {domains: ["speed"], value}});
@@ -53,6 +54,12 @@ test("an aura's Speed stands on the creatures in it, where they were moved to; i
 test("a limit in an aura holds those in it", () => {
   const {actors: {foe, bard}} = world({bard: [0, {items: aura([{schemaVersion: 1, id: "root", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}], {affects: "enemies"})}], foe: [1, {disposition: -1}]});
   assert.deepEqual([foe.getResourceCaps().movement, bard.getResourceCaps().movement], [0, undefined]);
+  // A player is not told of a bearer it can't see.
+  const [cap] = foe.resourceCapSources("movement");
+  const {bearerTokenId} = cap.source.parent;
+  const told = (isGM, hidden) => shownContributionName(cap, {user: {isGM}, scene: {tokens: [{id: bearerTokenId, hidden}]}});
+  assert.equal(bearerTokenId, "bard");
+  assert.deepEqual([told(true, true), told(false, false), told(false, true)], ["Banner", "Banner", "WILDPATH.REASONS.Unseen"]);
 });
 
 test("a creature is prepared again as an aura comes to it or leaves it, whichever of the two moved, and as its bearer changes", async t => {

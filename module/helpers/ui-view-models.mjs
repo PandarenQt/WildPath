@@ -240,6 +240,7 @@ function summarizePaymentFailure(failure) {
   return {
     resourceId: failure.resourceId ?? failure.resource?.id ?? null,
     capability: failure.capability ?? failure.requirement?.capability ?? null,
+    amount: failure.requirement?.amount ?? null,
     code: failure.code ?? null,
     reason: failure.reason ?? null
   };

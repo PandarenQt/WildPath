@@ -22,6 +22,9 @@ colors:
   hud-parchment: "#f2e8d5"
   hud-faded: "rgba(242, 232, 213, 0.7)"
   hud-health: "#4caf50"
+  hud-action: "#7fd18b"
+  hud-bonus: "#ff9f68"
+  hud-reaction: "#c3a6ff"
   hud-health-track: "#5a1e1e"
 typography:
   headline:
@@ -386,6 +389,13 @@ Tactile and confident: a control you press.
   saves too at 0) and its condition icons, then the counters, then action groups labelled in HUD Faded text.
 - **Counters:** what each turn gives (Action, Bonus Action, Reaction, Movement) leads on a row of its own, in bold HUD
   Parchment. What lasts the day sits below it in HUD Faded: the spell slots as one entry with a count per level, then the pools.
+  Up to four uses are 7px marks, filled for left and hollow for spent: a circle for the Action, a triangle for the Bonus Action, a
+  diamond for the Reaction, squares for the rest. Movement keeps its number beside a 40px bar. Pressing a counter shows only what
+  spends it: Lantern Gold, underlined, with a border. One the pointed-at Action lacks has a dashed border. In high contrast
+  (forced colours) only a marked counter has a border, and the movement bar uses the system's colours.
+- **Cost mark:** a 9px mark on the corner of each action's icon, in the colour and shape of the counter it takes: green circle
+  (Action), orange triangle (Bonus Action), violet diamond (Reaction). A ring in HUD Parchment is free. The three colours belong
+  to those marks only.
 - **Height:** at most 45% of the screen, at any Interface Scale. The action groups scroll; the counters stay.
 - **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
   end it: that it is there says whose turn it is. Its question is bold.
@@ -398,7 +408,9 @@ Tactile and confident: a control you press.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
   rows rather than spreading under the sidebar.
 - A toggle for the creature itself (Knock out) follows the turn's counters, tinted Lantern Gold while pressed.
-- Spell slot buttons sit beside a spell, and odds chips are small dark badges.
+- Spell slot buttons sit beside a spell; a level that can't be used now is dashed and at 45% opacity, and its tooltip says why.
+- Odds chips are small dark badges.
+- A reaction setting whose feature has no button is that feature's 20px picture beside the policy icon, among the Reactions.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.
 
 ### Combat Carousel (signature)

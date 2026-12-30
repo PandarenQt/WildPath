@@ -260,10 +260,10 @@ function groupItems(items) {
 function summarizeActionAvailability(action, barView) {
   if ( !action ) return null;
   // As the bar says, with its reason's data; an Action not on the bar (an unprepared spell) goes by its payment alone.
+  const {key: reason = "WILDPATH.SHEET.Availability.Ready", ...reasonData} = barView?.reason ?? {};
   if ( barView ) return {enabled: barView.enabled, state: barView.enabled ? action.state : ACTION_BAR_ENTRY_STATES.UNAVAILABLE,
     code: barView.disabledCode, defaultPaymentOptionId: action.payment?.defaultOptionId ?? null,
-    reason: barView.reason?.key ?? "WILDPATH.SHEET.Availability.Ready",
-    reasonData: barView.reason ? {name: barView.reason.name, by: barView.reason.by} : null};
+    reason, reasonData: barView.reason ? reasonData : null};
   return {
     enabled: action.enabled,
     state: action.state,

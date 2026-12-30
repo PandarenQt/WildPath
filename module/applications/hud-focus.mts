@@ -55,7 +55,7 @@ function focusByKeyboard(button: HTMLElement | null) {
 
 /** Give the action bar's first Action in an open group the focus, or its first group's name when all are folded. False when no bar is shown. */
 export function focusActionBar(root: ParentNode = document) {
-  return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-action-bar [open] .bar-action")
+  return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-action-bar [open] :not([hidden]) > .bar-action")
     ?? root.querySelector<HTMLElement>("#wildpath-action-bar summary"));
 }
 

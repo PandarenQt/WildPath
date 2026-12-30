@@ -1,5 +1,5 @@
-import {actionBarContext, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut} from "../helpers/action-bar-context.mjs";
-import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
+import {actionBarContext, idList, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut} from "../helpers/action-bar-context.mjs";
+import type {KnownDefenses, OddsEntry, Reason} from "../helpers/action-bar-context.mjs";
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
@@ -17,6 +17,8 @@ import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
 import {actionLines, firstConfigured} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {namedOutcomes} from "./token-card.mjs";
+import {isPicking} from "./area-placement.mjs";
+import {movementAfterPath, watchPlannedPath} from "./token-ruler.mjs";
 import {followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
@@ -39,7 +41,7 @@ interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass;
     DialogV2: {confirm(options: Data): Promise<boolean | null>}}};
     utils: {escapeHTML(text: string): string}};
-  canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
+  canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}; currentMouseManager?: unknown};
   game: {combat?: {started?: boolean; combatant?: {isOwner?: boolean; actor?: {uuid?: string} | null} | null} | null;
     user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown>};
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
@@ -80,7 +82,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     tag: "aside",
     window: {frame: false, positioned: false},
     actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, endTurn: WildPathActionBar.#onEndTurn}
+      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, endTurn: WildPathActionBar.#onEndTurn}
   };
 
   static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"]}};
@@ -135,14 +137,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const {escapeHTML} = globals.foundry.utils;
     for ( const action of context.groups.flatMap(group => group.actions) ) {
       // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
-      const {reason} = action as {reason?: {key: string; name: string; by?: string}};
-      Object.assign(action, {tooltipName: escapeHTML(action.label)},
-        reason && {reason: {...reason, name: escapeHTML(reason.name), by: escapeHTML(reason.by ?? "")}});
+      const {slots} = action as {slots?: {reason?: Reason}[] | null};
+      Object.assign(action, {tooltipName: escapeHTML(action.label)});
+      for ( const entry of [action as {reason?: Reason}, ...(slots ?? [])] ) {
+        if ( entry.reason ) entry.reason = {...entry.reason, name: escapeHTML(entry.reason.name), by: escapeHTML(entry.reason.by ?? "")};
+      }
       if ( !action.odds ) continue;
       Object.assign(action.odds, {tooltip: (action.odds.lines as OddsLine[]).flatMap(line => [i18n.format(line.key, {...line.data,
         name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
         ability: line.ability ? i18n.localize(line.ability) : ""}), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>")});
     }
+    for ( const {cap} of context.resources ) if ( cap ) Object.assign(cap, {tooltipName: escapeHTML(cap.name), tooltipBy: escapeHTML(cap.by)});
     for ( const condition of context.conditions ) Object.assign(condition, {tooltipName: escapeHTML(i18n.localize(condition.name))});
     // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
     const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
@@ -165,9 +170,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       endTurn: this.endTurn && {asking: this.endTurn === "asking"}};
   }
 
-  /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
+  /** @inheritDoc Pointing at or focusing an Action marks the counters it spends, or lacks. */
   override async _onFirstRender(context: Data, options: Data) {
     await super._onFirstRender(context, options);
+    // Closed and shown again (its Token let go and controlled again): every Action.
+    this.#only = null;
     followKeyboardFocus(this.element);
     this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.ACTIONBAR.Label"));
     for ( const type of ["pointerover", "focusin"] ) this.element.addEventListener(type, event => {
@@ -177,6 +184,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     for ( const type of ["pointerleave", "focusout"] ) this.element.addEventListener(type, () => this.#markSpent(null));
     // A toggle does not bubble. One comes as an open group is drawn, too: only a change is kept.
     this.element.addEventListener("toggle", event => {
+      if ( this.#only ) return;
       const {open, dataset: {group = ""}} = event.target as HTMLDetailsElement;
       const folded = foldedGroups();
       if ( open !== folded.includes(group) ) return;
@@ -189,6 +197,71 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
     this.#markSpent(this.element.querySelector("[data-spends]:hover"));
+    this.showPath();
+    if ( this.#only && ((this.#only.actor !== this.shownActor) || !this.#counter(this.#only.id)) ) this.#only = null;
+    if ( this.#only ) this.#showOnly();
+  }
+
+  /** The counter whose Actions alone are shown, the creature it is of, and the size of the groups before. */
+  #only: {id: string; actor: BarActor | null; width: number; height: number} | null = null;
+
+  #counter(id: string) {
+    return [...this.element.querySelectorAll<HTMLElement>("[data-resource-id]")].find(counter => counter.dataset.resourceId === id) ?? null;
+  }
+
+  static #onOnlyResource(this: WildPathActionBar, _event: Event, target: HTMLElement) {
+    const id = target.closest<HTMLElement>("[data-resource-id]")?.dataset.resourceId;
+    const groups = this.element.querySelector<HTMLElement>(".bar-groups");
+    if ( !id || !groups ) return;
+    // As big as with every Action, so the counter clicked stays under the pointer.
+    this.#only = (this.#only?.id === id) ? null : {width: groups.offsetWidth, height: groups.offsetHeight, ...this.#only, id, actor: this.shownActor};
+    this.#showOnly();
+  }
+
+  /** Show every Action again. False when they all are. */
+  showAll() {
+    if ( !this.#only || !this.rendered ) return false;
+    this.#only = null;
+    this.#showOnly();
+    return true;
+  }
+
+  /** Hide the Actions that don't spend the counter chosen, its groups open; with none chosen, show all as they were. */
+  #showOnly() {
+    const only = this.#only;
+    const {element} = this;
+    const groups = element.querySelector<HTMLElement>(".bar-groups");
+    if ( !groups ) return;
+    Object.assign(groups.style, {minWidth: only ? `${only.width}px` : "", minHeight: only ? `${only.height}px` : ""});
+    for ( const counter of element.querySelectorAll<HTMLElement>("[data-resource-id]") ) {
+      counter.querySelector(".bar-counter")?.setAttribute("aria-pressed", String(counter.dataset.resourceId === only?.id));
+    }
+    const folded = foldedGroups();
+    let shown = 0;
+    for ( const group of groups.querySelectorAll<HTMLDetailsElement>(".bar-group") ) {
+      const entries = [...group.querySelectorAll<HTMLElement>(".bar-entry")];
+      for ( const entry of entries ) entry.hidden = !!only && !(entry.dataset.costs ?? "").split(" ").includes(idList([only.id]));
+      const some = entries.filter(entry => !entry.hidden).length;
+      group.hidden = !some;
+      group.open = !!only || !folded.includes(group.dataset.group ?? "");
+      shown += some;
+    }
+    const none = groups.querySelector(".bar-none");
+    if ( none ) none.textContent = (only && !shown) ? globals.game.i18n.localize("WILDPATH.ACTIONBAR.NoneSpend") : "";
+  }
+
+  /** The movement counter while a path is planned: what is left after it. */
+  showPath() {
+    const counter = this.element.querySelector<HTMLElement>('[data-resource-id="economy.movement"]');
+    const count = counter?.querySelector<HTMLElement>(".bar-count");
+    if ( !counter || !count ) return;
+    const left = movementAfterPath(this.shownActor);
+    const {count: usual = "", current = ""} = count.dataset;
+    count.textContent = (left === null) ? usual : globals.game.i18n.format("WILDPATH.ACTIONBAR.AfterPath", {from: current, left});
+    const meter = counter.querySelector<HTMLElement>(".bar-meter");
+    meter?.style.setProperty("--after", (left === null) ? "100%" : `${100 * Math.max(0, left) / Number(meter.dataset.maximum)}%`);
+    counter.classList.toggle("planned", left !== null);
+    counter.classList.toggle("not-enough", (left ?? 0) < 0);
   }
 
   /** That a new concentration ends the one the shown creature has, as HTML; null when it wouldn't. */
@@ -198,6 +271,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   #describe(from: Element) {
     const button = from.closest<HTMLElement>(".bar-action, .bar-slot");
     if ( !button || button.dataset.described ) return;
+    // A slot that can't be used now says why, not what the spell would do with it.
+    if ( button.dataset.choiceId && (button.getAttribute("aria-disabled") === "true") ) return;
     button.dataset.described = "true";
     const actor = this.shownActor;
     const id = button.dataset.itemId ?? "";
@@ -225,9 +300,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   }
 
   #markSpent(from: Element | null) {
-    const spends = (from?.closest<HTMLElement>("[data-spends]")?.dataset.spends ?? "").split(" ");
+    const {spends = "", lacks = ""} = from?.closest<HTMLElement>("[data-spends]")?.dataset ?? {};
     for ( const counter of this.element.querySelectorAll<HTMLElement>("[data-resource-id]") ) {
-      counter.classList.toggle("would-spend", spends.includes(counter.dataset.resourceId ?? ""));
+      const id = idList([counter.dataset.resourceId ?? ""]);
+      counter.classList.toggle("would-spend", spends.split(" ").includes(id));
+      counter.classList.toggle("lacking", lacks.split(" ").includes(id));
     }
   }
 
@@ -328,6 +405,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
 
   /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
   static async #onUseSlot(this: WildPathActionBar, event: Event, target: HTMLElement) {
+    if ( target.getAttribute("aria-disabled") === "true" ) return void globals.game.tooltip?.activate(target);
     const {itemId, choiceId, optionId} = target.dataset;
     if ( !itemId || !choiceId || !optionId ) return;
     const actor = this.shownActor;
@@ -369,7 +447,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Legendary Resistance's setting is the creature's own too.
     else if ( actor && (id === "legendary-resistance") ) await creature.setFlag("wildpath", `commonPolicies.${id}`,
       next({flags: {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}}}));
-    else await actor?.items.get(id)?.setFlag("wildpath", "reactionPolicy", next(actor.items.get(id)));
+    else {
+      const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
+      const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
+      await item?.setFlag("wildpath", "reactionPolicy", next(item));
+    }
     // Its own click is answered at once, not after the pause a changed document waits for.
     refreshActionBar();
   }
@@ -413,6 +495,15 @@ export function registerActionBar() {
     const targets = [...(globals.game.user?.targets ?? [])].map(token => (token.actor as {uuid?: string} | null)?.uuid);
     return !!shown && [shown.uuid, ...targets].some(uuid => uuid && [owner?.uuid, owner?.parent?.uuid, owner?.parent?.parent?.uuid].includes(uuid));
   };
+  // Before Foundry's own Escape, which closes windows and lets go of the Token; an aim or a drag under way or a field ends first.
+  globalThis.window?.addEventListener("keydown", event => {
+    if ( (event.key !== "Escape") || isPicking() || globals.canvas?.currentMouseManager
+      || (event.target as Element | null)?.closest?.("input, textarea, select, [contenteditable], dialog, .application:not(#wildpath-action-bar)") ) return;
+    if ( !bar?.showAll() ) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, {capture: true});
+  watchPlannedPath(() => { if ( bar?.rendered ) bar.showPath(); });
   globals.Hooks.on("controlToken", () => refreshActionBar());
   // End Turn is the turn order's: the bar's follows its question, and whose turn it shows.
   for ( const hook of ["renderWildPathCombatCarousel", "closeWildPathCombatCarousel"] ) {
