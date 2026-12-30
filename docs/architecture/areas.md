@@ -85,8 +85,8 @@ as before; any other shape, or an area carried on an object (`onObject`, laid ou
 one, as it would be ignored. A thick wall's sections cut across its whole thickness (`wallSections`). A lasting area
 keeps its width in `flags.wildpath.area.width` (feet), so an Action that moves it (`moveArea`) lays it out at its new
 place as hollow or thick as it was made: the client's preview and the runtime's `foundryAreaMove` both read the area
-back with `areaOfFlag`. Not yet: the homebrew Action Builder
-shows the width field only for a line and drops a radial area's or a wall's width when it saves the area.
+back with `areaOfFlag`. The homebrew Action Builder
+shows the width field only for a line; a radial area's or a wall's width stays as long as its shape does.
 
 Live (GM, 14.369): a 9th-level wizard's SRD Wall of Fire, started at QA Saver and run east, covered 12 fields. QA Saver
 saved (9 of 19 fire) and QA Failer failed (19). Afterwards it is a lasting area (lastingArea): entering it or ending a
@@ -211,8 +211,7 @@ Scene and on a hex (odd-r) Scene. The layout was a caster, two goblins and a bys
 - An off-edge click only warned, and Escape cancelled without a card.
 - The `wildpath.areas` Quench batch pins the same layout on Foundry's own grids.
 
-Not yet: self-centered emanations, walls, `area.placement` policies other than these clicks, Regions
-that stay on the canvas, and gridless Scenes (refused: "Areas need a square or hex grid").
+Not yet: gridless Scenes (refused: "Areas need a square or hex grid").
 
 ## Persistent Areas
 
@@ -683,7 +682,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       (the table-row reader `tableOptions`, shared with a drawn table) an `area.entered` trigger with the save of the
       passive save whose parts every row names, `oncePerTurn: false`; "You and creatures you designate" is `affects:
       "enemies"` (Q150 (d) default), "sheds Bright Light within N feet and Dim Light for an additional M feet" its light
-      (Prismatic Wall). Its 20-ft blinding zone (`margin`, not built) stays a passive note.
+      (Prismatic Wall). Its 20-ft blinding zone (a `margin`) is not converted and stays a passive note.
     - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
       width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
     - *Ended by* (`areaEndings`, 2026-11-29): "until a strong wind ... disperses it" is `endsWhenReached` a `wind` Action, and

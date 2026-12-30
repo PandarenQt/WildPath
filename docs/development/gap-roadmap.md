@@ -153,16 +153,29 @@ Each changes the rules, so each is a world setting. Maintainer decision (2026-10
 default:
 - **High ground:** +2 to attack rolls from 2.5 m (8 ft) above the target, and −2 from as far below. Done
   (2026-10-15): the `highGround` world setting, off by default.
-- **Bonus-action moves:** Shove and Jump as Bonus Actions, and Dip a weapon in fire for extra fire damage. Shove
-  done (2026-10-15): the `bonusActionShove` world setting, off by default; Jump and Dip not yet.
-- **Surfaces** with BG3's reactions, and its Wet condition: resistance to fire, vulnerability to cold and
-  lightning, and immunity to Burning.
-- **Help** gets a downed ally back up.
-- **Shared initiative:** allies next to each other in the initiative order act together, in any order.
-- **Karmic dice:** digital rolls nudged after a streak of failures or successes.
+- **Bonus-action moves:** Shove, Jump and Dip. Shove done (2026-10-15): the `bonusActionShove` world setting, off by
+  default.
+  - **Jump** costs a Bonus Action and 3 m (10 ft) of movement and goes 4.5 m (15 ft), 1 m farther for every 2 points of
+    Strength above 10, with no run-up.
+  - **Dip** costs a Bonus Action within 3 m (10 ft) of a source. Fire adds 1d4 Fire for 3 turns. A poison lasts 10 turns
+    and deals 1d4 to 1d10 Poison unless a save (DC 11 to 19) avoids it. Water washes a coating off.
+- **Surfaces** with BG3's reactions. A spell ignites, melts, freezes, douses or electrifies what lies there; B2.4's table by
+  damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it.
+  - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility.
+  - **Burning:** 1d4 Fire at the start of its creature's turn (WildPath's own Burning is the same).
+- **Help** (an Action) gets a downed ally back up with 1 Hit Point, and ends Prone, Burning, sleep, Web and other
+  restraints.
+- **Shared turns:** allies next to each other in the order and near each other act together in any order, up to 10, with one
+  End Turn that can be cancelled. Done as a choice of who goes next (2026-12-30): the `sharedTurns` world setting, off by
+  default (combat-timeline.md, "Shared turns"), with no limit on number or distance.
+- **Karmic dice:** digital rolls nudged after a streak of failures or successes. BG3's only ever favour the roller, nudge the
+  saves a creature forces, and draw damage toward the average. Not built.
 - **Weapon actions** (Lacerate, Topple, Cleave...), once per short rest with a weapon the creature is proficient
   with: optional content, beside Weapon Mastery.
-- **Camp supplies** to take a long rest.
+- **Camp supplies** to take a long rest: 40 for the party (80 on Tactician). With fewer it is a partial rest, which brings
+  Hit Points, spell slots and class resources up to half their maximum, rounded down, and gives no Short Rests back.
+
+The numbers are from the game's data and, where the engine decides, from bg3.wiki.
 
 ### Order
 
@@ -388,7 +401,7 @@ WildPath does.
   - common actions show as icons, and buttons no longer overlap.
   - Spells grouped by level, magic items' Actions in Items, and a slot button per level (2026-10-15); a greyed
     button says why ("no 3rd-level slot left").
-  - Not yet: a roll's breakdown in place on the card.
+  - A d20 roll's breakdown opens in place on the card (2026-12-30).
 - **B1.3, movement that warns (2026-10-14).** Done:
   - the dragged Token's label shows the movement left and each Opportunity Attack the path would provoke;
   - verified in Node, Quench (91/91) and two browsers ([ui-ux-layer.md](../architecture/ui-ux-layer.md)).
