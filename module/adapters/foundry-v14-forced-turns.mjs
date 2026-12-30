@@ -10,7 +10,7 @@ import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
 import { chooseClickAttack, isPlainWeaponAttack } from "../helpers/click-attack.mjs";
 import { commonAction, reactionMove } from "../helpers/common-actions.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { freeMovementFeet } from "../helpers/movement-modes.mjs";
+import { freeMovementFeet, movementAllowance, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
 import { COMPEL_HEADINGS } from "../helpers/rule-elements.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
 import { WILDPATH } from "../config.mjs";
@@ -89,31 +89,46 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
         const { ChatMessage, foundry } = globalThis;
         await ChatMessage?.create({ speaker: ChatMessage.getSpeaker({ token }), content: `<p>${foundry.utils.escapeHTML(game.i18n?.format?.("WILDPATH.FORCED.Told", data) ?? "")}</p>` }, token.hidden ? { messageMode: "gm" } : {});
     }
-    const left = (token) => movementLeft({ actor: token.actor, movementMode: token.movementAction ?? "walk", grid: token.parent?.grid, game });
-    /** Walks `token` at most its movement left, and `cap` feet; whether it moved. */
+    /** How it moves: a Prone creature that can't stand crawls. */
+    const modeOf = (token) => willingMode(token.movementAction ?? "walk", token.actor);
+    const left = (token) => movementLeft({ actor: token.actor, movementMode: modeOf(token), grid: token.parent?.grid, game });
+    /** Moves `token` at most its movement left, and what `cap` feet of it bring; whether it moved. */
     async function go(token, way, cap = Infinity) {
-        const mode = token.movementAction;
-        const most = Math.min(left(token), cap);
+        const mode = modeOf(token);
+        const most = Math.min(left(token), cap / willingCostMultiplier(mode, token.actor));
         const points = (most > 0) ? await forcedWay(token, { ...way, most, game }) : null;
         if (!points)
             return false;
         const start = { x: token.x, y: token.y };
-        await token.move(points.slice(1).map(point => ({ ...point, ...(mode ? { action: mode } : {}) })), { method: "dragging" });
+        await token.move(points.slice(1).map(point => ({ ...point, action: mode })), { method: "dragging" });
         return (token.x !== start.x) || (token.y !== start.y);
     }
-    /** Its rule's move, having Dashed first with `dash`; `reaction`, within the feet that gave it. Then the save it repeats. Whether it moved. */
-    async function move(token, effect, rule) {
+    /**
+     * Its rule's move, having Dashed first with `dash` and stood up from Prone; `reaction`, for that Action and within the feet
+     * it gives. Then the save it repeats. Whether it moved: with nowhere to go, or its Speed 0, it spends nothing.
+     * shortcut: one on a mount gets off it as it goes, without the half Speed Dismount takes; use that once `use` waits for its landing.
+     */
+    async function move(token, effect, rule, reaction = null) {
         const actor = token.actor;
         const unmeasured = ["random", "heading"].includes(rule.move);
         const from = unmeasured ? [] : anchorsOf(token, effect, rule);
         if (!unmeasured && !from.length)
             return false;
         const way = { move: rule.move, from, ...(rule.feet ? { feet: rule.feet } : {}), ...(rule.heading ? { heading: rule.heading } : {}) };
-        // No Dash where there is nowhere to move.
-        const dash = rule.dash ? commonAction(actor, "dash", { localize }) : null;
-        if (dash && usable(token, dash) && (left(token) > 0) && await forcedWay(token, { ...way, most: left(token), game }))
-            await use(token, dash);
-        if (!await go(token, way, rule.reaction ? freeMovementFeet(actor) : Infinity))
+        // On another's turn it has the movement its Reaction gives, not what its own turn left it.
+        const most = reaction ? movementAllowance(modeOf(token), actor.system?.speeds ?? {}).speed ?? 0 : left(token);
+        // A random way is rolled as it goes, never beforehand.
+        if (!(most > 0) || ((rule.move !== "random") && !await forcedWay(token, { ...way, most, game })))
+            return false;
+        if (reaction)
+            await use(token, reaction);
+        else
+            for (const id of [...(rule.dash ? ["dash"] : []), "stand"]) {
+                const action = commonAction(actor, id, { localize });
+                if (action && usable(token, action))
+                    await use(token, action);
+            }
+        if (!await go(token, way, reaction ? freeMovementFeet(actor) : Infinity))
             return false;
         if (rule.saves) {
             const giver = effect.flags?.wildpath?.conditionEffect?.sourceRef ?? null;
@@ -236,8 +251,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
             if (!holds() || !await ask({ ...data, move: rule.move ?? null, attack: null, reaction: true }) || !holds())
                 continue;
             await tell(token, data);
-            await use(token, action);
-            if (!await move(token, effect, rule))
+            if (!await move(token, effect, rule, action))
                 gmNotice("WILDPATH.NOTICE.ForcedNoMove", data, undefined, { logger });
         }
     }
