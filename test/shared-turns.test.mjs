@@ -512,3 +512,47 @@ test("a player who is connected rolls for their own creature that joins, on thei
   await handler({combatId: "fight", ids: ["dog"]}, {user: GM});
   assert.deepEqual(here, [["dog"]]);
 });
+
+test("an End Turn the server has just before a change of the order wins: the change is taken back and nobody loses or repeats a turn", async t => {
+  const entries = [["a", 20, ann], ["b", 15, bo], ["c", 10, ann], ["foe", 5, foe]];
+  for ( const [ask, id] of [["takeTurn", "b"], ["goNext", "c"]] ) {
+    const {combat, log, advance, order, wildpath} = await fight(t, entries);
+    const {updateEmbeddedDocuments} = combat;
+    combat.updateEmbeddedDocuments = async (type, updates, options) => {
+      delete combat.updateEmbeddedDocuments;
+      combat.receive({round: 1, turn: 1}, {});
+      // Foundry has the client that asked send the place, which here is a's.
+      return updateEmbeddedDocuments.call(combat, type, updates, {combatTurn: 0, ...options, wildpath: {turnStays: true, ...options.wildpath}});
+    };
+    assert.equal(await combat[ask](id), false, ask);
+    await combat.events;
+    assert.deepEqual([combat.combatant.id, order(), wildpath("a").turnHeld ?? 0], ["b", "a b c foe", 0], ask);
+    assert.deepEqual([await advance(), await advance()], ["c", "foe"], ask);
+    assert.deepEqual(log.filter(line => /^(start|again|end)/u.test(line)), ["end a", "start b", "end b", "start c", "end c", "start foe"], ask);
+    await advance();
+    assert.equal(await combat.takeTurn("b"), true, "the next one asked in time is done");
+  }
+});
+
+test("an Initiative changed by hand while an ally waits passes over nobody still to act", async t => {
+  const entries = [["a", 20, ann], ["b", 15, bo], ["c", 10, ann], ["foe", 5, foe]];
+  for ( const [id, initiative] of [["a", 25], ["b", 3], ["foe", 30]] ) {
+    const {combat, log, advance} = await fight(t, entries);
+    await combat.takeTurn("b");
+    // Combatant#_preUpdate: a new number ends the place it had taken.
+    await combat.updateEmbeddedDocuments("Combatant", [{_id: id, initiative, "flags.wildpath.turnPlace": null}], {wildpath: {turnStays: true}});
+    assert.equal(combat.combatant.id, "b");
+    const acted = [await advance(), await advance(), await advance()];
+    assert.deepEqual([acted.sort(), combat.round], [["a", "c", "foe"], 1], `${id} at ${initiative}`);
+    assert.deepEqual(log.filter(line => /^again/u.test(line)), []);
+    assert.equal((await advance(), combat.round), 2);
+  }
+  // One that rolls only now joins ahead, as ever; and with nobody waiting the number typed is the place.
+  const joined = await fight(t, [...entries, ["late", null, bo]]);
+  await joined.combat.takeTurn("b");
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "late", initiative: 30}], {wildpath: {turnStays: true, initiativeRolled: {late: true}}});
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "a", "flags.wildpath.turnHeld": 0}]);
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "foe", initiative: 40}], {wildpath: {turnStays: true}});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([joined.order(), joined.combat.combatant.id], ["foe late b a c", "b"]);
+});

@@ -101,8 +101,7 @@ export function goNext(combat, id, user, { now = false } = {}) {
     if (!now)
         return updates;
     const running = combat.combatant;
-    const over = (entry) => ((entry.flags?.wildpath?.turnStarted ?? 0) >= combat.round) && !heldTurn(entry, combat.round);
-    if (!group.includes(running) || (coming[0] !== leadOf(running)) || combat.turns.some(entry => (leadOf(entry) === lead) && over(entry))
+    if (!group.includes(running) || (coming[0] !== leadOf(running)) || combat.turns.some(entry => (leadOf(entry) === lead) && !stillToAct(entry, combat.round))
         || !untouched(combat))
         return null;
     const held = updates.find(({ _id }) => _id === running.id);
@@ -111,6 +110,13 @@ export function goNext(combat, id, user, { now = false } = {}) {
     else
         updates.push({ _id: running.id, flags: { wildpath: { turnHeld: combat.round } } });
     return updates;
+}
+/** Whether a creature's turn of `round` is still to come, or waits (heldTurn). */
+export const stillToAct = (entry, round) => ((entry.flags?.wildpath?.turnStarted ?? 0) < round) || heldTurn(entry, round);
+/** The updates that have `entries` (leadOf) go one after another just behind the running creature. */
+export function behindRunning(combat, entries) {
+    const { id, initiative } = turnPlace(leadOf(combat.combatant));
+    return entries.map((entry, index) => ({ _id: entry.id, "flags.wildpath.turnPlace": { own: entry.initiative ?? null, initiative, id: id + "+".repeat(index + 1) } }));
 }
 /** Which part of a group's frame each turn is in, by its id: `first`, `within` or `last`. A group is of two or more that can trade places. */
 export function turnFrames(turns, user) {

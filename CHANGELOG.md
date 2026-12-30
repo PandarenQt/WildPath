@@ -89,6 +89,8 @@
 - Antipathy/Sympathy works by itself: you choose a creature type as you cast it, and creatures of that type that come within 120 feet of the target save or are driven away or drawn in on their turns. Those that save are immune for 1 minute. Import the spell again, or use Refresh items.
 - Boon of Irresistible Offense deals extra damage equal to the score you raised with it, not the higher of Strength and Dexterity. For a feat you took before this was recorded, it is still the higher one.
 - An aura no longer reaches creatures on a Scene where its bearer only has a leftover Token. A creature with Tokens on several Scenes counts on the one where it fights, else on the active one.
+- With shared turns on, a creature that ends its turn just as an ally asks to go now or next no longer gets that turn back, and the ally no longer loses its own: the End Turn counts, and whoever asked is told no.
+- An Initiative changed by hand while a creature waits for an ally that went first no longer costs anyone their turn that round: they go right after the current turn, and keep that place until their Initiative changes or is rolled again.
 
 **For homebrew**
 

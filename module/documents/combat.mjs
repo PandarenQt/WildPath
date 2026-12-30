@@ -1,7 +1,7 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {inFight, turnPlace} from "../adapters/foundry-v14-creature-tokens.mjs";
-import {goNext, leadOf, turnActors} from "../adapters/foundry-v14-turn-groups.mjs";
+import {behindRunning, goNext, leadOf, stillToAct, turnActors} from "../adapters/foundry-v14-turn-groups.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {isUnnamed} from "../helpers/entity-refs.mjs";
@@ -39,6 +39,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /** The last change of the order asked of this client (only the active GM's has any) or advance it made, written or refused: each change is judged on what the one before left. */
   #ordered = Promise.resolve();
+
+  /** The turn (turnKeyOf) a change of the order was judged on, where the server had an End Turn before it: that change is taken back. */
+  #overtaken = null;
 
   /** Set while a press waits for that work, so a second one meanwhile does not advance twice. */
   #waiting = false;
@@ -100,8 +103,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * `turn`: the turn to take over (turnKeyOf), null to go next. That turn's start runs first; whoever asked is told no after
    * the timeout, so nothing is taken over later than that. An advance waits for the write, and for the start of the turn taken
    * (`#turnSettled`), as Foundry writes the running turn's place with it.
-   * shortcut: an advance from a player's client that the server has just before this is taken back, and pressed again (one it has
-   * just after passes over nobody: `_onUpdate`); upgrade by a write that leaves the turn alone, if a table meets it.
+   * Where the server has an End Turn just before this, the turn it was judged on has ended: every client leaves the turn where that
+   * put it (`_onUpdateDescendantDocuments`), and the places are given back here, before anybody may advance (one it has just after: `_onUpdate`).
    */
   async #changeOrder(id, user, turn) {
     const asked = Date.now();
@@ -112,9 +115,17 @@ export default class WildPathCombat extends FoundryCombatDocument {
       if ( turn && ((turnKeyOf(this) !== turn) || ((Date.now() - asked) >= TURN_WORK_TIMEOUT_MS) || acting()) ) return false;
       const updates = goNext(this, id, user, {now: Boolean(turn)});
       if ( !updates ) return false;
+      const places = updates.map(({_id}) => ({_id, "flags.wildpath.turnPlace": null, "flags.wildpath.turnHeld": 0,
+        ...Object.fromEntries(["turnPlace", "turnHeld"].flatMap(key => {
+          const value = this.combatants.get(_id).flags?.wildpath?.[key];
+          return value ? [[`flags.wildpath.${key}`, value]] : [];
+        }))}));
+      const orderOf = turnKeyOf(this);
       // V14 keeps the turn on its Combatant, unless told the place it stays at: then on whoever stands there now.
-      await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false, ...(turn ? {combatTurn: this.turn, wildpath: {turnTaken: true}} : {})});
-      return true;
+      await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false, ...(turn ? {combatTurn: this.turn} : {}), wildpath: {orderOf, ...(turn ? {turnTaken: true} : {})}});
+      if ( this.#overtaken !== orderOf ) return true;
+      await this.updateEmbeddedDocuments("Combatant", places, {turnEvents: false});
+      return false;
     });
     this.#ordered = written.catch(() => {});
     const begun = written.then(done => ((done && turn) ? this.#beginTurn(this.combatant) : null))
@@ -172,14 +183,21 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /**
    * A turn taken over changes hands by a Combatant's write, for which Foundry tells no hook of the turn and plays no sound:
-   * every client does here what Foundry's `_onUpdate` does as a turn passes.
+   * every client does here what Foundry's `_onUpdate` does as a turn passes. A change of the order judged on a turn that has ended
+   * by now (`#changeOrder`) moves no turn.
    * @override
    */
   _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
     const previous = {...this.current};
-    if ( (collection === "combatants") && options.wildpath?.turnStays ) this.#keepTurn(options);
+    const {orderOf=null, turnStays, initiativeRolled} = ((collection === "combatants") && options.wildpath) || {};
+    const late = (orderOf !== null) && (orderOf !== turnKeyOf(this));
+    if ( late ) this.#overtaken = orderOf;
+    // Those still to come before an Initiative was changed; one rolled only now joins where it stands.
+    const coming = changes?.some(change => "initiative" in change) ? this.turns.slice(this.turn + 1).filter(({id}) => !initiativeRolled?.[id]) : [];
+    if ( turnStays || late ) this.#keepTurn(options);
     super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
-    if ( (collection !== "combatants") || !options.wildpath?.turnTaken ) return;
+    if ( coming.length ) this.#passNobody(coming);
+    if ( (collection !== "combatants") || !options.wildpath?.turnTaken || late ) return;
     this.updateCombatantActors();
     Hooks.callAll("updateCombat", this, {_id: this.id, turn: this.turn}, options, userId);
     Hooks.callAll("combatTurnChange", this, previous, this.current);
@@ -187,6 +205,23 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const plays = combatant => combatant && (game.user.isGM ? !combatant.hasPlayerOwner : combatant.isOwner);
     if ( plays(this.combatant) ) this._playCombatSound("yourTurn");
     else if ( plays(this.nextCombatant) ) this._playCombatSound("nextUp");
+  }
+
+  /**
+   * While a creature waits for an ally that took over, an Initiative changed by hand may put it, or others of `coming` still to
+   * act, ahead of the running turn, and they would lose their turn: the active GM's client has them go just behind it, in their
+   * order, and an advance waits for that write.
+   * shortcut: that place holds in later rounds too, until their Initiative changes or is rolled; a place for one round would
+   * have to end as the round does, before the advance.
+   */
+  #passNobody(coming) {
+    if ( !globalThis.game.users?.activeGM?.isSelf || !this.combatant || !sharedTurns() || ![...this.combatants].some(entry => heldTurn(entry, this.round)) ) return;
+    const ahead = new Set(this.turns.slice(0, this.turn).map(leadOf));
+    const passed = [...new Set(coming.map(leadOf))].filter(entry => ahead.has(entry) && stillToAct(entry, this.round));
+    if ( !passed.length ) return;
+    const written = this.#ordered.then(() => this.updateEmbeddedDocuments("Combatant", behindRunning(this, passed), {turnEvents: false}));
+    this.#ordered = written.catch(error => console.warn("Wild Path | A turn passed over could not be put back", error));
+    this.#turnWork = Promise.allSettled([this.#turnWork, this.#ordered]);
   }
 
   /** @override */
