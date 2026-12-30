@@ -1087,7 +1087,9 @@ body:has(#wildpath-landing) #wildpath-party-frame { display: none; }
 #wildpath-party-frame .member-portrait { flex: none; border-radius: 4px; object-fit: cover; }
 #wildpath-party-frame .member-facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 #wildpath-party-frame .member-line { display: flex; align-items: center; gap: 4px; }
-#wildpath-party-frame .member-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+/* A long name is cut before the mark that tells it from others of its kind: "Skeleton Warr… (3)". */
+#wildpath-party-frame .member-name { display: flex; gap: 0.25em; white-space: nowrap; font-weight: bold; }
+#wildpath-party-frame .member-name > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #wildpath-party-frame .member-numbers { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #wildpath-party-frame .member-health { flex: 1; min-width: 0; display: flex; height: 6px; border-radius: 2px; overflow: hidden; background: var(--wp-hud-health-track); }
 #wildpath-party-frame .member-health > span { background: var(--wp-hud-health); }

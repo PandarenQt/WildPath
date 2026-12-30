@@ -1,11 +1,14 @@
 import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
+import { nameParts } from "./combat-carousel-context.mjs";
 /** The party in the order the GM keeps it in the Actors sidebar, each creature a member controls right below it. */
 export function partyRoster(members, followersOf) {
     const listed = new Set(members.map(({ uuid }) => uuid));
     return [...members].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).flatMap(actor => [{ actor, follower: false },
         ...followersOf(actor).filter(({ uuid }) => !listed.has(uuid) && listed.add(uuid)).map(follower => ({ actor: follower, follower: true }))]);
 }
+/** What a creature is called here: of several copies of one Actor (summoned wolves), each by its own Token's name. */
+export const partyName = (actor) => actor.token?.name || actor.name;
 /** Hit Points as numbers and as shares of one bar, which grows by the temporary ones when both don't fit in the maximum. */
 function healthView(health) {
     const max = Number(health?.max) || 0;
@@ -20,11 +23,12 @@ export function partyFrameContext({ roster, user, conditions = [], concentration
     return roster.map(({ actor, follower }) => {
         const owned = (user.isGM === true) || actor.testUserPermission(user, "OWNER");
         const health = owned ? healthView(actor.system?.resources?.health) : null;
-        const concentrations = owned ? concentrationsOf(actor) : [];
-        return { uuid: actor.uuid, name: actor.name, img: actor.img ?? null, follower, health,
+        const concentrations = concentrationsOf(actor);
+        const name = partyName(actor);
+        return { uuid: actor.uuid, name, ...nameParts(name), img: actor.img ?? null, follower, health,
             deathSaves: (health?.value === 0) && savesForDeath(actor) ? deathSavesView(actor.system) : null,
-            concentrations,
-            // A concentration's own marker shows as the concentration.
+            concentrations: owned ? concentrations : [],
+            // A concentration's own marker shows as the concentration, and so to its owner alone.
             conditions: activeEffectViews((actor.effects ?? []), conditions, { without: concentrations.flatMap(({ markers }) => markers) }) };
     });
 }

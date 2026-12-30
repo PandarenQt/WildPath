@@ -9,9 +9,9 @@
           <button type="button" class="party-member" name="member:{{member.uuid}}" data-action="member" data-uuid="{{member.uuid}}" data-tooltip-text="{{member.name}}">
             {{#if member.img}}<img class="member-portrait" src="{{member.img}}" alt="" width="32" height="32">{{/if}}
             <span class="member-facts">
-              <span class="member-name">{{member.name}}</span>
+              <span class="member-name"><span>{{member.stem}}</span>{{#if member.mark}} <span>{{member.mark}}</span>{{/if}}</span>
               {{#if member.health}}
-                <span class="member-line"><span class="member-health" role="meter" aria-valuemin="0" aria-valuemax="{{member.health.max}}" aria-valuenow="{{member.health.value}}"
+                <span class="member-line"><span class="member-health" role="img"
                       aria-label="{{localize "WILDPATH.SHEET.Health" value=member.health.value max=member.health.max}}{{#if member.health.temp}} {{localize "WILDPATH.SHEET.TempHealth" temp=member.health.temp}}{{/if}}"
                       data-tooltip="{{localize "WILDPATH.SHEET.Health" value=member.health.value max=member.health.max}}{{#if member.health.temp}} {{localize "WILDPATH.SHEET.TempHealth" temp=member.health.temp}}{{/if}}"><span
                       style="width: {{member.health.percent}}%"></span><span class="temp" style="width: {{member.health.tempPercent}}%"></span></span>

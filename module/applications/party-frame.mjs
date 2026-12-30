@@ -1,6 +1,6 @@
 import { ownConcentrationViews } from "../adapters/foundry-v14-concentration.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
-import { partyFrameContext, partyRoster } from "../helpers/party-frame-context.mjs";
+import { partyFrameContext, partyName, partyRoster } from "../helpers/party-frame-context.mjs";
 import { partyMembers } from "../helpers/related-creatures.mjs";
 import { isPicking, pickAt } from "./area-placement.mjs";
 import { followKeyboardFocus, goToToken } from "./hud-focus.mjs";
@@ -86,7 +86,7 @@ export class WildPathPartyFrame extends HandlebarsApplicationMixin(ApplicationV2
         if (token && isPicking())
             pickAt(token);
         else if (!(await goToToken(token))) {
-            globals.ui.notifications.warn(noticeText(globals.game.i18n.format("WILDPATH.PARTY.NotInSight", { name: actor.name })));
+            globals.ui.notifications.warn(noticeText(globals.game.i18n.format("WILDPATH.PARTY.NotInSight", { name: partyName(actor) })));
         }
     }
     static async #onFold() {
@@ -105,8 +105,9 @@ export function refreshPartyFrame() {
         pending = null;
         if ((globals.game.settings.get("wildpath", "partyFrame") === true) && currentRoster().length)
             void (frame ??= new WildPathPartyFrame()).render({ force: true });
-        else if (frame?.rendered)
-            void frame.close({ animate: false });
+        // Also while it is being drawn, when it is not `rendered`: Foundry closes it once that is done, and one not open is left alone.
+        else
+            void frame?.close({ animate: false });
     }, 50);
 }
 /** Register the hooks that keep the frame on the party (called once the game is ready). Only its own creatures' changes draw it. */
@@ -121,6 +122,10 @@ export function registerPartyFrame() {
     for (const hook of ["createToken", "deleteToken"])
         Hooks.on(hook, (token) => { if (token.parent === globals.canvas?.scene)
             anew(); });
+    Hooks.on("updateToken", (token, changes) => {
+        if ((token.parent === globals.canvas?.scene) && ["name", "actorId", "actorLink"].some(key => key in changes))
+            anew();
+    });
     // A document's creature: itself, or the one its Item or an effect on that is of.
     const shows = (document) => {
         const uuids = new Set((roster ?? []).map(({ actor }) => actor.uuid));
