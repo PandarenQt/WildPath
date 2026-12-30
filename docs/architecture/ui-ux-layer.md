@@ -84,6 +84,12 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 keeps it for the path this user plans, and `watchPlannedPath` tells the bar, which writes it on its movement counter ("30 → 15")
 without being drawn anew. The ruler's `refresh` without this user's plan ends it.
 
+**One counter's Actions (2026-12-30).** Each counter is a button. Choosing it hides the entries whose `data-costs` does not
+name it, in the drawn bar, and opens folded groups without saving that. `costs` (action-bar-context.mts) is every resource
+that may pay for an Action, usable or not: those that pay a capability of its cost, or of its choices (`choiceCapabilities`);
+`spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature. Escape is taken
+in the capture phase only while something is hidden, so Foundry's own Escape works otherwise.
+
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
 walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;

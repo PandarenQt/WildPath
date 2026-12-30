@@ -793,6 +793,15 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-resource:is(.would-spend, .planned) { border-color: var(--wp-hud-accent); }
 /* More than is left (a path too long): dashed, as what is not available is. */
 #wildpath-action-bar .bar-resource.not-enough { border: 1px dashed var(--wp-hud-danger); }
+/* A counter is a button that shows only what spends it; it looks as the plain counter did. */
+#wildpath-action-bar .bar-counter { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: inherit; text-shadow: none; }
+#wildpath-action-bar .bar-counter:hover { background: color-mix(in srgb, var(--wp-hud-text) 18%, transparent); }
+#wildpath-action-bar .bar-counter[aria-pressed="true"] { color: var(--wp-hud-accent); text-decoration: underline; text-underline-offset: 3px; }
+#wildpath-action-bar .bar-resource:has([aria-pressed="true"]) { border-color: var(--wp-hud-accent); opacity: 1; }
+#wildpath-action-bar .bar-groups [hidden] { display: none; }
+#wildpath-action-bar .bar-none { color: var(--wp-hud-muted); }
+#wildpath-action-bar .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The padding leaves room for focus rings. */
 #wildpath-action-bar .bar-groups { min-height: 2.25rem; overflow-y: auto; padding: 1px 3px; white-space: nowrap;
   scrollbar-color: var(--wp-hud-muted) transparent; }
@@ -1112,6 +1121,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
+  #wildpath-action-bar .bar-counter { min-height: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name, #wildpath-combat-carousel .turn-next { min-height: 24px; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
@@ -1121,7 +1131,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel :is(.carousel-next, .turn-next) { min-height: 44px; }

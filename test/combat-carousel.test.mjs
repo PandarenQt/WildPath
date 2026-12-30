@@ -202,7 +202,7 @@ test("a shortcut gives the HUD the keyboard's focus, whatever its keys, and leav
   const {focusActionBar, focusTurnOrder} = await import("../module/applications/hud-focus.mjs");
   const button = shown => ({dataset: {}, focus() { this.focused = shown; this.marked = this.dataset.keyboardFocus; }, matches(selector) { return (selector === ":focus") && this.focused; }});
   const root = found => ({asked: [], querySelector(selector) { this.asked.push(selector); return found[selector] ?? null; }});
-  for ( const [focus, selectors] of [[focusActionBar, ["#wildpath-action-bar [open] .bar-action", "#wildpath-action-bar summary"]],
+  for ( const [focus, selectors] of [[focusActionBar, ["#wildpath-action-bar [open] :not([hidden]) > .bar-action", "#wildpath-action-bar summary"]],
     [focusTurnOrder, ["#wildpath-combat-carousel .carousel-turn.active button", "#wildpath-combat-carousel button"]]] ) {
     for ( const selector of selectors ) {
       const [shown, hidden] = [button(true), button(false)];

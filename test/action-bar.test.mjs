@@ -268,6 +268,9 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   assert.deepEqual([groups[0].actions[0].spends, groups[1].actions[0].spends, groups[1].actions[0].slots.map(slot => slot.spends)],
     ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "", "economy.action spell-slot.5"]]);
   assert.equal(groups[0].actions[0].slots, undefined, "a cantrip spends no slot");
+  // What choosing a counter shows: every slot that may pay, spent or not.
+  assert.deepEqual([groups[0].actions[0].costs, groups[1].actions[0].costs],
+    ["economy.action", "economy.action spell-slot.3 spell-slot.4 spell-slot.5"]);
   // A free cast at its level (Spell Mastery's metadata.freeCastLevel) carries its label's data for the tooltip.
   const slot = fireball.system.definition.configuration[0];
   fireball.system.definition.configuration[0] = {...slot, cost: {anyOf: [...slot.cost.anyOf, []]}, metadata: {freeCastLevel: 3}};
@@ -1083,4 +1086,68 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
   const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
   assert.match(slot, /^<strong>Level 1 spell slot<\/strong>.*Ends your concentration on Haste\.$/u);
+});
+
+test("a counter shows the Actions it pays for, usable or not: either cost, a choice's added cost and the points an amount is paid with", () => {
+  const either = {...action("Smite", "action"), system: {getActivationCost: () => ({anyOf: [[{capability: "bonus-action", amount: 1}], [{capability: "ki", amount: 9}]]})}};
+  const added = action("Flurry", "action");
+  added.system.definition = {id: "flurry", costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [
+    {id: "more", type: "option", options: [{id: "no"}, {id: "yes", effects: [{type: "add-cost", cost: {allOf: [{capability: "ki", amount: 1}]}}]}]}]};
+  const hands = action("Hands", "action");
+  hands.system.definition = {id: "hands", costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [
+    {id: "points", type: "number", effects: [{type: "spend-amount", resourceId: "ki"}]}]};
+  const hero = {...creature({action: 0}), items: [action("Strike", "action"), either, added, hands]};
+  const costs = Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions).map(entry => [entry.id, entry.costs]));
+  assert.deepEqual(costs, {Strike: "economy.action", Smite: "economy.bonus-action ki", Flurry: "economy.action ki", Hands: "economy.action ki"});
+});
+
+test("clicking a counter shows only the Actions that spend it, in folded groups too; clicking it again or Escape shows all", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  let bar = null;
+  barGlobals(t, {ApplicationV2: class { rendered = true; async render() { bar = this; } async close() {} }});
+  const hooks = [];
+  globalThis.window = {addEventListener: (type, listener) => { hooks.push([type, listener]); }};
+  t.after(() => { delete globalThis.window; });
+  globalThis.Hooks = {on: () => {}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const hero = {...creature(), uuid: "Actor.hero", isOwner: true};
+  globalThis.game = {user: {character: hero, targets: []}, settings: {get: (_scope, key) => ((key === "foldedBarGroups") ? ["common"] : null)},
+    i18n: {localize: key => key, format: key => key}};
+  const {WildPathActionBar, registerActionBar} = await import("../module/applications/action-bar.mjs?only");
+  registerActionBar();
+  t.mock.timers.tick(60);
+  const entry = costs => ({dataset: {costs}, hidden: false});
+  const group = (id, open, entries) => ({dataset: {group: id}, open, hidden: false, entries, querySelectorAll: () => entries});
+  const [action, common] = [group("action", true, [entry("economy.action"), entry("economy.action ki")]), group("common", false, [entry("ki")])];
+  const counter = id => {
+    const button = {pressed: "false", setAttribute(_name, value) { this.pressed = value; }};
+    return {dataset: {resourceId: id}, button, classList: {toggle() {}}, querySelector: selector => ((selector === ".bar-counter") ? button : null), closest() { return this; }};
+  };
+  const counters = ["economy.action", "ki", "rage"].map(counter);
+  const none = {textContent: ""};
+  const groups = {style: {}, offsetWidth: 500, offsetHeight: 80, querySelectorAll: () => [action, common], querySelector: () => none};
+  bar.element = {querySelector: selector => ((selector === ".bar-groups") ? groups : null), querySelectorAll: () => counters};
+  const click = index => WildPathActionBar.DEFAULT_OPTIONS.actions.onlyResource.call(bar, {}, counters[index]);
+  const shown = () => [action, common].map(({hidden, open, entries}) => [hidden, open, entries.map(each => each.hidden)]);
+  const all = [[false, true, [false, false]], [false, false, [false]]];
+  click(1);
+  assert.deepEqual(shown(), [[false, true, [true, false]], [false, true, [false]]]);
+  assert.deepEqual([counters.map(({button}) => button.pressed), groups.style], [["false", "true", "false"], {minWidth: "500px", minHeight: "80px"}],
+    "the bar keeps its size, so the counter stays under the pointer");
+  click(1);
+  assert.deepEqual([shown(), groups.style, counters[1].button.pressed], [all, {minWidth: "", minHeight: ""}, "false"]);
+  click(2);
+  assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[true, true], "WILDPATH.ACTIONBAR.NoneSpend"]);
+  click(0);
+  assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[false, true], ""], "another counter takes its place");
+  // Escape: ours only while something is hidden, and never a field's or a window's.
+  const [[type, listener]] = hooks;
+  assert.equal(type, "keydown");
+  const press = (key, inField=false) => {
+    let kept = 0;
+    listener({key, target: {closest: () => (inField ? {} : null)}, preventDefault: () => { kept++; }, stopImmediatePropagation: () => { kept++; }});
+    return kept;
+  };
+  assert.deepEqual([press("a"), press("Escape", true), shown()[1][0]], [0, 0, true]);
+  assert.deepEqual([press("Escape"), shown(), press("Escape")], [2, all, 0], "the next Escape is Foundry's");
 });

@@ -15,6 +15,7 @@ import { concentrationLimit } from "../helpers/effect-sources.mjs";
 import { actionLines, firstConfigured } from "../adapters/foundry-v14-prompt-adapter.mjs";
 import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import { namedOutcomes } from "./token-card.mjs";
+import { isPicking } from "./area-placement.mjs";
 import { movementAfterPath, watchPlannedPath } from "./token-ruler.mjs";
 import { followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
 const globals = globalThis;
@@ -44,7 +45,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         tag: "aside",
         window: { frame: false, positioned: false },
         actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, endTurn: WildPathActionBar.#onEndTurn }
+            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, endTurn: WildPathActionBar.#onEndTurn }
     };
     static PARTS = { bar: { template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"] } };
     /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
@@ -148,6 +149,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             this.element.addEventListener(type, () => this.#markSpent(null));
         // A toggle does not bubble. One comes as an open group is drawn, too: only a change is kept.
         this.element.addEventListener("toggle", event => {
+            if (this.#only)
+                return;
             const { open, dataset: { group = "" } } = event.target;
             const folded = foldedGroups();
             if (open !== folded.includes(group))
@@ -161,6 +164,58 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         await super._onRender(context, options);
         this.#markSpent(this.element.querySelector("[data-spends]:hover"));
         this.showPath();
+        if (this.#only && ((this.#only.actor !== this.shownActor) || !this.#counter(this.#only.id)))
+            this.#only = null;
+        if (this.#only)
+            this.#showOnly();
+    }
+    /** The counter whose Actions alone are shown, the creature it is of, and the size of the groups before. */
+    #only = null;
+    #counter(id) {
+        return [...this.element.querySelectorAll("[data-resource-id]")].find(counter => counter.dataset.resourceId === id) ?? null;
+    }
+    static #onOnlyResource(_event, target) {
+        const id = target.closest("[data-resource-id]")?.dataset.resourceId;
+        const groups = this.element.querySelector(".bar-groups");
+        if (!id || !groups)
+            return;
+        // As big as with every Action, so the counter clicked stays under the pointer.
+        this.#only = (this.#only?.id === id) ? null : { width: groups.offsetWidth, height: groups.offsetHeight, ...this.#only, id, actor: this.shownActor };
+        this.#showOnly();
+    }
+    /** Show every Action again. False when they all are. */
+    showAll() {
+        if (!this.#only || !this.rendered)
+            return false;
+        this.#only = null;
+        this.#showOnly();
+        return true;
+    }
+    /** Hide the Actions that don't spend the counter chosen, its groups open; with none chosen, show all as they were. */
+    #showOnly() {
+        const only = this.#only;
+        const { element } = this;
+        const groups = element.querySelector(".bar-groups");
+        if (!groups)
+            return;
+        Object.assign(groups.style, { minWidth: only ? `${only.width}px` : "", minHeight: only ? `${only.height}px` : "" });
+        for (const counter of element.querySelectorAll("[data-resource-id]")) {
+            counter.querySelector(".bar-counter")?.setAttribute("aria-pressed", String(counter.dataset.resourceId === only?.id));
+        }
+        const folded = foldedGroups();
+        let shown = 0;
+        for (const group of groups.querySelectorAll(".bar-group")) {
+            const entries = [...group.querySelectorAll(".bar-entry")];
+            for (const entry of entries)
+                entry.hidden = !!only && !(entry.dataset.costs ?? "").split(" ").includes(only.id);
+            const some = entries.filter(entry => !entry.hidden).length;
+            group.hidden = !some;
+            group.open = !!only || !folded.includes(group.dataset.group ?? "");
+            shown += some;
+        }
+        const none = groups.querySelector(".bar-none");
+        if (none)
+            none.textContent = (only && !shown) ? globals.game.i18n.localize("WILDPATH.ACTIONBAR.NoneSpend") : "";
     }
     /** The movement counter while a path is planned: what is left after it. */
     showPath() {
@@ -407,6 +462,15 @@ export function registerActionBar() {
         const targets = [...(globals.game.user?.targets ?? [])].map(token => token.actor?.uuid);
         return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
     };
+    // Before Foundry's own Escape, which closes windows and lets go of the Token; an aim under way or a field ends first.
+    globalThis.window?.addEventListener("keydown", event => {
+        if ((event.key !== "Escape") || isPicking() || event.target?.closest?.("input, textarea, select, [contenteditable], dialog, .application:not(#wildpath-action-bar)"))
+            return;
+        if (!bar?.showAll())
+            return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, { capture: true });
     watchPlannedPath(() => { if (bar?.rendered)
         bar.showPath(); });
     globals.Hooks.on("controlToken", () => refreshActionBar());

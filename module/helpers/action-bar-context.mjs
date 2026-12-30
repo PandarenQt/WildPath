@@ -3,7 +3,7 @@ import { pickLabel } from "./combat-statistics.mjs";
 import { reactionPolicyOf } from "./automation-events.mjs";
 import { attunementLets } from "./effect-sources.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
-import { discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
+import { choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
 import { actionDefinitionFromAction, actionDefinitionActivationCost } from "./action-definitions.mjs";
 import { ACTOR_RESOURCE_TO_ECONOMY_ID, economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
 import { deathSavesView, savesForDeath } from "./death-saves.mjs";
@@ -215,6 +215,18 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     const spendsOf = (action) => (controller
         ? resourceIds(controllerPayment(action)?.options?.[0])
         : resourceIds(action.payment?.options?.find(option => option.id === action.payment?.defaultOptionId)));
+    // Every counter it may be paid with, usable or not: what choosing a counter shows. Not one whose own rule keeps it from
+    // paying for this (Haste's extra Action).
+    const pays = economyResourcesFromActorResources((controller ?? actor).system ?? {});
+    const costsOf = (action, spent) => {
+        const raw = rawDefinition(action);
+        const own = controller ? actionDefinitionActivationCost({ costs: raw?.controllerCosts }) : null;
+        const asked = new Set(own ? [...(own.allOf ?? []), ...(own.anyOf ?? []).flat()].map(({ capability }) => capability)
+            : [...(action.cost?.branches ?? []).flat().map(({ capability }) => capability),
+                ...choiceCapabilities(spellLevel(raw) === null ? raw : definitionOf(items.get(action.id ?? ""), { actorSystem: actor.system }).definition)]);
+        const kept = new Set((action.payment?.failures ?? []).flatMap(({ code, resourceId }) => ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
+        return [...new Set([...pays.filter(({ id, paymentCapabilities }) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({ id }) => id), ...spent])];
+    };
     const ready = (action) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
     // In the game's language: "Stunned and Slowed", "Bonus Action or Action".
     const listed = (names, type) => {
@@ -300,6 +312,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             odds: oddsView(odds[action.id ?? ""] ?? []),
             // What it spends, its cheapest slot included: resource ids, joined by spaces.
             spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
+            costs: costsOf(action, cost).join(" "),
             // A spell whose only choice is its slot: one button per slot level its creature has.
             ...(slot ? { slots: slot.slots } : {}),
             // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.

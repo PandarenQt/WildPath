@@ -1544,6 +1544,8 @@
       "LoweredBy": "Lowered by: {by}",
       "Blocked": "{name} blocked: {by}",
       "AfterPath": "{from} → {left}",
+      "OnlyHint": "Click to show only the Actions that spend this, and again to show all.",
+      "NoneSpend": "No Action here spends this.",
       "KnockOut": "Knock out",
       "SpellSlots": "Spell slots",
       "SlotLevel": "L{level}",

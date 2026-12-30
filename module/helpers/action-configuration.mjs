@@ -287,6 +287,21 @@ export function validateResolvedActionConfiguration({
 
 /* -------------------------------------------- */
 
+/** What an Action's choices may spend, by capability: a spell's slots, the points a number is paid with, an option's added cost. */
+export function choiceCapabilities(definition) {
+  const asked = cost => { const {anyOf, allOf} = normalizeActivationCost(cost); return (anyOf ?? [allOf ?? []]).flat().map(({capability}) => capability); };
+  return normalizeArray(definition?.configuration).flatMap(choice => [...(choice?.cost ? asked(choice.cost) : []),
+    ...[choice, ...normalizeArray(choice?.options)].flatMap(entry => normalizeArray(entry?.effects)).concat(Object.values(choice?.effectsByResourceId ?? {}).flat()).flatMap(effect => {
+      switch ( normalizeEffectType(effect?.type ?? effect?.kind) ) {
+        case "add-cost": return activationCostRequirements(effect.cost ?? effect.paymentCost ?? effect.activationCost).map(({capability}) => capability);
+        case "spend-amount": return [effect.resourceId, ...normalizeArray(effect.pools).map(pool => pool?.resourceId)].filter(Boolean);
+        default: return [];
+      }
+    })]);
+}
+
+/* -------------------------------------------- */
+
 /** A resolved configuration with its preview: the Action as configured, each formula written out, and what pays for it. */
 export function createResolvedActionPreview(options) {
   const resolved = resolveActionConfiguration(options);

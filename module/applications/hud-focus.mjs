@@ -59,7 +59,7 @@ function focusByKeyboard(button) {
 }
 /** Give the action bar's first Action in an open group the focus, or its first group's name when all are folded. False when no bar is shown. */
 export function focusActionBar(root = document) {
-    return focusByKeyboard(root.querySelector("#wildpath-action-bar [open] .bar-action")
+    return focusByKeyboard(root.querySelector("#wildpath-action-bar [open] :not([hidden]) > .bar-action")
         ?? root.querySelector("#wildpath-action-bar summary"));
 }
 /** Give the turn order's creature whose turn it is the focus. False when no turn order is shown. */

@@ -3,7 +3,7 @@ import {pickLabel} from "./combat-statistics.mjs";
 import {reactionPolicyOf} from "./automation-events.mjs";
 import {attunementLets} from "./effect-sources.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
-import {discoverActionConfigurationChoices, withoutComponents, withReplacedCosts} from "./action-configuration.mjs";
+import {choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts} from "./action-configuration.mjs";
 import {actionDefinitionFromAction, actionDefinitionActivationCost} from "./action-definitions.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID, economyResourcesFromActorResources, resolvePaymentOptions} from "./action-economy.mjs";
 import {deathSavesView, savesForDeath} from "./death-saves.mjs";
@@ -27,7 +27,7 @@ interface Failure {resourceId?: string | null; code?: string | null; amount?: nu
 /** Why something can't be used: a lang key and its data. */
 export interface Reason {key: string; name: string; by?: string; need?: number; left?: number}
 interface ActionView {id: string | null; ref: string; label: string; img: string | null; enabled: boolean; group: string;
-  disabledCode: string | null; payment?: {failures?: Failure[]; unpaidChoice?: string | null; unpaidReason?: string | null;
+  disabledCode: string | null; cost?: {branches: Array<Array<{capability: string}>>}; payment?: {failures?: Failure[]; unpaidChoice?: string | null; unpaidReason?: string | null;
     defaultOptionId?: string | null; options?: Array<{id: string; resources?: Array<{resourceId?: string}>}>}}
 interface GroupView {id: string; label: string; actions: string[]}
 interface BarView {actorName: string | null; resources: ResourceView[]; actions: ActionView[]; groups: GroupView[]}
@@ -270,6 +270,19 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   const spendsOf = (action: ActionView) => (controller
     ? resourceIds((controllerPayment(action)?.options as Array<{resources?: Array<{resourceId?: string}>}> | undefined)?.[0])
     : resourceIds(action.payment?.options?.find(option => option.id === action.payment?.defaultOptionId)));
+  // Every counter it may be paid with, usable or not: what choosing a counter shows. Not one whose own rule keeps it from
+  // paying for this (Haste's extra Action).
+  const pays = economyResourcesFromActorResources((controller ?? actor).system ?? {}) as Array<{id: string; paymentCapabilities: string[]}>;
+  const costsOf = (action: ActionView, spent: readonly string[]) => {
+    const raw = rawDefinition(action);
+    const own = controller ? (actionDefinitionActivationCost({costs: raw?.controllerCosts}) as {allOf?: Array<{capability: string}>; anyOf?: Array<Array<{capability: string}>>}) : null;
+    const asked = new Set(own ? [...(own.allOf ?? []), ...(own.anyOf ?? []).flat()].map(({capability}) => capability)
+      : [...(action.cost?.branches ?? []).flat().map(({capability}) => capability),
+        ...choiceCapabilities(spellLevel(raw) === null ? raw : definitionOf(items.get(action.id ?? ""), {actorSystem: actor.system}).definition)]);
+    const kept = new Set((action.payment?.failures ?? []).flatMap(({code, resourceId}) =>
+      ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
+    return [...new Set([...pays.filter(({id, paymentCapabilities}) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({id}) => id), ...spent])];
+  };
   const ready = (action: ActionView) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
   // In the game's language: "Stunned and Slowed", "Bonus Action or Action".
   const listed = (names: readonly string[], type: "conjunction" | "disjunction") => {
@@ -345,6 +358,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     odds: oddsView(odds[action.id ?? ""] ?? []),
     // What it spends, its cheapest slot included: resource ids, joined by spaces.
     spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
+    costs: costsOf(action, cost).join(" "),
     // A spell whose only choice is its slot: one button per slot level its creature has.
     ...(slot ? {slots: slot.slots} : {}),
     // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
