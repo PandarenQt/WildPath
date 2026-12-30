@@ -19,7 +19,7 @@
 - Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
-- Fixed: an effect that lasts a minute now ends after ten rounds of a fight, or keeps what is left of it when the fight ends. Before, a fight never used up its time.
+- Fixed: an effect that lasts a minute now ends after ten rounds of a fight, as its caster's turn comes, or keeps what is left of it when the fight ends. One cast before the fight counts its rounds too. Before, a fight never used up its time. If you update in the middle of a fight, an effect that has already lasted too long ends within a round.
 - The window that asks before a d20 says which roll it is for: the attack and its target, or which save or check.
 - When your Action waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
 - An Action that Bright Light forbids says so on its button.

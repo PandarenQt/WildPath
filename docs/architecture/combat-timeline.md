@@ -233,9 +233,19 @@ the running effects of world and synthetic Actors, and settles those the fight c
 A combat that never started settles nothing. Effects "until combat ends" (`combatEnd`) stay V14's and the lifecycle's.
 
 A minute is ten rounds (2026-12-30). Turns move no world time, so an effect timed in seconds or longer never ran out in a
-fight. One begun in a running fight now counts 6 seconds for each round since (`fightSeconds`), besides the world time the
-GM moves on, and ends at its expiry event. When the fight ends, those seconds are taken off its `start.time`, so it
-keeps what is left. One begun before the fight still counts world time only.
+fight. It now counts 6 seconds for each round of the fight that counts it (`fightSeconds`), besides the world time the GM moves on.
+- Which fight, and from where (`timedStart`): the one its `start` names, while its giver or its creature is in it. One begun before
+  the fight, or in a fight both have left, is counted in its giver's, else its creature's, from that one's joining (`roundJoined`)
+  and on its turns. So all a spell sustains, and its caster's marker, are counted alike.
+- It ends at its expiry event ("turnStart": its caster's turn, ten rounds on). One with no event ends as the turn it began on comes
+  again, not as that round begins. `markCasterConcentration`'s marker has its spell's effects' event and start.
+- When the fight ends, or the Combatant it is counted by leaves, those seconds are taken off its `start.time`
+  (`settleRoundEffects`), so it keeps what is left. With nothing left, and no other fight to go on in, it ends then.
+- Rounds turned back are taken off again. An effect that has ended does not come back.
+- With `CONFIG.time.roundTime` or `turnTime` set, world time alone counts. A module or macro that moves the clock each round without
+  them counts twice, for areas too.
+- A fight under way as a world is updated: V14 has always stored `start`, so each effect counts the rounds it has been through at once.
+  One past its time ends at its next event.
 
 Outside a counting combat, a round or turn is 6 seconds of world time (`WildPathActiveEffect#_prepareCombatBasedDuration`).
 `CONFIG.time.roundTime` stays V14's 0, so turns move no world time; V14 alone would then end such an effect at the first

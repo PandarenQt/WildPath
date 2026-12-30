@@ -4,7 +4,7 @@ import {
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {clampLevel, conditionEffectSourceKey, conditionSourceKey, normalizeExistingLevel} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
-import {heldTurn, startedCombats} from "../helpers/combat.mjs";
+import {fightOf, heldTurn, startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor, needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 import {withOwed} from "../helpers/owed-levels.mjs";
@@ -242,8 +242,8 @@ async function createConditionEffect(actor, plan, level, persistence) {
 async function updateConditionEffect(effect, updates, persistence) {
   if ( !effect || !Object.keys(updates ?? {}).length ) return effect;
   // An effect given again lasts from now: V14 sets a start only as it creates one.
-  const combat = globalThis.game?.combat;
-  if ( updates.duration && !updates.start ) updates = {...updates, start: combat?.started ? startOn({combat, combatant: combat.combatant}, combat.round) : startOn({}, null)};
+  const combat = fightOf(effect.parent);
+  if ( updates.duration && !updates.start ) updates = {...updates, start: combat ? startOn({combat, combatant: combat.combatant}, combat.round) : startOn({}, null)};
   const updated = await persistence.updateDocument({
     document: effect,
     documentRef: effect.uuid ?? effect.id ?? null,
@@ -362,7 +362,7 @@ const NAMED_EXPIRY = /^(source|target)Turn(Start|End)$/;
  * round before: its next turn is this round's, not the next round's. One waiting while an ally took over (heldTurn) has had
  * this round's turn start, but its turn end is still to come.
  */
-function effectStart(plan, actor) {
+export function effectStart(plan, actor) {
   const duration = durationOf(plan);
   const named = NAMED_EXPIRY.exec(String(duration?.expiry ?? ""));
   const thisTurn = !named && (duration?.units === "turns") && (Number(duration.value) === 0);

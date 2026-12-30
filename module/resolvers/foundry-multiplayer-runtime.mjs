@@ -9,6 +9,7 @@ import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
 import {durationSeconds, fightSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
+import {effectStart} from "./condition-effect-commit-resolver.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter, setPassBackAvailable} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -30,7 +31,7 @@ import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapt
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, requiresReason, slotTurnOf, tooFarGone, timedStart, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
 import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
@@ -2173,7 +2174,8 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
  * - its creature still fights, here or in another started combat: the rounds left go on from its own Combatant there;
  * - at most a round is left (Dodging, Shield, "this turn"): it ends, a deletion as V14's own when it runs out;
  * - else the rounds left pass by world time from now (WildPathActiveEffect#_prepareCombatBasedDuration).
- * One timed in seconds or longer, begun in it, keeps its length: the fight's rounds are taken off its start (fightSeconds).
+ * One timed in seconds or longer that it counted (timedStart) keeps what is left: the rounds are taken off its start, and it
+ * goes on from now in the fight that counts it next, if any. With nothing left it ends.
  * V14's registry holds every world and synthetic Actor's running effects. The active GM writes.
  */
 export async function settleRoundEffects(combat, {removed=null, game=globalThis.game,
@@ -2187,8 +2189,22 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
     const actor = effect.actor;
     if ( !actor || !Number.isFinite(duration.value) || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
     const here = start?.combat === combat.id;
-    const timed = !["rounds", "turns"].includes(duration.units);
-    if ( timed && !here ) continue;
+    if ( !["rounds", "turns"].includes(duration.units) ) {
+      const timed = {start, actor, flags: effect.flags};
+      const counted = timedStart(timed, [...new Set([combat, ...fights])], entry => [...entry.combatants, ...((removed && (entry === combat)) ? [removed] : [])]);
+      if ( (counted?.combat !== combat) || (removed && combat.combatants.get(counted.combatant)) ) continue;
+      const time = start.time - fightSeconds(counted);
+      const next = timedStart({...timed, start: {...start, combat: null}}, fights);
+      if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
+      const length = durationSeconds(duration); // 0: months and years, which V14 counts
+      if ( !next && length && (time + length <= game.time.worldTime) ) {
+        registry.delete(effect);
+        holders.get(effect.parent).ended.push(effect.id);
+      }
+      else holders.get(effect.parent).updates.push({_id: effect.id, start: {time, combat: next?.combat.id ?? null, combatant: next?.combatant ?? null,
+        initiative: next?.initiative ?? null, round: next?.combat.round ?? null, turn: next?.combat.turn ?? null}});
+      continue;
+    }
     const own = leaving.find(combatant => isCombatantOf(combatant, actor));
     if ( here ? (removed && combat.combatants.get(start.combatant)) : (!own || game.combats.get(start?.combat)) ) continue;
     const rounds = (duration.units === "turns") ? Math.ceil(duration.value / Math.max(combat.turns.length, 1)) : duration.value;
@@ -2197,14 +2213,12 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       .find(([, other]) => other) ?? [];
     if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
     const {ended, updates} = holders.get(effect.parent);
-    const from = {combat: fight?.id ?? null, combatant: combatant?.id ?? null, initiative: combatant?.initiative ?? null,
-      round: fight?.round ?? null, turn: fight?.turn ?? null};
-    if ( timed ) updates.push({_id: effect.id, start: {time: start.time - fightSeconds(start, combat), ...from}});
-    else if ( !combatant && (left <= 1) ) {
+    if ( !combatant && (left <= 1) ) {
       registry.delete(effect); // As V14's own expiry: no second hook ends it again.
       ended.push(effect.id);
     }
-    else updates.push({_id: effect.id, duration: {value: left, units: "rounds"}, start: {time: game.time.worldTime, ...from}});
+    else updates.push({_id: effect.id, duration: {value: left, units: "rounds"}, start: {time: game.time.worldTime, combat: fight?.id ?? null,
+      combatant: combatant?.id ?? null, initiative: combatant?.initiative ?? null, round: fight?.round ?? null, turn: fight?.turn ?? null}});
   }
   await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
     ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,
@@ -2327,12 +2341,14 @@ export async function markCasterConcentration({options, state}={}, {game=globalT
   if ( !concentration || !tokenId || (typeof actor?.createEmbeddedDocuments !== "function") ) return null;
   const label = state.actionDefinition.label ?? "";
   const name = game?.i18n?.format?.("WILDPATH.AREA.Concentrating", {area: label}) ?? label;
-  const duration = concentration.duration ? {value: concentration.duration.value, units: concentration.duration.units} : null;
+  // As its spell's own effects have it: up at its caster's turn, not as the round begins.
+  const duration = concentration.duration ? {value: concentration.duration.value, units: concentration.duration.units, expiry: "turnStart"} : null;
+  const start = duration ? effectStart({definition: {custom: true}, duration, source: {tokenId, actorId: actor.id, uuid: actor.uuid}}, actor) : null;
   // Extended Spell: Advantage on the Concentration saves it calls for.
   const system = concentration.advantage ? {ruleElements: [{schemaVersion: 1, id: "extended-concentration", type: "RollMode",
     data: {domains: ["concentration"], mode: "advantage"}}]} : {};
   const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [{name, type: "effect", system,
-    ...(duration ? {duration} : {}),
+    ...(duration ? {duration} : {}), ...(start ? {start} : {}),
     flags: {wildpath: {concentrationMarker: true, conditionEffect: {concentration: {sourceRef: `token:${tokenId}`,
       ...(state.input?.concentrationCast ? {cast: state.input.concentrationCast} : {})}}}}}]) ?? [];
   return effect ?? null;

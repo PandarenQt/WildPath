@@ -29,13 +29,19 @@ export function durationSeconds(duration) {
 }
 
 /**
- * The seconds a running fight counts for what began in it (V14's `start`): 6 for each round since, as turns move no world
- * time. 0 where they do (CONFIG.time). `context` is V14's expiry context, whose round may be ahead of the combat's.
+ * The seconds a running fight counts since `start` (timedStart, whose `combat` it is): 6 for each round, as turns move no world
+ * time. 0 where they do (CONFIG.time). `context` is V14's expiry context, whose round may be another than the combat's.
+ * With `byTurn` a round has passed only once the turn it began on comes again (`whose`, that turn's Combatant now, else its
+ * place): for one that no event of a turn ends, which would else go as the round begins.
  */
-export function fightSeconds(start, combat, context=null, time=globalThis.CONFIG?.time) {
-  if ( !combat?.started || !Number.isFinite(start?.round) || time?.roundTime || time?.turnTime ) return 0;
-  const round = ((context?.combat?.id === combat.id) ? context.round : null) ?? combat.round;
-  return Math.max(round - start.round, 0) * SECONDS.round;
+export function fightSeconds(start, context=null, {byTurn=false, whose=null}={}, time=globalThis.CONFIG?.time) {
+  const combat = start?.combat;
+  if ( !combat?.started || !Number.isFinite(start.round) || time?.roundTime || time?.turnTime ) return 0;
+  const told = (context?.combat?.id === combat.id) && Number.isFinite(context.round);
+  const {round, turn} = told ? context : combat;
+  const placed = whose ? (combat.turns ?? []).findIndex(({id}) => id === whose) : -1;
+  const early = byTurn && ((turn ?? 0) < ((placed < 0) ? (start.turn ?? 0) : placed));
+  return Math.max(round - start.round - (early ? 1 : 0), 0) * SECONDS.round;
 }
 
 export const DURATION_TICK_TIMING = Object.freeze({

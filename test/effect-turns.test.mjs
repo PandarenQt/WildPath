@@ -32,7 +32,7 @@ function fight(t) {
     get combatant() { return this.turns[this.turn]; }, get combatants() { return this.turns; }};
   globalThis.game = {combat, combats: [combat], user: {id: "gm", isGM: true}};
   const give = async (id, duration, {ends=id}={}) => {
-    const effect = Object.assign(Object.create(WildPathActiveEffect.prototype), {parent: entries[id].actor, flags: {}, statuses: new Set(["marked"]), duration,
+    const effect = Object.assign(Object.create(WildPathActiveEffect.prototype), {parent: entries[id].actor, flags: {}, statuses: new Set(["marked"]), duration, _source: {duration},
       start: {combat, round: combat.round, turn: combat.turn, combatant: ends}});
     await effect._preCreate({}, {}, {});
     entries[id].actor.effects.push(effect);
@@ -98,7 +98,7 @@ test("a copy that keeps its start keeps the turn noted with it: carried to a sum
   const effect = await give("a", {...NEXT_END});
   combat.turn = 2;
   const data = {start: {combat: "f", round: 1, turn: 0, combatant: "c"}, flags: structuredClone(effect.flags)};
-  const copy = Object.assign(Object.create(WildPathActiveEffect.prototype), {parent: entries.c.actor, statuses: new Set(), duration: {...NEXT_END},
+  const copy = Object.assign(Object.create(WildPathActiveEffect.prototype), {parent: entries.c.actor, statuses: new Set(), duration: {...NEXT_END}, _source: {duration: NEXT_END},
     ...data, start: {...data.start, combat}});
   await copy._preCreate(data, {}, {});
   assert.equal(copy.flags.wildpath.begunTurn, "f:1:a");

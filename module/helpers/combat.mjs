@@ -134,6 +134,31 @@ export function fightOf(actor, game=globalThis.game) {
 }
 
 /**
+ * Where the fight that counts an effect timed in seconds or longer counts it from: V14's `start` with that `combat`, or null
+ * when none of `fights` does. The one it began in, while its giver or its creature is in it (or neither is in any). One begun
+ * before the fight, or in one they have left: the fight of its giver, else its creature's, from that one's joining and on
+ * its turns, so all a spell sustains is counted alike. `members` gives a fight's Combatants.
+ * @param {object} effect
+ * @param {object[]} [fights]
+ * @param {(combat: object) => object[]} [members]
+ */
+export function timedStart({start, actor, flags}, fights=startedCombats(), members=combat => [...(combat.combatants ?? [])]) {
+  if ( !start || !fights.length ) return null;
+  const {concentration, sourceRef} = flags?.wildpath?.conditionEffect ?? {};
+  const giver = String(concentration?.sourceRef ?? sourceRef ?? "").replace(/^uuid:/, "");
+  const tokenId = /^token:(?:[^.]*\.)?([^.]+)$/.exec(giver)?.[1];
+  const gave = combatant => (tokenId && (combatant.tokenId === tokenId)) || (combatant.token?.uuid === giver)
+    || (combatantActorUuid(combatant) === giver);
+  const places = [giver ? gave : null, actor ? combatant => isCombatantOf(combatant, actor) : null].filter(Boolean)
+    .flatMap(matches => fights.flatMap(combat => members(combat).filter(matches).map(combatant => ({combat, combatant}))));
+  const began = fights.find(({id}) => id === (start.combat?.id ?? start.combat));
+  if ( began && (!places.length || places.some(({combat}) => combat === began)) ) return {...start, combat: began};
+  const [place] = places;
+  return place ? {...start, combat: place.combat, combatant: place.combatant.id, initiative: place.combatant.initiative ?? null,
+    round: place.combatant.roundJoined ?? 1, turn: null} : null;
+}
+
+/**
  * The turn of the fight `actor` goes by (fightOf), as a key (turnKeyOf); null outside a started combat.
  */
 export function combatTurnKey(actor, game=globalThis.game) {
