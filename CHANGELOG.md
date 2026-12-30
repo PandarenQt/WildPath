@@ -137,6 +137,7 @@
 - With Persistent Rage, a Rage lasts through being Stunned or otherwise Incapacitated, and ends only when you fall Unconscious.
 - A Nalfeshnee's Horror Nimbus ends when the creature ends its turn out of the demon's line of sight. In the item builder, any effect can end this way.
 - Pale Tincture asks for its save again every 24 hours, until seven have succeeded.
+- Fixed: a creature that fails a lasting area's save as its turn starts or ends no longer makes the repeated save at once. Its first repeat is a turn later.
 - A Sphere of Annihilation is controlled with an Arcana check, and only its controller can send it into a creature.
 - A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.

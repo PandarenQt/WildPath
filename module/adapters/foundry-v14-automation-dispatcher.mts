@@ -754,8 +754,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       tokenId: token?.id ?? null, data, tags, targets});
     const self = {actorRef: actor.uuid, ...tokenSource(token)};
     const states = [];
-    // The effects it had as this damage came: one a Trigger below gives for it repeats no save against that same damage.
-    const hadEffects = (type === "damage.taken") ? new Set([...(actor.effects ?? [])].map(effect => effect.id)) : null;
+    // The effects it had as this damage came: one a Trigger below gives for it repeats no save against that same damage. A turn's are
+    // those before its lasting areas answered it (`data.hadEffects`, WildPathCombat): one an area just gave waits a turn.
+    const hadEffects = Array.isArray(data.hadEffects) ? new Set(data.hadEffects) : (type === "damage.taken") ? new Set([...(actor.effects ?? [])].map(effect => effect.id)) : null;
     // Predicates see its size as it stands (`size`: "while Large or Medium"), its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
     // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
     const contextOf = () => ({...(token ? {size: foundryTokenCreatureSize(token as never) as string} : {}), ...sunlightContext(token as never), ...environmentContext(token as never), conditions: [...((actor as {statuses?: Iterable<string>}).statuses ?? [])],

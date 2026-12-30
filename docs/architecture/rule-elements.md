@@ -776,6 +776,9 @@ Wish spell") ends when a creature is targeted by that spell, whose Action ends t
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).
 
+An effect a lasting area gives as a turn starts or ends (Conjure Elemental's Restrained) repeats no save at that same moment: the
+Combat hands the dispatcher the effects its creature had before its areas answered (`data.hadEffects`, 2026-12-30).
+
 A repeat may also deal damage on a failure (2026-11-12): an effect row's `repeatDamage` (damage components, only beside
 `repeatSave`: a save its damage repeated would repeat on that damage again) is stored as `metadata.repeatSave.damage`
 when the effect is applied, after the Action's configuration, so a component that keeps its Action's id (`damage-1`)

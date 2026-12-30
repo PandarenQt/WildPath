@@ -290,6 +290,17 @@ test("a turn's start and end hand lasting areas Foundry's turn context, since a 
     ["turn.ended", combatantA, {round: 1, turn: 0, skipped: false}]]);
 });
 
+test("a turn's Triggers are told the effects its creature had before its lasting areas answered", async t => {
+  const actor = Object.assign(fakeActor("actor-a"), {effects: [{id: "old"}]});
+  const {combat, combatantA} = managedTurnContext({actorA: actor, turn: 0});
+  restoreGlobals(t, "game");
+  const had = [];
+  globalThis.game = {wildpath: {areas: {onTurn: async () => { actor.effects.push({id: "given"}); }},
+    automation: {dispatch: async (_event, {data}) => { had.push(data.hadEffects); }}}};
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  assert.deepEqual(had, [["old"]]);
+});
+
 test("a lasting area that fails on a turn does not keep the creature's own Triggers from running", async t => {
   const {combat, combatantA} = managedTurnContext({actorA: fakeActor("actor-a"), turn: 0});
   restoreGlobals(t, "game");

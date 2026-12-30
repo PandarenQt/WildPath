@@ -968,7 +968,10 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
   const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(["restrained"]), effects,
     async updateEmbeddedDocuments(type, updates) { for ( const {_id, ...flat} of updates ) effects.get(_id).flags.wildpath.repeatTally = flat["flags.wildpath.repeatTally"]; },
     async deleteEmbeddedDocuments(type, ids, options) { deleted.push(...ids); causes.push(options); effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
-  for ( let turn = 0; turn < 3; turn++ ) await automation.dispatch("turn.ended", {actor});
+  // One a lasting area gave as this very turn event came (`hadEffects` lacks it) waits for the next.
+  await automation.dispatch("turn.ended", {actor, data: {hadEffects: []}});
+  assert.deepEqual(ran, []);
+  for ( let turn = 0; turn < 3; turn++ ) await automation.dispatch("turn.ended", {actor, data: {hadEffects: ["restrained"]}});
   assert.deepEqual([restrained.flags.wildpath.repeatTally, deleted], [{successes: 1, failures: 2}, []], "a failure, a success, a failure: still held");
   await automation.dispatch("turn.ended", {actor});
   assert.deepEqual(ran, ["repeat-save", "repeat-save", "repeat-save", "repeat-save", "repeat-failed"], "the third failure gives its Petrified");
