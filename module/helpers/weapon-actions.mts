@@ -4,7 +4,7 @@
  * name. Each is the weapon's own attack with the row's `action` laid over it, built by the authority from the creature and
  * `common:weapon:<row>:<weapon Action's Item id>`, so a client can name one but never supply its rules.
  */
-import {actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient} from "./combat-statistics.mjs";
+import {actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient, weaponForms} from "./combat-statistics.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {weaponMasteryOf} from "./weapon-mastery.mjs";
@@ -19,7 +19,9 @@ interface Definition extends Data {attack?: Attack | null; tags?: string[]; dama
   save?: Data | null; area?: Data | null}
 interface WeaponItem {id?: string | null; type?: string; name?: string; flags?: {wildpath?: Data}; effects?: unknown;
   system?: {active?: boolean; definition?: Definition | null; ruleElements?: unknown[]}}
-interface Wielder {uuid?: string; type?: string; items?: Iterable<WeaponItem>; system?: {training?: {masteries?: string[]}}}
+interface Pool {id?: string; value?: number}
+interface Wielder {uuid?: string; type?: string; items?: Iterable<WeaponItem>; system?: {training?: {masteries?: string[]}; pools?: Pool[]};
+  _source?: {system?: {pools?: Pool[]}}}
 /** `when`: the weapons it is for, a predicate over their tags (weaponTags). `reach`: feet its melee attack reaches farther. */
 export interface WeaponActionRow {name: string; img: string; when: unknown; reach?: number; action: Definition}
 /** Whose weapons have them: nobody's, the characters', or every creature's. */
@@ -57,8 +59,9 @@ function rowsFor(actor: Wielder, item: WeaponItem, whose: WeaponActionsFor, unre
   const category = definition?.attack?.weapon?.category;
   if ( (whose === "off") || ((whose === "characters") && (actor.type !== "character")) || (item.type !== "action") || (!unready && (item.system?.active === false))
     || !category || (category === "improvised") || (definition!.attack!.statistic !== "weapon") ) return [];
-  const weaponId = String(item.flags?.wildpath?.grantedBy ?? item.id);
-  if ( !(attackProficient as (actor: unknown, attack: unknown, tags: string[]) => boolean)(actor, definition!.attack, [`weapon:${weaponId}`]) ) return [];
+  // Its other forms too, as its attack: a rule on the Longsword (Pact of the Blade) reaches its two-handed attack.
+  const forms = (weaponForms as (item: WeaponItem, items: unknown) => WeaponItem[])(item, actor.items).map(form => `weapon:${form.flags?.wildpath?.grantedBy ?? form.id}`);
+  if ( !(attackProficient as (actor: unknown, attack: unknown, tags: string[]) => boolean)(actor, definition!.attack, forms) ) return [];
   const tags = weaponTags(actor, definition!);
   return Object.entries(rows()).filter(([, {when}]) => (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(when, {tags}).ok).map(([key]) => key);
 }
@@ -72,8 +75,12 @@ export function weaponActionIds(actor: unknown, whose: WeaponActionsFor): string
 /** The uses of a creature's weapon actions, as what grants pools reads them: one each, back after a Short Rest, whichever weapon makes it. */
 export function weaponActionGrants(actor: unknown, whose: WeaponActionsFor, localize=(key: string) => key) {
   if ( whose === "off" ) return [];
-  // Those of a weapon put away too, so putting it away and taking it up again gives no use back.
-  const keys = new Set([...((actor as Wielder).items ?? [])].flatMap(item => rowsFor(actor as Wielder, item, whose, true)));
+  const wielder = actor as Wielder;
+  // Those of a weapon put away too, and one used with a weapon it no longer has, until a rest: neither putting it away nor
+  // handing it over and back gives a use back. The stored count is read: with no grant its maximum, and so its value, is 0.
+  const spent = ((whose === "all") || (wielder.type === "character")) ? (wielder._source?.system?.pools ?? wielder.system?.pools ?? [])
+    .filter(({id, value}) => isWeaponActionPool(id) && !((value ?? 0) > 0)).map(({id}) => String(id).slice(poolOf("").length)) : [];
+  const keys = new Set([...[...(wielder.items ?? [])].flatMap(item => rowsFor(wielder, item, whose, true)), ...spent.filter(key => rows()[key])]);
   return [...keys].map(key => ({schemaVersion: 1, id: poolOf(key), type: "GrantResource",
     data: {resourceId: poolOf(key), label: localize(rows()[key]!.name), maximum: 1, recovery: "shortRest"}}));
 }

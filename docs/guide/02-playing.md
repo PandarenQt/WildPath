@@ -109,7 +109,7 @@ When something moves the mount against its will, or knocks it or you Prone, you 
 
 ## Weapon actions
 
-If the GM turned on **Weapon actions**, small buttons beside each weapon on the action bar make extra kinds of attack with it. You need proficiency with the weapon. Each costs what the weapon's attack costs and works once per Short Rest, whichever weapon you use it with. A used one is dimmed until then. The use is spent on a miss too. Saves are against 8 + the ability modifier of the attack + your Proficiency Bonus.
+If the GM turned on **Weapon actions**, small buttons beside each weapon on the action bar make extra kinds of attack with it. You need proficiency with the weapon. Each costs what the weapon's attack costs and works once per Short Rest, whichever weapon you use it with. Giving the weapon away and taking it back does not return the use. A used one is dimmed until then. The use is spent on a miss too. Saves are against 8 + the ability modifier of the attack + your Proficiency Bonus.
 
 | Weapon action | Weapons | On a hit |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ If the GM turned on **Weapon actions**, small buttons beside each weapon on the 
 | Knock Down | Melee, Bludgeoning | Might or Agility save or Prone. Not while you use the Topple mastery |
 | Jarring Blow | Two-Handed, Bludgeoning | Fortitude save or no Reaction or Bonus Action until your next turn |
 | Find the Gap | Melee, Piercing | The target's AC is 2 lower until your next turn |
-| Rush In | Melee, Piercing, not Light or Finesse | Reaches 15 feet farther, and a hit brings you to the target without provoking Opportunity Attacks. Not while Prone, Grappled or Restrained |
+| Rush In | Melee, Piercing, not Light or Finesse | Reaches 15 feet farther, and a hit brings you to the target without provoking Opportunity Attacks. Not while Prone or while your Speed is 0 |
 | Strike and Slip | Finesse, melee | You provoke no Opportunity Attacks for the rest of the turn |
 | Drag In | Reach | Might save or a Large or smaller target is pulled 10 feet to you |
 | Pinning Shot | Ranged | Might save or Speed 0 until your next turn |

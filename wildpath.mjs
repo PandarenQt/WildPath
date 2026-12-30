@@ -287,7 +287,7 @@ Hooks.once("init", () => {
   // Their uses are stored pools, so a change gives or takes them; a creature so changed redraws its bar and sheet.
   setting("weaponActions", {type: String, default: "off", choices: {off: "WILDPATH.SETTINGS.WeaponActions.Off",
     characters: "WILDPATH.SETTINGS.WeaponActions.Characters", all: "WILDPATH.SETTINGS.WeaponActions.All"},
-  onChange: () => { if ( game.users.activeGM?.isSelf ) for ( const actor of game.actors ) void actor.syncItemRecords({prune: true}); }});
+  onChange: syncWeaponActions});
 
   // Baldur's Gate 3 rule (B3, off by default): surfaces that fire, cold, lightning and water change (helpers/surfaces.mts). Its
   // GM tool comes and goes with it.
@@ -423,6 +423,11 @@ Hooks.once("init", () => {
 /*  Multiplayer Resolution Socket                */
 /* -------------------------------------------- */
 
+/** Stores and drops the uses of every creature's weapon actions, on the active GM's client. */
+function syncWeaponActions() {
+  if ( game.users.activeGM?.isSelf ) for ( const actor of game.actors ) void actor.syncItemRecords({prune: true});
+}
+
 Hooks.once("ready", async () => {
   const contentStamp = game.settings.get("wildpath", "contentStamp");
   const firstStart = isNewWorld(game);
@@ -454,6 +459,8 @@ Hooks.once("ready", async () => {
   registerGuideMenu();
   await announceStale(game, contentStamp, {fromUuid, ChatMessage});
   if ( firstStart ) await welcome();
+  // A module turned on since may have added its own.
+  if ( game.settings.get("wildpath", "weaponActions") !== "off" ) syncWeaponActions();
 });
 
 /* -------------------------------------------- */

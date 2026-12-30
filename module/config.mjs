@@ -57,7 +57,8 @@ const HIT_SAVE = (ability, more={}) => ({ability, onHit: true, ...more});
 const YOUR_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
 const weaponEffect = (slug, name, img, ruleElements, more={}) => ({id: slug, type: "effect", name: `WILDPATH.WEAPONACTION.${name}`, slug, img, duration: YOUR_NEXT_TURN, ruleElements, ...more});
 const weaponRule = (id, type, data) => ({schemaVersion: 1, id, type, data});
-const FREE_TO_MOVE = {requires: {all: ["grappled", "restrained", "prone"].map(missingCondition => ({missingCondition}))},
+// Whatever makes its Speed 0 (Grappled, Restrained, a Pinning Shot) is a cap on its movement.
+const FREE_TO_MOVE = {requires: {all: [{missingCondition: "prone"}, {not: {equals: {path: "actor.system.resourceCaps.movement", value: 0}}}]},
   metadata: {requiresReason: "WILDPATH.ACTIONBAR.Reason.CantRush"}};
 WILDPATH.WEAPON_ACTIONS = {
   // The hit also bleeds.

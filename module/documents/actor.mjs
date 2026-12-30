@@ -45,7 +45,7 @@ import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
 import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
-import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic}
+import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, keptRollModes, resolveActorCheckStatistic, resolveActorSaveStatistic, weaponUsed}
   from "../helpers/combat-statistics.mjs";
 import {ROLL_TYPES, bonusDiceRequest, combineRollModes, countedRollTotal, createD20RollRequest, d20FormulaWith} from "../helpers/rolls.mjs";
 import {owedLevels, owedSettled} from "../helpers/owed-levels.mjs";
@@ -376,7 +376,8 @@ export default class WildPathActor extends Actor {
    * @param {string[]} [options.tags]    Tags of what is being rolled (attack type, Action tags).
    * @returns {WildPathStatistic}
    */
-  getStatistic(domain, {item=null, tags=[], auras=false, context={}}={}) {
+  getStatistic(domain, {item: used=null, tags=[], auras=false, context={}}={}) {
+    const item = weaponUsed(this, used);
     const domains = [domain].flat().filter(Boolean).map(String);
     const modifiers = [];
     // What a rule's predicate and value see: the roll's tags (attack type, the Action's tags), the creature's
@@ -1815,6 +1816,11 @@ export default class WildPathActor extends Actor {
       {messageMode: "gm"});
     }
     await this.updatePools(values, updates);
+    // A weapon action's use kept for a weapon since gone is back, so its pool goes too (weaponActionGrants).
+    if ( weaponActionsSetting(globalThis.game?.settings) !== "off" ) {
+      void this.syncItemRecords({prune: true});
+      await this.recordsSettled();
+    }
     if ( wakes ) await this.toggleCondition("unconscious", {levels: -1});
     // 2024 Portent: a Diviner rolls its foretelling dice anew (loaded here: the adapter reaches the Scene's senses).
     if ( long && this.items?.some?.(item => item.flags?.wildpath?.portentDice) ) {
@@ -2024,7 +2030,8 @@ function ruleContext(actor, more={}) {
 }
 
 /** The acting Item's own rules, as one more owner (or none), for a reading of its own Action. */
-function actingOwners(item, actor) {
+function actingOwners(used, actor) {
+  const item = weaponUsed(actor, used);
   return (item?.system?.ruleElements?.length && !sourceSuppressed(item, actor))
     ? [{ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")}] : [];
 }

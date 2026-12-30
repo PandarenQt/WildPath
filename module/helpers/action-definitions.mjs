@@ -1221,7 +1221,9 @@ function withAttackOpenings(raw, item) {
   const isFree = opening => Boolean(opening.free && fits(opening.free));
   // A Loading weapon fires once per Action, so no free attack follows with the weapon just fired.
   const loading = isLoading(raw, item);
-  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && fits(opening.attack) && answering(opening).length
+  // One attack at a creature near the first (Cleave) is no attack on everyone in an area (a weapon action's sweep).
+  const area = raw.targeting?.type === "area";
+  const opened = openings.filter(opening => (used[`opened:${opening.key}`] !== turn) && !(opening.near && area) && fits(opening.attack) && answering(opening).length
     && !(loading && isFree(opening) && (opening.weapon === "same")));
   const payable = cost => resolvePaymentOptions({cost, resources: economyResourcesFromActorResources(actor.system),
     action: {tags: actionTags(raw)}}).options.length > 0;

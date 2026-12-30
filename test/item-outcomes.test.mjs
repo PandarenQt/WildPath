@@ -127,6 +127,11 @@ test("destroyOne: one fewer, deleted at none; its kin (top-level Actions sharing
   await applyItemOutcomes({options: {actor, action: {id: "attack"}}, state: {results: {itemOutcomes: [{item: "granting",
     outcome: "destroy", source: true, withPool: true}]}}}, {fromUuid: async () => null, game: {users: []}});
   assert.deepEqual(log, [["delete", "strike"], ["deleteMany", ["attack", "strike"]]], "applyItemOutcomes passes the row's withPool");
+  // A weapon action (`weaponItem`) uses up the weapon it is made with.
+  log.length = 0;
+  await applyItemOutcomes({options: {actor, action: {id: "common-weapon:floor:bottle", weaponItem: "bottle"}}, state: {results: {itemOutcomes: [
+    {item: "granting", outcome: "destroy", source: true}]}}}, {fromUuid: async () => null, game: {users: []}});
+  assert.deepEqual(log, [["delete", "bottle"]]);
 });
 
 test("owningItem walks up grantedBy to the first gear; a top-level Action is its own; a class or a cycle is none", () => {

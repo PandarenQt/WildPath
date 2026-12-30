@@ -1701,7 +1701,7 @@
         "TooFew": "{name}: needs {need}, {left} left",
         "NoResource": "No {name} to spend",
         "LoadingShot": "Loading: this weapon fires once with each Action",
-        "CantRush": "Can't rush while Prone, Grappled or Restrained",
+        "CantRush": "Can't rush while Prone or while Speed is 0",
         "SlotThisTurn": "Already used a spell slot this turn",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",

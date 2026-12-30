@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import {WILDPATH} from "../module/config.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext, actionUnavailableReason} from "../module/helpers/action-bar-context.mjs";
-import {attackTags} from "../module/helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackTags} from "../module/helpers/combat-statistics.mjs";
 import {commonAction, commonActionId, commonActionRules} from "../module/helpers/common-actions.mjs";
 import {pushedTargets} from "../module/helpers/forced-movement.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pruneActorPools} from "../module/helpers/migrations.mjs";
 import {weaponAction, weaponActionGrants, weaponActionIds, weaponActionsSetting} from "../module/helpers/weapon-actions.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {foundryActionIntentToStagedOptions, usedDefinitionActions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {WildPathActor, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeStatistic, setGlobal, targetActorSystem, withConditions} from "./fixtures/action-runtime.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {packDocuments, srdItem} from "./fixtures/packed.mjs";
@@ -78,6 +79,67 @@ test("its uses are a pool each, shared by its weapons, back after a Short Rest, 
   const grants = weaponActionGrants(hero([weapon("longsword-phb"), {...second, system: {...second.system, active: false}}]), "characters");
   assert.deepEqual(grants.map(({data}) => [data.resourceId, data.maximum, data.recovery]),
     [["weapon-action.bleed", 1, "shortRest"], ["weapon-action.butt", 1, "shortRest"], ["weapon-action.sweep", 1, "shortRest"]]);
+});
+
+test("a use made with a weapon since handed over or dropped stays spent until a rest, whoever takes it back; an unspent one goes", () => {
+  const actor = hero([]);
+  actor.system.pools = [{id: "weapon-action.bleed", value: 0}, {id: "weapon-action.butt", value: 1}, {id: "weapon-action.unknown", value: 0}];
+  const held = (whose="characters") => weaponActionGrants(actor, whose).map(({data}) => data.resourceId);
+  assert.deepEqual([held(), held("off")], [["weapon-action.bleed"], []]);
+  // With no grant its maximum was 0, and its prepared value with it: the stored one is read.
+  const stored = {...actor, _source: {system: {pools: [{id: "weapon-action.bleed", value: 1}]}}};
+  assert.deepEqual(weaponActionGrants(stored, "characters"), []);
+  assert.deepEqual(weaponActionGrants({...actor, type: "npc"}, "characters"), []);
+});
+
+/** The real Actor with these Items, in a running combat. */
+function armed(t, items, {masteries=[], action=1, used={}}={}) {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}, settings: {get: (_scope, key) => ((key === "rulesVersion") ? "2024" : false)}});
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", type: "character", effects: [], items: listOf(items),
+    allApplicableEffects: () => [], statuses: new Set(), flags: {wildpath: {onceUsed: used}},
+    system: {abilities: {might: {value: 16}, agility: {value: 8}}, training: training(undefined, masteries), details: {level: 1}, pools: [],
+      resources: {action: {value: action, max: 1}, bonus: {value: 1, max: 1}}}});
+  for ( const item of items ) Object.assign(item, {actor, uuid: `Actor.hero.Item.${item.id}`});
+  return actor;
+}
+
+test("every weapon's own rules, a magic one's +3 too, count on its weapon actions", t => {
+  let magic = 0;
+  const numbers = (actor, item) => {
+    const {attack, damage} = actionCombatStatistics(actor, actionDefinitionFromItem(item).definition, {item});
+    return [attack.statistic.totalModifier, damage?.modifierTotal, damage?.extraComponents];
+  };
+  for ( const item of packDocuments("srd-items").filter(entry => entry.system?.definition?.attack?.weapon?.category) ) {
+    const own = {...item, id: "weapon"};
+    const actor = armed(t, [own]);
+    for ( const id of weaponActionIds(actor, "characters") ) {
+      const action = weaponAction(actor, id, {whose: "characters"});
+      // An area's leaves the ability modifier out of the damage.
+      if ( action.system.definition.attack.abilityDamage === false ) continue;
+      assert.deepEqual(numbers(actor, action), numbers(actor, own), `${item.name} ${id}`);
+      if ( item.system.ruleElements?.length ) magic++;
+    }
+  }
+  assert.ok(magic > 20);
+});
+
+test("Cleave's extra attack, at one creature near the first, can bleed but is no sweep", t => {
+  const actor = armed(t, [weapon("greataxe-phb")], {masteries: ["greataxe"], action: 0, used: {"opens:cleave:weapon": "c:1:0 foe"}});
+  const opened = row => actionDefinitionFromItem(weaponAction(actor, `weapon:${row}:weapon`, {whose: "characters"})).definition;
+  assert.deepEqual(opened("bleed").costs.allOf.map(({capability}) => capability), ["weapon-action.bleed"], "its use is still spent");
+  assert.deepEqual([opened("sweep").metadata.openedAttack, opened("sweep").costs.allOf[0].capability], [undefined, "action"]);
+});
+
+test("a rule on one form of a weapon, a pact's proficiency, gives its other form the weapon actions too", () => {
+  const actor = {...hero([weapon("longsword-phb", "one"), weapon("longsword-two", "two")], {trained: training(["simple"])}),
+    getProficiencies: domains => (domains.includes("weapon.one") ? [{level: "full"}] : [])};
+  assert.deepEqual(weaponActionIds(actor, "characters"), ["weapon:bleed:one", "weapon:butt:one", "weapon:bleed:two", "weapon:butt:two"]);
+});
+
+test("a reaction that uses the answered attack again uses the weapon, not its weapon action", () => {
+  const state = {actionDefinition: {uses: [{action: "answered"}]}, source: {tokenId: "hero"}, results: {},
+    sourceEvent: {source: {tokenId: "hero"}, data: {action: {id: "common-weapon:bleed:weapon", uuid: "common:weapon:bleed:weapon"}}}};
+  assert.deepEqual(usedDefinitionActions(state).map(({actionId}) => actionId), ["weapon"]);
 });
 
 test("the Actor grants those pools by the world setting", t => {
@@ -207,6 +269,9 @@ test("a used one is refused until a rest, and a rush while Prone", async t => {
   assert.ok(!again.resolved.ok || !again.planned.ok);
   const down = await used(t, "spear-phb", "rush", {at: [4], conditions: ["prone"]});
   assert.deepEqual([down.resolved.ok, down.resolved.reason], [false, "WILDPATH.ACTIONBAR.Reason.CantRush"]);
+  const {system} = commonAction(hero([weapon("spear-phb")]), "weapon:rush:weapon", {weaponActions: "characters"});
+  const free = caps => evaluatePredicate(system.definition.requires, {conditions: [], actor: {system: {resourceCaps: caps}}}).ok;
+  assert.deepEqual([free({}), free({movement: 0})], [true, false], "with Speed 0, whatever made it so");
 });
 
 test("on the bar they stand beside their weapon, not among the common actions, and their uses are no counters", () => {

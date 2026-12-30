@@ -19,7 +19,7 @@ import {isUnnamed} from "../helpers/entity-refs.mjs";
 import {itemStage, nextStage} from "../helpers/item-stages.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
-import {weaponForms} from "../helpers/combat-statistics.mjs";
+import {weaponForms, weaponUsed} from "../helpers/combat-statistics.mjs";
 import {normalizeTargetRef} from "../helpers/target-contexts.mjs";
 import {creatureToken} from "./foundry-v14-creature-tokens.mjs";
 
@@ -204,7 +204,7 @@ interface CarrierEffect {id?: string; origin?: string | null; flags?: {wildpath?
  */
 function useCarrier(actor: OutcomeActor | null, options: {item?: {id?: string} | null; action?: {id?: string} | null} | null | undefined,
   state: Data | null | undefined): {id?: string} | null {
-  if ( options?.item || options?.action ) return options.item ?? options.action ?? null;
+  if ( options?.item || options?.action ) return options.item ?? (weaponUsed as (actor: unknown, used: unknown) => {id?: string} | null)(actor, options.action) ?? null;
   const id = /^reaction:[^:]*:([^:]+):/.exec(String((state?.metadata as Data | undefined)?.triggerId ?? ""))?.[1];
   if ( !id ) return null;
   const actionId = (state?.actionDefinition as {id?: string} | undefined)?.id;

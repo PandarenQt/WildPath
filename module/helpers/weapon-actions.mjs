@@ -4,7 +4,7 @@
  * name. Each is the weapon's own attack with the row's `action` laid over it, built by the authority from the creature and
  * `common:weapon:<row>:<weapon Action's Item id>`, so a client can name one but never supply its rules.
  */
-import { actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient } from "./combat-statistics.mjs";
+import { actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient, weaponForms } from "./combat-statistics.mjs";
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { weaponMasteryOf } from "./weapon-mastery.mjs";
@@ -42,8 +42,9 @@ function rowsFor(actor, item, whose, unready = false) {
     if ((whose === "off") || ((whose === "characters") && (actor.type !== "character")) || (item.type !== "action") || (!unready && (item.system?.active === false))
         || !category || (category === "improvised") || (definition.attack.statistic !== "weapon"))
         return [];
-    const weaponId = String(item.flags?.wildpath?.grantedBy ?? item.id);
-    if (!attackProficient(actor, definition.attack, [`weapon:${weaponId}`]))
+    // Its other forms too, as its attack: a rule on the Longsword (Pact of the Blade) reaches its two-handed attack.
+    const forms = weaponForms(item, actor.items).map(form => `weapon:${form.flags?.wildpath?.grantedBy ?? form.id}`);
+    if (!attackProficient(actor, definition.attack, forms))
         return [];
     const tags = weaponTags(actor, definition);
     return Object.entries(rows()).filter(([, { when }]) => evaluatePredicate(when, { tags }).ok).map(([key]) => key);
@@ -58,8 +59,12 @@ export function weaponActionIds(actor, whose) {
 export function weaponActionGrants(actor, whose, localize = (key) => key) {
     if (whose === "off")
         return [];
-    // Those of a weapon put away too, so putting it away and taking it up again gives no use back.
-    const keys = new Set([...(actor.items ?? [])].flatMap(item => rowsFor(actor, item, whose, true)));
+    const wielder = actor;
+    // Those of a weapon put away too, and one used with a weapon it no longer has, until a rest: neither putting it away nor
+    // handing it over and back gives a use back. The stored count is read: with no grant its maximum, and so its value, is 0.
+    const spent = ((whose === "all") || (wielder.type === "character")) ? (wielder._source?.system?.pools ?? wielder.system?.pools ?? [])
+        .filter(({ id, value }) => isWeaponActionPool(id) && !((value ?? 0) > 0)).map(({ id }) => String(id).slice(poolOf("").length)) : [];
+    const keys = new Set([...[...(wielder.items ?? [])].flatMap(item => rowsFor(wielder, item, whose, true)), ...spent.filter(key => rows()[key])]);
     return [...keys].map(key => ({ schemaVersion: 1, id: poolOf(key), type: "GrantResource",
         data: { resourceId: poolOf(key), label: localize(rows()[key].name), maximum: 1, recovery: "shortRest" } }));
 }

@@ -1407,12 +1407,12 @@ module adds one by adding an entry. `helpers/weapon-actions.mts`:
 - `weaponActionIds` lists `weapon:<row>:<Item id>` for each attack with a weapon its creature is proficient with (`attackProficient`; a
   creature with no recorded weapon training is, as for its attack bonus). Improvised weapons and Unarmed Strikes have none.
 - `weaponAction` builds one, for the bar and the authority alike (`common:weapon:<row>:<Item id>`): the weapon's definition id, flags and
-  rules stay, so masteries, Dip and magic count (`weaponItem`, which `attackTags` reads), and it costs what the attack costs, so Extra
-  Attack can pay for it. A `save` without a `dc` has 8 + the attack's ability modifier + Proficiency Bonus; an `area` without a `size`,
+  rules stay, so masteries, Dip and magic count (`weaponItem`: `weaponUsed` gives the weapon wherever an Action's Item is asked for), and
+  it costs what the attack costs, so Extra Attack can pay for it. Cleave's extra attack can be one, but not one on an area. A `save` without a `dc` has 8 + the attack's ability modifier + Proficiency Bonus; an `area` without a `size`,
   the weapon's reach.
 - Its use is a pool of its creature, `weapon-action.<row>` (1, `shortRest`), one for all its weapons and their forms. `weaponActionGrants`
-  gives it to `getGrantedResources`; `pruneActorPools` keeps a pool still granted. A change of the setting or of a creature's training
-  gives and takes them (`syncItemRecords`).
+  gives it to `getGrantedResources`; `pruneActorPools` keeps a pool still granted, and a spent one is until a rest, though its weapon is
+  gone. The setting, a creature's training, a rest and a world starting with the setting on give and take them (`syncItemRecords`).
 - The bar shows them as small buttons beside the weapon (`weaponActions` of its entry) and leaves their pools out of its counters. The
   sheet lists the pools.
 
