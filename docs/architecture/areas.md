@@ -1746,9 +1746,10 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
     `foundryPointInRange`), not from the creature, and nothing on the way refuses it; off the Scene, out of range or on
     its source is refused. With `push.on` (2026-12-25) only a creature whose save had that outcome is set down ("on a failed
     save it appears in a space you choose within 10 feet of you": `{distance: 10, choose: "space", thrown: true, on:
-    "failure"}`); the landing, picked before the save, must then be free, as who is there is no target. `seen: true` also needs no sight-blocking
-    wall between the source's centre and the landing's (`WILDPATH.PUSH.NotSeen`). shortcut: walls only, not darkness,
-    invisibility or each field the creature covers; upgrade with `tokenSees`.
+    "failure"}`); the landing, picked before the save, must then be free, as who is there is no target. `seen: true` also needs a landing
+    its source sees (`WILDPATH.PUSH.NotSeen`): no sight-blocking wall between the two centres, and the space seen as a creature there
+    would be (`seesPlace`: darkness, fog, the thrower's senses, Blinded). shortcut: walls from centre to centre, not for each field the
+    creature covers; upgrade with `coverBetween`.
   - A landing with living creatures on the ground of its Level and plane (`occupants`; one in the air above, on another
     Level, dead or on the other plane is not there, Q106 (d) default) puts the thrown creature in the nearest free space
     beside it (`spaceBeside`, Q106 (a) default) that the throw also reaches (within `distance`, seen with `seen`, no wall

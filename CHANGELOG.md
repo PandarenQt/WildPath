@@ -94,6 +94,7 @@
 - An effect that lasts until the end of your next turn no longer ends a turn early when a creature joins the turn order ahead of you, when you are last in the order, or when an ally went first that turn.
 - What began this turn is still known after a creature joins the turn order ahead of you or an ally takes over, so a spell's "on your later turns" Action keeps waiting.
 - A creature that joins a fight after round 1 has a first turn of its own for features that ask for it, and does not count as having acted before that.
+- A creature can no longer be thrown to a space its thrower can't see, such as one in darkness its senses don't reach, or while the thrower is Blinded (a Kraken's Fling).
 
 **For homebrew**
 

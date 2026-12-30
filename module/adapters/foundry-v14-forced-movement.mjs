@@ -9,6 +9,8 @@ import { rollAmount } from "./foundry-digital-roll-provider.mjs";
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
 import { foundryPointInRange } from "./foundry-v14-area-placement.mjs";
 import { keepsFlying } from "./foundry-v14-falling.mjs";
+import { attackSight } from "./foundry-v14-senses.mjs";
+import { tokenDistance } from "./foundry-v14-auras.mjs";
 import { deadCreature, liesOnCreature, mountOf, ownTurnCombat, planeOf, ridersOf } from "./foundry-v14-creature-tokens.mjs";
 import { areaBarsLanding, areaFieldsCenter, areaHeading } from "./foundry-v14-persistent-areas.mjs";
 const key = (offset) => `${offset.i}.${offset.j}`;
@@ -145,12 +147,24 @@ export function forcedStepBlocker(scene, token, { collides = sceneCollision(scen
         || Boolean(from && areaBarsLanding(token, position, "forced", { from, along: except }));
 }
 /**
+ * Whether `viewer`'s creature sees the space `token` would fill at `position`, as it sees a creature there (attackSight):
+ * by the light and fog on it now, `token`'s own light still where it stands, and the viewer's senses. Walls aside.
+ */
+function seesPlace(viewer, token, position) {
+    const { parent, level, width, height } = token;
+    const at = { ...position, width, height };
+    const place = { id: "", parent, level, ...at, _source: at, actor: {}, getCenterPoint: (there = at) => token.getCenterPoint(there),
+        getOccupiedGridSpaceOffsets: (there = at) => token.getOccupiedGridSpaceOffsets?.(there) ?? [] };
+    return attackSight({ attacker: viewer.actor, target: place.actor, attackerToken: viewer, targetToken: place,
+        distance: tokenDistance(viewer, place) }).seesTarget;
+}
+/**
  * Whether `token` may be pushed to the field at `point` by an Action whose `push` its user aims (`choose`), as the
  * client's placement and the authority both judge it: a free field on the Scene within `distance` feet of it (as a
  * teleport's landing), within the Action's range of `sourceToken` too with `inRange`, and with `choose: "line"` one on
  * the straight line through `sourceToken`, toward or away ("5 feet toward or away from you"), and one its walk reaches
- * (no creature or wall on the straight way). With `seen`, one `sourceToken` sees (no sight-blocking wall between their
- * centres). A `thrown` creature flies: `distance` is from `sourceToken`, nothing on the way stops it, and a field with
+ * (no creature or wall on the straight way). With `seen`, one `sourceToken` sees (seesPlace, and no sight-blocking wall
+ * between their centres). A `thrown` creature flies: `distance` is from `sourceToken`, nothing on the way stops it, and a field with
  * creatures on the ground (`occupants`) puts it in the nearest free space beside (Q106 (a) and (d) defaults; refused
  * when none is free, or on its thrower). A lasting area whose `bars` judge forced moves refuses a walk or a throw across
  * its edge (forcedStepBlocker, areaBarsLanding). A refusal is a lang key.
@@ -169,22 +183,22 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         return { ok: false, key: "WILDPATH.PUSH.NoTarget" };
     const scene = token.parent;
     const collides = sceneCollision(scene, { token });
-    const sees = sceneCollision(scene, { token: sourceToken });
+    const blocksSight = sceneCollision(scene, { token: sourceToken });
     // A throw reaches from its thrower's space (footprint distance, as an Action's range), not from its centre.
     const throwReach = { range: { normal: { value: Number(push.distance) || 0 } } };
-    // shortcut: sight is walls only, from centre to centre (not darkness, invisibility or each field it covers); upgrade with tokenSees.
-    const refusal = (at) => ((push.thrown && !foundryPointInRange({ definition: throwReach, sourceToken: sourceToken, point: at }))
+    const floor = (other) => Number(scene.levels?.get(String(other.level))?.elevation?.bottom) || 0;
+    // shortcut: walls are judged from centre to centre, not for each field it covers; upgrade with coverBetween.
+    const refusal = (position, at = token.getCenterPoint(position)) => ((push.thrown && !foundryPointInRange({ definition: throwReach, sourceToken: sourceToken, point: at }))
         ? "WILDPATH.PUSH.OutOfRange"
-        : (push.seen && sees(centreOf(sourceToken), at, { type: "sight" })) ? "WILDPATH.PUSH.NotSeen" : null);
+        : (push.seen && (blocksSight(centreOf(sourceToken), at, { type: "sight" }) || !seesPlace(sourceToken, token, { ...position, elevation: floor(token) }))) ? "WILDPATH.PUSH.NotSeen" : null);
     const at = token.getCenterPoint(landing.position);
     if (push.inRange && !foundryPointInRange({ definition, sourceToken: sourceToken, point }))
         return { ok: false, key: "WILDPATH.PUSH.OutOfReach" };
-    const refused = refusal(at);
+    const refused = refusal(landing.position);
     if (refused)
         return { ok: false, key: refused };
     if (push.thrown) {
         const spaces = new Set((token.getOccupiedGridSpaceOffsets?.(landing.position) ?? []).map(key));
-        const floor = (other) => Number(scene.levels?.get(String(other.level))?.elevation?.bottom) || 0;
         // A lasting area whose bars judge forced moves keeps it from landing across its edge, on its floor (areaBarsLanding).
         const barred = (position) => Boolean(areaBarsLanding(token, { ...position, elevation: floor(token) }, "forced"));
         if (barred(landing.position))
@@ -203,7 +217,7 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         if (push.on)
             return { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
         // The space beside is one the throw reaches too: within its distance, seen with `seen`, and no wall from the landing.
-        const beside = spaceBeside(token, token, position => !refusal(token.getCenterPoint(position)) && !barred(position)
+        const beside = spaceBeside(token, token, position => !refusal(position) && !barred(position)
             && !collides(at, token.getCenterPoint(position), { type: "move" }), landing.position);
         return beside ? { ok: true, position: beside, occupants } : { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
     }
