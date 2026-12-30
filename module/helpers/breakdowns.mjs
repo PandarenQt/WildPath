@@ -8,31 +8,39 @@ const dice = modifierDice;
 export const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
 const abilityName = (ability) => WILDPATH.ABILITIES?.[ability]?.label ?? ability;
 /** The Modifiers that count, dice as dice (Bless's +1d4). One that adds nothing is left out. */
-const modifierParts = (trace) => (trace?.applied ?? []).flatMap(entry => {
+const modifierParts = (trace, nameOf = contributionName) => (trace?.applied ?? []).flatMap(entry => {
     const rolled = dice(entry.valueExpression);
     if (!rolled && !entry.value)
         return [];
-    return [{ name: contributionName(entry), value: rolled ? `${rolled.sign < 0 ? "-" : "+"}${rolled.number}d${rolled.faces}` : signed(entry.value) }];
+    return [{ name: nameOf(entry), value: rolled ? `${rolled.sign < 0 ? "-" : "+"}${rolled.number}d${rolled.faces}` : signed(entry.value) }];
 });
-function testBreakdown(statistic, ability) {
+function testBreakdown(statistic, ability, nameOf = contributionName) {
     if (!statistic)
         return { total: 0, parts: [] };
     return { total: statistic.totalModifier, parts: [
             ...((ability && (statistic.abilityModifier != null)) ? [{ name: abilityName(ability), value: signed(statistic.abilityModifier) }] : []),
             ...(statistic.proficiency ? [{ name: "WILDPATH.SHEET.SkillProficiency.Label", value: signed(statistic.proficiency) }] : []),
-            ...modifierParts(statistic.trace)
+            ...modifierParts(statistic.trace, nameOf)
         ] };
 }
 /** What the parts leave out of a recorded `total`, as one more part, so they always add up; dice are rolled, not added. */
-function withRest(parts, total) {
+export function withRest(parts, total) {
     const rest = (total ?? NaN) - parts.reduce((sum, part) => sum + (Number(part.value) || 0), 0);
     return rest ? [...parts, { name: "WILDPATH.REASONS.Other", value: signed(rest) }] : parts;
 }
+/** The parts of a check's or a save's bonus, from the statistic it is rolled with; `cover` is what a Dexterity save adds. */
+export function statisticParts(statistic, ability, nameOf, cover = 0) {
+    return [...testBreakdown(statistic ?? null, ability, nameOf).parts, ...coverParts(cover)];
+}
+const coverParts = (bonus) => {
+    const cover = Object.entries(COVER_BONUS).find(([, value]) => value === bonus)?.[0];
+    return bonus ? [{ name: cover ? `WILDPATH.COVER.${cover}` : "WILDPATH.REASONS.Other", value: signed(bonus) }] : [];
+};
 /** An attack roll's bonus, from the statistic its roll request recorded (`resolveActorAttackStatistic`). */
-export function recordedAttackParts(statistic, total = null) {
+export function recordedAttackParts(statistic, total = null, nameOf) {
     if (typeof statistic?.totalModifier !== "number")
         return [];
-    const { parts } = testBreakdown({ ...statistic, trace: statistic.source?.statistic ?? null }, statistic.ability ?? null);
+    const { parts } = testBreakdown({ ...statistic, trace: statistic.source?.statistic ?? null }, statistic.ability ?? null, nameOf);
     return withRest([...parts], total ?? statistic.totalModifier);
 }
 /** The Armor Class an attack was judged against, as its record holds it: its base, its bonuses and the target's cover; none for a base alone. */
@@ -40,9 +48,7 @@ export function recordedDefenseParts(defense, coverBonus = 0) {
     const { base, statistic } = defense?.source ?? {};
     if (base == null)
         return [];
-    const cover = Object.entries(COVER_BONUS).find(([, value]) => value === coverBonus)?.[0];
-    const parts = withRest([{ name: "WILDPATH.REASONS.Base", value: `${base}` }, ...modifierParts(statistic),
-        ...(coverBonus ? [{ name: cover ? `WILDPATH.COVER.${cover}` : "WILDPATH.REASONS.Other", value: signed(coverBonus) }] : [])], defense?.value);
+    const parts = withRest([{ name: "WILDPATH.REASONS.Base", value: `${base}` }, ...modifierParts(statistic), ...coverParts(coverBonus)], defense?.value);
     return (parts.length > 1) ? parts : [];
 }
 /** A check's bonus: an ability's, or a skill's with its own ability. */

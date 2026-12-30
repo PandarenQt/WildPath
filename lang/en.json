@@ -212,6 +212,18 @@
         "Subtracted": "{name} (subtracted; new total {total})",
         "Decided": "{name} changes the result"
       },
+      "Breakdown": {
+        "Label": "Breakdown",
+        "Die": "d20",
+        "Dropped": "(dropped {rolled})",
+        "CountsAs": "{rolled}, counts as {counted}",
+        "ToHit": "To hit",
+        "Total": "Total",
+        "Floor": "Counts as at least",
+        "AdvantageFrom": "Advantage: {name}",
+        "DisadvantageFrom": "Disadvantage: {name}",
+        "CancelledBy": "Cancelled by {name}"
+      },
       "Outcome": {
         "Hit": "Hit",
         "Critical": "Critical hit",
@@ -1441,6 +1453,7 @@
       "UntrainedArmor": "Untrained armor",
       "Carrying": "Heavy load",
       "Unseen": "Something unseen",
+      "OtherCreature": "Another creature",
       "Other": "Other rules",
       "Typed": "Typed in",
       "Base": "Base"

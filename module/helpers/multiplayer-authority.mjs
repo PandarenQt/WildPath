@@ -12,6 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
+import {rollDetails} from "./roll-details.mjs";
 import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
@@ -499,7 +500,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         rollerKind: request?.authority?.kind ?? null,
         label: label ?? withDealtType(several ? withSaver(rollLabel(request), request) : rollLabel(request), requestId, current.results?.damageResolution),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
-        rollResult: entry.rollResult ?? null
+        rollResult: entry.rollResult ?? null,
+        ...detailsOf(rollDetails(request, entry.rollResult))
       }];
     }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
@@ -584,6 +586,9 @@ function withDealtType(label, requestId, damageResolution) {
   return ((types.size === 1) && type) ? {...label, damageType: type} : label;
 }
 
+/** A roll's `details` (roll-details.mts), when it has any. */
+const detailsOf = details => (details ? {details} : {});
+
 /** The outcome of an Action's saves, each marked `check` where its targets made an ability check instead (`save.check`). */
 function checkedInstead(state) {
   const saves = state.results?.saveResolution ?? null;
@@ -641,7 +646,8 @@ export function projectResolutionResultForCard(result, {messageMode=null, initia
     : readers.every(id => gmUserIds.includes(id)) ? DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE : DISCLOSURE_CLASSIFICATIONS.PARTICIPANT_PRIVATE;
   const shown = {[DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE]: () => true,
     [DISCLOSURE_CLASSIFICATIONS.PARTICIPANT_PRIVATE]: participantMaySeeRoll}[disclosure];
-  return {...projectPublicResolutionResult(clonePlainData(result ?? {}, "resolutionResult") ?? {}, shown), disclosure};
+  return {...projectPublicResolutionResult(clonePlainData(result ?? {}, "resolutionResult") ?? {}, shown,
+    {whole: disclosure === DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE}), disclosure};
 }
 
 /**
@@ -661,7 +667,8 @@ function projectMovementOutcome(movement) {
   };
 }
 
-function projectPublicResolutionResult(data, shown=entry => entry?.visibility === "public") {
+/** `whole`: a card only GMs read, which tells where every roll came from; another's tells it of a player's creature alone. */
+function projectPublicResolutionResult(data, shown=entry => entry?.visibility === "public", {whole=false}={}) {
   return clonePlainData({
     resolutionId: data.resolutionId ?? null,
     status: data.status ?? null,
@@ -723,7 +730,8 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
         formula: entry.formula ?? null,
         label: projectRollLabel(entry.label),
         // A floored total is shown as entered: the dice would show the lower roll.
-        foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null
+        foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null,
+        ...detailsOf((whole || entry.details?.open) ? entry.details : null)
       }))
   }, "resolutionResult.broadcast");
 }

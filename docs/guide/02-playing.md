@@ -113,7 +113,7 @@ A reaction is offered only when you can pay for it. Its prompt has one button fo
 
 ## After an Action
 
-Each Action posts one chat card: one row per target with its outcome (Hit, Critical hit, Miss, Saved, Failed save, Immune), and the rolls. Damage and misses also float over the Tokens. Reactions post cards of their own. If an Action can't be done, only you see why.
+Each Action posts one chat card: one row per target with its outcome (Hit, Critical hit, Miss, Saved, Failed save, Immune), and the rolls. Damage and misses also float over the Tokens. Reactions post cards of their own. Below a d20 roll of a player's character, Breakdown opens where the number came from: the die, each bonus and what gave Advantage or Disadvantage. Only the GM sees it for monsters, on cards only the GM reads. If an Action can't be done, only you see why.
 
 **Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". Below it is what gives the Advantage or Disadvantage: "Advantage: Prone". Something you can't see is never named. The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
 

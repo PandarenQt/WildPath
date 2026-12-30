@@ -15,7 +15,7 @@ import { zeroHpAgainst } from "./foundry-v14-zero-hp.mjs";
 import { combineRollModes } from "../helpers/rolls.mjs";
 import { hostileTurns, tokensHostile } from "./foundry-v14-hostility.mjs";
 import { actingOrigins, actingSight, standingFrom } from "./foundry-v14-acting-origin.mjs";
-import { addConcentrationHolders, attackFacts, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { addConcentrationHolders, attackFacts, attackRecord, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "secret" };
 /**
@@ -182,7 +182,9 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
         attack: (statistics.attack || rollMode) ? {
             ...attackStatistics,
             ...(attackedBonus ? { bonusByTarget: { [target.id]: attackedBonus } } : {}),
-            ...(rollMode ? { rollMode, rollModeSources } : {}), ...ownRoll.attack, ...(forced ? { outcomesByTarget: { [target.id]: forced } } : {})
+            ...(rollMode ? { rollMode, rollModeSources } : {}),
+            breakdown: attackRecord({ actor: reactor.actor, token: reactor, measured, target: actor, sources: rollModeSources,
+                item: reactionItem, definition, statistic: attackStatistics.statistic }), ...ownRoll.attack, ...(forced ? { outcomesByTarget: { [target.id]: forced } } : {})
         } : null,
         save,
         ...(ownRoll.check ? { check: ownRoll.check } : {}),

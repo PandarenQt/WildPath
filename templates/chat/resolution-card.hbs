@@ -15,6 +15,7 @@
       <h4 class="dice-total">{{total}}</h4>
     </div>
   </div>
+  {{{detailsHtml}}}
   {{/each}}
   {{#if check}}<p class="card-check"><span class="outcome {{check.tone}}">{{localize check.label}}</span></p>{{/if}}
   {{#if untargeted}}<p class="card-check"><span class="outcome">{{localize untargeted.label dc=untargeted.dc}}</span></p>{{/if}}

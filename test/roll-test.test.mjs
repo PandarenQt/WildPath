@@ -75,6 +75,19 @@ test("a sheet roll with physical dice gives the typed natural d20 in a RollResul
   assert.deepEqual([posted[0].formula, posted[0].total], ["1d20 + 3", 23], "its card shows the dice as rolled");
 });
 
+test("a player's creature's sheet roll has its details on its card; another's only on one the GMs alone read", async () => {
+  const roll = async (owned, messageMode) => {
+    const {posted} = sheetGame({policy: "digital"});
+    game.settings = {get: (_scope, key) => (key === "messageMode" ? messageMode : undefined)};
+    await hero({hasPlayerOwner: owned}).rollTest({save: "fortitude"});
+    return posted[0].flags.wildpath.rollDetails ?? null;
+  };
+  const own = await roll(true, "public");
+  assert.deepEqual([own.d20.natural, own.parts, own.total], [20, [{name: WILDPATH.ABILITIES.fortitude.label, value: "+3"}], 23]);
+  assert.equal(await roll(false, "public"), null);
+  assert.equal((await roll(false, "gm")).total, 23);
+});
+
 test("a sheet roll given a Token speaks as it, not a linked Token on the viewed Scene", async () => {
   const {posted} = sheetGame({policy: "digital"});
   globalThis.ChatMessage = {getSpeaker: ({token}) => ({token: token?.id ?? null})};

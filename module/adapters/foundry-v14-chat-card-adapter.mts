@@ -8,6 +8,7 @@ import {
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {hiddenSpeaker, isUnnamed} from "../helpers/entity-refs.mjs";
+import {rollDetailsHtml, type RollDetails} from "../helpers/roll-details.mjs";
 
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
 
@@ -46,6 +47,11 @@ export function rollFlavor(label: RollLabel | null | undefined, i18n: GameLike["
   if ( !label.damageType ) return i18n.localize(label.key);
   return i18n.format("WILDPATH.CHAT.Roll.TypedDamage", {type: damageTypeLabel(label.damageType, i18n)});
 }
+
+/** The words of a card's HTML, its text escaped as Foundry's templates escape it. */
+export const rollWords = (i18n: GameLike["i18n"]) => ({localize: (key: string) => i18n?.localize(key) ?? key,
+  format: (key: string, data: Record<string, string>) => i18n?.format(key, data) ?? key,
+  escape: (globalThis as unknown as {foundry: {utils: {escapeHTML(text: string): string}}}).foundry.utils.escapeHTML});
 
 /** What the action coordinator passes to its `publishResult` port. */
 export interface PublishedResolution {
@@ -98,12 +104,14 @@ export function createFoundryV14ChatCardAdapter({
         : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune))))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
+    const detailsHtml = (details: RollDetails | null | undefined) => (details ? rollDetailsHtml(details, rollWords(foundry.game?.i18n)) : "");
     const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n)}))))
-      .join("");
+      .map((html, index) => `${html}${detailsHtml(view.rollDetails?.[index])}`).join("");
     const actionImg = typeof (action as {img?: unknown}).img === "string" ? (action as {img: string}).img : null;
     // A roll entered by hand says what it is as a Foundry roll does ("Concentration save"). A number an offer added to a
     // test (named, no dice: Guided Strike) reads as the bonus it is ("+10").
     const enteredRolls = view.enteredRolls.map(entry => ({...entry, flavor: rollFlavor(entry.label, foundry.game?.i18n),
+      ...(entry.details ? {detailsHtml: detailsHtml(entry.details)} : {}),
       ...((entry.label?.name && !entry.formula) ? {total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}`} : {})}));
     const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, {...view, enteredRolls, actionImg, rollHtml,
       // A costly Material component, so its table can take it: nothing is charged.

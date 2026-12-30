@@ -52,6 +52,7 @@ import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
+import {knownTo, rollRecord} from "../adapters/foundry-v14-roll-breakdown.mjs";
 import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {actingOrigins, actingSight, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
@@ -117,7 +118,7 @@ import {
 import {ENDS_CAST_PREFIX, ENDS_CONCENTRATION_CHOICE, actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {passiveScore, signed} from "../helpers/breakdowns.mjs";
+import {passiveScore, recordedAttackParts, signed, statisticParts} from "../helpers/breakdowns.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
@@ -1014,7 +1015,7 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
 function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null, pick=null}={}, sourceToken=null, situations=null, actionTags=[]) {
-  if ( pick === PLAIN_D20 ) return {modifier: 0, ...checkRollModes([])};
+  if ( pick === PLAIN_D20 ) return {modifier: 0, breakdown: rollRecord({roller: actor, parts: () => []}), ...checkRollModes([])};
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
   const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
@@ -1028,11 +1029,14 @@ function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=n
   // Forced by its rules (`automatic-success` wins, as on a save).
   const forced = (actor.getRollOutcomes?.(domains, {context}) ?? []).map(entry => entry.outcome);
   const outcome = ["automatic-success", "automatic-failure"].find(entry => forced.includes(entry));
-  return {...(asked.length ? {situations: asked} : {}), ...(outcome ? {outcome} : {}),
+  const sources = actor.getRollModes?.(domains, {context}) ?? [];
+  const breakdown = rollRecord({roller: actor, token: sourceToken, sources,
+    parts: nameOf => statisticParts(bonus, ability ?? WILDPATH.SKILLS[skill]?.ability ?? null, nameOf)});
+  return {breakdown, ...(asked.length ? {situations: asked} : {}), ...(outcome ? {outcome} : {}),
     ...(bonus ? {modifier: bonus.totalModifier} : {}), ...(bonus?.dice?.length ? {dice: bonus.dice} : {}),
     ...(bonus?.naturalMinimum ? {naturalMinimum: bonus.naturalMinimum} : {}),
     ...(bonus?.totalMinimum ? {totalMinimum: bonus.totalMinimum} : {}),
-    ...checkRollModes(actor.getRollModes?.(domains, {context}) ?? [])};
+    ...checkRollModes(sources)};
 }
 
 /**
@@ -1259,7 +1263,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         prepareTargetSave(save, key, {...saver, situations});
         return {modifier: save.modifiersByTarget[key], dice: save.diceByTarget?.[key], rollModeSources: save.rollModeSourcesByTarget?.[key],
           naturalMinimum: save.naturalMinimumByTarget?.[key], totalMinimum: save.totalMinimumByTarget?.[key],
-          outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key]};
+          outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key],
+          breakdown: save.breakdownByTarget[key]};
       };
     }
     return {covered, saving};
@@ -1591,6 +1596,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index]),
       context: seenOf(entry)})) : null})
     : combatStatistics;
+  // Where its d20's number comes from, for its card and its prompt, each ray's reasons by its target.
+  const recordOf = (target, sources) => attackRecord({actor, token: sourceToken, measured, target, sources, item: action, definition, statistic: statistics.attack?.statistic});
+  const attackBreakdown = definition?.attack ? {...recordOf(targetEntries[0]?.actor, attackRollModeSourceList),
+    ...(rays ? {reasonsByTarget: Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
+      recordOf(entry.actor, foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf})).reasons]))} : {})} : null;
   if ( untargeted && statistics.damage?.extraComponents ) {
     statistics.damage = {...statistics.damage, extraComponents: statistics.damage.extraComponents.filter(onEveryHit)};
   }
@@ -1733,6 +1743,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...((statistics.attack || attackRollMode) ? {attack: {...(statistics.attack ?? {}),
         ...(attackRollMode ? {rollMode: attackRollMode, rollModeSources: attackRollModeSourceList} : {}),
         ...(attackRollModeSourcesByTarget ? {rollModeSourcesByTarget: attackRollModeSourcesByTarget} : {}),
+        ...(attackBreakdown ? {breakdown: attackBreakdown} : {}),
         ...ownRoll.attack,
         ...(attackOutcomes ? {outcomesByTarget: attackOutcomes} : {}),
         ...attackBonuses}} : {}),
@@ -3484,6 +3495,15 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 
+/** Where an attack roll's number comes from (rollRecord), a declared one's or a reaction's, on `target` with its `sources`. */
+export function attackRecord({actor, token, measured=token, target=null, sources=[], item=null, definition, statistic}) {
+  // Its close combat counts a foe its player doesn't know of; when only such a one is near, the record doesn't say what is.
+  const unseenFoe = Boolean(token && normalizeArray(sources).some(source => source?.id === "close-combat")
+    && !closeCombatContext(measured, {item, definition, counts: foe => knownTo(token, foe)}).enemyNear);
+  return rollRecord({roller: actor, token, sources: normalizeArray(sources), others: [target], unseenFoe,
+    parts: nameOf => recordedAttackParts(statistic, null, nameOf)});
+}
+
 /**
  * `{once: <endsWhen>}` when a roll-mode source comes from an effect an attack ends (endEffectsWhenAttacked): the attacker's
  * own that ends when it attacks (Sap: `attacks`; an Invisible condition's, from Invisibility or Hide, but not Greater
@@ -4201,13 +4221,15 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
   const checks = Boolean(definition.save.check);
   if ( checks || ((definition.save.abilities?.length ?? 0) > 1) ) (save.abilityByTarget ??= {})[key] = ability;
-  const {sources, statistic: bonus, forced, situations: asked=[]} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
+  const {sources, statistic: bonus, forced, breakdown, situations: asked=[]} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
   const modes = sources.map(entry => entry?.mode ?? entry);
   (save.rollModesByTarget ??= {})[key] = combineRollModes(modes);
   // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
   if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
   // Its own save bonus (Modifiers on save.<ability> and save).
   const covered = (!checks && (ability === "agility")) ? COVER_BONUS[cover] : 0;
+  (save.breakdownByTarget ??= {})[key] = breakdown ?? rollRecord({roller: targetActor, token: saverToken?.document ?? saverToken, sources, others: [actor],
+    fallback: definition.name ?? null, parts: nameOf => statisticParts(bonus, ability, nameOf, covered)});
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
   if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
@@ -4325,8 +4347,8 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 function saveNumbers({definition, ability, targetActor, actor, token, sourceToken, situations=null, game, cover}) {
   const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
   if ( definition.save?.check ) {
-    const {rollModeSources: sources, outcome, situations: asked, ...statistic} = actionCheckInput(targetActor, checkPick(ability), token, situations, context.context.tags);
-    return {sources, forced: outcome ? [outcome] : [], statistic: {...statistic, totalModifier: statistic.modifier ?? 0}, modifier: statistic.modifier ?? 0,
+    const {rollModeSources: sources, outcome, situations: asked, breakdown, ...statistic} = actionCheckInput(targetActor, checkPick(ability), token, situations, context.context.tags);
+    return {sources, forced: outcome ? [outcome] : [], statistic: {...statistic, totalModifier: statistic.modifier ?? 0}, modifier: statistic.modifier ?? 0, breakdown,
       situations: asked};
   }
   const shared = {targetActor, actor, definition, ability, context};
@@ -5693,10 +5715,12 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
     const statistic = resolveActorSaveStatistic(actor, "fortitude", ["concentration"]);
     // Its d20's floor too (Starry Form's Dragon on `concentration`, Trance of Order on `save`).
+    const modes = actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [];
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
       saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
       ...(statistic?.naturalMinimum ? {naturalMinimum: statistic.naturalMinimum} : {}),
-      rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? []),
+      rollMode: combineRollModes(modes),
+      breakdown: rollRecord({roller: actor, token, sources: modes, parts: nameOf => statisticParts(statistic, "fortitude", nameOf)}),
       ...((kept.length > 1) ? {casts: checked.map(({cast, entries}) => ({cast, name: entries.length ? castName(entries, game) : null}))} : {})};
     // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
     const offer = offers?.(actor, token);

@@ -22,6 +22,9 @@ import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {shownContributionName} from "../helpers/contribution-names.mjs";
+import {rollRecord} from "../adapters/foundry-v14-roll-breakdown.mjs";
+import {signed, statisticParts} from "../helpers/breakdowns.mjs";
+import {rollDetails} from "../helpers/roll-details.mjs";
 import {checkText} from "../helpers/recipes.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
@@ -1575,13 +1578,19 @@ export default class WildPathActor extends Actor {
       && (effect.system?.ruleElements ?? []).some(rule => (rule.data?.domains ?? []).some(domain => checked.has(domain)));
     // Its card records them, so they are not offered on it again (test-offer-card).
     const folded = [];
+    const helped = [];
     if ( !save ) for ( const effect of this.effects ?? [] ) {
       const dice = usedUp(effect) ? effectAddedDice(effect, this, {test: "check"}) : null;
       if ( !dice ) continue;
       bonus.push({number: dice.number, faces: dice.faces});
+      helped.push({name: effect.name, value: `+${dice.number}d${dice.faces}`});
       folded.push(effect.id);
     }
-    const modifier = (statistic?.totalModifier ?? 0) + (Math.trunc(Number(extra)) || 0);
+    const added = Math.trunc(Number(extra)) || 0;
+    const modifier = (statistic?.totalModifier ?? 0) + added;
+    // Where its number comes from, for its card and its prompt.
+    const breakdown = rollRecord({roller: this, token: stands, sources: modes, others: studied.map(uuid => fromUuidSync(uuid)),
+      parts: nameOf => [...statisticParts(statistic, used, nameOf), ...helped, ...(added ? [{name: rerolledWith ?? "WILDPATH.REASONS.Other", value: signed(added)}] : [])]});
     const formula = d20FormulaWith(["1d20", ...bonus.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "),
       {rollMode, modifier, naturalMinimum: statistic?.naturalMinimum ?? null});
     const resolutionId = `roll-test:${foundry.utils.randomID()}`;
@@ -1593,11 +1602,14 @@ export default class WildPathActor extends Actor {
         ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Math.trunc(statistic.naturalMinimum)} : {}),
         // Its total counts as at least its floor (Indomitable Might: the Might score).
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Math.trunc(statistic.totalMinimum)} : {})},
-      metadata: {rollKind: save ? "save" : "check", ability: used, skill, saveKey: save}});
+      metadata: {rollKind: save ? "save" : "check", ability: used, skill, saveKey: save, breakdown}});
     const shown = await requestShownRoll(request, {title: label});
     if ( !shown ) return null;
     const {result, roll} = shown;
     const total = countedRollTotal(result);
+    const known = rollDetails(request, result);
+    // On a card others read, only a player's creature's; the GM's for another when the GMs alone get it.
+    const details = (known?.open || ["gm", "blind", "self"].includes(game.settings?.get?.("core", "messageMode"))) ? known : null;
     const note = [rerolledWith ? game.i18n.format("WILDPATH.TESTOFFER.RerolledWith", {name: rerolledWith})
       : rerolled ? game.i18n.localize("WILDPATH.INSPIRATION.Rerolled") : null,
       (total > result.total) ? game.i18n.format("WILDPATH.ROLL.AtLeast", {total}) : null].filter(Boolean).map(text => `, ${text}`).join("");
@@ -1605,11 +1617,11 @@ export default class WildPathActor extends Actor {
     const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
       flavor: foundry.utils.escapeHTML(`${label} (${formula}${note})`),
       // Its floor (Indomitable Might), for a later Portent on this card.
-      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
+      flags: (judged && !details) ? {} : {wildpath: {...(details ? {rollDetails: details} : {}), ...(judged ? {} : {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
         ...(search ? {search, rollModes: modes.map(entry => entry?.mode ?? entry),
-          ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});
+          ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}})}}});
     // A check uses up the help it had (Assist's Advantage).
     if ( !save ) await game.wildpath?.endEffectsWhenChecked?.(this, {ability: used, skill});
     return {...result, messageId: message?.id ?? null, ...(said.length ? {situations: said} : {})};

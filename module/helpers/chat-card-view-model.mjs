@@ -79,8 +79,10 @@ export function createResolutionCardViewModel(result, { conditionNames = {} } = 
         }),
         rolls: (result.rolls ?? []).flatMap(roll => (roll.foundryRoll ? [roll.foundryRoll] : [])),
         rollLabels: (result.rolls ?? []).flatMap(roll => (roll.foundryRoll ? [roll.label ?? null] : [])),
+        ...((result.rolls ?? []).some(roll => roll.foundryRoll && roll.details) ? { rollDetails: (result.rolls ?? [])
+                .flatMap(roll => (roll.foundryRoll ? [roll.details ?? null] : [])) } : {}),
         enteredRolls: (result.rolls ?? []).flatMap(roll => (!roll.foundryRoll && Number.isFinite(roll.total)
-            ? [{ formula: textOrNull(roll.formula), total: roll.total, label: roll.label ?? null }] : []))
+            ? [{ formula: textOrNull(roll.formula), total: roll.total, label: roll.label ?? null, ...(roll.details ? { details: roll.details } : {}) }] : []))
     };
 }
 /**

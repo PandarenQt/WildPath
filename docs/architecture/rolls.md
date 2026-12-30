@@ -315,6 +315,21 @@ Live (two browsers, 14.369):
   roll was `2d20kl` (11 kept, 12 discarded). The strike was imported from the WildPath Actions
   compendium.
 
+## What a card tells of a roll
+
+A d20 request carries where its number comes from, `metadata.breakdown` (`RollRecord`, `helpers/roll-details.mts`): the
+parts of its bonus, worked out by the sheet's own functions (`helpers/breakdowns.mts`), and what gives it Advantage or
+Disadvantage. The client that resolves the roll writes it once (`rollRecord`,
+`adapters/foundry-v14-roll-breakdown.mts`), with names the roller's own player may know: an unidentified Item by what it is
+called to them, an aura of a creature they don't see and an unseen enemy near a ranged attack as "Something unseen", another
+side's own feature as "Another creature". `open` marks a roll of a player's creature.
+
+`rollDetails` reads the record with the request and the result, so the rows always add up to the rolled total (what no part
+names is "Other rules"). `rollDetailsHtml` draws them as one closed `<details>` below the roll: on the resolution card as part
+of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` as the message is drawn. A card that others
+than GMs read has them only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
+Messages from before have no details and look as they did.
+
 ## Future Compatibility
 
 Preserve enough structured result information for future mechanics such as:

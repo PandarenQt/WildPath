@@ -16,7 +16,7 @@ import {zeroHpAgainst} from "./foundry-v14-zero-hp.mjs";
 import {combineRollModes} from "../helpers/rolls.mjs";
 import {hostileTurns, tokensHostile} from "./foundry-v14-hostility.mjs";
 import {type ActsFrom, type OriginToken, actingOrigins, actingSight, standingFrom} from "./foundry-v14-acting-origin.mjs";
-import {addConcentrationHolders, attackFacts, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers,
+import {addConcentrationHolders, attackFacts, attackRecord, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers,
   withActorDefense} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
@@ -219,7 +219,9 @@ function reactionChildState({args, game, reactor, measured=reactor, target, targ
     attack: (statistics.attack || rollMode) ? {
       ...attackStatistics,
       ...(attackedBonus ? {bonusByTarget: {[target.id]: attackedBonus}} : {}),
-      ...(rollMode ? {rollMode, rollModeSources} : {}), ...ownRoll.attack, ...(forced ? {outcomesByTarget: {[target.id]: forced}} : {})} : null,
+      ...(rollMode ? {rollMode, rollModeSources} : {}),
+      breakdown: (attackRecord as unknown as (args: Data) => unknown)({actor: reactor.actor, token: reactor, measured, target: actor, sources: rollModeSources,
+        item: reactionItem, definition, statistic: attackStatistics.statistic}), ...ownRoll.attack, ...(forced ? {outcomesByTarget: {[target.id]: forced}} : {})} : null,
     save,
     ...(ownRoll.check ? {check: ownRoll.check} : {}),
     // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.

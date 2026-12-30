@@ -243,6 +243,7 @@ test("2024 advantage: an attack on a Prone creature within 5 ft has advantage, c
   assert.equal((await firstRollRequest(meleeStrikeDefinition())).rollMode, "normal");
   const prone = await firstRollRequest(meleeStrikeDefinition(), {target: ["prone"]});
   assert.equal(prone.rollMode, "advantage");
+  assert.deepEqual(prone.metadata.breakdown.reasons.map(({mode}) => mode), ["advantage"], "its request says why, for its card");
   assert.equal((await firstRollRequest(meleeStrikeDefinition(), {attacker: ["poisoned"], target: ["prone"]})).rollMode, "normal");
   const ranged = {...meleeStrikeDefinition(), id: "action:runtime-shot", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}};
@@ -261,6 +262,9 @@ test("2024 Ranged Attacks in Close Combat: a ranged attack beside a hostile crea
   assert.equal(await mode([{offset: {i: 0, j: 2}}]), "normal", "one 10 ft away");
   assert.equal(await mode([{offset: {i: 0, j: 1}, conditions: ["unconscious"]}]), "normal", "an Incapacitated one");
   assert.equal(await mode([{offset: {i: 0, j: 1}, hidden: true}]), "disadvantage", "a GM-hidden one, as the authority rolls it");
+  const why = async enemy => (await firstRollRequest(shot, {attacker: [[CLOSE_COMBAT]], offset: {i: 3, j: 0}, enemies: [enemy]})).metadata.breakdown.reasons.map(({name}) => name);
+  assert.deepEqual(await why({offset: {i: 0, j: 1}}), ["WILDPATH.REASONS.CloseCombat"]);
+  assert.deepEqual(await why({offset: {i: 0, j: 1}, hidden: true}), ["WILDPATH.REASONS.Unseen"], "whose card doesn't say an enemy is near");
   assert.equal(await mode([{offset: {i: 0, j: 1}}], {definition: meleeStrikeDefinition(), offset: {i: 1, j: 0}}), "normal",
     "a melee attack on its target within reach");
   // 2024 Sharpshooter's lift for its ranged weapon attacks (enemyNear.ignored), as the attacker's statistic gives it.

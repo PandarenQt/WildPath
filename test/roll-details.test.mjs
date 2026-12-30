@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+
+import {rollRecord} from "../module/adapters/foundry-v14-roll-breakdown.mjs";
+import {onRollCardRender} from "../module/adapters/foundry-v14-chat-card-interactions.mjs";
+import {statisticParts} from "../module/helpers/breakdowns.mjs";
+import {projectResolutionResultForCard, projectRollRequestForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
+import {requestBreakdown, rollDetails, rollDetailsHtml} from "../module/helpers/roll-details.mjs";
+import {createD20RollRequest, createRollResult} from "../module/helpers/rolls.mjs";
+
+const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+const localize = key => key.split(".").reduce((node, part) => node?.[part], lang) ?? key;
+const format = (key, data) => localize(key).replace(/\{(\w+)\}/gu, (_, name) => data[name]);
+const escape = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const words = {localize, format, escape};
+const text = html => html.replaceAll("</div>", "\n").replaceAll("</li>", "\n").replaceAll(/<\/(dt|summary)>/gu, " ").replaceAll(/<[^>]+>/gu, "").trim().split("\n");
+
+const RECORD = {parts: [{name: "Might", value: "+3"}, {name: "Bless", value: "+1d4"}], reasons: [{mode: "advantage", name: "Prone"}], open: true};
+/** An attack of 1d20 + 5 + 1d4 with Advantage: 14 kept, 6 dropped, a 3 on the d4. */
+function attack({breakdown = RECORD, rollMode = "advantage", natural = 14, id = "attack", metadata = {}} = {}) {
+  const request = createD20RollRequest({id, resolutionId: "r", type: "attack", modifier: 5, rollMode, authority: {kind: "source-controller"}, visibility: "public",
+    definition: {dice: [{id: "d20", number: 1, faces: 20, purpose: "d20"}, {id: "bonus:0", number: 1, faces: 4, purpose: "bonus"}]},
+    expected: {validateTotalFromNatural: true, modifierTotal: null}, metadata: {rollKind: "attack", breakdown, ...metadata}});
+  const result = createRollResult({request, natural, total: natural + 8, dice: [
+    {number: (rollMode === "normal") ? 1 : 2, faces: 20, results: [{result: natural, active: true}, ...((rollMode === "normal") ? [] : [{result: 6, discarded: true}])]},
+    {number: 1, faces: 4, results: [{result: 3, active: true}]}]});
+  return {request, result};
+}
+
+test("a roll's rows add up to its total: its die, each part with what a bonus die rolled, what no part names, and why it had Advantage", () => {
+  const {request, result} = attack();
+  const html = rollDetailsHtml(rollDetails(request, result), words);
+  assert.deepEqual(text(html), ["Breakdown d20 14 (dropped 6)", "Might +3", "Bless +1d4 (3)", "Other rules +2", "To hit 22", "Advantage: Prone"]);
+  assert.match(html, /^<details class="wildpath-roll-details"><summary>/u, "closed at first, opened by the browser's own keyboard control");
+  assert.match(rollDetailsHtml(rollDetails(...Object.values(attack({breakdown: {...RECORD, parts: [{name: "<b>Axe</b>", value: "+3"}]}}))), words), /&lt;b&gt;Axe/u);
+});
+
+test("the reasons told are those of the mode it was rolled with; what cancelled it says so", () => {
+  const reasons = breakdown => (rollMode => requestBreakdown(attack({breakdown: {...RECORD, ...breakdown}, rollMode}).request).reasons.map(({mode, name}) => `${mode} ${name}`));
+  assert.deepEqual(reasons({})("normal"), [], "an effect an earlier ray used up");
+  assert.deepEqual(reasons({})("disadvantage"), ["disadvantage WILDPATH.REASONS.Other"], "a reroll's own mode");
+  const both = {reasons: [{mode: "advantage", name: "Prone"}, {mode: "disadvantage", name: "Poisoned"}]};
+  assert.deepEqual(reasons(both)("normal"), ["advantage Prone", "disadvantage Poisoned"], "each cancelling the other");
+  assert.deepEqual(reasons({changed: [{mode: "normal", name: "Clockwork"}]})("normal"), ["advantage Prone", "normal Clockwork"]);
+});
+
+test("a card tells where a player's creature's roll came from, and a foe's only on a card GMs alone read", () => {
+  const card = (breakdown, messageMode) => {
+    const {request, result} = attack({breakdown});
+    const sanitized = sanitizeResolutionResultForTransport({state: {id: "r", status: "completed", rollResults: [{requestId: "attack", type: "attack-roll",
+      rollRequest: request, rollResult: result}]}});
+    return projectResolutionResultForCard(sanitized, {messageMode, initiatorUserId: "gm-a", gmUserIds: ["gm-a"]});
+  };
+  const foe = {parts: [{name: "Secret Blade", value: "+3"}], reasons: [{mode: "advantage", name: "Secret Aura"}]};
+  assert.equal(card(RECORD, "public").rolls[0].details.parts[0].name, "Might");
+  assert.equal(card(foe, "public").rolls[0].details, undefined);
+  assert.doesNotMatch(JSON.stringify(card(foe, "public")), /Secret/u);
+  assert.equal(card(foe, "gm").rolls[0].details.parts[0].name, "Secret Blade");
+  assert.doesNotMatch(JSON.stringify(projectRollRequestForChooser(attack({breakdown: foe}).request).source ?? null), /Secret/u);
+});
+
+test("a record names only what the roller's player may know: no unidentified Item, unseen bearer, foe's own feature or unseen foe", () => {
+  const entry = (id, parent) => ({id, mode: "advantage", value: 1, source: {parent}});
+  const foe = {uuid: "Actor.foe", hasPlayerOwner: false, effects: [{id: "prone", statuses: new Set(["prone"])}, {id: "secret", statuses: new Set()}]};
+  const hidden = {id: "hidden", hidden: true, actor: {uuid: "Actor.hidden"}};
+  const token = {id: "hero", actor: {uuid: "Actor.hero"}, parent: {tokens: [hidden]}};
+  const names = (sources, options = {}) => rollRecord({roller: {uuid: "Actor.hero", hasPlayerOwner: true}, token, others: [foe], sources, parts: () => [], ...options}).reasons.map(({name}) => name);
+  assert.deepEqual(names([entry("a", {type: "item", uuid: "Actor.hero.Item.r", name: "Ring of Doom", unidentified: true, shownName: "Plain Ring"})]), ["Plain Ring"]);
+  assert.deepEqual(names([entry("a", {type: "item", name: "Dread Aura", bearerTokenId: "hidden"})]), ["WILDPATH.REASONS.Unseen"]);
+  assert.deepEqual(names([entry("a", {type: "item", uuid: "Actor.foe.Item.x", name: "Cursed Hide"}), entry("b", {type: "effect", id: "secret", uuid: "Actor.foe.ActiveEffect.secret", name: "Plot"}),
+    entry("c", {type: "effect", id: "prone", uuid: "Actor.foe.ActiveEffect.prone", name: "Prone"})]), ["WILDPATH.REASONS.OtherCreature", "Prone"], "what its Token shows is named");
+  assert.deepEqual(names([entry("close-combat", null)]), ["WILDPATH.REASONS.CloseCombat"]);
+  assert.deepEqual(names([entry("close-combat", null)], {unseenFoe: true}), ["WILDPATH.REASONS.Unseen"]);
+  assert.equal(rollRecord({roller: foe, parts: () => []}).open, undefined, "a foe's own record is not the table's");
+  const parts = rollRecord({roller: {uuid: "Actor.hero"}, parts: nameOf => statisticParts({totalModifier: 4, abilityModifier: 1, trace: {applied: [
+    entry("r", {unidentified: true, shownName: "Plain Ring", name: "Ring of Doom"})]}}, "agility", nameOf, 2)}).parts;
+  assert.deepEqual(parts.slice(1), [{name: "Plain Ring", value: "+1"}, {name: "WILDPATH.COVER.half", value: "+2"}]);
+});
+
+test("a sheet roll's card has its details below its total, not for a reader the roll is hidden from; an old card is left alone", () => {
+  const {request, result} = attack();
+  globalThis.game = {i18n: {localize, format}};
+  globalThis.foundry = {utils: {escapeHTML: escape}};
+  const drawn = message => { let added = ""; onRollCardRender(message, {querySelector: () => ({insertAdjacentHTML: (_at, html) => { added += html; }})}); return added; };
+  const flags = {wildpath: {rollDetails: rollDetails(request, result)}};
+  assert.match(drawn({isContentVisible: true, flags}), /wildpath-roll-details/u);
+  assert.equal(drawn({isContentVisible: false, flags}), "");
+  assert.equal(drawn({isContentVisible: true, flags: {wildpath: {rollTest: {}}}}), "");
+});

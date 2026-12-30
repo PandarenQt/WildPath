@@ -6,7 +6,7 @@
 /* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
 :root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
 .wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-click-attack, #wildpath-landing,
-.chat-message .wildpath-chat-button {
+.chat-message :is(.wildpath-chat-button, .wildpath-roll-details) {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
   --wp-surface-strong: #fffdf6;
@@ -123,7 +123,8 @@
   padding: 4px 6px;
 }
 .chat-message .wildpath:is(.chat-card, .resolution-card) :is(h3, h4, strong, dt, .target-name) { color: inherit; }
-.chat-message .wildpath :is(button, [tabindex]):focus-visible, .chat-message .wildpath-chat-button:focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 1px; }
+.chat-message .wildpath :is(button, [tabindex]):focus-visible, .chat-message .wildpath-chat-button:focus-visible,
+.chat-message .wildpath-roll-details summary:focus-visible { outline: 2px solid var(--wp-focus); outline-offset: 1px; }
 /* Buttons WildPath adds to a card it did not draw (a core roll card, a GM prompt): the tokens are scoped to them above. */
 .chat-message .wildpath-chat-button {
   width: 100%;
@@ -141,6 +142,29 @@
   cursor: not-allowed;
   opacity: 0.55;
 }
+/* Below a roll's total, on WildPath's card and on Foundry's own: where the number came from, closed at first. */
+.chat-message .wildpath-roll-details {
+  margin: 0.125rem 0 0.25rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--wp-border);
+  border-radius: 3px;
+  background: var(--wp-surface);
+  color: var(--wp-text);
+  font-size: 0.75rem;
+}
+.chat-message .wildpath-roll-details summary {
+  min-height: 24px;
+  color: var(--wp-muted);
+  line-height: 24px;
+  cursor: pointer;
+}
+.chat-message .wildpath-roll-details :is(dl, ul) { margin: 0 0 0.25rem; padding: 0; list-style: none; }
+.chat-message .wildpath-roll-details dl > div { display: flex; justify-content: space-between; gap: 0.5rem; }
+.chat-message .wildpath-roll-details :is(dt, dd, li) { margin: 0; color: inherit; font-weight: normal; overflow-wrap: anywhere; }
+.chat-message .wildpath-roll-details dd { flex: none; font-variant-numeric: tabular-nums; }
+.chat-message .wildpath-roll-details .dropped { color: var(--wp-muted); }
+.chat-message .wildpath-roll-details .total { border-top: 1px solid var(--wp-border); }
+.chat-message .wildpath-roll-details .total :is(dt, dd) { font-weight: bold; }
 .chat-message .wildpath-roll-request {
   margin: 0.25rem 0 0;
   padding: 0;

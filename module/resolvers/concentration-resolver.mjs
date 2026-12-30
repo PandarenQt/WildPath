@@ -17,7 +17,7 @@ export const CONCENTRATION_OUTCOMES = Object.freeze({
 /**
  * The Concentration save each creature this damage hurt has to make, as damaged after its adjustments (resistance,
  * reduction, absorption). `concentrationStates`: what the runtime knows of each concentrating creature, by its refs
- * (`{actorId, actorRef?, sourceRef?, saveBonus?, saveDice?, naturalMinimum?, rollMode?}`); one without a state is not
+ * (`{actorId, actorRef?, sourceRef?, saveBonus?, saveDice?, naturalMinimum?, rollMode?, breakdown?}`); one without a state is not
  * concentrating, and one that keeps several casts (`casts`: `{cast, name}`) checks for each. The DC is half the damage, at least 10 and at most `policy.maximumDC` (2024's 30; none in 2014).
  */
 export function planConcentrationChecks({damageResolution=null, durabilityResolution=null, concentrationStates={}, policy={}}={}) {
@@ -52,7 +52,8 @@ export function planConcentrationChecks({damageResolution=null, durabilityResolu
       saveDice: clonePlain(state.saveDice ?? []),
       // Its d20's floor (Starry Form's Dragon), carried to its roll request.
       ...((state.naturalMinimum > 1) ? {naturalMinimum: state.naturalMinimum} : {}),
-      rollMode: state.rollMode ?? null
+      rollMode: state.rollMode ?? null,
+      ...(state.breakdown ? {breakdown: clonePlain(state.breakdown)} : {})
     });
   }
   return {checkRequests};

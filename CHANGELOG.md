@@ -4,6 +4,7 @@
 
 **For players and GMs**
 
+- Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - As a fight begins, before Initiative is rolled, the GM is asked about the creatures that notice no enemy: those left ticked are Surprised. Nothing is asked when everyone notices an enemy. New world setting, on by default: Suggest who is Surprised.
 - A hostile Action against the other side where no fight runs asks the GM whether to start one: who is in it and who is Surprised, in one window. The Action itself is not held up. Declined, that scene stays quiet for 10 minutes of world time or until a scene is activated. New world setting, on by default: Offer to start a fight.
 - Creatures drawn into a fight join it: a creature outside it that attacks, damages or forces a save on someone in it, or takes that from them, rolls Initiative and joins, and the current turn stays. Healed and helped creatures don't, and a trap that goes off draws nobody in. New world settings: Creatures drawn into a fight join it (on) and Allies who join along (a distance, 0 by default).
