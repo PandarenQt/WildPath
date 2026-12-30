@@ -489,10 +489,11 @@ export function refreshActionBar(wait=50) {
 export function registerActionBar() {
   const concerns = (document: unknown) => {
     const shown = bar?.shownActor;
-    const owner = (document as {parent?: {uuid?: string}; uuid?: string} | null);
+    // Its own, its Item's, or a binding's on its Item (attuning to it).
+    const owner = (document as {parent?: {uuid?: string; parent?: {uuid?: string} | null}; uuid?: string} | null);
     // A target's own changes (an effect revealing its defenses) change the odds shown.
     const targets = [...(globals.game.user?.targets ?? [])].map(token => (token.actor as {uuid?: string} | null)?.uuid);
-    return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
+    return !!shown && [shown.uuid, ...targets].some(uuid => uuid && [owner?.uuid, owner?.parent?.uuid, owner?.parent?.parent?.uuid].includes(uuid));
   };
   // Before Foundry's own Escape, which closes windows and lets go of the Token; an aim or a drag under way or a field ends first.
   globalThis.window?.addEventListener("keydown", event => {

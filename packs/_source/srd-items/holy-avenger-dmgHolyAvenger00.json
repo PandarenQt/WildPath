@@ -87,6 +87,47 @@
               },
               {
                 "schemaVersion": 1,
+                "id": "holy-avenger-emanation",
+                "type": "Aura",
+                "data": {
+                  "radius": {
+                    "type": "table",
+                    "key": {
+                      "type": "class-level",
+                      "class": "paladin"
+                    },
+                    "rows": {
+                      "1": 10,
+                      "17": 30
+                    },
+                    "default": {
+                      "type": "constant",
+                      "value": 10
+                    }
+                  },
+                  "affects": "allies",
+                  "ruleElements": [
+                    {
+                      "schemaVersion": 1,
+                      "id": "holy-avenger-saves",
+                      "type": "RollMode",
+                      "predicate": {
+                        "tagsAny": [
+                          "magical"
+                        ]
+                      },
+                      "data": {
+                        "domains": [
+                          "save"
+                        ],
+                        "mode": "advantage"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
                 "id": "holy-avenger-fiend-undead",
                 "type": "ExtraDamage",
                 "data": {
@@ -145,9 +186,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Advantage, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 200000,
       "rarity": "legendary"

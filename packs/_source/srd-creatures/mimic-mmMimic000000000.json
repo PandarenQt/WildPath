@@ -116,6 +116,41 @@
                 ]
               },
               "maxSize": "huge"
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Disadvantage to Escape",
+              "slug": "disadvantage-to-escape",
+              "img": "icons/svg/net.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "disadvantage-to-escape",
+                  "type": "RollMode",
+                  "predicate": {
+                    "equals": {
+                      "path": "check.escapes",
+                      "value": "grappled"
+                    }
+                  },
+                  "data": {
+                    "domains": [
+                      "check"
+                    ],
+                    "mode": "disadvantage"
+                  }
+                }
+              ],
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              },
+              "maxSize": "huge"
             }
           ],
           "label": "Adhesive (Object Form Only) (Expend Use)"
@@ -136,9 +171,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "unread: its Disadvantage, which its text names, is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -357,6 +390,41 @@
                 ]
               },
               "maxSize": "large"
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Disadvantage to Escape",
+              "slug": "disadvantage-to-escape",
+              "img": "icons/svg/net.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "disadvantage-to-escape",
+                  "type": "RollMode",
+                  "predicate": {
+                    "equals": {
+                      "path": "check.escapes",
+                      "value": "grappled"
+                    }
+                  },
+                  "data": {
+                    "domains": [
+                      "check"
+                    ],
+                    "mode": "disadvantage"
+                  }
+                }
+              ],
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Pseudopod (attack)"
@@ -377,9 +445,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "unread: its Disadvantage, which its text names, is by hand"
-            ]
+            "notes": []
           }
         }
       }

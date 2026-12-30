@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, hitPointBands, saveOutOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {effectEntrySkip} from "../module/resolvers/action-resolver.mjs";
+import {effectEntrySkip, resolveActionDamage} from "../module/resolvers/action-resolver.mjs";
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
@@ -114,7 +114,7 @@ test("each creature of your choice you can see within range is several targets (
     "The target glows. Any number of creatures within range can see it."] ) assert.equal(targeting(text).type, "single", text);
 });
 
-test("a condition at 20 Hit Points or fewer comes with no damage, dealt from 21 up; dropping to 0 is by hand", () => {
+test("a condition at 20 Hit Points or fewer comes with no damage, dealt from 21 up; at 20 or fewer it may drop to 0 instead", () => {
   const asleep = [effect("asleepEffect0001", "Asleep", ["unconscious"])];
   const night = convert(document("feat", "Failure: If the target has 20 Hit Points or fewer, it has the Unconscious condition for 1 hour. Otherwise, the target takes 18 damage.",
     activity("save", asleep, {...SAVE, ...PARTS}), asleep));
@@ -122,7 +122,17 @@ test("a condition at 20 Hit Points or fewer comes with no damage, dealt from 21 
   assert.deepEqual([night.notes, night.definition.damage[0].predicate], [[], {atLeast: {path: "actorSystem.resources.health.value", value: 21}}]);
   const glare = convert(document("feat", "Failure: If the target has 20 Hit Points or fewer, it drops to 0 Hit Points. Otherwise, the target takes 13 damage.",
     activity("save", [], {...SAVE, ...PARTS})));
-  assert.deepEqual([glare.definition.effects, glare.notes], [undefined, ["save: a target with 20 Hit Points or fewer dropping to 0 is by hand"]]);
+  assert.deepEqual([glare.definition.effects, glare.notes], [undefined, []]);
+  // "It drops to 0": all its Hit Points and Temporary Hit Points, which nothing reduces; a success keeps it unhurt.
+  const {damage} = glare.definition;
+  const taken = (value, temp=0, success=false) => {
+    const target = {id: "orc", actorId: "orc", tokenId: "orc-token"};
+    const result = resolveActionDamage({damage: {components: damage.map(part => ({...part, amount: part.toZero ? 0 : 13})), saveOutcomePolicy: damage[0].saveOutcomePolicy},
+      targetResolution: {ok: true, targets: [target], targetContexts: [{target}]}, saveResolution: {results: [{ok: true, target, success, outcome: success ? "success" : "failure"}]},
+      actionContext: {}, stateOf: () => ({actorSystem: {resources: {health: {value, temp}}}})});
+    return [result.results[0].total, result.results[0].components.some(part => part.unreducible && part.amount)];
+  };
+  assert.deepEqual([taken(21), taken(20), taken(20, 5), taken(20, 0, true)], [[13, false], [20, true], [25, true], [0, false]]);
 });
 
 test("repeated saves in other words: another save, each of the target's or creature's turns, and a minute over dnd5e's one round", () => {

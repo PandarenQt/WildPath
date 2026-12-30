@@ -514,6 +514,20 @@ test("a reaction's damage and healing run the dying rules: a character falls Unc
   assert.deepEqual(hero.effects, [], "healed by a reaction, it wakes");
 });
 
+test("damage from a failed save tells its Triggers so (`failed-save`), a success's half not", async t => {
+  const tags = [];
+  setGlobals(t, {game: {wildpath: {automation: {dispatch: async (type, data) => { tags.push(data.tags); }}}}});
+  const wearer = creature({type: "npc", health: 90});
+  wearer.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}}];
+  const target = {actorRef: wearer.uuid, tokenId: "helm"};
+  const plan = {type: "durabilityDamage", target, plan: {...damage(90, 9, 93), metadata: {damageResult: {byDamageType: {fire: 9}}}}};
+  const dying = dyingRules();
+  for ( const saveResolution of [{failures: [{target}]}, {successes: [{target}], failures: []}, null] ) {
+    await dying.afterResolution({options: {targetActors: {"token:helm": wearer}}, state: {actionDefinition: {tags: ["spell"]}, mutationPlans: [plan], results: {saveResolution}}});
+  }
+  assert.deepEqual(tags, [["spell", "failed-save"], ["spell"], ["spell"]]);
+});
+
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async t => {
   const dispatched = [];
   const tokens = [];
@@ -660,6 +674,18 @@ test("one a reaction killed keeps its leaving Tokens while the Action it answers
   const bystander = settling();
   await bystander.dying.settleDeaths(["Actor.hero"], {source: {tokenId: "foe"}, targets: [{tokenId: "other"}]});
   assert.deepEqual(bystander.calls, SETTLED, "one the event does not name: at once");
+});
+
+test("a fatal Strength drain kills as its Action leaves the score at 0, not above it, nor another rule's 0", async () => {
+  const drained = async (value, fatal=true) => {
+    const hero = creature({health: 9});
+    hero.system.abilities = {might: {value}};
+    hero.getAbilityScoreChanges = () => [{ability: "might", mode: "add", value: -2, ...(fatal ? {fatal: true} : {})}];
+    const killed = await dyingRules().afterResolution({options: {targetActors: {"token:hero-token": hero}},
+      state: {mutationPlans: [{type: "conditionEffect", conditionId: null, target: {actorRef: "Actor.hero", tokenId: "hero-token"}}]}});
+    return [killed, hero.effects.some(effect => effect.system.type === "dead")];
+  };
+  assert.deepEqual([await drained(0), await drained(1), await drained(0, false)], [[["Actor.hero"], true], [[], false], [[], false]]);
 });
 
 test("an Action's Exhaustion 6 dies among that Action's killed and settles with them, not from its effect hook mid-Action", async () => {

@@ -85,6 +85,36 @@ test("a creature is prepared again as an aura comes to it or leaves it, whicheve
   assert.equal(reset.length, before, "nothing changes any more");
 });
 
+test("those beside a creature with Tokens on two Scenes are prepared again as another Token or a fight takes it to the other Scene", async t => {
+  const base = Object.getPrototypeOf(WildPathActor.prototype);
+  base.prepareData = function() { this.prepared = this.getStatistic("speed").totalModifier; };
+  t.after(() => { delete base.prepareData; });
+  const {scene: cave, actors: {bard, ally}} = world({bard: [1, {items: aura([speed(10)])}], ally: [0]});
+  const [here] = cave.tokens;
+  Object.assign(bard, {isToken: false, token: null, getDependentTokens: () => game.scenes.flatMap(({tokens}) => tokens).filter(({actor}) => actor === bard)});
+  Object.assign(here, {actorLink: true, actorId: "bard"});
+  const handlers = await runtimeHooks({...globalThis.game, user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}}});
+  const fire = (hook, ...args) => { invalidateRules(); for ( const handler of handlers[hook] ?? [] ) { try { handler(...args); } catch { /* another subsystem's, without its world here */ } } };
+  assert.equal(ally.prepared, 10);
+  const town = {...cave, id: "town", active: true, tokens: []};
+  const there = {...here, parent: town};
+  town.tokens.push(there);
+  game.scenes.push(town);
+  fire("createToken", there);
+  assert.equal(ally.prepared, 0, "the bard went to town");
+  const combatant = {tokenId: here.id, sceneId: cave.id, actor: bard};
+  const combat = {started: true, combatants: [combatant], turns: []};
+  game.combats.push(combat);
+  fire("createCombatant", combatant);
+  assert.equal(ally.prepared, 10, "it joins the fight in the cave");
+  combat.combatants = [];
+  fire("deleteCombatant", combatant);
+  assert.equal(ally.prepared, 0);
+  town.tokens = [];
+  fire("deleteToken", there);
+  assert.equal(ally.prepared, 10, "only the cave is left");
+});
+
 test("a Trigger in an aura is the creature's in it, with its bearer to read; two bearers' that read them both count", () => {
   const read = pulse({predicate: {related: {creature: "bearer", predicate: {hasCondition: "raging"}}}}, {healing: [{expression: {type: "related", creature: "bearer", value: {type: "character-level"}}}]});
   const {actors: {one, two, ally, far}} = world({one: [0, {items: aura([read]), statuses: ["raging"], level: 7}], two: [1, {items: aura([read]), statuses: ["raging"], level: 3}], ally: [2], far: [9]});

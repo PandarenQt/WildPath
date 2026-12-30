@@ -495,7 +495,7 @@ test("a turn's end reads what its creature did in the turn that ended, though th
   const endTurn = async round => { intents.length = 0; await automation.dispatch("turn.ended", {actor, data: {round, turn: 1}}); return intents.length; };
   assert.equal(await endTurn(2), 0, "it attacked");
   assert.equal(await endTurn(1), 1, "an earlier turn, when it did not");
-  actor.effects = [{id: "e", type: "condition", statuses: new Set(["rage"]), start: {combat, round: 1, turn: 1}}];
+  actor.effects = [{id: "e", type: "condition", statuses: new Set(["rage"]), flags: {wildpath: {begunTurn: "fight:1:1"}}}];
   assert.equal(await endTurn(1), 0, "its rage began in it");
 });
 

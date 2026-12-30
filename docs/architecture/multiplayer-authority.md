@@ -309,9 +309,10 @@ such key a client puts in an intent.
 ```js
 runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source,
   target | targets, configuration?, sourceEvent?, initiatorUserId?, holdsActor?, noCover?, parentArea?, item?, ownUse?,
-  coverFrom?})
+  coverFrom?, uuid?})
 ```
 
+- `uuid`: the common action it is (`common:stand`), whose own ending of effects goes by it (a forced creature standing up).
 - `sourceEvent`: the event it answers (a pick of its target, `chosenTarget`; a cost or restore worked out from it).
 - `initiatorUserId`: the user on whose behalf it runs, who answers its choices, its target refinement and its own rolls.
   `playerOf(game, actor)` (exported) gives a creature's first active non-GM owner; the dispatcher passes it for the

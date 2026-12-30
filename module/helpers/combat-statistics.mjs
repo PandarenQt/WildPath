@@ -438,9 +438,9 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const markedOn = (creature, seen) => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
     ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context, attacker: actor}), seen) : []);
   const unused = entry => !((entry.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[onceKey(entry)] === turn));
-  const found = [...((components.length && (typeof actor?.getExtraDamage === "function"))
-    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context}), context) : []),
-  ...markedOn(target, context)].filter(unused);
+  const ownEntries = seen => ((components.length && (typeof actor?.getExtraDamage === "function"))
+    ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context}), seen) : []);
+  const found = [...ownEntries(context), ...markedOn(target, context)].filter(unused);
   const extra = found.filter(entry => !entry.replacesBase);
   // A die rolled in place of the weapon's own when larger (Martial Arts with a Monk weapon): the largest, at its level.
   // shortcut: one gated on the roll mode is settled from the mode now, as baseExpression has no gate; add one when content
@@ -470,7 +470,21 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...(entry.damageTypes ? {damageTypeOptions: entry.damageTypes} : {}), ...(entry.subtract ? {subtract: true, ...(entry.minimum ? {minimum: entry.minimum} : {})} : {}), ...(entry.natural ? {natural: entry.natural} : {}),
       ...(entry.rollModes ? {rollModes: entry.rollModes} : {}), ...metadata},
     ...(((entry.once === "turn") && turn) ? {once: {key: onceKey(entry), turn}} : {})});
-  // With several targets (Eldritch Blast's beams, Scorching Ray's rays), each creature's own (Hex, Hunter's Mark) counts
+  // With several targets the attacker's own is read for each, by what the attack is against it (its distance, an ally beside
+  // it): an entry holding alike on all of them stays one part, one holding on some is meant for those (`metadata.targetRefs`).
+  const several = ((targets ?? []).length > 1) ? targets : null;
+  const byHold = new Map();
+  for ( const [index, entry] of (several ?? []).entries() ) {
+    for ( const held of ownEntries(entry.context ?? context).filter(one => unused(one) && !one.replacesBase) ) {
+      const key = JSON.stringify([onceKey(held), held.rollModes ?? null, held.expression, held.damageType ?? null]);
+      const group = byHold.get(key) ?? {held, index, on: []};
+      group.on.push(entry);
+      byHold.set(key, group);
+    }
+  }
+  const attackers = several ? [...byHold.values()].map(({held, index, on}) => ((on.length === several.length) ? component(held)
+    : component(held, `:${index}`, {targetRefs: uniqueStrings(on.flatMap(entry => entry.refs ?? []))}))) : extra.map(entry => component(entry));
+  // Of several targets (Eldritch Blast's beams, Scorching Ray's rays), each creature's own (Hex, Hunter's Mark) counts
   // only on it (`metadata.targetRefs`), once for each of its entries; the damage resolver keeps it for that creature.
   const seen = new Set();
   const perTarget = (targets ?? []).flatMap((entry, index) => {
@@ -478,7 +492,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     seen.add(entry.actor);
     return markedOn(entry.actor, entry.context ?? context).filter(unused).map(marked => component(marked, `:${index}`, {targetRefs: entry.refs ?? []}));
   });
-  const extraComponents = [...extra.map(entry => component(entry)), ...perTarget];
+  const extraComponents = [...attackers, ...perTarget];
   // The least its damage dice count as (Great Weapon Fighting's 3 on a two-handed melee weapon), by damage type.
   const dieMinimums = (components.length && (typeof actor?.getDamageDieMinimums === "function"))
     ? actor.getDamageDieMinimums(damageDomains(attackDefinition, tags), {item, tags: extraTags, context})

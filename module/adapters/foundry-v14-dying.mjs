@@ -91,6 +91,9 @@ export function changedDeathSaves(spec, deathSaves) {
 }
 /** A stopping rule read as its creature's turn ends, whose stopping damage counts until then. */
 const atTurnEnd = (rule) => rule.data?.event === "turn.ended";
+/** Whether a rule that lowers one of its ability scores (`AbilityScore` with `fatal`) finds it at 0. */
+const drainedOut = (actor) => (actor.getAbilityScoreChanges?.() ?? [])
+    .some(change => change.fatal && (Number(actor.system.abilities?.[change.ability]?.value ?? 1) <= 0));
 const hitPoints = (actor) => Number(actor.system.resources?.health?.value) || 0;
 const ofDeadSource = effectsFrom;
 const endsWithSource = (effect) => endsOn(effect, "sourceDies") !== null;
@@ -597,6 +600,11 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         await stabilizeTargets({ options, state });
         const hits = state?.results?.attackResolution?.hits ?? [];
         const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
+        // Who failed its save, for a Trigger on the damage that asks (`failed-save`: a Helm of Brilliance).
+        const failedRefs = (state?.results?.saveResolution?.failures ?? [])
+            .map(result => refsOf(result.target ?? {}));
+        const definition = state?.actionDefinition ?? null;
+        const failing = definition && { ...definition, tags: [...(definition.tags ?? []), "failed-save"] };
         const dropped = new Set();
         // A ward one of its hits used is still on its creature (endEffectsAfterAction ends it), but answers no second hit.
         const spentWards = (state?.results?.zeroHp ?? []).filter(record => record.kept && record.effectUuid)
@@ -606,7 +614,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const knockOut = !stableAtZero && (state?.input?.context?.knockOut === true);
         for (const entry of state?.mutationPlans ?? []) {
             const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
-            // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
+            // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death, and an
+            // ability score lowered to 0 may be one (`fatal`: a Shadow's Draining Swipe).
             const condition = !givesDead && (entry.type === "conditionEffect");
             if (!givesDead && !condition && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)))
                 continue;
@@ -615,7 +624,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
             const actor = await targetActor(options, target, entry);
             if (condition) {
-                if (actor && exhaustedByAction.delete(actor.uuid) && await apply(actor, { die: true }))
+                if (actor && (exhaustedByAction.delete(actor.uuid) || drainedOut(actor)) && await apply(actor, { die: true }))
                     killed.push(actor.uuid);
                 continue;
             }
@@ -629,7 +638,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             if (await afterPlans(actor, [entry], { critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
                 rescue: entry.plan?.zeroHpUnchecked === true, spentWards, killed, dropped,
-                apart: !options, definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
+                apart: !options, definition: failedRefs.some(refs => sameTargetRefs(refsOf(target), refs)) ? failing : definition, resolutionId: state?.id ?? null,
                 damagerRef: state?.source?.actorRef ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.

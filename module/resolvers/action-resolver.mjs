@@ -927,6 +927,11 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
       const skip = effectEntrySkip({id: component.id, predicate: component.predicate}, {target: targetContext.target ?? targetContext, targetContext}, null, stateOf, null, attackResolution);
       // One it can't judge has no amount, which fails the damage (MISSING_AMOUNT) rather than guess.
       if ( skip ) return {...component, amount: skip.code ? null : 0, rolled: null};
+      // "It drops to 0 Hit Points": as much as it has, its Temporary Hit Points included, and nothing takes from that.
+      if ( component.toZero ) {
+        const health = stateOf?.(targetContext.target ?? targetContext)?.actorSystem?.resources?.health;
+        return {...component, amount: health ? ((Number(health.value) || 0) + (Number(health.temp) || 0)) : null, rolled: null, unreducible: true};
+      }
       // The type a Critical Hit on this creature deals instead (`damage-types` with `critical`).
       return (component.metadata?.onCritical && hits.some(hit => hit.outcome === ATTACK_OUTCOMES.CRITICAL_HIT))
         ? withTypeChanges(component, component.metadata.onCritical) : component;

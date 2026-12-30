@@ -7,7 +7,7 @@ import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../hel
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
-import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
+import {hitDiceSpend, isFollowUp, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
 import {pushDistance, pushFeet, pushable, pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -780,7 +780,7 @@ export function attackEventTags(state, input) {
     ...normalizeArray(input.attack?.itemIds).map(id => `item:${id}`),
     ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
     input.attack?.metal ? "metal" : null, hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
-    ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && gateShown(component, hitsRidden(component, hits)))
+    ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && rodeHit(component, input.damage.extraComponents, hits))
       ? `extra:${component.metadata.ruleId}` : null)),
     ...normalizeArray(input.riderTags)].filter(Boolean);
 }
@@ -3145,7 +3145,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       const retarget = (kind === "damage") ? retargeted(state, services) : null;
       if ( retarget?.stop ) return retarget.stop;
       if ( retarget?.state ) state = retarget.state;
-      if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
+      if ( kind === "damage" ) state = withExtrasOnTheirHits(state);
       const input = preparedResolverInput(state);
       const resolves = kind === "damage" ? input.damage : input.healing;
       if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
@@ -3184,19 +3184,26 @@ function createComponentRollStage({id, kind, rollType, request}) {
 }
 
 /**
- * Its state without the extra damage gated on a roll mode (`metadata.rollModes`) none of its hits was rolled with
- * (gateShown), so a Sneak Attack a Warding Flare took away is not rolled. One gated on the d20 (`natural`) is still
- * rolled and then left out.
+ * Its state with its extra damage settled on the hits it rides (hitsRidden), so nothing is rolled for nobody: one that
+ * rides none is left out (a Sneak Attack a Warding Flare took away, one for a creature its attack missed), and of several
+ * hits a once-a-turn one is kept for the creature of its one hit (`metadata.targetRefs`), and for that hit of a repeatable
+ * attack (`metadata.hitInstance`). One gated on the d20 (`natural`) is still rolled and then left out. Settling it again
+ * changes nothing.
  */
-function withoutUnshownModeExtras(state) {
+function withExtrasOnTheirHits(state) {
   const extras = state.input?.damage?.extraComponents;
-  const gated = component => Array.isArray(component?.metadata?.rollModes);
-  if ( !Array.isArray(extras) || !extras.some(gated) ) return state;
   const hits = state.results?.attackResolution?.hits ?? [];
-  const kept = extras.filter(component => !gated(component)
-    || gateShown({metadata: {rollModes: component.metadata.rollModes}}, hitsRidden(component, hits)));
-  return (kept.length === extras.length) ? state
-    : updateResolutionState(state, {input: {...state.input, damage: {...state.input.damage, extraComponents: kept}}});
+  if ( !Array.isArray(extras) || !extras.some(component => component?.once || component?.metadata?.rollModes || component?.metadata?.targetRefs) ) return state;
+  const settled = extras.flatMap(component => {
+    const ridden = hitsRidden(component, extras, hits);
+    // Without a hit (a save's damage, a miss's) only one gated on the roll mode has nothing to ride.
+    if ( !ridden.length ) return (hits.length || Array.isArray(component?.metadata?.rollModes)) ? [] : [component];
+    if ( !component.once || (hits.length === 1) ) return [component];
+    const {instance} = ridden[0].targetContext ?? {};
+    return [{...component, metadata: {...component.metadata, targetRefs: targetLookupRefs(ridden[0].target),
+      ...(Number.isInteger(instance) ? {hitInstance: instance} : {})}}];
+  });
+  return updateResolutionState(state, {input: {...state.input, damage: {...state.input.damage, extraComponents: settled}}});
 }
 
 /**
@@ -3282,8 +3289,8 @@ function ownHealingRolls(state, services, input, id) {
 /**
  * Each further hit of a repeatable attack (instanceHits after the first: Scorching Ray's second and third rays) rolls its
  * own damage, with its own critical hit, kept by instance in `damage.byInstance`; the first hit's is the Action's own
- * roll. Each is its definition's damage unrolled: a once-a-turn extra (Sneak Attack) and a rider's added damage stay on the
- * first, and the creature's damage modifier (Agonizing Blast) is on each but its one-roll part (Empowered Evocation:
+ * roll. Each is its definition's damage unrolled: a once-a-turn extra (Sneak Attack) stays on the one hit it rides
+ * (withExtrasOnTheirHits) and a rider's added damage on the first, and the creature's damage modifier (Agonizing Blast) is on each but its one-roll part (Empowered Evocation:
  * `modifierOneRoll`). `{values, state}`, or `{stop}` while one rolls.
  * shortcut: Empowered Spell and a damage-die reroll (Piercer) reroll only the first hit's; upgrade if one should reach each.
  */
@@ -3295,7 +3302,7 @@ function instanceHitRolls(state, input, values, {id, rollType}) {
   for ( const hit of further ) {
     const instance = hit.targetContext.instance;
     const rolled = rollEachComponent(current, input, {id, kind: "damage", rollType, request: `damage-roll:hit-${instance + 1}`, hit,
-      values: byInstance[instance] ?? onlyForHit(withFixedModifier(unrolledDamage(state)), hit),
+      values: byInstance[instance] ?? onlyForHit(withFixedModifier(unrolledDamage(state, instance)), hit),
       store: own => ({damage: {...values, byInstance: {...byInstance, [instance]: own}}})});
     if ( rolled.stop ) return rolled;
     byInstance = {...byInstance, [instance]: lessPenaltyDamage(rolled.values)};
@@ -3317,13 +3324,14 @@ function damagedInstances(state, input) {
 
 /**
  * Its damage as this hit of a repeatable attack rolls it: a part meant for other creatures (`metadata.targetRefs`: another
- * ray's target's Hex) is 0 and unrolled, kept in its place so each part keeps its request id. As it is without `hit`.
+ * ray's target's Hex) or for another of its hits (`metadata.hitInstance`) is 0 and unrolled, kept in its place so each part keeps its request id. As it is without `hit`.
  */
 function onlyForHit(damage, hit) {
   if ( !hit ) return damage;
   const refs = targetLookupRefs(hit.target);
   return {...damage, components: normalizeArray(damage?.components).map(component => (((component?.amount == null)
-    && Array.isArray(component?.metadata?.targetRefs) && !sameTargetRefs(component.metadata.targetRefs, refs))
+    && ((Array.isArray(component?.metadata?.targetRefs) && !sameTargetRefs(component.metadata.targetRefs, refs))
+      || (Number.isInteger(component?.metadata?.hitInstance) && (component.metadata.hitInstance !== hit.targetContext?.instance))))
     ? {...component, amount: 0} : component))};
 }
 
@@ -3343,17 +3351,18 @@ function instanceHits(state) {
 
 /**
  * Its damage as its definition gives it, not yet rolled: the runtime's damage without its rolled components, with its
- * extras but a once-a-turn one (which only one hit deals). Its keys are left out, not set to undefined: a runtime
+ * extras but a once-a-turn one another hit deals than `instance`'s. Its keys are left out, not set to undefined: a runtime
  * `components` key, even undefined, stands in for the definition's.
  */
-function unrolledDamage(state) {
-  return preparedResolverInput(updateResolutionState(state, {input: {...state.input, damage: furtherHitDamage(state.input?.damage)}})).damage;
+function unrolledDamage(state, instance) {
+  return preparedResolverInput(updateResolutionState(state, {input: {...state.input, damage: furtherHitDamage(state.input?.damage, instance)}})).damage;
 }
 
-/** The runtime's damage as a further hit has it: unrolled, without a once-a-turn extra or a one-roll bonus. */
-export function furtherHitDamage(runtime) {
+/** The runtime's damage as a further hit (`instance`) has it: unrolled, without a once-a-turn extra riding another hit or a one-roll bonus. */
+export function furtherHitDamage(runtime, instance=null) {
   const {components: _rolled, byInstance: _byInstance, modifierApplied: _applied, modifierOneRoll=0, ...damage} = runtime ?? {};
-  const extraComponents = normalizeArray(damage.extraComponents).filter(component => !component?.once);
+  const extraComponents = normalizeArray(damage.extraComponents).filter(component => !component?.once
+    || (Number.isInteger(instance) && (component.metadata?.hitInstance === instance)));
   // Less the bonus only one damage roll of the Action gets (`modifierOneRoll`: Empowered Evocation), which the first hit has.
   const modifier = modifierOneRoll ? {modifierTotal: (Number(damage.modifierTotal) || 0) - (Number(modifierOneRoll) || 0)} : {};
   return {...damage, extraComponents, ...modifier};
@@ -5317,19 +5326,31 @@ function onceUsePlans(damage, damageResolution, attackResolution) {
   // Only a miss's damage (Potent Cantrip's half): no hit dealt the extra.
   if ( attackResolution && !attackResolution.hits?.length ) return [];
   // And its weapon's dice rolled twice (Savage Attacker), and its dice rerolled (Piercer's Puncture).
-  return [...(damage?.extraComponents ?? []).filter(component => gateShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
+  return [...(damage?.extraComponents ?? []).filter(component => rodeHit(component, damage.extraComponents, attackResolution?.hits ?? [])),
     damage?.bestOfTwo ?? null, ...normalizeArray(damage?.rerollDice)]
     .flatMap(component => oncePerTurnPlans(component?.once));
 }
 
 /**
- * The hits extra damage rode, where its d20 gate (`natural`) is judged: a once-a-turn one only a repeatable attack's first
- * hit (unrolledDamage leaves it off the others). shortcut: a later ray's 20 gives a gated once-a-turn extra nothing;
- * upgrade to ride the first hit that shows the number when content needs it.
+ * The hits extra damage rides, where its d20 gate (`natural`) is judged: those on the creatures it is meant for
+ * (`metadata.targetRefs`) rolled with a mode it holds under (`metadata.rollModes`); a once-a-turn one only the first such
+ * hit of all its entries (`extras` with its key), so it is dealt once however many creatures it could count on.
+ * shortcut: a later hit's 20 gives a gated once-a-turn extra nothing; upgrade to ride the first hit that shows the number
+ * when content needs it.
  */
-function hitsRidden(component, hits) {
-  const first = hits.find(hit => Number.isInteger(hit?.targetContext?.instance));
-  return (component?.once && first) ? [first] : hits;
+function hitsRidden(component, extras, hits) {
+  const fits = (entry, hit) => (!Array.isArray(entry?.metadata?.targetRefs) || sameTargetRefs(entry.metadata.targetRefs, targetLookupRefs(hit.target)))
+    && gateShown({metadata: {rollModes: entry?.metadata?.rollModes}}, [hit]);
+  const own = hits.filter(hit => fits(component, hit));
+  if ( !component?.once ) return own;
+  const first = hits.find(hit => normalizeArray(extras).some(entry => (entry?.once?.key === component.once.key) && fits(entry, hit)));
+  return own.includes(first) ? [first] : [];
+}
+
+/** Whether extra damage counted on a hit (hitsRidden, gateShown). Without any hit (a save's damage) one with no gate did. */
+function rodeHit(component, extras, hits) {
+  const ridden = hitsRidden(component, extras, hits);
+  return (ridden.length > 0 || !hits.length) && gateShown(component, ridden);
 }
 
 /** The component the creature's damage (or healing) modifier goes on: the first weapon component, else the first one. */
@@ -5638,6 +5659,8 @@ function actionDeclaredReactionEvent(state) {
   const definitionValidation = state.validation?.find(entry => entry?.type === "action-definition") ?? null;
   const action = actionRef(input.action, state.actionDefinition, definitionValidation);
   if ( !action.id && !state.actionDefinition?.id ) return null;
+  // What goes on with a spell already cast (a repeated save, its lasting area reaching a creature) casts none: no Counterspell.
+  const casts = !isFollowUp(state.actionDefinition) && !state.actionDefinition?.metadata?.fromArea;
   return createAutomationEvent({
     id: `event:${state.id}:action-declared`,
     type: AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
@@ -5645,7 +5668,7 @@ function actionDeclaredReactionEvent(state) {
     source: input.source ?? state.source ?? null,
     targets: input.targets ?? state.targets ?? [],
     // How it attacks too, but a spell attack that is no spell (a magic item's own) is not declared as one.
-    tags: [...(action.tags ?? []), ...attackKindTags(state, input).filter(tag => tag !== "spell")],
+    tags: [...(action.tags ?? []).filter(tag => casts || (tag !== "spell")), ...attackKindTags(state, input).filter(tag => tag !== "spell")],
     data: {
       action,
       actionDefinitionId: state.actionDefinition?.id ?? null,

@@ -87,7 +87,6 @@
           "effect: \"Detect Magic\" marks its creature (narrative)",
           "not automated (teleport, narrative): using it spends its cost; its description says the rest",
           "push: objects, lifting it into the air, switching targets by hand; its creature's move is automated",
-          "area: what one side of it does up to 10 feet away is by hand",
           "save: a failure gives restrained (its text); the rest is by hand",
           "reaction: what its explosion does to its user is by hand"
         ]

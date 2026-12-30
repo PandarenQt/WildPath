@@ -102,6 +102,61 @@
           ]
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Conjure Animals",
+          "img": "icons/svg/pawprint.svg",
+          "appliesTo": "source",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "beside-the-pack",
+              "type": "Aura",
+              "data": {
+                "radius": 5,
+                "affects": "all",
+                "bearerOnly": true,
+                "eligible": {
+                  "all": [
+                    {
+                      "equals": {
+                        "path": "summonedBySource",
+                        "value": true
+                      }
+                    },
+                    {
+                      "equals": {
+                        "path": "actor.system.details.type",
+                        "value": "nature-spirit"
+                      }
+                    }
+                  ]
+                },
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "beside-the-pack-saves",
+                    "type": "RollMode",
+                    "data": {
+                      "domains": [
+                        "save.might"
+                      ],
+                      "mode": "advantage"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "duration": {
+            "value": 10,
+            "units": "minutes"
+          },
+          "concentration": true
+        }
+      ],
       "range": {
         "type": "ranged",
         "normal": {
@@ -239,9 +294,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Advantage, which its text names, is by hand"
-        ]
+        "notes": []
       }
     }
   }

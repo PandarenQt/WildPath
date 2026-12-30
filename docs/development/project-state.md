@@ -50,9 +50,15 @@
   Left: a creature that joins from round two on has no first turn for first-round rules; creatures added after the surprise window
   are not judged; an Action used while the offer is open adds nobody to it; a player who rolls Initiative by hand for their own summoned
   creature is probably refused by the server (read, not tried; older). Not tried live: 2014 rules, vehicles, two GMs, no GM, touch.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Damage for each target and "could kill" before the
-  click is built and waits for its live check; then faults in auras and turns, SRD rules still done by hand, the action bar, rolls on the
-  card, the turn order, small BG3 settings, a party frame, surfaces, area leftovers, weapon actions, tooltips, builder editors.
+- **Damage for each target and "could kill" before the click** (`docs/architecture/ui-ux-layer.md`) is in and tried live with a GM and
+  a player (5,392 tests and 115 Quench cases, 0 failed); with it a first round of SRD rules that were done by hand (forced flight,
+  Antipathy/Sympathy, the Alert swap, light, a feat's save ability). Left: areas, critical damage and damage on a miss are not
+  told; a fleeing creature goes at most about 120 feet over open ground; Flame Tongue's and Frost Brand's lists also offer bows; a card for
+  several rays says only "Hit" when one missed. Not tried live: Boon of Irresistible Offense in the level-up dialog, a player's card
+  after the GM reveals a creature's defenses.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: faults in
+  auras, turns and throws; more SRD rules; the action bar. Then rolls on the card, the turn order, small BG3 settings, a party
+  frame, surfaces, area leftovers, weapon actions, tooltips, builder editors.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

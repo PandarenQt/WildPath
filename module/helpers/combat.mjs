@@ -47,6 +47,9 @@ export const turnKeyOf = combat => `${combat.id}:${combat.round}:${combat.combat
 /** Whether a Combatant's turn began in `round` and waits, an ally having taken over (Combat#takeTurn): it goes on with no second start. */
 export const heldTurn = (combatant, round) => Boolean(round) && (combatant?.flags?.wildpath?.turnHeld === round);
 
+/** The round of a Combatant's first turn in its fight, as its start recorded it (Combat#_onStartTurn): 1 until it has had one. */
+export const beganIn = combatant => combatant?.flags?.wildpath?.firstTurn ?? 1;
+
 /**
  * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
  * preparing one asks whose turn it is, so as a world loads with a combat under way it would make itself again, without end.
@@ -172,23 +175,18 @@ export function tooFarGone(definition, actor) {
 
 /**
  * What `actor` did this combat turn: whether it made an attack roll (`attackedThisTurn`: `flags.wildpath.attackTurn`), and
- * the statuses of its effects begun in it (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the
- * Combat): a spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None
+ * the statuses of its effects begun in it (`startedThisTurn.<status>`, from the turn each notes as it is given:
+ * `flags.wildpath.begunTurn`, documents/active-effect.mjs): a spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None
  * outside combat, where no turn exists (Q104's default: usable right after the cast). `at` (`{round, turn, combatantId}`) is a
  * turn that has ended, which the combat has already passed on from.
- * shortcut: V14's effect `start` tells a turn's place only, so an effect given before a Combatant joins or leaves ahead of the
- * running one no longer counts as begun in that turn, and one given in a turn an ally then took over (Combat#takeTurn) counts as
- * begun in the ally's; record the running Combatant on the effect if that shows in play.
  */
 export function turnFacts(actor, {game=globalThis.game, at=null}={}) {
   const fight = fightOf(actor, game);
   if ( !fight ) return {attackedThisTurn: false, startedThisTurn: {}};
-  const round = at?.round ?? fight.round;
-  const turn = at?.turn ?? fight.turn ?? 0;
-  const whose = (at ? at.combatantId : fight.combatant?.id) ?? turn;
-  return {attackedThisTurn: actor?.flags?.wildpath?.attackTurn === `${fight.id}:${round}:${whose}`,
-    startedThisTurn: Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === fight.id)
-      && (effect.start.round === round) && ((effect.start.turn ?? 0) === turn))
+  const whose = (at ? at.combatantId : fight.combatant?.id) ?? at?.turn ?? fight.turn ?? 0;
+  const turn = `${fight.id}:${at?.round ?? fight.round}:${whose}`;
+  return {attackedThisTurn: actor?.flags?.wildpath?.attackTurn === turn,
+    startedThisTurn: Object.fromEntries([...(actor?.effects ?? [])].filter(effect => effect.flags?.wildpath?.begunTurn === turn)
       .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true])))};
 }
 
@@ -229,11 +227,11 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     ownTurn: !fight || runningTurnOf(actor, fight),
     // Whether it may spend its movement now other than by moving (`movementTurn`: standing up).
     movementTurn: movementTurn(actor, {game}),
-    // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
-    firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
+    // ... and whether that is its first turn of this combat (beganIn). False outside a started combat.
+    firstTurn: runningTurnOf(actor, fight) && (fight.round === beganIn(fight.combatant)),
     // Whether it has had a turn in that combat, the running one included (2024 Alert's swap comes before it).
-    acted: Boolean(fight) && ((fight.round > 1) || (fight.turns ?? []).slice(0, (fight.turn ?? 0) + 1)
-      .some(entry => combatantActorUuid(entry) === actor?.uuid)),
+    acted: Boolean(actor?.uuid) && (runningTurnOf(actor, fight) || [...(fight?.combatants ?? [])]
+      .some(entry => (entry.flags?.wildpath?.turnStarted > 0) && (combatantActorUuid(entry) === actor.uuid))),
     // Whether it is first in that combat's Initiative order.
     firstInOrder: Boolean(fight?.turns?.[0]) && (combatantActorUuid(fight.turns[0]) === actor?.uuid),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one

@@ -127,6 +127,9 @@ const atTurnEnd = (rule: RegenerationRule) => rule.data?.event === "turn.ended";
 interface RepeatingEffect {disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: {repeatSave?: {onDamage?: boolean}}}}}}
 
 interface DyingToken {id: string; parent?: {id: string} | null; flags?: {wildpath?: {leavesAtDeath?: boolean}}}
+/** Whether a rule that lowers one of its ability scores (`AbilityScore` with `fatal`) finds it at 0. */
+const drainedOut = (actor: DyingActor) => (actor.getAbilityScoreChanges?.() ?? [])
+  .some(change => change.fatal && (Number(actor.system.abilities?.[change.ability]?.value ?? 1) <= 0));
 const hitPoints = (actor: DyingActor) => Number(actor.system.resources?.health?.value) || 0;
 interface SourceEffect {id: string}
 const ofDeadSource = effectsFrom as unknown as (holder: unknown, source: unknown, game: unknown) => SourceEffect[];
@@ -139,7 +142,8 @@ interface DyingActor {
   items?: Iterable<{system?: {active?: boolean; ruleElements?: RegenerationRule[]}}>;
   setFlag(scope: string, key: string, value: unknown): Promise<unknown>;
   unsetFlag(scope: string, key: string): Promise<unknown>;
-  system: {resources?: {health?: {value?: number}}; deathSaves?: DeathSaves; dyingMode?: string;
+  getAbilityScoreChanges?(): Array<{ability: string; fatal?: boolean}>;
+  system: {abilities?: Record<string, {value?: number}>; resources?: {health?: {value?: number}}; deathSaves?: DeathSaves; dyingMode?: string;
     companion?: {controllers?: string[]}; details?: {type?: string}};
   effects: Iterable<{system?: {type?: string; level?: number}; parent?: unknown}>;
   /** WildPathActor's: a `hitPoints: "form"` transformation makes its Hit Points its form's (dropForm). */
@@ -647,6 +651,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     await stabilizeTargets({options, state});
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
+    // Who failed its save, for a Trigger on the damage that asks (`failed-save`: a Helm of Brilliance).
+    const failedRefs = (((state?.results as Data | undefined)?.saveResolution as {failures?: Array<{target?: Data}>} | undefined)?.failures ?? [])
+      .map(result => refsOf(result.target ?? {}));
+    const definition = (state?.actionDefinition as Data | undefined) ?? null;
+    const failing = definition && {...definition, tags: [...((definition.tags as string[] | undefined) ?? []), "failed-save"]};
     const dropped = new Set<string>();
     // A ward one of its hits used is still on its creature (endEffectsAfterAction ends it), but answers no second hit.
     const spentWards = ((state?.results as {zeroHp?: Data[]} | undefined)?.zeroHp ?? []).filter(record => record.kept && record.effectUuid)
@@ -656,14 +665,15 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const knockOut = !stableAtZero && ((state?.input as {context?: {knockOut?: boolean}} | undefined)?.context?.knockOut === true);
     for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
       const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
-      // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
+      // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death, and an
+      // ability score lowered to 0 may be one (`fatal`: a Shadow's Draining Swipe).
       const condition = !givesDead && (entry.type === "conditionEffect");
       if ( !givesDead && !condition && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)) ) continue;
       if ( (entry.plan as Data | undefined)?.ok === false ) continue;
       const target = mutationTargetIdentity((entry.target ?? (entry.plan as Data | undefined)?.target ?? {}) as Data);
       const actor = await targetActor(options, target, entry);
       if ( condition ) {
-        if ( actor && exhaustedByAction.delete(actor.uuid) && await apply(actor, {die: true}) ) killed.push(actor.uuid);
+        if ( actor && (exhaustedByAction.delete(actor.uuid) || drainedOut(actor)) && await apply(actor, {die: true}) ) killed.push(actor.uuid);
         continue;
       }
       if ( givesDead ) {
@@ -676,7 +686,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       }
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
         rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, spentWards, killed, dropped,
-        apart: !options, definition: (state?.actionDefinition as Data | undefined) ?? null, resolutionId: (state?.id as string | undefined) ?? null,
+        apart: !options, definition: failedRefs.some(refs => sameTargetRefs(refsOf(target), refs)) ? failing : definition, resolutionId: (state?.id as string | undefined) ?? null,
         damagerRef: (state?.source as {actorRef?: string | null} | undefined)?.actorRef ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
         // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.

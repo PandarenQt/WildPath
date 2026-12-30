@@ -479,8 +479,8 @@ included, also has:
     `requires`: `turnFacts`): its creature made an attack roll, or got an effect with that status, this combat turn. A
     `turn.ended` Trigger reads the turn that ended ("it ends if you didn't attack on your turn"). With `around.on: "others"`
     they are the Trigger's own creature's, as its `conditions` are, not those of the creature whose turn it is.
-  - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
-    2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
+  - `attack.firstTurn`: true on the attacker's first turn of its started combat: round 1, or the round its first turn
+    started in for one that joined later (`flags.wildpath.firstTurn` on its Combatant: `beganIn`). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
     `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact
     `round` of the event source's combat (null outside one), so "on your first turn" is `data.ownTurn: true` with `{equals:
     {path: "round", value: 1}}`.
@@ -501,7 +501,7 @@ included, also has:
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
-    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat, the running one included);
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat by its Combatant's recorded turn start, or has it now);
   - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
     only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
@@ -761,6 +761,13 @@ of one Action's attacks hit (Scorching Ray) repeats the save twice. A condition'
 authority Action (`turnDamage`) and repeats it too. The Builder's rows do not edit it. Not yet checked in live Foundry.
 With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song), with `"giver"` only that damage does (Sympathy); the dying
 adapter names who dealt it (`event.data.damagerRef`, an actor's uuid, absent for damage of nobody's Action).
+A repeated save runs as its own saver, but it is made against its effect's giver (2026-12-30): `save.giverRef` on the Action the
+dispatcher builds names it, so `save.sourceType`, `save.sourceSubtype` and `save.fromSource.*` read that creature. Protection from
+Evil and Good's Advantage "on any new saving throw against the relevant effect" is that and the tag `against:charmed`.
+shortcut: its distance and side facts (`sourceToken`) are still the saver's own.
+An effect tagged `ended-by:<spell>` (the converter's `endedBySpells`, from "can also be ended by the Greater Restoration, Heal, or
+Wish spell") ends when a creature is targeted by that spell, whose Action ends the tag. Wish has no Action that does; its GM does.
+
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).
 
@@ -1171,6 +1178,8 @@ amounts of the Action it runs:
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
 - `damage.taken`: what the creature took, after defenses. The event's tags are the Action's own (`definition.tags`). Damage
+  from a save its creature failed is also tagged `failed-save` (2026-12-30: a Helm of Brilliance's d20 after Fire damage "as a
+  result of failing a saving throw against a spell"), `tagsAll: ["spell", "failed-save"]`. Damage
   passed on to another creature (2026-12-28, Warding Bond: "you take the same amount of damage") is such a Trigger on the
   bond's effect with `actsFor: "giver"`, dealing `event.data.damage` untyped; its Action is tagged `shared-damage` and its
   `match` refuses that tag, so two creatures bonded to each other do not pass one hit back and forth.
@@ -1265,6 +1274,8 @@ test: a floor between the two stops it, as it does an aura, Q168). `affects` is 
 - Without `on`, it runs when its own creature's event happens, on each creature within `radius` feet (2024 Azer
   Sentinel's Fire Aura: "At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot
   Emanation ... takes 5 (1d10) Fire damage").
+- With nobody around it (2026-12-30), what its Action does to its own creature (`appliesTo: "source"` rows) still happens, without
+  its save and damage: a Helm of Brilliance's d20 is rolled, and an overfilled Staff of the Magi is destroyed.
 - On `creature.died` (the dying rules raise it as its creature dies, 2026-10-21), it reaches those around it as it dies
   (a mephit's or a Balor's Death Burst: "explodes when it dies"; the converter reads `activation.condition`).
   On `creature.dismissed` (the summons adapter raises it as it dismisses a living summon, 2026-11-29) it does the same
@@ -1850,7 +1861,7 @@ the save DC of its creature's spells (Innate Sorcery). `dc.feature` is the same 
 DC is worked out from the creature (`dc.valueExpression`; a fixed number stays), and `dc.escape` raises the escape DC of each hold
 its Actions give (`metadata.escapeDC`: a number or `"save"`; a grapple). All three see the Action's tags. An escape check's context names what it escapes (`check.escapes`:
 `grappled` or `restrained`, any condition a hold is, and absent for a custom-effect hold: wave E B15), so a RollMode on
-`check` can answer it alone (Powerful Build). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
+`check` can answer it alone (Powerful Build; a Mimic's grapple, whose escape has Disadvantage). An Escape or Free carries the tag `escape:<the hold's Action id>` for each
 hold it may be used on, and a hold whose tag one of the attempter's Forbids bars is not offered to it (a lockout:
 action-definitions.md, "Any effect can be a hold"). An attack's roll-mode rules
 see the Action's tags (`tagsAny: ["spell"]`).
@@ -1991,8 +2002,8 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   whose own `RollOutcome`s the damage statistics read (`getRollOutcomes`' `item`, as `getExtraDamage`). Maximized dice
   are not also rolled twice, so a once-a-turn Savage Attacker (`bestOfTwo`) is not spent on them. A 20's extra damage
   whose text says "When you attack a creature" excludes the `object` type (`naturalTwentyRule`: Sword of Sharpness, Sword
-  of Life Stealing). shortcut: with several targets it reads the first target's type, as the attacker's extra damage
-  does; each weapon attack has one.
+  of Life Stealing). shortcut: with several targets the maximum reads the first target's type (the extra damage each
+  its own); each weapon attack has one.
 - `damage-types` (2026-12-06, gap cluster fw-companion) on `damage.*`, `{damageTypes: [...]}` (required): each of the
   attack's own damage parts (not its extra damage) may deal one of those types instead of its own. The part carries its
   own type first, then the others (`actionCombatStatistics`: `damageTypeOptions`; the part's `metadata.damageTypeOptions`),
@@ -2610,6 +2621,11 @@ disadvantage".
   attacker and in the same transaction (a `sourceUpdate` plan). A miss uses nothing. Each turn counts, not only the
   attacker's own, so it can apply again on another creature's turn (an opportunity attack). Outside combat there
   is no limit.
+- An attack on several targets reads the attacker's own rules for each of them (its distance, an ally beside it). One
+  holding alike on all is one part, as on a single target; one holding on some is a part meant for those
+  (`metadata.targetRefs`, as a target's own mark is). A `once: "turn"` one is dealt to one creature and spent once: the
+  damage stage keeps it for the first hit it could count on (`withExtrasOnTheirHits`), and a part that rides no hit is
+  not rolled.
 - `actor.getExtraDamage(domains, {item, tags})` collects these rules, including the acting Action's own.
   `actionCombatStatistics` adds them for the runtime and for reaction Actions.
 - **An effect's, from its giver (2026-11-01).** On an effect, `data.metadata.fromSource: true` works its expression's
@@ -2649,7 +2665,7 @@ writes 19 for "a 19 or 20").
 - `attack.hit` carries its `extra:<rule id>` tag only when a hit showed the number, and its `once: "turn"` use is spent
   only then. The tag is the whole event's: on an attack of several targets, a rider keyed on it answers every creature
   hit, not only the one whose d20 showed the number. Both judge the hits it rode (`hitsRidden`): a once-a-turn
-  extra rides only a repeatable attack's first hit, so a later ray's 20 deals, spends and tags nothing.
+  extra rides only the first hit it could count on, so a later ray's 20 deals, spends and tags nothing.
 - A hit rider with no extra damage reads the d20 itself on `attack.hit`: `event.data.attackResults.0.roll.die` is the
   first result's kept d20 (`{atLeast: {path: "event.data.attackResults.0.roll.die", value: 20}}`: Vorpal Sword, Nine
   Lives Stealer; reactions.md, "Attack facts on every attack event"). It is the first result's, not each ray's.
@@ -2723,6 +2739,9 @@ rules to the creatures within `radius` feet of its bearer.
   the bearer (2024 "you and friendly creatures"); `enemies` does not.
 - **Its bearer always (2026-12-27).** An aura for "allies" or "all" reaches its bearer whatever the bearer's disposition, and
   a bearer with no Token too (played without a map). `bearerOnly` still needs a Token, as another creature must be near.
+- **On one Scene (2026-12-30).** A creature with Tokens on several Scenes bears and feels auras only on the Scene it is on: where it
+  fights in a started combat, else the active one, else its first (`isWhereItIs`, as a place's rules). A Token made or
+  removed, or a fight it joins or leaves, may move it, so those beside it on each of its Scenes are prepared again (`followPlaceRules`).
 - **Its bearer alone (2026-10-31).** With `bearerOnly: true` its rules are its bearer's alone, and only while another
   creature it `affects` stands within `radius` (Steadfast: `{radius: 30, affects: "allies", bearerOnly: true}` with a
   `ConditionImmunity` to Frightened). With `affects: "enemies"` it reads "while an enemy is near". shortcut: sight is
@@ -2831,6 +2850,8 @@ modes apply in this order (`abilityScoreAfter`):
 | `downgrade` | at most `value` | Wish's stress, Strength 3 |
 | `override` | set to `value` | Feeblemind |
 
+- **Fatal at 0 (2026-12-30).** `fatal: true`: an Action that gives its creature an effect while the score it changes is 0 kills
+  it (a Shadow's Draining Swipe: "The target dies if this reduces that score to 0"), after the Action, among its killed.
 - **On the creature.** The actor's data applies them first in derived data, so hit points, saves, AC, attacks and
   every modifier read the new score.
 - **Each pass from source.** Each preparation starts each score from its stored value (`ability.base`). A Wild
@@ -3147,7 +3168,7 @@ table can give the effect that forces this very turn.
   Incapacitated creature is not asked about (one Incapacitated that can still move is, for a rule without an attack: a Harpy's
   song), nor one whose turn passed or whose effect ended meanwhile.
 - The move is an ordinary one: its own Speed, terrain, walls, Opportunity Attacks and areas. On a grid it goes to the best
-  place it can reach (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
+  place it can reach on the map (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
   first thing in its way.
 - The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
   without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it

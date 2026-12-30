@@ -228,6 +228,16 @@ test("an attack sees its attacker's first turn; a joiner's or another's turn is 
   // `acted`: whether it has had a turn yet, the running one included.
   assert.deepEqual([requiresContext(at("a").actor, {game}).acted, requiresContext(at("b").actor, {game}).acted,
     requiresContext(at("a").actor, {game: {}}).acted], [true, false, false]);
+  // In round 3: b joined ahead of the running turn, so it has not acted; its first turn comes in round 4, a's was in round 1.
+  const late = (round, turnOf, flags) => {
+    const {at, game} = fight([{id: "b"}, {id: "a"}], {turnOf, round});
+    for ( const entry of game.combats[0].combatants ) entry.flags = {wildpath: flags[entry.tokenId]};
+    return ["a", "b"].map(id => { const {acted, firstTurn} = requiresContext(at(id).actor, {game}); return [acted, firstTurn, combatTurnContext(at(id), null, game).firstTurn]; });
+  };
+  const veteran = {turnStarted: 3, firstTurn: 1};
+  assert.deepEqual(late(3, "a", {a: veteran, b: {}}), [[true, false, false], [false, false, false]]);
+  assert.deepEqual(late(4, "b", {a: veteran, b: {turnStarted: 4, firstTurn: 4}}), [[true, false, false], [true, true, true]]);
+  assert.deepEqual(late(5, "b", {a: veteran, b: {turnStarted: 5, firstTurn: 4}})[1], [true, false, false]);
 });
 
 test("a reaction sees each creature's size against the source's and the subtypes of source and target", () => {
@@ -350,6 +360,13 @@ test("itemGone names the gear an Action came from on its rows alone, a Trigger's
   const [trigger] = automationTriggers(actor, {id: "e", type: "turn.started", actorId: "a", data: {}});
   assert.deepEqual(from(trigger.definition), ["Actor.a.Item.cloak", "Actor.a.Item.cloak", null]);
   assert.equal(JSON.stringify(warding).includes("fromItem"), false, "the stored data is untouched");
+  // What an enchantment hands out comes from the Item it is put on, not from the Action that puts it there (Flame Tongue).
+  const forge = {...action, flags: {}, system: {definition: {...warding, configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear"}}],
+    enchant: {choiceId: "item", effects: [{name: "Bound", ruleElements: [], grantedActions: [{name: "Ward", type: "action", system: {definition: warding}}]}]}}}};
+  const forged = actionDefinitionFromItem(forge);
+  assert.equal(forged.ok, true, JSON.stringify(forged.errors));
+  assert.deepEqual(from(forged.definition), ["Actor.a.Item.act", "Actor.a.Item.act", null]);
+  assert.equal(JSON.stringify(forged.definition.enchant).includes("fromItem"), false);
   assert.equal(validateActionDefinition({...warding, effects: [{...warding.effects[0], endsWhen: {when: "itemGone", feet: 5}}]}).ok, false);
 });
 

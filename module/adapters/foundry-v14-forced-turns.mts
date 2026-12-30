@@ -63,9 +63,14 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
   const sent = heading ? (COMPEL_HEADINGS as Record<string, readonly number[]>)[heading]! : null;
   const scene = token.parent!;
   const collides = sceneCollision(scene as never, {token: token as never});
+  // It never leaves the map, as nothing that moves it does (forcedStepBlocker).
+  const onMap = (point: Point) => scene.dimensions?.sceneRect?.contains(point.x, point.y) ?? true;
   if ( (move !== "random") && !scene.grid.isGridless ) return walkBest({token: {document: token as never,
     getSnappedPosition: point => token.getSnappedPosition(point),
-    constrainMovementPath: ([start, end]) => [[], Boolean(collides(token.getCenterPoint(start as Point), token.getCenterPoint(end as Point), {type: "move"}))]},
+    constrainMovementPath: ([start, end]) => {
+      const [here, there] = [token.getCenterPoint(start as Point), token.getCenterPoint(end as Point)];
+      return [[], (onMap(here) && !onMap(there)) || Boolean(collides(here, there, {type: "move"}))];
+    }},
     targets: (sent ? [token] : from).map(document => ({document})) as never, most,
     value: (distance, point) => sent ? missesHeading(sent, {x: point.x - token.x, y: point.y - token.y}) : MISSES[move]!(distance, feet)});
   const start = {x: token.x, y: token.y};
@@ -262,7 +267,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     for ( const rule of rules() ) {
       const token = creatureToken(actor as never) as ForcedToken | null;
       if ( !token?.parent ) return;
-      const action = reactionMove(localize("WILDPATH.COMMON.ReadyMove"));
+      const action = reactionMove(localize("WILDPATH.FORCED.ReactionMove"));
       const holds = () => !deadCreature(actor as never) && !incapacitated(actor!) && usable(token, action) && (rules().length > 0);
       const data = {effect: effect.name ?? "", name: token.name ?? actor!.name ?? ""};
       if ( !holds() || !await ask({...data, move: rule.move ?? null, attack: null, reaction: true}) || !holds() ) continue;

@@ -559,7 +559,7 @@ export function registerFoundryV14MultiplayerResolution({
   const forcedTurns = createFoundryForcedTurns({game, coordinator, logger, repeatSaves: (actor, token, ids) => automation.repeatSaves(actor, token, ids),
     use: (token, action) => runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
       resolutionId: `forced:${token.id}:${foundry.utils.randomID()}`, definition: action.system.definition, label: action.name, actorRef: token.actor.uuid,
-      source: tokenSource(token), target: {actorRef: token.actor.uuid, ...tokenSource(token)}})});
+      uuid: action.uuid, source: tokenSource(token), target: {actorRef: token.actor.uuid, ...tokenSource(token)}})});
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void forcedTurns.onEffectCreated(effect, options).catch(stepFailed("EffectApplied")));
   const teleports = createFoundryTeleports({game, logger});
   globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
@@ -1589,11 +1589,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, seenOf}) : null;
   const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken: measured, seenOf}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
-  // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
+  // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs), and the attacker's
+  // own are read for each of them.
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
-  // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
-  // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
-  // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
+  // shortcut: with several targets the attacker's damage modifier, its weapon's replaced die and what its rules make of its
+  // damage dice still read the first target's facts; upgrade by reading those per target when content needs it.
   const firstAttack = definition?.attack ? seenOf(targetEntries[0]) : null;
   const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
   // The creatures its damage counts twice or half on (`double`, `half`), each judged by its own facts, an attack's or not.
@@ -4427,6 +4427,8 @@ const damageTags = definition => uniqueStrings(normalizeArray(definition?.damage
  */
 export function saveContext(definition, ability, token=null, {saver=null, source=null, sourceToken=null, situations=null, game=globalThis.game}={}) {
   const tags = definition?.tags ?? [];
+  // A repeated save's Action runs as its saver (`save.giverRef`, repeatSaveDefinition): it is still against what its effect's giver is.
+  source = (definition?.save?.giverRef && effectGiverActor({flags: {wildpath: {conditionEffect: {sourceRef: definition.save.giverRef}}}}, globalThis.fromUuidSync, game)) || source;
   // What the save is against (`against:poisoned`): the conditions a failure gives, or a repeated save ends
   // (`save.against`), so "Advantage on saves to avoid or end the Poisoned condition" is a RollMode on that tag.
   const against = [...new Set([...(definition?.effects ?? []).map(effect => effect?.conditionId),
@@ -5233,22 +5235,30 @@ function followPlaceRules(game) {
     const creatures = creaturesOf(scene?.tokens).filter(Boolean);
     return creatures.some(actor => actor.hasStandingAura?.()) ? creatures : [];
   })];
-  follow(["createToken", "updateToken"], token => besideAuras([token.parent], creaturesOf([token])));
-  // An unlinked one's creature goes with it.
-  follow(["deleteToken"], token => besideAuras([token.parent], token.actorLink ? creaturesOf([token]) : []));
+  const scenesOf = actor => (actor ? tokensOf(actor, game).map(token => token.parent) : []);
+  follow(["updateToken"], token => besideAuras([token.parent], creaturesOf([token])));
+  // A Token more or less, another Scene activated, or a fight begun, joined or left tells which Scene a creature with Tokens
+  // on several is on (isWhereItIs), so those beside it on each are looked at. An unlinked one's creature goes with its Token.
+  follow(["createToken"], token => besideAuras([token.parent, ...(token.actorLink ? scenesOf(token.actor) : [])], creaturesOf([token])));
+  follow(["deleteToken"], token => besideAuras([token.parent, ...(token.actorLink ? scenesOf(token.actor) : [])], token.actorLink ? creaturesOf([token]) : []));
   follow(["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem", "updateActor"], document => {
     let actor = document;
     while ( actor && (actor.documentName !== "Actor") ) actor = actor.parent;
-    return actor ? besideAuras(tokensOf(actor, game).map(token => token.parent), []) : [];
+    return besideAuras(scenesOf(actor), []);
   });
   // Its Tokens' creatures are built as a Scene is drawn.
   follow(["canvasReady"], canvas => besideAuras([canvas?.scene], []));
   // Lasting areas come and move all the time: only a Region with rules, or whose flags changed, is looked at.
   follow(["createRegion", "updateRegion", "deleteRegion"], (region, changed) => ((carriesRules(region) || changed?.flags?.wildpath)
     ? creaturesOf(region.parent?.tokens) : []));
-  follow(["updateScene", "deleteScene"], scene => creaturesOf(scene.tokens));
-  follow(["createCombat", "updateCombat", "deleteCombat"], combat => collectionContents(combat.combatants).map(combatant => combatant.actor));
-  follow(["createCombatant", "deleteCombatant"], combatant => [combatant.actor]);
+  follow(["updateScene", "deleteScene"], (scene, changed) => besideAuras((changed?.active === undefined) ? [] : collectionContents(game.scenes), creaturesOf(scene.tokens)));
+  const fighting = (combat, around) => {
+    const actors = collectionContents(combat.combatants).map(combatant => combatant.actor);
+    return besideAuras(around ? actors.flatMap(scenesOf) : [], actors);
+  };
+  follow(["createCombat", "updateCombat"], (combat, changed) => fighting(combat, changed?.round !== undefined));
+  follow(["deleteCombat"], combat => fighting(combat, true));
+  follow(["createCombatant", "deleteCombatant"], combatant => besideAuras(scenesOf(combatant.actor), [combatant.actor]));
   // The world's Actors were prepared before its Scenes were there.
   refreshPlaceRules([...collectionContents(game.actors), ...collectionContents(game.scenes).flatMap(scene => creaturesOf(scene.tokens))], {game});
 }

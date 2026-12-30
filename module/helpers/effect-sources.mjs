@@ -453,7 +453,8 @@ export const itemOfOwner = owner => (owner?.documentName !== "ActiveEffect") ? o
 /**
  * `definition` as `owner` (the Item it is on, or an effect on an Item) runs it, with the gear it comes from (an Action's
  * `grantedBy`, else the Item itself) named in every effect row or summon ending with it (`endsWhen`: `itemGone`, `itemLost`), however deep, as
- * `metadata.fromItem`: endEffectsWithItem finds them by it wherever they landed. Itself when it has none.
+ * `metadata.fromItem`: endEffectsWithItem finds them by it wherever they landed. Itself when it has none. What it `enchant`s an
+ * Item with is left alone: that comes from the Item it is put on (Flame Tongue's flames), and is named when used from there.
  */
 export function withCarrier(definition, owner) {
   if ( !definition || !/"item(?:Gone|Lost)"/.test(JSON.stringify(definition)) ) return definition;
@@ -463,7 +464,7 @@ export function withCarrier(definition, owner) {
   const named = value => {
     if ( Array.isArray(value) ) return value.map(named);
     if ( !value || (typeof value !== "object") ) return value;
-    const entry = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, named(inner)]));
+    const entry = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, (key === "enchant") ? inner : named(inner)]));
     return (endsOn(entry, "itemGone") || endsOn(entry, "itemLost")) ? {...entry, metadata: {fromItem: gear.uuid, ...entry.metadata}} : entry;
   };
   return named(definition);

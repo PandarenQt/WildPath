@@ -9,7 +9,7 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
-  const world = {grid: v14SquareGrid(),
+  const world = {grid: v14SquareGrid(), tokenVision: false,
     dimensions: v14Dimensions(), tokens: null,
     walls: (wallX == null) ? [] : [{c: [wallX, 0, wallX, 3000], move: 20, sight: 20, light: 20, dir: 0, door: 0, ds: 0}]};
   const list = tokens.map(([id, x, y, width=1]) => {
@@ -361,6 +361,31 @@ test("a thrown landing (push.thrown): from its thrower, over creatures and walls
   assert.equal(land({x: 1550, y: 1150}, {...throws, seen: true}).ok, true);
   assert.deepEqual(land({x: 1550, y: 1150}, {distance: 60, choose: "space"}), {ok: false, key: "WILDPATH.PUSH.Blocked"},
     "a walked aimed push is still stopped by the creature on the way");
+});
+
+test("a throw to a place its thrower sees: not into darkness or while Blinded, unless its senses reach there", () => {
+  const world = scene([["kraken", 1000, 1000], ["held", 1100, 1000], ["ally", 1600, 1000]]);
+  Object.assign(world, {tokenVision: true, lights: [{x: 1050, y: 1050, config: {bright: 10, dim: 20}}]});
+  const [token, sourceToken] = [world.tokens.get("held"), world.tokens.get("kraken")];
+  const by = (senses={}, statuses=[]) => { sourceToken.actor = {statuses: new Set(statuses), system: {senses}}; };
+  const land = (x, more={}) => pushLanding({token, sourceToken, point: {x, y: 1050}, push: {distance: 60, choose: "space", thrown: true, seen: true, ...more}, definition: {}});
+  by();
+  assert.equal(land(1350).ok, true, "in the light");
+  assert.deepEqual(land(1950), {ok: false, key: "WILDPATH.PUSH.NotSeen"}, "in the dark");
+  assert.equal(land(1950, {seen: false}).ok, true, "a throw that asks for no sight");
+  assert.equal(land(1650).ok, false, "nor beside a creature standing in the dark");
+  token.light = {bright: 60, dim: 60};
+  assert.equal(land(1950).ok, true, "the thrown one's torch lights it from where it is held");
+  token.light = {bright: 20, dim: 20};
+  assert.equal(land(1950).ok, false, "not from where it would land");
+  by({darkvision: 60});
+  assert.equal(land(1950).ok, true);
+  by({darkvision: 30});
+  assert.equal(land(1950).ok, false);
+  by({}, ["blinded"]);
+  assert.equal(land(1350).ok, false);
+  by({blindsight: 60}, ["blinded"]);
+  assert.equal(land(1950).ok, true);
 });
 
 test("a thrown creature is set down on its landing, on its Level's floor, whether or not it saved, without walking", async () => {

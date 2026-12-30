@@ -4,6 +4,7 @@
  */
 import { WILDPATH } from "../config.mjs";
 import { collectionContents } from "../helpers/collections.mjs";
+import { beganIn } from "../helpers/combat.mjs";
 /** Every Token that is `actor` on any Scene: a synthetic Actor's own, else the world Actor's linked ones. */
 export function creatureTokens(actor) {
     if (!actor)
@@ -141,6 +142,11 @@ export function creatureToken(actor, game = globalThis.game) {
     const tokens = creatureTokens(actor);
     return tokens.find(token => combatOf(token, game)?.started) ?? tokens.find(token => token.parent?.active) ?? tokens[0] ?? null;
 }
+/** Whether `token`'s creature is where that Token stands: one with Tokens on several Scenes is on creatureToken's alone. */
+export function isWhereItIs(token) {
+    const actor = token.actor;
+    return creatureTokens(actor).every(other => other.parent === token.parent) || (creatureToken(actor)?.parent === token.parent);
+}
 /** Where a lasting thing begins now in `combat`: its round, its turn and whose turn it is; null outside combat. */
 export function combatStart(combat) {
     if (!combat)
@@ -154,11 +160,11 @@ export function ownTurnCombat(token, game = globalThis.game) {
     const placed = combat?.started ? combatantOf(token, combat) : null;
     return (placed?.id && (combat.combatant?.id === placed.id)) ? combat : null;
 }
-/**
- * Whether it is `token`'s first turn of its started combat now: round 1, on its turn.
- * shortcut: a creature that joins from round 2 on has none; upgrade by recording each Combatant's first turn.
- */
-export const firstTurnOf = (token, game) => ownTurnCombat(token, game ?? undefined)?.round === 1;
+/** Whether it is `token`'s first turn of its started combat now (beganIn: a later round than 1 for one that joined then). */
+export function firstTurnOf(token, game) {
+    const combat = ownTurnCombat(token, game ?? undefined);
+    return Boolean(combat) && (combat.round === beganIn(combatantOf(token, combat)));
+}
 /**
  * What an attack's predicates see of its attacker's started combat: its `round`, whether this is the attacker's first
  * turn of it (`firstTurn`: firstTurnOf), whether it is first in its Initiative order (`firstInOrder`), and whether the target has taken a turn

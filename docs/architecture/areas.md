@@ -984,7 +984,7 @@ went with it, and the Dagger was back to 75%.
   triggers: [{on: ["area.entered"]}]
   ```
   Uses: Symbol's glyph and its 60-ft sphere (read by the converter since wave E C3, "An area's clock" above), a 2024 trap that springs only once
-  (`springs: 1`, not yet written by the converter), a homebrew rune trap that bursts three times and leaves burning
+  (`springs: 1`: the Collapsing Roof), a homebrew rune trap that bursts three times and leaves burning
   ground, Cordon of Arrows' pieces (by hand until converted) and each of the Ring of Shooting Stars' spheres (converted:
   "Several from one use" below).
   shortcut: `springs` is a whole number, not the design's ValueExpression of the cast level (Cordon of Arrows' extra
@@ -1445,8 +1445,9 @@ text (`trapFinding`); a trap set before this has none.
 - `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
   text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
 
-shortcut: a trap that springs only once is by hand (delete its Region): it has its part since wave E A9 (`budget.springs: 1`,
-"Springs" above), which the converter does not write yet.
+A Collapsing Roof springs once (2026-12-30, `budget.springs: 1`, "Springs" above): what it leaves deals its save and damage to
+everyone within 5 feet of its middle and stays, Difficult Terrain. That needs the Token that set it on the Scene, else its GM is
+told and nothing falls. shortcut: any other trap that springs only once is by hand (delete its Region).
 
 Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a
 check others make against it, which stays their Action: Rolling Stone's Slow the Stone, gap F3), with
@@ -1746,9 +1747,10 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
     `foundryPointInRange`), not from the creature, and nothing on the way refuses it; off the Scene, out of range or on
     its source is refused. With `push.on` (2026-12-25) only a creature whose save had that outcome is set down ("on a failed
     save it appears in a space you choose within 10 feet of you": `{distance: 10, choose: "space", thrown: true, on:
-    "failure"}`); the landing, picked before the save, must then be free, as who is there is no target. `seen: true` also needs no sight-blocking
-    wall between the source's centre and the landing's (`WILDPATH.PUSH.NotSeen`). shortcut: walls only, not darkness,
-    invisibility or each field the creature covers; upgrade with `tokenSees`.
+    "failure"}`); the landing, picked before the save, must then be free, as who is there is no target. `seen: true` also needs a landing
+    its source sees (`WILDPATH.PUSH.NotSeen`): no sight-blocking wall between the two centres, and the space seen as a creature there
+    would be (`seesPlace`: darkness, fog, the thrower's senses, Blinded). shortcut: walls from centre to centre, not for each field the
+    creature covers; upgrade with `coverBetween`.
   - A landing with living creatures on the ground of its Level and plane (`occupants`; one in the air above, on another
     Level, dead or on the other plane is not there, Q106 (d) default) puts the thrown creature in the nearest free space
     beside it (`spaceBeside`, Q106 (a) default) that the throw also reaches (within `distance`, seen with `seen`, no wall

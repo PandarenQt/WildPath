@@ -1349,38 +1349,47 @@
                       }
                     ]
                   }
-                },
-                {
-                  "on": [
-                    "turn.ended"
-                  ],
-                  "action": {
-                    "schemaVersion": 1,
-                    "id": "action:srd-wall-of-fire-create-wall:lasting",
-                    "label": "Wall of Fire",
-                    "costs": {
-                      "allOf": []
-                    },
-                    "tags": [
-                      "spell",
-                      "school:evocation",
-                      "spell:wall-of-fire"
-                    ],
-                    "damage": [
-                      {
-                        "id": "damage-1",
-                        "expression": {
-                          "type": "dice",
-                          "number": 5,
-                          "faces": 8
-                        },
-                        "damageType": "fire",
-                        "provenance": "spell-base"
-                      }
-                    ]
-                  }
                 }
-              ]
+              ],
+              "margin": {
+                "distance": 10,
+                "side": "{{side}}",
+                "persistence": {
+                  "oncePerTurn": false,
+                  "triggers": [
+                    {
+                      "on": [
+                        "turn.ended"
+                      ],
+                      "action": {
+                        "schemaVersion": 1,
+                        "id": "action:srd-wall-of-fire-create-wall:lasting",
+                        "label": "Wall of Fire",
+                        "costs": {
+                          "allOf": []
+                        },
+                        "tags": [
+                          "spell",
+                          "school:evocation",
+                          "spell:wall-of-fire"
+                        ],
+                        "damage": [
+                          {
+                            "id": "damage-1",
+                            "expression": {
+                              "type": "dice",
+                              "number": 5,
+                              "faces": 8
+                            },
+                            "damageType": "fire",
+                            "provenance": "spell-base"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
             }
           },
           "save": {
@@ -1406,6 +1415,29 @@
             }
           ],
           "configuration": [
+            {
+              "id": "side",
+              "type": "select-one",
+              "label": "Side that burns",
+              "required": true,
+              "options": [
+                {
+                  "id": "caster",
+                  "label": "Your side",
+                  "value": "caster"
+                },
+                {
+                  "id": "other",
+                  "label": "The far side",
+                  "value": "other"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "bindChoice"
+                }
+              ]
+            },
             {
               "id": "spell-slot",
               "type": "option",
@@ -1475,9 +1507,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "area: what one side of it does up to 10 feet away is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1580,38 +1610,47 @@
                       }
                     ]
                   }
-                },
-                {
-                  "on": [
-                    "turn.ended"
-                  ],
-                  "action": {
-                    "schemaVersion": 1,
-                    "id": "action:srd-wall-of-fire-create-ring:lasting",
-                    "label": "Wall of Fire",
-                    "costs": {
-                      "allOf": []
-                    },
-                    "tags": [
-                      "spell",
-                      "school:evocation",
-                      "spell:wall-of-fire"
-                    ],
-                    "damage": [
-                      {
-                        "id": "damage-1",
-                        "expression": {
-                          "type": "dice",
-                          "number": 5,
-                          "faces": 8
-                        },
-                        "damageType": "fire",
-                        "provenance": "spell-base"
-                      }
-                    ]
-                  }
                 }
-              ]
+              ],
+              "margin": {
+                "distance": 10,
+                "side": "{{side}}",
+                "persistence": {
+                  "oncePerTurn": false,
+                  "triggers": [
+                    {
+                      "on": [
+                        "turn.ended"
+                      ],
+                      "action": {
+                        "schemaVersion": 1,
+                        "id": "action:srd-wall-of-fire-create-ring:lasting",
+                        "label": "Wall of Fire",
+                        "costs": {
+                          "allOf": []
+                        },
+                        "tags": [
+                          "spell",
+                          "school:evocation",
+                          "spell:wall-of-fire"
+                        ],
+                        "damage": [
+                          {
+                            "id": "damage-1",
+                            "expression": {
+                              "type": "dice",
+                              "number": 5,
+                              "faces": 8
+                            },
+                            "damageType": "fire",
+                            "provenance": "spell-base"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
             }
           },
           "save": {
@@ -1637,6 +1676,29 @@
             }
           ],
           "configuration": [
+            {
+              "id": "side",
+              "type": "select-one",
+              "label": "Side that burns",
+              "required": true,
+              "options": [
+                {
+                  "id": "caster",
+                  "label": "Your side",
+                  "value": "caster"
+                },
+                {
+                  "id": "other",
+                  "label": "The far side",
+                  "value": "other"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "bindChoice"
+                }
+              ]
+            },
             {
               "id": "spell-slot",
               "type": "option",
@@ -1691,9 +1753,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "area: what one side of it does up to 10 feet away is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1765,8 +1825,7 @@
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: effect: \"Gaseous Form\" change img (override) not converted",
-          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest",
-          "Spellcasting: area: what one side of it does up to 10 feet away is by hand"
+          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

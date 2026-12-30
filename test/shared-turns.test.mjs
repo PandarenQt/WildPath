@@ -506,9 +506,126 @@ test("a player who is connected rolls for their own creature that joins, on thei
   there.query = async () => { throw new Error("gone"); };
   combat.players.owl = [there];
   await combat.join([{id: "owl", actorId: "owl", parent: scene}]);
+  combat.combatants.get("dog").testUserPermission = user => user === there;
   here.length = 0;
   await handler({combatId: "fight", ids: ["dog"]}, {user: {id: "ann", isGM: false}});
   assert.deepEqual(here, []);
   await handler({combatId: "fight", ids: ["dog"]}, {user: GM});
   assert.deepEqual(here, [["dog"]]);
+});
+
+test("a player who rolls for their own summon has the GM's client roll it, for a creature of theirs only; the rest they roll here", async t => {
+  const {combat, told, settings} = await fight(t, [["a", null, ann], ["cat", null, ann], ["foe", null, foe]]);
+  WildPathCombat.registerRollQuery();
+  const handler = CONFIG.queries["wildpath.rollInitiative"];
+  settings.sharedInitiative = false;
+  const [player, asked, rolled] = [{id: ann.owner, isGM: false}, [], []];
+  for ( const entry of combat.combatants.values() ) {
+    entry.isOwner = entry.testUserPermission(player);
+    entry.rollInitiativeDice = async formula => { rolled.push([game.user.id, entry.id, formula]); return {result: {total: 12}, roll: {toMessage: async () => ({})}}; };
+  }
+  restoreGlobals(t, "ChatMessage");
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}};
+  globalThis.foundry.utils.mergeObject ??= (a, b) => ({...a, ...b});
+  game.i18n.format = (key, {names}) => `${key.split(".").at(-1)} ${names}`;
+  // The server's view (Foundry's own Combatant loads the world Actor): the cat is a Token of the GM's Actor.
+  Object.assign(combat.combatants.get("cat").token, {actorLink: false, baseActor: {testUserPermission: user => user.isGM === true}});
+  const {updateEmbeddedDocuments} = combat;
+  combat.updateEmbeddedDocuments = async (type, updates, options) => {
+    assert.ok(game.user.isGM || !updates.some(({_id}) => _id === "cat"), "the server refuses the player's write, and all in it");
+    return updateEmbeddedDocuments.call(combat, type, updates, options);
+  };
+  const query = async (name, data) => {
+    asked.push(data.ids);
+    game.user = gm;
+    try { return await handler(JSON.parse(JSON.stringify(data)), {user: player}); } finally { game.user = player; }
+  };
+  const gm = {...GM, isSelf: true, query};
+  Object.assign(game, {user: player, users: {activeGM: gm}});
+  const numbers = () => ["a", "cat", "foe"].map(id => combat.combatants.get(id).initiative);
+  await combat.rollInitiative("cat", {formula: "7"});
+  assert.deepEqual([asked, rolled, numbers()], [[["cat"]], [[gm.id, "cat", "7"]], [null, 12, null]]);
+  rolled.length = 0;
+  combat.combatants.get("cat").initiative = null;
+  await combat.rollInitiative(["a", "cat", "foe"]);
+  assert.deepEqual([asked.length, rolled.map(([, id]) => id).sort(), numbers()], [2, ["a", "cat"], [12, 12, null]]);
+  rolled.length = 0;
+  await handler({combatId: "fight", ids: ["foe"]}, {user: player});
+  assert.deepEqual(rolled, [], "not theirs");
+  game.users.activeGM = null;
+  await combat.rollInitiative("cat");
+  assert.deepEqual([rolled, told], [[], ["InitiativeNoGM cat"]]);
+});
+
+test("an End Turn the server has just before a change of the order wins: the change is taken back and nobody loses or repeats a turn", async t => {
+  const entries = [["a", 20, ann], ["b", 15, bo], ["c", 10, ann], ["foe", 5, foe]];
+  for ( const [ask, id] of [["takeTurn", "b"], ["goNext", "c"]] ) {
+    const {combat, log, advance, order, wildpath} = await fight(t, entries);
+    const {updateEmbeddedDocuments} = combat;
+    combat.updateEmbeddedDocuments = async (type, updates, options) => {
+      delete combat.updateEmbeddedDocuments;
+      combat.receive({round: 1, turn: 1}, {});
+      // Foundry has the client that asked send the place, which here is a's.
+      return updateEmbeddedDocuments.call(combat, type, updates, {combatTurn: 0, ...options, wildpath: {turnStays: true, ...options.wildpath}});
+    };
+    assert.equal(await combat[ask](id), false, ask);
+    await combat.events;
+    assert.deepEqual([combat.combatant.id, order(), wildpath("a").turnHeld ?? 0], ["b", "a b c foe", 0], ask);
+    assert.deepEqual([await advance(), await advance()], ["c", "foe"], ask);
+    assert.deepEqual(log.filter(line => /^(start|again|end)/u.test(line)), ["end a", "start b", "end b", "start c", "end c", "start foe"], ask);
+    await advance();
+    assert.equal(await combat.takeTurn("b"), true, "the next one asked in time is done");
+  }
+});
+
+test("an Initiative changed by hand while an ally waits passes over nobody still to act", async t => {
+  const entries = [["a", 20, ann], ["b", 15, bo], ["c", 10, ann], ["foe", 5, foe]];
+  for ( const [id, initiative] of [["a", 25], ["b", 3], ["foe", 30]] ) {
+    const {combat, log, advance} = await fight(t, entries);
+    await combat.takeTurn("b");
+    // Combatant#_preUpdate: a new number ends the place it had taken.
+    await combat.updateEmbeddedDocuments("Combatant", [{_id: id, initiative, "flags.wildpath.turnPlace": null}], {wildpath: {turnStays: true}});
+    assert.equal(combat.combatant.id, "b");
+    const acted = [await advance(), await advance(), await advance()];
+    assert.deepEqual([acted.sort(), combat.round], [["a", "c", "foe"], 1], `${id} at ${initiative}`);
+    assert.deepEqual(log.filter(line => /^again/u.test(line)), []);
+    assert.equal((await advance(), combat.round), 2);
+  }
+  // One that rolls only now joins ahead, as ever; and with nobody waiting the number typed is the place.
+  const joined = await fight(t, [...entries, ["late", null, bo]]);
+  await joined.combat.takeTurn("b");
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "late", initiative: 30}], {wildpath: {turnStays: true, initiativeRolled: {late: true}}});
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "a", "flags.wildpath.turnHeld": 0}]);
+  await joined.combat.updateEmbeddedDocuments("Combatant", [{_id: "foe", initiative: 40}], {wildpath: {turnStays: true}});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([joined.order(), joined.combat.combatant.id], ["foe late b a c", "b"]);
+});
+
+test("the first turn a creature starts in a fight is recorded, in the round it joined or the next; one begun again starts anew", async t => {
+  const {combat, advance, wildpath} = await fight(t, [["a", 20, ann], ["foe", 5, foe]]);
+  await advance();
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("foe").firstTurn], [1, 1]);
+  await combat.combatants.get("foe").update({"flags.wildpath.turnStarted": 0, "flags.wildpath.firstTurn": null}); // as one that joined ahead of the turn
+  await advance();
+  await advance();
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("a").turnStarted, wildpath("foe").firstTurn], [1, 2, 2]);
+  combat.round = 0;
+  await combat._preUpdate({round: 1, turn: 0}, {}, null);
+  assert.deepEqual([wildpath("a").firstTurn, wildpath("foe").firstTurn], [null, null]);
+});
+
+test("a turn once taken back can still be taken over after the GM steps back to it", async t => {
+  const {combat, order, wildpath} = await fight(t, [["a", 20, ann], ["b", 15, bo], ["foe", 5, foe]]);
+  const {updateEmbeddedDocuments} = combat;
+  combat.updateEmbeddedDocuments = async (...args) => {
+    delete combat.updateEmbeddedDocuments;
+    combat.receive({round: 1, turn: 1}, {});
+    return updateEmbeddedDocuments.apply(combat, args);
+  };
+  assert.equal(await combat.takeTurn("b"), false);
+  await combat.events;
+  combat.receive({round: 1, turn: 0}, {turnEvents: false}); // Previous Turn
+  await combat.combatants.get("b").update({"flags.wildpath.turnStarted": 0}); // as if it had not begun
+  assert.equal(await combat.takeTurn("b"), true);
+  assert.deepEqual([combat.combatant.id, order(), wildpath("a").turnHeld], ["b", "b a foe", 1]);
 });

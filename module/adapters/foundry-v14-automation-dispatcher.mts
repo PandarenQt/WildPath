@@ -8,7 +8,7 @@ import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, 
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
 import {effectSourceOutOfSight} from "./foundry-v14-fear.mjs";
-import {turnFacts} from "../helpers/combat.mjs";
+import {beganIn, turnFacts} from "../helpers/combat.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {namedValues} from "../helpers/modifiers.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
@@ -16,7 +16,7 @@ import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, ruleAttuned, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
-import {creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding, type LazyToken, type StoredCreature} from "./foundry-v14-creature-tokens.mjs";
+import {combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding, type LazyToken, type StoredCreature} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {ordinaryFailure, refusalMessage} from "../helpers/refusal-messages.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
@@ -239,8 +239,10 @@ export const tokenSource = (token: {id: string; parent?: {id: string} | null} | 
 export async function runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label,
   actorRef, source, target=null, targets=null, configuration=null, sourceEvent=null, initiatorUserId=null, noCover=false,
   holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, coverFrom=null, triggerIdentities=null, ancestry=null, knockOut=false,
-  onFailure=null, logger=globalThis.console}: {
+  uuid=null, onFailure=null, logger=globalThis.console}: {
   coordinator: Coordinator; resolveAction: ResolveAction; senderUserId: string; resolutionId: string;
+  /** The common action it is (`common:stand`), whose own ending of effects goes by it (endEffectsWhenEscaped). */
+  uuid?: string | null;
   definition: Data; label: string; actorRef: string; source: Data; target?: Data | null; targets?: Data[] | null;
   configuration?: Data | null; sourceEvent?: Data | null; initiatorUserId?: string | null; logger?: Logger;
   /** A lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose: no cover against it. */
@@ -298,7 +300,7 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   // keeps its `limits`. A pick's (`targetChoice.from: "creatures"`) are those its caller prepared: picked from those as an
   // automatic Trigger's `around` ones are, so none the authority left out (behind Total Cover, barred) is offered.
   const choice = definition.targetChoice as Data | undefined;
-  const action = {id: own ? String(item?.id) : String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
+  const action = {id: own ? String(item?.id) : String(definition.id), uuid, type: "action", name: String(definition.label ?? label),
     system: {definition: {...definition,
       // Its damage is an area's though its targets are given (damageCauses).
       ...(parentArea ? {metadata: {...(definition.metadata as Data | undefined), fromArea: true}} : {}),
@@ -365,7 +367,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
   facts: (effect: RepeatSaveEffect) => Data = () => ({}), now: readonly string[] | null = null) {
   const timing = REPEAT_SAVE_EVENTS[eventType];
   const damaged = eventType === "damage.taken";
-  const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[];
+  const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[]; giverRef: string | null;
     tags: string[]; damage?: Data[]; successes?: number | undefined; failures?: number | undefined; failed?: Data[]; persists?: boolean; tally?: RepeatTally | undefined}>();
   if ( !timing && !damaged && !now ) return [];
   for ( const effect of effects ) {
@@ -382,7 +384,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
     const key = `${effectGroupKey(effect)}|${repeat.ability}|${Number(repeat.dc)}`;
     // A save its creature's damage brought is tagged so (`repeat:damaged`: Hideous Laughter's Advantage on it).
     const group = groups.get(key) ?? {key, name: String(effect.name ?? ""), ability: repeat.ability, dc: Number(repeat.dc), effectIds: [],
-      against: [], tags: [...(Array.isArray(repeat.tags) ? repeat.tags.filter(tag => typeof tag === "string") : []),
+      against: [], giverRef: flag?.sourceRef ?? null, tags: [...(Array.isArray(repeat.tags) ? repeat.tags.filter(tag => typeof tag === "string") : []),
         ...(damaged ? ["repeat:damaged"] : [])]};
     group.effectIds.push(effect.id);
     // What a failure deals (Phantasmal Killer's Psychic damage again), from the first of its effects that says. Never on a
@@ -404,11 +406,20 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
 
 type RepeatSaveGroup = ReturnType<typeof repeatSaveGroups>[number];
 
+/** What a definition does to its own user alone (`appliesTo: "source"`), no save or damage of its targets'; null when it does nothing to it. */
+function onItself(definition: Data): Data | null {
+  const {save: _save, attack: _attack, damage: _damage, healing: _healing, ...rest} = definition;
+  const effects = ((definition.effects as Data[] | undefined) ?? []).filter(effect => effect.appliesTo === "source");
+  return effects.length ? {...rest, effects} : null;
+}
+
 /** The cost-free Action a repeated save is rolled as (a repeatSaveGroups group); a success ends the group's effects. */
 export function repeatSaveDefinition(group: RepeatSaveGroup) {
-  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance).
-  return {schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: {allOf: []},
-    ...(group.tags.length ? {tags: group.tags} : {}), save: {ability: group.ability, dc: {value: group.dc}, ...(group.against.length ? {against: group.against} : {})}};
+  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance), and its giver, as the
+  // Action runs as the saving creature: `save.sourceType` is the giver's (Protection from Evil and Good). It casts none (`followUp`).
+  return {schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: {allOf: []}, metadata: {followUp: true},
+    ...(group.tags.length ? {tags: group.tags} : {}), save: {ability: group.ability, dc: {value: group.dc}, ...(group.against.length ? {against: group.against} : {}),
+    ...(group.giverRef ? {giverRef: group.giverRef} : {})}};
 }
 
 /**
@@ -752,7 +763,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       // What it did this turn ("if you didn't attack on your turn"): the turn that ended, for its end.
       ...turnFacts(actor as never, {game: game as never, at: type.startsWith("turn.") ? data as never : null}),
       // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
-      firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token as never, game as never)});
+      firstTurn: type.startsWith("turn.") ? (data.round === beganIn(combatantOf(token as never, combatOf(token as never, game as never)))) : firstTurnOf(token as never, game as never)});
     // The effects an `endsEffect` Trigger ended here with nothing run yet: another of the same effect may still answer.
     const unanswered = new Set<string>();
     // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
@@ -829,7 +840,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
           : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
             .filter((other): other is Placed => Boolean(other?.actor) && !barredTarget(definition, at, other!)))
             : [own];
-      if ( !acted.length ) continue;
+      // Nobody in its Emanation: what it does to its own creature and Item still happens (a Helm of Brilliance's d20 and its end).
+      const alone = (around && !picksAround && !acted.length) ? onItself(definition) : null;
+      if ( !acted.length && !alone ) continue;
       if ( ends ) unanswered.delete(owner.id);
       let runs = 1;
       // An interval's rest is written before any run, so a failed or repeated run never runs twice. One whose effect it just
@@ -843,8 +856,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         // Each further run only while its predicate still holds on the creature as the last one left it.
         if ( run && !stillHolds(id) ) break;
         const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: runner.uuid,
-          source: tokenSource(at), targets: acted as Data[],
+          resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition: alone ?? definition, label, actorRef: runner.uuid,
+          source: tokenSource(at), targets: alone ? [own] : acted as Data[],
           // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
           sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor, ancestry,
           // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.

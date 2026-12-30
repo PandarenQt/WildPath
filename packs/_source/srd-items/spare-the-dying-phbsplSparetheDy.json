@@ -48,7 +48,39 @@
       },
       "label": "Spare the Dying"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "spare-the-dying-range",
+        "type": "Modifier",
+        "predicate": {
+          "tagsAll": [
+            "spell:spare-the-dying"
+          ]
+        },
+        "data": {
+          "domains": [
+            "range.spell"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "table",
+            "key": {
+              "type": "character-level"
+            },
+            "rows": {
+              "5": 15,
+              "11": 45,
+              "17": 105
+            },
+            "default": {
+              "type": "constant",
+              "value": 0
+            }
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -64,9 +96,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "range: its growth at levels 5, 11 and 17 is by hand"
-        ]
+        "notes": []
       }
     }
   }

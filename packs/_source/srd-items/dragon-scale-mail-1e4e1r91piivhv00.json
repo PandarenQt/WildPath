@@ -52,6 +52,32 @@
           ],
           "mode": "disadvantage"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "dragon-scale-mail-against-breath",
+        "type": "RollMode",
+        "predicate": {
+          "all": [
+            {
+              "tagsAny": [
+                "breath-weapon"
+              ]
+            },
+            {
+              "equals": {
+                "path": "save.sourceType",
+                "value": "dragon"
+              }
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
       }
     ],
     "attunement": "required",
@@ -73,9 +99,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its Advantage, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "grants": [
         "dmgDragonScaleMa"

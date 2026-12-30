@@ -86,6 +86,24 @@ test("it flees no farther than its movement left, and an unforced Compel does no
   assert.deepEqual((await turn(t, {move: "away"})).asked, []);
 });
 
+test("a fast creature uses all its movement, its Token read a few times and not once a place", async t => {
+  let reads = 0;
+  const {did} = await turn(t, {move: "away", forced: true}, {before: ({brute}) => {
+    brute.actor.system.resources.movement = {value: 120, max: 120};
+    brute.actor.system.speeds.walk = 120;
+    const read = brute.toObject;
+    brute.toObject = function(...args) { reads += 1; return read.apply(this, args); };
+  }});
+  assert.equal(did[0].length, 25, "24 fields, 120 feet");
+  assert.ok(reads < 20, `read ${reads} times`);
+});
+
+test("it never flees off the map", async t => {
+  const sceneRect = {contains: x => (x >= -200) && (x < 2000)};
+  const {did, brute} = await turn(t, {move: "away", forced: true}, {before: ({brute}) => { brute.parent.dimensions.sceneRect = sceneRect; }});
+  assert.deepEqual([did.length, brute.x >= -200], [1, true]);
+});
+
 test("without a move of its own it walks until its attack reaches; with nobody in reach the GM is told and nothing is spent", async t => {
   assert.deepEqual((await turn(t, {attack: "nearest", forced: true})).did, [["dragging", 1, 2, 3], ["Actor.brute.Item.blade", "witch"]]);
   const far = await turn(t, {attack: "nearest", forced: true}, {others: {witch: 12}});

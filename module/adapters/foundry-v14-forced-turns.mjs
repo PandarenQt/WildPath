@@ -43,10 +43,15 @@ async function forcedWay(token, { move, feet = 0, heading, from, most, game }) {
     const sent = heading ? COMPEL_HEADINGS[heading] : null;
     const scene = token.parent;
     const collides = sceneCollision(scene, { token: token });
+    // It never leaves the map, as nothing that moves it does (forcedStepBlocker).
+    const onMap = (point) => scene.dimensions?.sceneRect?.contains(point.x, point.y) ?? true;
     if ((move !== "random") && !scene.grid.isGridless)
         return walkBest({ token: { document: token,
                 getSnappedPosition: point => token.getSnappedPosition(point),
-                constrainMovementPath: ([start, end]) => [[], Boolean(collides(token.getCenterPoint(start), token.getCenterPoint(end), { type: "move" }))] },
+                constrainMovementPath: ([start, end]) => {
+                    const [here, there] = [token.getCenterPoint(start), token.getCenterPoint(end)];
+                    return [[], (onMap(here) && !onMap(there)) || Boolean(collides(here, there, { type: "move" }))];
+                } },
             targets: (sent ? [token] : from).map(document => ({ document })), most,
             value: (distance, point) => sent ? missesHeading(sent, { x: point.x - token.x, y: point.y - token.y }) : MISSES[move](distance, feet) });
     const start = { x: token.x, y: token.y };
@@ -245,7 +250,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
             const token = creatureToken(actor);
             if (!token?.parent)
                 return;
-            const action = reactionMove(localize("WILDPATH.COMMON.ReadyMove"));
+            const action = reactionMove(localize("WILDPATH.FORCED.ReactionMove"));
             const holds = () => !deadCreature(actor) && !incapacitated(actor) && usable(token, action) && (rules().length > 0);
             const data = { effect: effect.name ?? "", name: token.name ?? actor.name ?? "" };
             if (!holds() || !await ask({ ...data, move: rule.move ?? null, attack: null, reaction: true }) || !holds())

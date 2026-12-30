@@ -90,38 +90,47 @@
                   }
                 ]
               }
-            },
-            {
-              "on": [
-                "turn.ended"
-              ],
-              "action": {
-                "schemaVersion": 1,
-                "id": "action:srd-wall-of-fire-create-wall:lasting",
-                "label": "Wall of Fire",
-                "costs": {
-                  "allOf": []
-                },
-                "tags": [
-                  "spell",
-                  "school:evocation",
-                  "spell:wall-of-fire"
-                ],
-                "damage": [
-                  {
-                    "id": "damage-1",
-                    "expression": {
-                      "type": "dice",
-                      "number": 5,
-                      "faces": 8
-                    },
-                    "damageType": "fire",
-                    "provenance": "spell-base"
-                  }
-                ]
-              }
             }
-          ]
+          ],
+          "margin": {
+            "distance": 10,
+            "side": "{{side}}",
+            "persistence": {
+              "oncePerTurn": false,
+              "triggers": [
+                {
+                  "on": [
+                    "turn.ended"
+                  ],
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-wall-of-fire-create-wall:lasting",
+                    "label": "Wall of Fire",
+                    "costs": {
+                      "allOf": []
+                    },
+                    "tags": [
+                      "spell",
+                      "school:evocation",
+                      "spell:wall-of-fire"
+                    ],
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 5,
+                          "faces": 8
+                        },
+                        "damageType": "fire",
+                        "provenance": "spell-base"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
         }
       },
       "save": {
@@ -144,6 +153,31 @@
             "success": "half",
             "failure": "full"
           }
+        }
+      ],
+      "configuration": [
+        {
+          "id": "side",
+          "type": "select-one",
+          "label": "Side that burns",
+          "required": true,
+          "options": [
+            {
+              "id": "caster",
+              "label": "Your side",
+              "value": "caster"
+            },
+            {
+              "id": "other",
+              "label": "The far side",
+              "value": "other"
+            }
+          ],
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
       "metadata": {
@@ -169,9 +203,7 @@
         "castBy": "Helm of Brilliance"
       },
       "conversion": {
-        "notes": [
-          "area: what one side of it does up to 10 feet away is by hand"
-        ]
+        "notes": []
       },
       "price": 0,
       "rarity": "veryRare"
