@@ -45,7 +45,7 @@ import {onFoundryV14MoveToken, onFoundryV14PauseToken, onFoundryV14StopToken, re
 import WildPathTokenDocument from "../module/documents/token.mjs";
 import {createAutomationEvent, createReactionTrigger} from "../module/helpers/automation-events.mjs";
 import {createBuiltinEconomyResource} from "../module/helpers/action-economy.mjs";
-import {createMultiplayerActionCoordinator, answerPendingRequestLocally} from "../module/resolvers/multiplayer-action-coordinator.mjs";
+import {createMultiplayerActionCoordinator, answerPendingRequestLocally, REACTION_NOTICE_MS} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createActionReactionChildState, createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {updateResolutionState} from "../module/helpers/resolution-state.mjs";
@@ -733,6 +733,73 @@ for ( const kind of [null, "forced"] ) test(`a ${kind ?? "voluntary"} move into 
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area");
 });
 
+test("the GM is told soon which creature's reaction a move waits for, once, and not once it was answered", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const move = async () => {
+    const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+    const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
+    await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
+    const approval = withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), {}));
+    for ( let turn = 0; (turn < 200) && !latestReactionRequest(fixture); turn++ ) await Promise.resolve();
+    return {fixture, approval};
+  };
+  const {fixture} = await move();
+  t.mock.timers.tick(REACTION_NOTICE_MS - 1);
+  assert.deepEqual(fixture.waitingTold, []);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(60_000);
+  assert.equal(fixture.waitingTold.length, 1);
+  assert.deepEqual([fixture.waitingTold[0][0], fixture.waitingTold[0][1].map(reactor => reactor.actorId)], [[PLAYER.id], ["reactor-0"]]);
+  const answered = await move();
+  await answered.fixture.playerTransport.send(reactionResponse(latestReactionRequest(answered.fixture), "decline"));
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(answered.fixture.waitingTold, []);
+});
+
+test("a jump's steps are told as in the air until the one that lands", async () => {
+  const steps = [];
+  const fixture = movementReactionFixture({count: 0, areas: {hasCrossingAreas: () => true,
+    entered: (token, step) => { steps.push([step.previous.airborne, step.position.airborne]); return []; }}});
+  fixture.actor.system.abilities = {might: {value: 30}};
+  const jumping = movement => { for ( const waypoint of [...movement.passed.waypoints, ...movement.pending.waypoints] ) waypoint.action = "jump"; return movement; };
+  const first = jumping(checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}));
+  await approveCheckpoint(fixture, first);
+  assert.deepEqual(steps.at(-1), [false, true]);
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...first, user: PLAYER, state: "pending"};
+  await onFoundryV14MoveToken(fixture.token, first, {}, PLAYER, {game: fixture.playerGame});
+  await onFoundryV14MoveToken(fixture.token, first, {}, PLAYER, {game: fixture.gmGame});
+  await approveCheckpoint(fixture, jumping(checkpointOperation(fixture.token, {id: "second", chain: ["checkpoint-root"], passedCount: 1, offsets: [{i: 2, j: 0}]})));
+  assert.deepEqual(steps.at(-1), [true, false], "it lands");
+});
+
+test("a jump stopped in the air comes down on what lies there, once; a Prone creature's jump is a crawl through it", async () => {
+  const hazard = burningGround();
+  const covers = ({x, airborne}) => (Number(x) >= 50) && !airborne;
+  hazard.port.entered = (token, {previous, position}) => (covers(position) && !covers(previous) ? [{region: hazard.region, flag: {}}] : []);
+  const step = async ({prone=false}={}) => {
+    hazard.applied.length = 0;
+    const fixture = movementReactionFixture({count: 0, areas: hazard.port});
+    fixture.scene.regions = new Map([["fire", hazard.region]]);
+    fixture.actor.system.abilities = {might: {value: 30}};
+    fixture.actor.statuses = new Set(prone ? ["prone"] : []);
+    const jump = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    for ( const waypoint of [...jump.passed.waypoints, ...jump.pending.waypoints] ) waypoint.action = "jump";
+    await approveCheckpoint(fixture, jump);
+    fixture.token.setOffset({i: 1, j: 0});
+    fixture.token.movement = {...jump, user: PLAYER, state: "pending"};
+    await onFoundryV14MoveToken(fixture.token, jump, {}, PLAYER, {game: fixture.gmGame});
+    return {fixture, jump};
+  };
+  const {fixture, jump} = await step();
+  assert.deepEqual(hazard.applied, [], "over it");
+  fixture.token.movement = {...jump, user: PLAYER, state: "stopped", pending: {waypoints: []}};
+  for ( let told = 0; told < 2; told++ ) await onFoundryV14StopToken(fixture.token, {game: fixture.gmGame});
+  assert.deepEqual(hazard.applied, [["fire", fixture.token.id, "area.entered"]]);
+  await step({prone: true});
+  assert.equal(hazard.applied.length, 1, "in it at once");
+});
+
 test("an area that pushes on the creature it stopped tells nobody that the move failed", async () => {
   const hazard = burningGround();
   const fixture = movementReactionFixture({count: 0, areas: hazard.port});
@@ -1052,9 +1119,10 @@ test("in an encounter a Prone creature can't fly or burrow, and its swim or clim
 test("the authority refuses a jump beyond the creature's reach in an encounter, the GM's drag never, and a leap costs 10 feet", async t => {
   const previous = globalThis.game;
   t.after(() => { globalThis.game = previous; });
-  const approve = async (steps, {user=PLAYER, started=true, leap=0}={}) => {
+  const approve = async (steps, {user=PLAYER, started=true, leap=0, rubble=false}={}) => {
     const fixture = createMovementRuntimeFixture();
     fixture.actor.system.abilities = {might: {value: 10}};
+    if ( rubble ) fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: () => true}];
     if ( leap ) fixture.actor.getStatistic = domains => ({applied: [].concat(domains).includes("jump.leap") ? [{domains: ["jump.leap"], value: leap}] : []});
     fixture.scene.grid.measurePath = ([a, b]) => { const spaces = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / fixture.scene.grid.size;
       return {spaces, distance: spaces * 5}; };
@@ -1071,6 +1139,7 @@ test("the authority refuses a jump beyond the creature's reach in an encounter, 
   assert.equal(await approve(2, {user: GM}), 10);
   assert.notEqual(await approve(2, {started: false}), "MOVEMENT_JUMP_TOO_FAR", "free outside an encounter");
   assert.equal(await approve(6, {leap: 30}), 10);
+  assert.equal(await approve(1, {rubble: true}), 5, "over Difficult Terrain, not through it");
 });
 
 test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {
@@ -1439,9 +1508,10 @@ function createMovementRuntimeFixture({
   const semanticEvents = {player: [], gm: []};
   // What each authority hands its client to tell its user (the runtime's notify).
   const notices = {player: [], gm: []};
+  const waitingTold = [];
   const pauseAdapter = createFoundryV14ReactionPauseAdapter();
   const coordinator = reactionServices ? createMultiplayerActionCoordinator({userId: GM.id,
-    users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport}) : null;
+    users: () => hub.userDirectory(), activeGMUserId: GM.id, transport: gmTransport, onWaiting: (...told) => waitingTold.push(told)}) : null;
   coordinator?.register();
   const playerAuthority = createMultiplayerMovementAuthority({
     ...authorityOptions,
@@ -1485,7 +1555,7 @@ function createMovementRuntimeFixture({
     gmAuthority,
     persistence,
     semanticEvents,
-    notices,
+    notices, waitingTold,
     warnings: [],
     coordinator,
     playerTransport,

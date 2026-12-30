@@ -6,7 +6,7 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
 import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {jumpCheck} from "../adapters/foundry-v14-jump.mjs";
+import {canJump, jumpCheck, overGround} from "../adapters/foundry-v14-jump.mjs";
 import {difficultTerrainPolicy} from "../adapters/foundry-v14-terrain.mjs";
 import {freeMovementFeet, willingCostMultiplier} from "../helpers/movement-modes.mjs";
 import {movementTracked, movementTurn} from "../helpers/combat.mjs";
@@ -60,7 +60,9 @@ function pathPositions(token: TokenLike, last: Waypoint): Data[] {
   return waypoints.flatMap((waypoint, index) => {
     const from = waypoints[index - 1] ?? waypoint;
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x), Math.abs(waypoint.y - from.y)) / size));
-    return Array.from({length: steps + (index ? 0 : 1)}, (_, offset) => offset + (index ? 1 : 0)).map(step => ({...source,
+    // In the air over all but a jump's last place (areaCovers).
+    const over = (step: number) => (index > 0) && (waypoint.action === "jump") && canJump(token.document.actor as never) && ((step < steps) || overGround(waypoints, index + 1));
+    return Array.from({length: steps + (index ? 0 : 1)}, (_, offset) => offset + (index ? 1 : 0)).map(step => ({...source, airborne: over(step),
       ...token.getSnappedPosition({x: from.x + ((waypoint.x - from.x) * step / steps), y: from.y + ((waypoint.y - from.y) * step / steps)})}));
   });
 }
@@ -232,6 +234,8 @@ export function registerTokenRuler() {
       // Where the core counts terrain (its cost is not the distance), what that space costs this creature instead.
       const own = (cost: number, from: unknown, to: unknown, distance: number) => {
         if ( !(token.parent as {regions?: unknown} | null)?.regions || !Number.isFinite(cost) || (cost === distance) ) return cost;
+        // A jump goes over the ground (jumpCheck).
+        if ( (mode === "jump") && canJump(token.actor as never) ) return distance;
         const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
         // Without fields an offset is a pixel: the middle of a step the core cuts at each terrain's edge.
         const [a, b] = [from, to] as {i: number; j: number}[];

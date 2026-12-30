@@ -7,8 +7,10 @@
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency} from "./combat-statistics.mjs";
 import {movementTurn, readiedFor} from "./combat.mjs";
+import {damageTypeKey} from "./damage-type-label.mjs";
 import {isDying} from "./death-saves.mjs";
 import {shownName, sourceRefDocument} from "./effect-sources.mjs";
+import {bonusJumpDistance, canJump} from "../adapters/foundry-v14-jump.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -33,6 +35,9 @@ const BONUS_ACTION = {allOf: [{capability: "bonus-action", amount: 1}]};
 const SHOVES = new Set(["shove", "push"]);
 const SELF = {range: {type: "self"}, targeting: {type: "self"}};
 const TOUCH = {range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1}};
+/** Baldur's Gate 3's Help on a creature at 0 Hit Points (`helpRevives`): up it gets, with 1. */
+const HELP_UP = {costs: ACTION, ...TOUCH, targeting: {...TOUCH.targeting, notHostile: true, notSelf: true},
+  healing: [{id: "helped-up", expression: {type: "constant", value: 1}, healingType: "healing"}], effects: []};
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = {...TOUCH, targeting: {...TOUCH.targeting, maxSizeAboveSource: 1}};
 const UNTIL_TURN_END = {value: 0, units: "turns", expiry: "turnEnd"};
@@ -56,6 +61,8 @@ const OWN_TURN_REASON = "WILDPATH.ACTIONBAR.Reason.OwnTurn";
 /** What a mount carries for as long as it is ridden: named by its rider, one for each. */
 const RIDDEN = {type: "effect", slug: "ridden", img: "icons/svg/pawprint.svg", stack: "separate"};
 const SLOT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+/** Water washes a dipped weapon clean, as it puts a fire out. */
+const WASHED_OFF = {when: "place", where: {equals: {path: "environment.underwater", value: true}}};
 const UNTIL_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "ability-modifier", ability: "might"},
@@ -134,8 +141,8 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
       duration: UNTIL_NEXT_TURN, endsWhen: {when: "acts", actions: {tagsAll: ["readied", "cost:reaction"]}}, ruleElements: []}]}},
   // 2024 Ready: "you choose to move up to your Speed in response". Its Speed once, spent by dragging the Token (`movement.free`),
   // for the Reaction (withReadiedCost). Offered only while Readied on another creature's turn (commonAction).
-  readymove: {name: "WILDPATH.COMMON.ReadyMove", img: "icons/svg/jump.svg", definition: {costs: ACTION, ...SELF,
-    effects: [{id: "readied-move", type: "effect", name: "WILDPATH.COMMON.ReadyMove", slug: "readied-move", img: "icons/svg/jump.svg",
+  readymove: {name: "WILDPATH.COMMON.ReadyMove", img: "icons/svg/leg.svg", definition: {costs: ACTION, ...SELF,
+    effects: [{id: "readied-move", type: "effect", name: "WILDPATH.COMMON.ReadyMove", slug: "readied-move", img: "icons/svg/leg.svg",
       duration: {value: 1, units: "rounds", expiry: "turnStart"}, endsWhen: "moves",
       ruleElements: [{schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], modifierType: "untyped",
         valueExpression: {type: "context", path: "actorSystem.resources.movement.max"}}}]}]}},
@@ -203,6 +210,16 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // another's turn: the movement left then is last turn's, so standing up would cost nothing.
   stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF,
     requires: OWN_TURN, metadata: {requiresReason: OWN_TURN_REASON}}},
+  // A long jump to where its player clicks (applications/jump.mts): only a move, so it costs what the move does. Baldur's Gate
+  // 3's (`bonusJump`) costs a Bonus Action and goes its own distance without a run-up, for at most 10 feet (`jump.leap`).
+  jump: {name: "WILDPATH.COMMON.Jump", img: "icons/svg/jump.svg", definition: {costs: {allOf: []}, ...SELF,
+    requires: OWN_TURN, metadata: {requiresReason: OWN_TURN_REASON, jump: {}}}},
+  // Baldur's Gate 3's Dip (`dipWeapons`): a weapon held in fire or poison near its creature adds that damage for some turns.
+  // What there is to dip it in is `dips` (foundry-v14-dip.mts), what it adds WILDPATH.DIPS.
+  // shortcut: one weapon at a time, as a new dip replaces the last; upgrade when an effect's slug can name the weapon chosen.
+  dip: {name: "WILDPATH.COMMON.Dip", img: "icons/svg/acid.svg", definition: {costs: BONUS_ACTION, ...SELF,
+    configuration: [{id: "weapon", type: "select-one", label: "WILDPATH.COMMON.DipWeapon", required: true, options: [], optionsFrom: {type: "weapons"},
+      effects: [{type: "bindChoice"}]}]}},
   // 2024 Mounted Combat: up on a willing creature a size larger, or off it, for half its Speed on its own turn; what follows is
   // foundry-v14-mounts' (`mount`). A controlled mount acts on its rider's turn too, and takes only three Actions.
   mount: {name: "WILDPATH.COMMON.Mount", img: "icons/svg/pawprint.svg", definition: {costs: {allOf: []}, range: TOUCH.range,
@@ -391,6 +408,18 @@ function standing(actor: CommonActor) {
 const burningOn = (actor: CommonActor) => [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id
   && (WILDPATH as {CONDITIONS?: Record<string, {putOut?: boolean} | undefined>}).CONDITIONS?.[effect.system?.type ?? ""]?.putOut);
 
+/** Whether it lies at 0 Hit Points alive, stable or not: whom Help gets up (`helpRevives`). */
+const isDowned = (actor: CommonActor | null) => {
+  const {statuses, system} = (actor ?? {}) as {statuses?: Iterable<string>; system?: {resources?: {health?: {value?: number}}}};
+  return (system?.resources?.health?.value === 0) && !new Set(statuses ?? []).has("dead");
+};
+
+/** What Help ends on a creature it gets up: its Prone, what can be put out, and each hold another may free it from. */
+const helpedOutOf = (helper: CommonActor, other: CommonActor, query: Data) => [
+  ...[...(other.effects ?? [])].filter(effect => !effect.disabled && effect.id && (effect.system?.type === "prone")), ...burningOn(other)]
+  .map(effect => effect.id!).concat(escapable(other, {byOthers: true, attempter: helper, query})
+    .flatMap(({effectId, endsEffects}) => [...(effectId ? [effectId] : []), ...endsEffects]));
+
 /** The Actor that gave a hold (its `sourceRef`), or null once it is gone. */
 function holdGiver(effect: HeldEffect) {
   const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
@@ -404,6 +433,12 @@ export function commonActionId(ref: unknown): string | null {
   return match && COMMON_ACTION_IDS.includes(match[1]!) ? match[1]! : null;
 }
 
+/** The world's rules from Baldur's Gate 3 that change common actions, each a setting that is off by default: commonAction's options. */
+export function commonActionRules(settings: {get(scope: string, key: string): unknown} | null | undefined) {
+  const on = (key: string) => { try { return settings?.get("wildpath", key) === true; } catch (_error) { return false; } };
+  return {bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons")};
+}
+
 /** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
 export const reactionMove = (label: string) => ({id: "common-readymove", type: "action", name: label, system: {definition: {schemaVersion: 1, id: "common:readymove", label,
   ...COMMON.readymove!.definition, effects: (COMMON.readymove!.definition.effects as Data[]).map(effect => ({...structuredClone(effect), name: label})),
@@ -413,13 +448,13 @@ export const reactionMove = (label: string) => ({id: "common-readymove", type: "
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
+ * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`); with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, helpRevives=false, bonusJump=false, dipWeapons=false, dips=[], legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; helpRevives?: boolean; bonusJump?: boolean; dipWeapons?: boolean; dips?: readonly string[]; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
@@ -449,6 +484,9 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   // Both end what they name for feet of movement.
   const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
   if ( ["slip", "stand"].includes(id) && !slipped ) return null;
+  if ( (id === "dip") && !(dipWeapons && dips.length) ) return null;
+  // A rider goes where its mount goes: the authority refuses its own move.
+  if ( (id === "jump") && (riding || !canJump(creature as Parameters<typeof canJump>[0])) ) return null;
   const burning = (id === "extinguish") ? burningOn(creature) : null;
   if ( burning && !burning.length ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist (2014 Help asks for neither).
@@ -456,8 +494,9 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   const skills = choosesSkill ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
     .filter(([key]) => (skillProficiency as (actor: unknown, skill: string) => number)(creature, key) >= 1).map(([key]) => key) : [];
   if ( choosesSkill && !skills.length ) return null;
+  const helpsUp = helpRevives && (id === "help") && other && (other.uuid !== creature.uuid) && isDowned(other);
   const name = localize(entry.name);
-  const definition: Data = {schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(entry.definition),
+  const definition: Data = {schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(helpsUp ? HELP_UP : entry.definition),
     ...(((id === "assist") && legacyRules) ? structuredClone(HELP_CHECK) : {}),
     ...((bonusShove && SHOVES.has(id)) ? {costs: structuredClone(BONUS_ACTION)} : {})};
   if ( legacyRules && (entry.definition.save === STRIKE_SAVE) ) {
@@ -561,6 +600,26 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects as Data[]) : [];
     if ( Array.isArray(slipped.adds?.sourceDamage) ) definition.sourceDamage = structuredClone(slipped.adds.sourceDamage as Data[]);
   }
+  if ( helpsUp ) definition.metadata = {endsEffects: helpedOutOf(creature, other, query)};
+  if ( id === "dip" ) {
+    const {DIPS} = WILDPATH as unknown as {DIPS: Record<string, {faces: number; rounds: number}>};
+    definition.effects = dips.map(damageType => {
+      const {faces, rounds} = DIPS[damageType] ?? DIPS.fire!;
+      return {id: `dipped-${damageType}`, type: "effect", name: `${localize("WILDPATH.COMMON.Dipped")} (${localize(damageTypeKey(damageType))})`, slug: "dipped", img: entry.img,
+        duration: {value: rounds, units: "rounds", expiry: "sourceTurnStart"}, endsWhen: WASHED_OFF,
+        ruleElements: [{schemaVersion: 1, id: "dipped", type: "ExtraDamage", predicate: {tagsAny: ["weapon:{{weapon}}"]},
+          data: {domains: ["damage.weapon"], expression: {type: "dice", number: 1, faces}, damageType}}]};
+    });
+    if ( dips.length > 1 ) (definition.configuration as Data[]).push({id: "source", type: "select-one", label: "WILDPATH.COMMON.DipIn", required: true,
+      defaultValue: `dipped-${dips[0]!}`, effects: [{type: "keep-effect", effectIds: dips.map(type => `dipped-${type}`)}],
+      options: dips.map(type => ({id: `dipped-${type}`, value: `dipped-${type}`, label: damageTypeKey(type)}))});
+  }
+  if ( bonusJump && (id === "jump") ) {
+    const feet = bonusJumpDistance(creature as Parameters<typeof bonusJumpDistance>[0])!;
+    Object.assign(definition, {costs: structuredClone(BONUS_ACTION), metadata: {...(definition.metadata as Data), jump: {feet}},
+      effects: [{id: "leaping", type: "effect", name, slug: "leaping", img: entry.img, duration: UNTIL_TURN_END, endsWhen: "moves",
+        ruleElements: [{schemaVersion: 1, id: "leap", type: "Modifier", data: {domains: ["jump.leap"], modifierType: "untyped", value: feet}}]}]});
+  }
   if ( burning ) definition.metadata = {endsEffects: burning.map(effect => effect.id)};
   if ( skills.length ) definition.configuration = [{id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
     options: skills.map(skill => ({id: skill, value: skill, label: localize((WILDPATH as {SKILLS?: Record<string, {label?: string}>}).SKILLS?.[skill]?.label
@@ -581,7 +640,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   // What it costs, as the action bar reads it (an Item's data model would give `getActivationCost()`): as its creature
   // can pay it now (an Unarmed Strike from Extra Attack's pool).
   const read = definitionOf(action).definition ?? definition;
-  if ( (id === "readyspell") && !((read.configuration as Array<{options?: unknown[]}>)[0]!.options?.length) ) return null;
+  if ( ["readyspell", "dip"].includes(id) && !((read.configuration as Array<{options?: unknown[]}>)[0]!.options?.length) ) return null;
   action.activationCost = costOf(read);
   return action;
 }

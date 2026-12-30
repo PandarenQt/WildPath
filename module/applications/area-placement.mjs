@@ -228,7 +228,7 @@ export async function placeFoundryGlide({ sceneId, tokenId, feet }) {
     return (await asked)?.points[0] ?? null;
 }
 /** One click on where `token` lands, as `landingAt` judges it (a refusal is a lang key); the highlight is its footprint there. */
-function placeLanding({ token, hint, landingAt }) {
+export function placeLanding({ token, hint, landingAt }) {
     const { canvas } = globalThis;
     return pickPoints({
         needed: 1,

@@ -32,6 +32,7 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
+import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
 import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -140,7 +141,7 @@ import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTa
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
-import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-actions.mjs";
+import {commonAction, commonActionId, commonActionRules, effectGroupKey} from "../helpers/common-actions.mjs";
 import {
   actionCombatStatistics,
   attackAbility,
@@ -240,7 +241,14 @@ export function registerFoundryV14MultiplayerResolution({
     activeGMUserId: () => game.users?.activeGM?.id ?? null,
     transport,
     onClientReady: userId => setPassBackAvailable(userId, true),
-    onWaiting: userIds => gmNotice("WILDPATH.NOTICE.WaitingOn", {users: userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ")}),
+    // Told to GMs only, so a hidden creature may be named.
+    onWaiting: (userIds, reactors=[]) => {
+      const users = userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ");
+      const names = reactors.map(({actorId, tokenId}) => [...(game.scenes ?? [])].map(scene => scene.tokens?.get?.(tokenId)).find(Boolean)?.name
+        ?? game.actors?.get?.(actorId)?.name).filter(Boolean);
+      if ( names.length ) gmNotice("WILDPATH.NOTICE.WaitingOnReaction", {users, names: [...new Set(names)].join(", ")});
+      else gmNotice("WILDPATH.NOTICE.WaitingOn", {users});
+    },
     promptPorts,
     rollProviders,
     rollContext,
@@ -4868,16 +4876,18 @@ export async function endEffectsWhenChecked(actor, check) {
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
  * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
  * paid movement for and its group (`metadata.endsEffects`); so does an Escape or Free from a hold that asks no check, and
- * Stand its creature's every Prone, and Extinguish its every Burning.
+ * Stand its creature's every Prone, Extinguish its every Burning, and a Help that gets a creature up (`helpRevives`) what held it down.
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
-  // One without a check: Slip, Stand, or an Escape or Free that takes none (`escapeDC: "none"`).
-  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free"].includes(commonActionId(options?.action?.uuid));
+  // One without a check: Slip, Stand, an Escape or Free that takes none (`escapeDC: "none"`), or Help on a creature at 0 Hit Points.
+  const slipped = !check && ["slip", "stand", "extinguish", "escape", "free", "help"].includes(commonActionId(options?.action?.uuid));
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
+  // Help got nobody up who can't regain Hit Points: it lies there as it did.
+  if ( (commonActionId(options?.action?.uuid) === "help") && (actor?.system?.resources?.health?.value === 0) ) return [];
   const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
   const escapeItem = check?.escapeItem ?? state?.actionDefinition?.metadata?.escapeItem;
@@ -5992,11 +6002,12 @@ export async function foundryCanCommitLocallyForMovement({intent=null, completio
 async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef=null, source={}, user=null}={}) {
   // A common action (Dash, Shove...) is built here from its id, never taken from the client.
   const common = commonActionId(ref);
-  let bonusShove = false;
-  try { bonusShove = game?.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
-    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target, disarms: true,
+    const rules = commonActionRules(game?.settings);
+    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, ...rules, target,
+      dips: ((common === "dip") && rules.dipWeapons) ? dipsNear(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : [],
+      disarms: true,
       lock: isLockAction(ref) ? lockBeside(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : null,
       mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});

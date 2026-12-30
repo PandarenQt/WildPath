@@ -11,7 +11,7 @@ import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {HOTBAR_DRAG} from "./item-macro.mjs";
 import {changeRestPicks, levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
-import {announceRest, earlyRestText, freeToRest, restActor} from "./party-rest.mjs";
+import {announceRest, campSuppliesText, earlyRestText, freeToRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {identifierOf} from "../helpers/values.mjs";
 import {movementTracked, payDonning, noRestReason, restTags} from "../helpers/combat.mjs";
@@ -635,7 +635,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( refused() ) return;
     if ( (recovery === "longRest") && !(await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
       window: {title: game.i18n.format("WILDPATH.REST.LongRestTitle", {name: this.actor.name})},
-      content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>${earlyRestText([this.actor])}`, rejectClose: false})) ) return;
+      content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>${earlyRestText([this.actor])}${campSuppliesText([this.actor])}`, rejectClose: false})) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
     // At 0 Hit Points there is nothing to ask: rest() says why, and its hour still passes.
     const asksDice = (recovery === "shortRest") && this.actor.restBenefits(recovery);

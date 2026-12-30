@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {jumpCheck} from "../module/adapters/foundry-v14-jump.mjs";
+import {bonusJumpDistance, jumpCheck, overGround} from "../module/adapters/foundry-v14-jump.mjs";
 
 const grid = {distance: 5, measurePath: ([a, b]) => {
   const spaces = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100;
@@ -47,4 +47,16 @@ test("a leap: once a turn up to 30 feet for 10 feet of movement", () => {
   assert.equal(limit([[60]], {actor, history: [[0, "walk", "a"], [30, "jump", "a"]]}), 8, "one a turn");
   const second = check([[25]], {actor, history: [[0, "walk", "a"], [5, "jump", "a"]], chain: ["a"]});
   assert.deepEqual([second.saved, second.free(0), second.free(1)], [15, false, true], "5 of its 10 feet were paid before the drag's waypoint");
+});
+
+test("a jump is in the air until its last space; its spaces are known among a walk's", () => {
+  const steps = along([[5, "walk"], [10], [15]]);
+  assert.deepEqual([0, 1, 2, 3].map(passed => overGround(steps, passed)), [false, false, true, false]);
+  const jump = check([[5, "walk"], [15], [20, "walk"]]);
+  assert.deepEqual([0, 1, 2, 3].map(index => jump.jumping(index)), [false, true, true, false]);
+});
+
+test("Baldur's Gate 3's jump: 4.5 m, and 1 m for every 2 points of Might above 10", () => {
+  assert.deepEqual([8, 10, 11, 16, 20].map(value => bonusJumpDistance(jumper({}, {might: {value}}))), [15, 15, 15, 25, 31]);
+  assert.equal(bonusJumpDistance({system: {}}), null);
 });

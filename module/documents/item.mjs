@@ -32,6 +32,7 @@ import {increasedAbilities, itemStage, withIncreasedAbility, withItemStage} from
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {namedOutcomes, targetLines} from "../applications/token-card.mjs";
+import {chooseJump, jumpTo} from "../applications/jump.mjs";
 import {usingAction} from "../helpers/actions-in-use.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
@@ -539,6 +540,19 @@ export default class WildPathItem extends Item {
       built.intent.teleport = {point: landing.points[0]};
       built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
     }
+    // A jump lands where its player clicks; without a cost it is only that move.
+    const jump = definition.ok ? definition.definition?.metadata?.jump : null;
+    let landing = null;
+    if ( jump ) {
+      if ( !sourceToken || !globalThis.canvas?.ready || (sourceToken.parent !== globalThis.canvas.scene) ) {
+        globalThis.ui?.notifications?.warn?.(i18n.localize("WILDPATH.JUMP.NoToken"));
+        return false;
+      }
+      landing = await chooseJump(sourceToken, jump);
+      if ( !landing ) return false;
+      if ( !jump.feet ) return jumpTo(sourceToken, landing, jump);
+      built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
+    }
     // An aimed push lands its one targeted creature where its user clicks (Telekinesis), or its user on a self-targeted one.
     const aimed = definition.ok ? definition.definition?.push : null;
     if ( aimed?.choose ) {
@@ -569,6 +583,7 @@ export default class WildPathItem extends Item {
     if ( !declared.ok ) {
       globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage(declared)));
     }
+    if ( declared.ok && landing ) return jumpTo(sourceToken, landing, jump);
     if ( declared.ok && skill ) {
       // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from
       // the card this Action's check rolled, spoken by its Token.

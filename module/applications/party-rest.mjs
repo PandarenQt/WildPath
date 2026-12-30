@@ -3,7 +3,8 @@
  * (1 hour) or a Long Rest (8 hours), and moves the world's time on by that much, so what lasts hours runs out. Each
  * creature rests by its own rules (`Actor#rest`: 2024, a rest at 0 Hit Points gives no benefit); its player spends
  * its Hit Dice from its sheet (Spend Hit Dice, which does not rest again). At the end of a Long Rest, before slots come
- * back, its player may cast with those left (rest-casting). An interrupted rest is the GM's call: resting again, or not at all.
+ * back, its player may cast with those left (rest-casting). With the world setting `campSupplies` a Long Rest uses supplies
+ * too, and without enough of them it is a partial one (`Actor#rest` `partial`). An interrupted rest is the GM's call: resting again, or not at all.
  */
 import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {actionBarContext} from "../helpers/action-bar-context.mjs";
@@ -12,6 +13,7 @@ import {restTags} from "../helpers/combat.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {partyMembers} from "../helpers/related-creatures.mjs";
+import {campMeal} from "../helpers/supplies.mjs";
 import {normalizeTargetRef} from "../helpers/target-contexts.mjs";
 import {format, gmTool, localize} from "./gm-tool.mjs";
 
@@ -222,6 +224,25 @@ export function earlyRestText(actors) {
   return names ? `<p class="hint">${globalThis.foundry.utils.escapeHTML(format("WILDPATH.REST.Early", {names}))}</p>` : "";
 }
 
+/** The camp supplies each character needs for a Long Rest (a world setting, 0: none). */
+const suppliesEach = () => Number(globalThis.game?.settings?.get?.("wildpath", "campSupplies")) || 0;
+
+/** A Long Rest question's line on its camp supplies, as HTML: what `actors` need and have; "" when none are needed. */
+export function campSuppliesText(actors) {
+  const meal = campMeal(actors.filter(actor => !isDead(actor) && (actor.restBenefits?.(LONG) !== false)), suppliesEach(), actors);
+  return meal ? `<p class="hint">${format(meal.left ? "WILDPATH.REST.Supplies" : "WILDPATH.REST.SuppliesShort", amounts(meal))}</p>` : "";
+}
+const amounts = ({need, have}) => ({need: Math.round(need), have: Math.floor(have + 1e-6)});
+
+/** Uses the camp supplies of those who end a Long Rest, and tells the chat; whether there were too few (then none are used). */
+async function eatAtCamp(sleepers, carriers=sleepers) {
+  const meal = campMeal(sleepers, suppliesEach(), carriers);
+  if ( !meal ) return false;
+  for ( const [item, quantity] of meal.left ?? [] ) await item.update({"system.quantity": quantity});
+  await tell(format(meal.left ? "WILDPATH.REST.SuppliesUsed" : "WILDPATH.REST.SuppliesShort", amounts(meal)), sleepers);
+  return !meal.left;
+}
+
 /**
  * One creature's recovery (`Actor#rest`); a Long Rest also ends its day of travel (journey.mjs), and its end is kept.
  * False when a Forbid barred it.
@@ -241,12 +262,13 @@ async function recover(kind, actor, options) {
  * (a fight began).
  */
 export async function restActor(kind, actor, {refused=() => false}={}) {
-  if ( (kind !== LONG) || (actor.restBenefits?.(kind) === false) || !canCastBeforeRecovery(actor) ) return recover(kind, actor);
-  if ( actor.forbidsActivity(restTags(kind)) ) return false;
+  if ( (kind !== LONG) || (actor.restBenefits?.(kind) === false) ) return recover(kind, actor);
+  if ( actor.forbidsActivity?.(restTags(kind)) ) return false;
+  if ( !canCastBeforeRecovery(actor) ) return recover(kind, actor, {partial: await eatAtCamp([actor])});
   return holding([actor], async () => {
     const before = await beforeCasting(actor);
     await castingWindow(actor);
-    return (isDead(actor) || refused()) ? false : recover(kind, actor, {before});
+    return (isDead(actor) || refused()) ? false : recover(kind, actor, {before, partial: await eatAtCamp([actor])});
   });
 }
 
@@ -278,7 +300,9 @@ export async function restParty(kind, {actors: asked=partyMembers(globalThis.gam
       const before = new Map();
       for ( const actor of alive ) before.set(actor, await beforeCasting(actor));
       await castingWindows(alive);
-      for ( const actor of alive ) if ( !isDead(actor) && await recover(kind, actor, {hours: 0, before: before.get(actor)}) ) rested.add(actor);
+      const waking = alive.filter(actor => !isDead(actor));
+      const partial = await eatAtCamp(waking, actors);
+      for ( const actor of waking ) if ( await recover(kind, actor, {hours: 0, before: before.get(actor), partial}) ) rested.add(actor);
     }
     return actors.filter(actor => rested.has(actor));
   });
@@ -286,10 +310,14 @@ export async function restParty(kind, {actors: asked=partyMembers(globalThis.gam
 
 /** Say in the chat who rested, one alone as its speaker; of creatures no player owns, only the GMs read it. */
 export async function announceRest(kind, actors, key="WILDPATH.REST.PartyRested") {
+  await tell(globalThis.game.i18n.format(key,
+    {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: actors.map(actor => actor.name).join(", ")}), actors);
+}
+
+async function tell(text, actors) {
   const ChatMessage = globalThis.ChatMessage;
   await ChatMessage?.create?.({...((actors.length === 1) ? {speaker: ChatMessage.getSpeaker({actor: actors[0]})} : {}),
-    content: globalThis.foundry.utils.escapeHTML(globalThis.game.i18n.format(key,
-    {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: actors.map(actor => actor.name).join(", ")})),
+    content: globalThis.foundry.utils.escapeHTML(text),
   whisper: actors.some(actor => actor.hasPlayerOwner) ? [] : ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
 }
 
@@ -326,7 +354,7 @@ export async function grantRests({options, state}, {game=globalThis.game, fromUu
 async function askAndRest() {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
   const kind = await DialogV2?.wait?.({classes: ["wildpath", "themed", "theme-light"], position: {width: 400},
-    window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>${earlyRestText(partyMembers(globalThis.game.actors))}`,
+    window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>${earlyRestText(partyMembers(globalThis.game.actors))}${campSuppliesText(partyMembers(globalThis.game.actors))}`,
     buttons: [{action: "shortRest", label: localize("WILDPATH.REST.Short")}, {action: "longRest", label: localize("WILDPATH.REST.Long")},
       {action: "cancel", label: localize("Cancel")}]});
   if ( !HOURS[kind] ) return;

@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {announceRest, canCastBeforeRecovery, partyMembers, registerPartyRest, REST_CASTING_QUERY, restActor, restParty, restedLately, TIME_WORK_QUERY}
   from "../module/applications/party-rest.mjs";
+import {campMeal} from "../module/helpers/supplies.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 
@@ -313,4 +314,35 @@ test("a Long Rest keeps the time it ended, and one less than 16 hours later is n
   assert.deepEqual([at(8), at(23), at(24)], [["Ana"], ["Ana"], []]);
   await restActor("shortRest", ana);
   assert.equal(ana.flags.wildpath.longRestAt, 1000 + (8 * 3600));
+});
+
+test("with camp supplies a Long Rest uses each character's share of the party's, or is partial for want of them", async t => {
+  const table = world(t, {me: master(), users: [master()]});
+  const chat = [];
+  setGlobals(t, {ChatMessage: {create: async data => chat.push(data.content), getSpeaker: () => ({}), getWhisperRecipients: () => []}});
+  Object.assign(globalThis.game, {settings: {get: (_scope, key) => (key === "campSupplies") ? 10 : undefined},
+    i18n: {localize: key => key, format: (key, data) => `${key.split(".").at(-1)}:${data.need}:${data.have}`}});
+  const gear = (quantity, system) => ({type: "gear", system: {quantity, ...system}, async update(changes) { this.system.quantity = changes["system.quantity"]; }});
+  const [pack, rations, water] = [gear(1, {campSupplies: 40}), gear(3, {supply: "food", supplyPerDay: 1}), gear(5, {supply: "water", supplyPerDay: 8})];
+  const [ana, bo] = [caster("Ana", {slots: 0, items: [rations]}), caster("Bo", {slots: 0, items: [pack, water]})];
+  await restParty("longRest", {actors: [ana, bo], time: table.time});
+  assert.deepEqual([pack.system.quantity, rations.system.quantity, water.system.quantity], [1, 1, 5], "two rations, not the pack of 40");
+  assert.deepEqual([ana.restedWith.partial, bo.restedWith.partial, chat], [false, false, ["SuppliesUsed:20:70"]]);
+  pack.system.quantity = 0;
+  await restParty("longRest", {actors: [ana, bo], time: table.time});
+  assert.deepEqual([ana.restedWith.partial, bo.restedWith.partial, rations.system.quantity, chat.at(-1)], [true, true, 1, "SuppliesShort:20:10"], "too few: none are used");
+  assert.equal(await restActor("longRest", ana), true);
+  assert.deepEqual([ana.restedWith.partial, rations.system.quantity], [false, 0], "from its sheet, its own");
+  await restParty("shortRest", {actors: [ana, bo], time: table.time});
+  assert.equal(chat.length, 3, "a Short Rest needs none");
+});
+
+test("camp supplies: whole Items, the largest that fit first, then the smallest that covers the rest", () => {
+  const gear = (quantity, campSupplies) => ({type: "gear", system: {quantity, campSupplies}});
+  const used = (items, each) => { const meal = campMeal([{type: "character", items}], each); return meal?.left && items.map(item => item.system.quantity - (meal.left.get(item) ?? item.system.quantity)); };
+  assert.deepEqual(used([gear(1, 40), gear(4, 3), gear(1, 20)], 25), [0, 2, 1]);
+  assert.deepEqual(used([gear(1, 40), gear(1, 3)], 10), [1, 1], "the 3 first, then the rest from the pack");
+  assert.equal(used([gear(1, 5)], 10), null);
+  assert.equal(campMeal([{type: "npc", items: []}], 10), null, "only characters eat");
+  assert.equal(campMeal([{type: "character", items: []}], 0), null, "off");
 });

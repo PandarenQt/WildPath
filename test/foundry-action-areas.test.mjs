@@ -508,6 +508,11 @@ test("a lasting area becomes a Region and burns a creature that starts its turn 
   assert.equal(targetActor.system.resources.health.value, 16, "a new turn burns again");
   await areas.onTurn("turn.started", {combatant: {token: farToken}});
   assert.equal(far.system.resources.health.value, 30, "a creature outside is untouched");
+  // A jump goes over what lies on the ground, but not over a cloud.
+  assert.deepEqual([true, false].map(airborne => areaCovers(flag, targetToken, {position: {x: targetToken.x, y: targetToken.y, airborne}})), [false, true]);
+  const cloud = {...flag, band: {bottom: null, top: null}};
+  const pit = {...cloud, persistence: {triggers: [{on: ["area.entered"], action: {fall: {feet: 10}}}]}};
+  assert.deepEqual([cloud, pit].map(each => areaCovers(each, targetToken, {position: {x: targetToken.x, y: targetToken.y, airborne: true}})), [true, false]);
   // A creature flying above the burning ground is out of its band.
   targetToken.elevation = 30;
   assert.equal(areaCovers(flag, targetToken), false);

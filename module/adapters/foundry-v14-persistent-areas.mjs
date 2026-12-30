@@ -231,6 +231,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
             ...(Number.isFinite(persistence.foundDC) ? { foundDC: Number(persistence.foundDC) } : {}),
             ...(persistence.foundBy ? { foundBy: String(persistence.foundBy) } : {}),
             ...(Number.isFinite(persistence.disarmDC) ? { disarmDC: Number(persistence.disarmDC) } : {}),
+            ...((persistence.dip != null) ? { dip: persistence.dip } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -322,11 +323,19 @@ export function areaFields(flag, scene, { position = null, anchorFields = null }
             elevation: Number(position?.elevation ?? standingAt(caster).elevation) + ((Number(caster.depth) || 1) * scene.grid.distance / 2) });
     return fields;
 }
-/** Whether a Token stands in an area: any of its fields is covered, its height overlaps the area's band and no floor shuts it off. */
+/** Whether an area lies on the ground, where a jump goes over it: one without height (Burning Ground), or a pit to `fall` in. */
+const onTheGround = (flag) => ((flag.band.bottom !== null) && (flag.band.bottom === flag.band.top)) || (flag.depth != null)
+    || (flag.persistence?.triggers ?? []).some(({ action }) => Boolean(action?.fall));
+/**
+ * Whether a Token stands in an area: any of its fields is covered, its height overlaps the area's band and no floor shuts it off.
+ * With `position.airborne` (a jump going on there, overGround) it is over one that lies on the ground, not in it.
+ */
 export function areaCovers(flag, token, { fields = null, position = null } = {}) {
     // An emanation surrounds its caster (or object), outside it unless it `includesAnchor`: then inside wherever it steps.
     if ((token.id === anchorOf(flag)) && flag.attached)
         return flag.persistence?.includesAnchor === true;
+    if (position?.airborne && onTheGround(flag))
+        return false;
     const scene = token.parent;
     const covered = fields ?? areaFields(flag, scene);
     if (!covered.length)
@@ -576,7 +585,11 @@ function feetToArea(token, flag, { committed = false } = {}) {
  * can choose as its "magical effect". Measured as targets are, between the nearest spaces.
  */
 export function spellAreasWithin(token, feet) {
-    return sceneAreas(token.parent).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
+    return areasWithin(token, feet).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN));
+}
+/** Every lasting area that reaches within `feet` of a Token's space. */
+export function areasWithin(token, feet) {
+    return sceneAreas(token.parent).filter(({ flag }) => (feetToArea(token, flag) ?? Infinity) <= feet);
 }
 /** Whether it was set to lie in wait or stays for good (a trap, a glyph, a mold): nothing of its own ends it, and it goes with no creature. */
 export const isLaid = ({ attached, persistence: { hidden, duration, concentration, clock } }) => hidden === true || !(attached || duration || concentration || clock?.ends);

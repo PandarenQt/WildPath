@@ -417,3 +417,13 @@ test("a 2014 Long Rest gives back half of all Hit Dice, a 2024 one every one", a
   };
   assert.deepEqual([await restedWith("2014"), await restedWith("2024")], [3, 6]);
 });
+
+test("a partial Long Rest brings pools up to half their maximum, rounded down, and never lowers one", async () => {
+  const {actor, source} = fixture({recovery: "longRest"});
+  source.system.pools[1].value = 1;
+  source.system.pools[2].value = 5;
+  actor.system.pools[1].value = 1;
+  actor.system.pools[2].value = 5;
+  await actor.rest("longRest", {partial: true});
+  assert.deepEqual(source.system.pools.map(pool => pool.value).slice(1), [4, 5], "4 of 9; 5 of 6 stays");
+});

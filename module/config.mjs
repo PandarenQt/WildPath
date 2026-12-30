@@ -40,6 +40,12 @@ WILDPATH.ABILITIES = {
  */
 WILDPATH.HEROIC_INSPIRATION = Object.freeze({pool: "heroic-inspiration", max: 4});
 
+/**
+ * What a weapon dipped in a source of each damage type adds to its hits, and for how many rounds (Baldur's Gate 3's Dip, the
+ * `dipWeapons` world setting). A source of any other type adds what fire does.
+ */
+WILDPATH.DIPS = {fire: {faces: 4, rounds: 3}, poison: {faces: 4, rounds: 10}};
+
 WILDPATH.SKILLS = {
   acrobatics: {label: "WILDPATH.SKILLS.Acrobatics", ability: "agility"},
   "animal-handling": {label: "WILDPATH.SKILLS.AnimalHandling", ability: "wits"},
@@ -383,7 +389,7 @@ WILDPATH.CONDITIONS = {
   // underwater (`endsWhen`: an ending every instance of the condition has, effectEndings).
   burning: {...damageOverTimeCondition({id: "burning", name: "WILDPATH.CONDITIONS.Burning", summary: "WILDPATH.CONDITIONS.Summary.Burning",
     img: "icons/magic/fire/flame-burning-embers-orange.webp", damageType: "fire", amount: {type: "dice", number: 1, faces: 4}, stacking: false,
-    label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}), putOut: true,
+    label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}), putOut: true, dip: "fire",
     endsWhen: {when: "place", where: {equals: {path: "environment.underwater", value: true}}}},
   // 2024 Surprise: "If a combatant is surprised by combat starting, that combatant has Disadvantage on their Initiative
   // roll." The GM marks it from the Token HUD; rolling its initiative ends it (foundry-multiplayer-runtime.mjs).

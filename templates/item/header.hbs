@@ -106,6 +106,8 @@
   <label>{{localize "WILDPATH.ITEMSHEET.Attunement"}} <select name="system.attunement">{{selectOptions attunementKinds selected=system.attunement localize=true}}</select></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Rarity"}} <select name="system.rarity">{{selectOptions rarities selected=system.rarity localize=true}}</select></label>
   <label data-tooltip="WILDPATH.ITEMSHEET.SupplyHint">{{localize "WILDPATH.ITEMSHEET.Supply"}} <select name="system.supply">{{selectOptions supplyKinds selected=system.supply localize=true}}</select></label>
+  <label data-tooltip="WILDPATH.ITEMSHEET.CampSuppliesHint">{{localize "WILDPATH.ITEMSHEET.CampSupplies"}} <input type="number" name="system.campSupplies" value="{{system.campSupplies}}" min="0" step="any"></label>
+  <label data-tooltip="WILDPATH.ITEMSHEET.DipHint">{{localize "WILDPATH.ITEMSHEET.Dip"}} <select name="system.dip">{{selectOptions dipKinds selected=system.dip localize=true}}</select></label>
   {{#if system.supply}}<label>{{localize "WILDPATH.ITEMSHEET.SupplyPerDay"}} <input type="number" name="system.supplyPerDay" value="{{system.supplyPerDay}}" min="1" step="1"></label>{{/if}}
   {{/if}}
 </div>

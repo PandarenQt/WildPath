@@ -153,7 +153,9 @@ Live (14.369): a Might 10 character carried up to 150 lb; a 200 lb anvil made it
 A character has coins (`system.currency`: pp, gp, ep, sp, cp; shown with its gear), and gear a price in gold and a
 rarity (`system.price`, `system.rarity`; the converter's from dnd5e, also kept in the flags of an Action standing for an
 item with no gear, as an SRD Longbow or a Potion of Healing does). Gear may be a day's food or water for a journey
-(`system.supply` "food" or "water", `system.supplyPerDay`, 2026-12-29: combat-timeline.md, "Supplies"). The GM's "Share Coins" tool among the Token controls
+(`system.supply` "food" or "water", `system.supplyPerDay`, 2026-12-29: combat-timeline.md, "Supplies"), and
+`system.campSupplies` what one is worth to a Long Rest (combat-timeline.md, "Camp supplies"),
+`system.dip` the damage type a weapon can be dipped in it for, while it is equipped (action-definitions.md, "Dip"). The GM's "Share Coins" tool among the Token controls
 (`applications/share-coins.mjs`, 2026-12-27) splits a find among the player characters ticked (`splitCoins`: each kind
 evenly, the rest carried down as smaller coins) and adds it to each purse, all or none (`writeInOrder`).
 `helpers/crafting.mjs` holds the 2024 rules:

@@ -326,8 +326,8 @@ by Player1.
 
 ## Not yet
 
-- No prompt asks which controller pays when a Player owns several. The first is used, and `controllerRef`
-  chooses one through the API.
+- No prompt asks which controller pays when a Player owns several. From the action bar the creature whose bar is open pays
+  (`controllerRef`); from anywhere else, the first.
 - Sheet controls for controller costs.
 - A companion's movement paid from its controller's.
 
