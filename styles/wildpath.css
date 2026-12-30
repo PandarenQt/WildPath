@@ -791,8 +791,14 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource:is(.would-spend, .planned) { border-color: var(--wp-hud-accent); }
-/* More than is left (a path too long): dashed, as what is not available is. */
-#wildpath-action-bar .bar-resource.not-enough { border: 1px dashed var(--wp-hud-danger); }
+/* More than is left (a path too long, an Action it can't pay for): dashed, as what is not available is. */
+#wildpath-action-bar .bar-resource:is(.not-enough, .lacking) { border: 1px dashed var(--wp-hud-danger); opacity: 1; }
+/* Few uses one by one: full ones are left, hollow ones spent. No wider than the number they stand for. */
+#wildpath-action-bar .bar-pips { display: inline-flex; gap: 2px; font-size: 7px; }
+#wildpath-action-bar .bar-pips i { --fa-width: auto; }
+/* Movement: what is left, and in gold the part a planned path takes of it. */
+#wildpath-action-bar .bar-meter { width: 40px; height: 6px; border: 1px solid var(--wp-hud-muted); border-radius: 3px;
+  background: linear-gradient(to right, var(--wp-hud-text) min(var(--after, 100%), var(--left)), var(--wp-hud-accent) 0 var(--left), transparent 0); }
 /* A counter is a button that shows only what spends it; it looks as the plain counter did. */
 #wildpath-action-bar .bar-counter { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: inherit; text-shadow: none; }

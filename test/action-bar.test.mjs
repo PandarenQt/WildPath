@@ -1151,3 +1151,26 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   assert.deepEqual([press("a"), press("Escape", true), shown()[1][0]], [0, 0, true]);
   assert.deepEqual([press("Escape"), shown(), press("Escape")], [2, all, 0], "the next Escape is Foundry's");
 });
+
+test("a counter of few uses shows them one by one, each turn counter in a shape of its own; movement is a bar, more is a number", () => {
+  const hero = creature({action: 0});
+  hero.system.resources.movement.value = 15;
+  hero.system.pools = [{id: "spell-slot.1", label: "L1", value: 2, max: 4}, {id: "ki", label: "Ki", value: 5, max: 5}];
+  assert.deepEqual(actionBarContext({actor: hero, conditions}).resources.map(({id, pips, meter}) => [id, pips?.icon, pips?.left, meter]), [
+    ["economy.action", "fa-circle", [false], undefined], ["economy.bonus-action", "fa-triangle", [true], undefined],
+    ["economy.reaction", "fa-diamond", [true], undefined], ["economy.movement", undefined, undefined, 50],
+    ["spell-slot.1", "fa-square", [true, true, false, false], undefined], ["ki", undefined, undefined, undefined]]);
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /class="bar-count \{\{#if resource\.pips\}\}for-readers/u, "a screen reader still reads the number");
+});
+
+test("an Action that can't be paid names the counters it lacks, for the bar to mark; one stopped by anything else names none", () => {
+  const items = [action("Strike", "action"), action("Kick", "ki"), action("Jab", "bonus-action")];
+  const hero = {...creature({action: 0}), items};
+  hero.system.pools[0].value = 0;
+  const lacks = () => Object.fromEntries(actionBarContext({actor: hero, conditions}).groups.flatMap(group => group.actions).map(entry => [entry.id, entry.lacks]));
+  assert.deepEqual(lacks(), {Strike: "economy.action", Kick: "ki", Jab: ""});
+  hero.system.resources.action.value = 1;
+  hero.forbiddingRule = () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"});
+  assert.deepEqual(lacks(), {Strike: "", Kick: "ki", Jab: ""});
+});

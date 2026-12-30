@@ -168,7 +168,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       endTurn: this.endTurn && {asking: this.endTurn === "asking"}};
   }
 
-  /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
+  /** @inheritDoc Pointing at or focusing an Action marks the counters it spends, or lacks. */
   override async _onFirstRender(context: Data, options: Data) {
     await super._onFirstRender(context, options);
     followKeyboardFocus(this.element);
@@ -254,6 +254,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const left = movementAfterPath(this.shownActor);
     const {count: usual = "", current = ""} = count.dataset;
     count.textContent = (left === null) ? usual : globals.game.i18n.format("WILDPATH.ACTIONBAR.AfterPath", {from: current, left});
+    const meter = counter.querySelector<HTMLElement>(".bar-meter");
+    meter?.style.setProperty("--after", (left === null) ? "100%" : `${100 * Math.max(0, left) / Number(meter.dataset.maximum)}%`);
     counter.classList.toggle("planned", left !== null);
     counter.classList.toggle("not-enough", (left ?? 0) < 0);
   }
@@ -294,9 +296,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   }
 
   #markSpent(from: Element | null) {
-    const spends = (from?.closest<HTMLElement>("[data-spends]")?.dataset.spends ?? "").split(" ");
+    const {spends = "", lacks = ""} = from?.closest<HTMLElement>("[data-spends]")?.dataset ?? {};
     for ( const counter of this.element.querySelectorAll<HTMLElement>("[data-resource-id]") ) {
-      counter.classList.toggle("would-spend", spends.includes(counter.dataset.resourceId ?? ""));
+      const id = counter.dataset.resourceId ?? "";
+      counter.classList.toggle("would-spend", spends.split(" ").includes(id));
+      counter.classList.toggle("lacking", lacks.split(" ").includes(id));
     }
   }
 

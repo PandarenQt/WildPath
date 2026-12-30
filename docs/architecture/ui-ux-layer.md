@@ -90,6 +90,10 @@ that may pay for an Action, usable or not: those that pay a capability of its co
 `spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature. Escape is taken
 in the capture phase only while something is hidden, so Foundry's own Escape works otherwise.
 
+**How a counter shows (2026-12-30).** `meterView`: up to four uses as marks (their number stays for screen readers), movement
+as a bar beside its number, anything else as a number. `lacks` names the counters an
+Action or slot can't be used for want of (`INSUFFICIENT_RESOURCE` only), which the bar marks while it is pointed at.
+
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
 walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;

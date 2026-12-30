@@ -386,6 +386,9 @@ Tactile and confident: a control you press.
   saves too at 0) and its condition icons, then the counters, then action groups labelled in HUD Faded text.
 - **Counters:** what each turn gives (Action, Bonus Action, Reaction, Movement) leads on a row of its own, in bold HUD
   Parchment. What lasts the day sits below it in HUD Faded: the spell slots as one entry with a count per level, then the pools.
+  Up to four uses are 7px marks, filled for left and hollow for spent: a circle for the Action, a triangle for the Bonus Action, a
+  diamond for the Reaction, squares for the rest. Movement keeps its number beside a 40px bar. Pressing a counter shows only what
+  spends it: Lantern Gold, underlined, with a border. One the pointed-at Action lacks has a dashed border.
 - **Height:** at most 45% of the screen, at any Interface Scale. The action groups scroll; the counters stay.
 - **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
   end it: that it is there says whose turn it is. Its question is bold.

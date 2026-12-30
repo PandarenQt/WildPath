@@ -135,7 +135,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         return { shown: true, ...context, concentrations, knockOut: knocksOut(actor.uuid),
             endTurn: this.endTurn && { asking: this.endTurn === "asking" } };
     }
-    /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
+    /** @inheritDoc Pointing at or focusing an Action marks the counters it spends, or lacks. */
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         followKeyboardFocus(this.element);
@@ -226,6 +226,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const left = movementAfterPath(this.shownActor);
         const { count: usual = "", current = "" } = count.dataset;
         count.textContent = (left === null) ? usual : globals.game.i18n.format("WILDPATH.ACTIONBAR.AfterPath", { from: current, left });
+        const meter = counter.querySelector(".bar-meter");
+        meter?.style.setProperty("--after", (left === null) ? "100%" : `${100 * Math.max(0, left) / Number(meter.dataset.maximum)}%`);
         counter.classList.toggle("planned", left !== null);
         counter.classList.toggle("not-enough", (left ?? 0) < 0);
     }
@@ -267,9 +269,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest, ...outcomes, ...ends].join("<br>");
     }
     #markSpent(from) {
-        const spends = (from?.closest("[data-spends]")?.dataset.spends ?? "").split(" ");
+        const { spends = "", lacks = "" } = from?.closest("[data-spends]")?.dataset ?? {};
         for (const counter of this.element.querySelectorAll("[data-resource-id]")) {
-            counter.classList.toggle("would-spend", spends.includes(counter.dataset.resourceId ?? ""));
+            const id = counter.dataset.resourceId ?? "";
+            counter.classList.toggle("would-spend", spends.split(" ").includes(id));
+            counter.classList.toggle("lacking", lacks.split(" ").includes(id));
         }
     }
     /** The vehicles the shown creature is aboard and the creatures it controls, on the viewed Scene (their Actions' buttons name them). */

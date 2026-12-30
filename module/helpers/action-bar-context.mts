@@ -126,12 +126,25 @@ function slotChoices(item: unknown, actor: BarActor, cost: readonly string[], un
     labelData: option.labelData});
   const usable = request.options!.map(option => ({...button(option), spends: [...cost, ...resourceIds(option)].join(" ")}));
   const spent = (request.payment?.unpayable ?? []).filter(option => resourceIds(option).some(id => id.startsWith("spell-slot.")))
-    .map(option => ({...button(option), spends: "", reason: unpaid([option.failure]) ?? {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""}}));
+    .map(option => ({...button(option), spends: "", lacks: (option.failure.code === "INSUFFICIENT_RESOURCE") ? resourceIds(option).join(" ") : "", reason: unpaid([option.failure]) ?? {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""}}));
   return {cheapest: resourceIds(request.options![0]), slots: (requests.length > 1) ? null
     : spent.length ? [...usable, ...spent].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) : usable};
 }
 
 const signed = (value: number) => (value < 0 ? `${value}` : `+${value}`);
+/** The shape of each turn counter's uses on the bar; every other counter's is a square. */
+const TURN_ICONS: Record<string, string | undefined> = {"economy.action": "fa-circle", "economy.bonus-action": "fa-triangle", "economy.reaction": "fa-diamond"};
+/** The most uses a counter shows one by one; more are a number. */
+const PIPS_AT_MOST = 4;
+
+/** How a counter shows beside its number: its uses one by one when they are few (a full one is left), movement as a bar. */
+function meterView({id, current, maximum}: ResourceView) {
+  if ( !maximum ) return {};
+  if ( id === "economy.movement" ) return {meter: Math.round(100 * current / maximum)};
+  if ( maximum > PIPS_AT_MOST ) return {};
+  return {pips: {icon: TURN_ICONS[id] ?? "fa-square", left: Array.from({length: maximum}, (_, index) => index < current)}};
+}
+
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
@@ -283,6 +296,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
     return [...new Set([...pays.filter(({id, paymentCapabilities}) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({id}) => id), ...spent])];
   };
+  const lacksOf = (failures: readonly Failure[]) => [...new Set(failures.flatMap(({code, resourceId}) => ((code === "INSUFFICIENT_RESOURCE") && resourceId) || []))].join(" ");
   const ready = (action: ActionView) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
   // In the game's language: "Stunned and Slowed", "Bonus Action or Action".
   const listed = (names: readonly string[], type: "conjunction" | "disjunction") => {
@@ -359,6 +373,8 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     // What it spends, its cheapest slot included: resource ids, joined by spaces.
     spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
     costs: costsOf(action, cost).join(" "),
+    // The counters it can't be used for want of; a vehicle's own aren't shown.
+    lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
     // A spell whose only choice is its slot: one button per slot level its creature has.
     ...(slot ? {slots: slot.slots} : {}),
     // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
@@ -375,6 +391,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   };
   const resources = [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({id: resource.id, label: resource.label,
     current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
+    ...meterView(resource),
     ...(resource.capped ? {cap: capView(resource)} : {}),
     // Legendary Resistance has a setting like a reaction's: the creature's own, as a common reaction's is.
     ...(resource.id === "legendary-resistance" ? {policy: legendaryPolicy(actor)} : {})}));
