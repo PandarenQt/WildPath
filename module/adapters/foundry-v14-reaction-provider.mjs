@@ -12,7 +12,10 @@ import { ineligibleTarget, placeContext, tokenSees } from "./foundry-v14-senses.
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { combatOf, deadCreature, ownTurnCombat, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { movedToward } from "./foundry-v14-forced-movement.mjs";
-import { alliedTokens } from "./foundry-v14-auras.mjs";
+import { alliedTokens, tokenDistance } from "./foundry-v14-auras.mjs";
+import { actingOrigins, standingFrom } from "./foundry-v14-acting-origin.mjs";
+import { canActFrom } from "../helpers/acting-origin.mjs";
+import { publicName } from "../helpers/entity-refs.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { attunementLets, carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, ruleAttuned, markedBy, shownName, speciesFacts, summonedOwners } from "../helpers/effect-sources.mjs";
@@ -37,6 +40,7 @@ const policyOf = reactionPolicyOf;
 const common = commonAction;
 const reactionTarget = reactionTargetTokenId;
 const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
+const format = (key, data) => globalThis.game?.i18n?.format(key, data) ?? key;
 const tokenById = (scene, id) => [...scene.tokens].find(token => token.id === id) ?? null;
 /** `object[key]`, worked out by `make` when first read. */
 function lazy(object, key, make) {
@@ -77,6 +81,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         const triggers = [];
         const observers = [];
         const gates = [];
+        // Those made from another creature's space, by trigger id: the reactor's Token as if it stood there (standingFrom).
+        const elsewhere = new Map();
         // 2024 Disengage: the mover's movement provokes no Opportunity Attacks this turn; Flyby: none while it flies.
         const avoided = mover.actor?.getOpportunityAttackAvoidance?.()
             ?? { always: false, movementModes: [] };
@@ -112,6 +118,19 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                 reactions.push(...opportunityAttack(token, avoidance));
             triggers.push(...reactions.map(entry => entry.trigger));
             gates.push(...reactions.flatMap(entry => entry.gate ?? []));
+            // Its Opportunity Attacks from there too, where a feature lets it attack or cast as if it stood in another's space.
+            const movable = reactions.filter(entry => (entry.data.asOpportunity === true) && canActFrom(entry.definition));
+            for (const { from, origin } of (movable.length ? opportunityOrigins(token, mover) : [])) {
+                const key = `${token.id}@${origin.id}`;
+                const stands = standingFrom(token, origin);
+                for (const entry of movable) {
+                    const trigger = fromOrigin(entry, { key, tokenId: token.id, from, origin });
+                    triggers.push(trigger);
+                    elsewhere.set(String(trigger.id), { key, stands, viewer: (from.sight === "own") ? token : stands, token });
+                }
+                observers.push({ id: key, token, from: stands, needsSight: true, context: { hostile: tokensHostile(token, mover) },
+                    reachFields: reachFields(opportunityDefinition(token)?.definition ?? movable[0].definition, scene) });
+            }
             const watching = reactions.filter(entry => entry.event === MOVEMENT_EVENT);
             // An `asOpportunity` reaction watches its creature's Opportunity Attack reach, not its own Action's range; a
             // `besideOpportunity` one judges its own reach in its predicate, so it leaves the shared reach alone (0).
@@ -137,7 +156,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
             triggers.forEach((trigger, index) => {
                 const definition = trigger.reaction?.action;
                 const from = definition?.targetChoice?.from;
-                const owner = tokenById(scene, trigger.owner?.tokenId);
+                const owner = elsewhere.get(String(trigger.id))?.stands ?? tokenById(scene, trigger.owner?.tokenId);
                 if (!definition || !owner || ["self", "area"].includes(String(definition.targeting?.type))
                     || ["self", "creatures", "around"].includes(String(from)))
                     return;
@@ -206,7 +225,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         round: combat?.started ? (combat.round ?? null) : null,
                         // Whether it is the source's own turn there ("when a creature hits on its turn"), null outside one.
                         sourceTurn: combat?.started ? Boolean(ownTurnCombat(sourceToken)) : null,
-                        toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
+                        toSource: withElsewhere(relationsToSource(scene, event, { turns }), scene, sourceToken, elsewhere), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
                         toArea: relationsToArea(scene, event),
                         targetFrom, redirectable, reachBarred, eligible,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
@@ -220,6 +239,57 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                 } },
             ...(observers.length ? { movement: { observers } } : {}) } : {};
     };
+}
+/**
+ * The creatures whose space `token`'s creature may make an Opportunity Attack from against `mover` (the owner, 2026-12-30):
+ * those an Action it can use now, or a choice on one, lets it attack or cast from (`actsFrom`, `act-from`), whatever that
+ * Action is. Not by a choice with a cost of its own, which pays for one use.
+ */
+function opportunityOrigins(token, mover) {
+    const actor = token.actor;
+    const items = [...(actor.items ?? [])];
+    const acts = (effects) => (effects ?? []).filter(effect => effect?.type === "act-from");
+    const chosen = (definition) => (definition?.configuration ?? [])
+        .flatMap(choice => (choice?.options ?? [])).filter(option => !(option?.effects ?? []).some(effect => effect?.type === "add-cost"))
+        .flatMap(option => acts(option?.effects));
+    // Most creatures have none: their Items as written say so before any Action is worked out.
+    const option = items.some(item => acts(item.flags?.wildpath?.castOption?.effects).length);
+    const written = (item) => {
+        const definition = item.system?.definition;
+        return option || Boolean(definition?.actsFrom) || (chosen(definition).length > 0);
+    };
+    const requiresMet = requiresChecker(token);
+    const froms = items.filter(item => (item.type === "action") && (item.system?.active !== false) && !isUnprepared(item) && written(item))
+        .flatMap(item => {
+        const definition = definitionFor(item, { actor }).definition;
+        return (definition && requiresMet(definition)) ? [definition.actsFrom, ...chosen(definition).map(effect => effect.actsFrom)] : [];
+    }).filter(Boolean);
+    // One the GM hid is left out of a player's.
+    const found = new Map(froms.flatMap(from => actingOrigins(from, token, { user: { isGM: !actor.hasPlayerOwner } })
+        .map(origin => [origin.id, { from, origin: origin }])));
+    found.delete(mover.id);
+    return [...found.values()];
+}
+/** An Opportunity Attack of `tokenId`'s made from `origin`'s space: its step's relations and sight are those under `key`. */
+function fromOrigin({ trigger, definition }, { key, tokenId, from, origin }) {
+    const { name } = publicName(origin);
+    const action = { ...definition, actsFrom: from, ...(name ? { label: format("WILDPATH.REACTIONS.FromSpace", { action: String(definition.label ?? ""), name }) } : {}) };
+    const moved = (part) => Array.isArray(part) ? part.map(moved) : (part && (typeof part === "object"))
+        ? Object.fromEntries(Object.entries(part).map(([field, value]) => [field, ((field === "path") && (typeof value === "string"))
+                ? value.replace(`event.data.relations.${tokenId}.`, `event.data.relations.${key}.`).replace(`toSource.${tokenId}.`, `toSource.${key}.`) : moved(value)])) : part;
+    return { ...trigger, id: `${String(trigger.id)}@${origin.id}`, predicate: moved(trigger.predicate), reaction: { ...trigger.reaction, action },
+        payload: { ...trigger.payload, actFrom: { tokenId: origin.id } } };
+}
+/** `relations` with each reactor's from another space too (`toSource.<key>`): how far, and whether it sees `source` from there. */
+function withElsewhere(relations, scene, source, elsewhere) {
+    if (source?.actor)
+        for (const { key, stands, viewer, token } of elsewhere.values()) {
+            if (key in relations)
+                continue;
+            lazy(relations, key, () => ({ ...relations[token.id], distance: tokenDistance(stands, source),
+                sees: tokenSees(scene, viewer, source, { distance: tokenDistance(viewer, source) }) }));
+        }
+    return relations;
 }
 /**
  * Whether a lasting area's reach bar keeps `token`'s reaction (`definition`) from its creature on `event` (reactionTargetTokenId),

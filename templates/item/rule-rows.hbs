@@ -251,8 +251,8 @@
         {{> checkbox name=(concat row.name ".offerReaction") on=row.offerReaction label="WILDPATH.RULES.Offer.Reaction"}}
         <label>{{localize "WILDPATH.RULES.Offer.Range"}}
           <input type="number" name="{{row.name}}.offerRange" value="{{row.offerRange}}" min="0" step="5"></label>
-        {{#if row.offer.takesSide}}<select name="{{row.name}}.offerSide" aria-label="{{localize "WILDPATH.RULES.Offer.SideLabel"}}">
-          {{#if row.offer.after}}{{selectOptions ../ctx.offerSides selected=row.offerSide localize=true}}{{else}}{{selectOptions ../ctx.offerSidesBefore selected=row.offerSide localize=true}}{{/if}}</select>{{/if}}
+        {{#if row.offer.sides}}<select name="{{row.name}}.offerSide" aria-label="{{localize "WILDPATH.RULES.Offer.SideLabel"}}">
+          {{selectOptions row.offer.sides selected=row.offerSide localize=true}}</select>{{/if}}
         {{#if row.offer.after}}{{> checkbox name=(concat row.name ".offerAnyResult") on=row.offerAnyResult label="WILDPATH.RULES.Offer.AnyResult"}}{{/if}}
       {{/if}}
       {{#if row.isAura}}

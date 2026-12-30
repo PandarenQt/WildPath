@@ -27,7 +27,9 @@
   Actions used from another creature's space, temporary gear and spells, take and give, being reached by an Action, size as a step,
   several concentrations, casting levels raised or capped, traded Initiative, senses and hiding limited to some creatures, forced
   turns, more related creatures, auras with Speeds and Triggers, gear that controls a creature, a companion limit, items that grow,
-  recipes and harvesting. Still to do: a second reading of the item books' authored rules (local data).
+  recipes and harvesting. The owner's own answers to Q172 and Q175 (2026-12-30) are in with it: Opportunity Attacks from another
+  creature's space, a place's rules for one side, Exhaustion at 0 on by default, the turn order without creatures a player can't see
+  for their plane, and an enemy's roll decided by a rule that names enemies. Still to do: a second reading of the item books' authored rules (local data).
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

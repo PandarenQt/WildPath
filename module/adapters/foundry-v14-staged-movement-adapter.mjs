@@ -51,7 +51,8 @@ export async function foundryMovementIntentToStagedOptions({ intent, resolutionI
         observers: () => observers.map(observer => {
             if (observer.token.parent !== scene)
                 throw new Error("Movement observer must remain on the same Scene.");
-            const result = adapter.tokenToFootprint(observer.token, { position: observer.token.toObject(true) });
+            const stands = observer.from ?? observer.token;
+            const result = adapter.tokenToFootprint(stands, { position: stands.toObject(true) });
             if (!result.ok || !("footprint" in result) || !result.footprint)
                 throw new Error("Movement observer footprint is invalid.");
             // Legacy JS widens the canonical footprint's literal type; success was checked above.

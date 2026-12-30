@@ -28,6 +28,13 @@ test("a player sees the turn order and public conditions, health only for their 
   assert.equal(view.canAdvance, false, "it is the goblin's turn, not the player's");
 });
 
+test("a creature this user can't see for its plane is in no turn order of theirs, but in the GM's", () => {
+  const fight = combat();
+  fight.turns[1].visible = false;
+  assert.deepEqual(combatCarouselContext({combat: fight, conditions}).turns.map(turn => turn.id), ["hero", "goblin-2"]);
+  assert.equal(combatCarouselContext({combat: fight, isGM: true, conditions}).turns.length, 4);
+});
+
 test("the GM sees every combatant with its health, the two Goblins apart, and may end any turn", () => {
   const view = combatCarouselContext({combat: combat(), isGM: true, conditions});
   assert.deepEqual(view.turns.map(turn => turn.id), ["hero", "goblin-1", "goblin-2", "ambusher"]);

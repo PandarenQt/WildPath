@@ -2,7 +2,7 @@ import {activeEffectViews} from "./effect-views.mjs";
 
 /**
  * What the in-play combat carousel shows (M6): the combat's turn order, each creature's portrait and active conditions, and its health only to those who own it. A hidden combatant shows to
- * the GM alone. Health and conditions come from each combatant's own Token creature, so unlinked Tokens of one
+ * the GM alone, and one this user can't see for its plane not to them (`visible`, documents/combatant.mjs). Health and conditions come from each combatant's own Token creature, so unlinked Tokens of one
  * Actor stay apart.
  */
 
@@ -14,7 +14,7 @@ interface CarouselActor {
 }
 interface CarouselCombatant {
   id: string; name?: string; img?: string | null; actorId?: string | null; tokenId?: string | null; sceneId?: string | null;
-  initiative?: number | null; defeated?: boolean; hidden?: boolean; isOwner?: boolean; actor?: CarouselActor | null;
+  initiative?: number | null; defeated?: boolean; hidden?: boolean; visible?: boolean; isOwner?: boolean; actor?: CarouselActor | null;
 }
 interface CarouselCombat {id: string; round: number; turn: number | null; turns: readonly CarouselCombatant[]; combatant?: CarouselCombatant | null}
 
@@ -57,7 +57,7 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
   // A combat not begun (round 0, no turn) shows its first round and creature.
   const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
   const turns = combat.turns.flatMap((combatant, index) => {
-    if ( combatant.hidden && !isGM ) return [];
+    if ( !isGM && (combatant.hidden || (combatant.visible === false)) ) return [];
     const actor = combatant.actor ?? null;
     const health = actor?.system?.resources?.health;
     const owned = isGM || (actor?.isOwner === true);

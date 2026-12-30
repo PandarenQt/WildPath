@@ -144,12 +144,22 @@ function planeHidesToken(token: CanvasToken) {
   });
 }
 
-interface SceneToken {id?: string; actor?: (Creature & {hasPlayerOwner?: boolean}) | null; parent?: {tokens?: Iterable<SceneToken>} | null}
+interface SceneToken {id?: string; isOwner?: boolean; actor?: (Creature & {hasPlayerOwner?: boolean; isOwner?: boolean}) | null; parent?: {tokens?: Iterable<SceneToken>} | null}
 
 /** Whether the plane a Token is on hides it from every player's creature on its Scene, so nothing public names it (isUnnamed). */
 export function planeHidesFromPlayers(token: SceneToken) {
-  if ( !planeSeenBy(token.actor as never) || token.actor?.hasPlayerOwner ) return false;
-  return ![...(token.parent?.tokens ?? [])].some(viewer => viewer.actor?.hasPlayerOwner
+  return !token.actor?.hasPlayerOwner && planeHidesFrom(token, viewer => Boolean(viewer.actor?.hasPlayerOwner));
+}
+
+/** Whether the plane a Token is on hides it from this user's own creatures on its Scene (the turn order); never from the GM or its owners. */
+export function planeHidesFromUser(token: SceneToken | null | undefined) {
+  const {game} = globalThis as unknown as {game?: {user?: {isGM?: boolean} | null}};
+  return Boolean(token) && !game?.user?.isGM && !token!.actor?.isOwner && planeHidesFrom(token!, viewer => Boolean(viewer.actor?.isOwner));
+}
+
+/** Whether no creature on its Scene that `counts` sees into the plane a Token is on. */
+function planeHidesFrom(token: SceneToken, counts: (viewer: SceneToken) => boolean) {
+  return Boolean(planeSeenBy(token.actor as never)) && ![...(token.parent?.tokens ?? [])].some(viewer => counts(viewer)
     && !hiddenByPlane(viewer.actor as never, token.actor as never, tokenDistance(viewer as never, token as never)));
 }
 

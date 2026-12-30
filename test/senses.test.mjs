@@ -127,6 +127,28 @@ test("a Token on the Ethereal Plane is drawn for the GM, its owners and those wh
   assert.equal(shown([plain]), true, "its owner");
 });
 
+test("the turn order leaves out a creature on a plane none of the user's own creatures sees into", async t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  const {planeHidesFromUser} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const token = (id, {statuses=[], senses={}, isOwner=false}={}) => ({id, x: 0, y: 0, width: 1, height: 1, elevation: 0,
+    actor: {uuid: `Actor.${id}`, isOwner, hasPlayerOwner: isOwner, statuses: new Set(statuses), system: {senses}}});
+  const ghost = token("ghost", {statuses: ["ethereal"]});
+  const hidden = (others, {isGM=false, of=ghost}={}) => {
+    globalThis.game = {user: {isGM}};
+    const parent = {grid: {distance: 5, size: 100, type: 1}, tokens: [ghost, ...others]};
+    for ( const entry of parent.tokens ) entry.parent = parent;
+    return planeHidesFromUser(of);
+  };
+  const seer = isOwner => token("seer", {senses: {etherealSight: 60}, isOwner});
+  assert.deepEqual([hidden([token("hero", {isOwner: true})]), hidden([seer(true)]), hidden([seer(false)]), hidden([])], [true, false, true, true],
+    "another player's creature seeing it is not this one's");
+  assert.equal(hidden([], {isGM: true}), false);
+  assert.equal(hidden([], {of: token("goblin")}), false, "a creature here");
+  assert.equal(planeHidesFromUser(null), false, "a combatant with no Token");
+  assert.equal(hidden([], {of: Object.assign(token("own", {statuses: ["ethereal"], isOwner: true}), {parent: {tokens: []}})}), false, "its owner");
+});
+
 test("Invisible and Blinded give their roll modes only while the other creature can't perceive them", () => {
   const modes = (condition, domains, attack) => combineRollModes(rollModesFromRuleElements([{ruleElements: WILDPATH.CONDITIONS[condition].ruleElements}],
     {domains, context: {attack}}));

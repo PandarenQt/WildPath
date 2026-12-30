@@ -59,6 +59,19 @@ test("a creature the exemption holds for is left out, even one that asks what th
   assert.equal(bonus(reader), 2);
 });
 
+test("rules for one side: a player's creature is friendly whatever its Token says, a neutral one on neither", () => {
+  const sides = {pc: -1, ally: 1, guard: 0, foe: -1};
+  for ( const [side, expected] of [["friendly", [2, 2, 0, 0]], ["hostile", [0, 0, 0, 2]]] ) {
+    const {actors} = world(Object.fromEntries(Object.keys(sides).map(id => [id, [0]])), {flags: rules("War drums", [modifier("save", 2)], {side})});
+    for ( const [id, disposition] of Object.entries(sides) ) actors[id].token.disposition = disposition;
+    Object.defineProperty(actors.pc, "hasPlayerOwner", {value: true});
+    invalidateRules();
+    assert.deepEqual(Object.values(actors).map(actor => bonus(actor)), expected, side);
+  }
+  assert.equal(readPlaceRules({name: "Drums", rules: JSON.stringify([modifier("save", 2)]), side: "hostile"}).value.side, "hostile");
+  assert.equal("side" in readPlaceRules({name: "Drums", rules: JSON.stringify([modifier("save", 2)]), side: ""}).value, false);
+});
+
 test("an exemption is judged on what its creature has become, not on what stood as its preparation began", t => {
   const base = Object.getPrototypeOf(WildPathActor.prototype);
   // Foundry clears a creature's statuses, reads its effects (whose suppression reads its rules), then fills them in.

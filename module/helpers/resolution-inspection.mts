@@ -50,7 +50,7 @@ const words = (group: keyof typeof WORDS, value: string | null | undefined) => (
 // A roll the chat card names no way (rollLabel is null) by the pipeline's kind suffix: a die added to a d20 test (Bardic
 // Inspiration), a number added (Flash of Genius), a miss made a hit (Peerless Aim), a d20 set (Stroke of Luck, Portent),
 // Empowered Spell's reroll, a critical hit made a normal one (Guardian Emblem).
-const KIND_SUFFIXES: Array<[string, string]> = [["-added-die", "AddedDie"], ["-added", "Added"], ["-forced-hit", "ForcedHit"], ["-set-natural", "SetNatural"],
+const KIND_SUFFIXES: Array<[string, string]> = [["-added-die", "AddedDie"], ["-added", "Added"], ["-forced-hit", "ForcedHit"], ["-forced-fail", "ForcedFail"], ["-set-natural", "SetNatural"],
   ["-empowered", "Empowered"], ["-uncritical", "Uncritical"]];
 /** A roll's kind in words: the chat card's (`rollLabel`, typed damage with its type's key), else by its suffix, else as it is. */
 function kindWords(request: Data | undefined, kind: string) {

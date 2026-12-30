@@ -27,7 +27,7 @@ interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}; getStatistic?(domain: string): {applied?: {domains?: string[]; value?: unknown}[]} | null} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
 interface Waypoint {x: number; y: number; action?: string; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
-interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
+interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; from?: Observer["token"]; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
 interface SpaceCost {to: object; cost: number}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
@@ -101,7 +101,8 @@ function hostilesAround(document: TokenDocumentLike) {
         grounded: onGround(document as never)})));
   const adapter = createFoundryV14TacticalGridAdapter({scene: document.parent as never});
   const footprints = new Map<string, MovementObserver>(observers.flatMap(observer => {
-    const result = adapter.tokenToFootprint(observer.token as never, {position: observer.token.toObject(true)}) as
+    const stands = observer.from ?? observer.token;
+    const result = adapter.tokenToFootprint(stands as never, {position: stands.toObject(true)}) as
       {ok: boolean; footprint?: TokenGridFootprint};
     return result.ok && result.footprint ? [[observer.id, {id: observer.id, footprint: result.footprint, reachFields: observer.reachFields}]] as const : [];
   }));
@@ -118,7 +119,7 @@ function opportunityThreats(token: TokenLike, positions: Data[]): string[] {
     // As the reaction itself is paid: its own Reaction or an extra one for this (a Hydra's heads).
     (resolvePaymentOptions({cost: {capability: "reaction", amount: 1}, action: {tags: ["opportunity"]},
       resources: economyResourcesFromActorResources(observer.token.actor?.system ?? {}) as object[]}).options.length > 0)
-      && (globals.game.user?.isGM || (!observer.token.hidden && (observer.token.object?.visible !== false))));
+      && (globals.game.user?.isGM || [observer.token, observer.from ?? observer.token].every(entry => !entry.hidden && (entry.object?.visible !== false))));
   if ( !observers.length ) return [];
   const adapter = createFoundryV14TacticalGridAdapter({scene: document.parent as never});
   const path = positions.flatMap(position => {
@@ -127,7 +128,7 @@ function opportunityThreats(token: TokenLike, positions: Data[]): string[] {
   });
   const footprints = observers.flatMap(observer => hostiles.footprints.get(observer.id) ?? []);
   const ids = new Set(leftBehind(path, footprints));
-  return observers.filter(observer => ids.has(observer.id)).map(observer => observer.token.name ?? "?");
+  return observers.filter(observer => ids.has(observer.id)).map(observer => (observer.from ?? observer.token).name ?? "?");
 }
 
 /** What a move along `positions` would bring, in words: Opportunity Attacks and lasting areas entered. */

@@ -13,6 +13,7 @@ import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
 import { zeroHpAgainst } from "./foundry-v14-zero-hp.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
+import { actingOrigins, actingSight, standingFrom } from "./foundry-v14-acting-origin.mjs";
 import { addConcentrationHolders, attackFacts, effectDcBonuses, foundryConcentrationContext, reducedToZeroFor, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "secret" };
@@ -59,13 +60,14 @@ function reactorFor(candidate, tokens) {
 }
 /**
  * The reaction Action's child state: `reactor` acts on one target creature, standing on `targetFootprint`.
+ * `measured`: `reactor` as if in the space it reacts from (standingFrom), whose footprint `sourceFootprint` is.
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
-function reactionChildState({ args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
+function reactionChildState({ args, game, reactor, measured = reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
     let definition = args.candidate.actionDefinition ?? args.candidate.action;
     if (!definition)
         throw new Error("A reaction requires an ActionDefinition.");
-    const underwater = underwaterContext(reactor, definition);
+    const underwater = underwaterContext(measured, definition);
     // Beyond its normal range an underwater weapon can't hit, so its range check refuses that.
     if (underwater.weaponUnderwater && definition.range?.long)
         definition = { ...definition, range: { ...definition.range, long: null } };
@@ -86,9 +88,12 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     // What its attack's rules see, as a declared attack's do, its target where it stands (a mover at its step), and its own:
     const footprint = targetFootprint.footprint ?? null;
     const facts = attackFacts({ type, attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance, footprint, game });
+    if (measured !== reactor)
+        Object.assign(facts.attack, actingSight({ attacker: reactor.actor, target: actor, measured: measured,
+            viewer: ((definition.actsFrom?.sight === "own") ? reactor : measured), targetToken: target }));
     const context = { tags, ...(Number.isFinite(spellLevel) ? { castLevel: spellLevel } : {}), ...facts, attack: { ...facts.attack,
             // a ranged one beside an enemy,
-            ...closeCombatContext(reactor, { item: reactionItem, definition, footprints: { [target.id]: footprint } }),
+            ...closeCombatContext(measured, { item: reactionItem, definition, footprints: { [target.id]: footprint } }),
             ...longRangeContext(definition, distance), ...underwater,
             // and whether it is an Opportunity Attack: one answering a creature's move (2024 Escape the Horde gives it
             // Disadvantage), or one a feature makes as one (Sentinel's, tagged "opportunity").
@@ -196,7 +201,7 @@ function ownCriticalHit(event, reactor, target) {
  * movement host and the native checkpoint path.
  */
 export function foundryMovementReactionServices({ game, token, supplied, adapter, sceneContext, targetPosition, prepareSave }) {
-    const observers = (supplied.movement?.observers ?? []).map(o => o.token);
+    const observers = [...new Set((supplied.movement?.observers ?? []).map(o => o.token))];
     const { actorDocuments, controllers, resourcesByActor } = reactionParticipants(game, [token, ...observers]);
     const services = { ...supplied, targetActors: { ...actorDocuments }, reactions: { ...supplied.reactions,
             resourcesByActor, actorDocumentsByActor: actorDocuments, controllerUserIdsByActor: controllers,
@@ -214,7 +219,12 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
                 if (from && (from !== "self") && (from !== "trigger-source")) {
                     throw new Error(`A movement reaction acts on the mover or itself, not targetChoice.from "${from}".`);
                 }
-                const sourceResult = adapter.tokenToFootprint(reactor, { position: reactor.toObject(true) });
+                // From another creature's space (createFoundryReactionProvider's opportunityOrigins), while it may still act from there;
+                // else from its own, where its range check refuses it.
+                const actFrom = args.candidate.payload?.actFrom;
+                const origin = actFrom ? actingOrigins((args.candidate.actionDefinition ?? args.candidate.action)?.actsFrom, reactor, { user: { isGM: true } }).find(entry => entry.id === actFrom.tokenId) : null;
+                const measured = standingFrom(reactor, origin);
+                const sourceResult = adapter.tokenToFootprint(measured, { position: measured.toObject(true) });
                 if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint)
                     throw new Error("Reaction source footprint is invalid.");
                 if (from === "self") {
@@ -227,7 +237,7 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
                 const targetResult = adapter.tokenToTargetFootprint(token, { position: targetPosition(previous) });
                 if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint)
                     throw new Error("Logical movement target footprint is invalid.");
-                return reactionChildState({ args, game, reactor, target: token,
+                return reactionChildState({ args, game, reactor, measured, target: token,
                     targetFootprint: targetResult.tokenFootprint, sourceFootprint: sourceResult.footprint, sceneContext, prepareSave, savers: [token] });
             } } };
     return { services, controllers };
@@ -333,7 +343,8 @@ export function foundryBeforeStepReaction({ game, scene, token, supplied, eventI
         throw new Error("Moving Token footprint is invalid.");
     const originAnchor = current.footprint.anchor;
     const observers = (supplied.movement?.observers ?? []).map(observer => {
-        const result = adapter.tokenToFootprint(observer.token, { position: observer.token.toObject(true) });
+        const stands = observer.from ?? observer.token;
+        const result = adapter.tokenToFootprint(stands, { position: stands.toObject(true) });
         if (!result.ok || !("footprint" in result) || !result.footprint)
             throw new Error("Movement observer footprint is invalid.");
         // Legacy JS widens the canonical footprint's literal type; success was checked above.

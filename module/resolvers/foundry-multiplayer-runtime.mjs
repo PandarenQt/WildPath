@@ -4032,9 +4032,9 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
       // Countercharm answers only saves against its conditions; Flash of Genius any check or save.
       if ( spec.against && !spec.against.some(condition => conditions.has(condition)) ) continue;
       if ( spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
-      // Only a save's stage turns a failure into a success. A foe's roll loses dice, is rerolled or loses its critical.
+      // Only a save's stage turns a failure into a success. A foe's roll loses dice, is rerolled, loses its critical, or is decided.
       if ( spec.succeed && (test === "attack") ) continue;
-      if ( foe && !(spec.faces || spec.reroll || spec.uncritical || spec.spend || spec.addAbility || (spec.add != null)) ) continue;
+      if ( foe && !(spec.faces || spec.reroll || spec.uncritical || spec.fail || spec.setNatural || spec.spend || spec.addAbility || (spec.add != null)) ) continue;
       // `nonhostile: true` (Guided Strike: "a creature") reaches a neutral roller too, which allyDistance leaves out.
       const distance = spec.range ? ((foe || (to !== saverToken) || spec.nonhostile) ? relation(token, to).distance
         : allyDistance(saverToken, token)) : 0;
@@ -4058,7 +4058,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         if ( !adds ) continue;
         const {added, faces, number} = adds;
         const push = (kind, key, option) => {
-          const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces});
+          const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces, natural: setNatural});
           options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
@@ -4069,11 +4069,11 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const both = (added !== null) && (faces > 0);
         const dice = {number, faces, ...(both ? {plus: added} : {})};
         // A foe's success (`succeededOnly`), asked of its bearer in its own words: its dice or number subtracted, its
-        // critical hit made normal (`criticalOnly`), else its roller rolls the d20 again.
+        // critical hit made normal (`criticalOnly`), its roll failed or its d20 set, else its roller rolls the d20 again.
         if ( foe ) {
-          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {...dice, subtract: true}}
+          const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : spec.fail ? {fail: true} : setNatural ? {setNatural} : (faces > 0) ? {addDice: {...dice, subtract: true}}
             : (added !== null) ? {addFlat: -added} : {};
-          push("foe-offer", spec.uncritical ? "FoeUncritical" : both ? "FoeDicePlus" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
+          push("foe-offer", spec.uncritical ? "FoeUncritical" : spec.fail ? "FoeFail" : setNatural ? "FoeNatural" : both ? "FoeDicePlus" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
             succeededOnly: true, offerLabel: format((test === "save") ? "WILDPATH.INSPIRATION.FoeSave" : "WILDPATH.INSPIRATION.FoeTest",
               {name: saverToken.name ?? saverToken.actor?.name ?? ""})});
           continue;

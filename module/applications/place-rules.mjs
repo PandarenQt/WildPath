@@ -3,6 +3,7 @@
  * foundry-v14-place-rules.mts): "Edit Rules" on the Scene and Region config sheets, and in the combat tracker's menu. Rules
  * are built on an Item with the Builder and dropped here, or typed as an item's Advanced tab writes them.
  */
+import { PLACE_SIDES } from "../adapters/foundry-v14-place-rules.mjs";
 import { askForm } from "./ability-scores.mjs";
 import { PREDICATE_CODES, evaluatePredicate } from "../helpers/predicates.mjs";
 import { ruleProblems } from "../helpers/rule-guard.mjs";
@@ -12,7 +13,7 @@ const globals = () => globalThis;
 const localize = (key) => globals().game.i18n.localize(key);
 const badJson = (label, error) => globals().game.i18n.format("WILDPATH.PLACE.BadJson", { field: localize(label), reason: error.message });
 /** What the window's fields say: the rules to store (null for none), or what is wrong with them, in words. */
-export function readPlaceRules({ name = "", rules = "", except = "" }) {
+export function readPlaceRules({ name = "", rules = "", side = "", except = "" }) {
     const errors = [];
     const parsed = (text, label) => {
         if (!text.trim())
@@ -42,7 +43,7 @@ export function readPlaceRules({ name = "", rules = "", except = "" }) {
     if (errors.length || !ruleElements?.length)
         return { value: null, errors };
     return { errors, value: { name: name.trim() || localize("WILDPATH.PLACE.DefaultName"), ruleElements: ruleElements,
-            ...(exempt ? { except: exempt } : {}) } };
+            ...(PLACE_SIDES.includes(side) ? { side: side } : {}), ...(exempt ? { except: exempt } : {}) } };
 }
 /** An Item dropped on the window adds its rules to those there, and gives its name where none is written. */
 export async function addDropped(event, form) {
@@ -76,7 +77,7 @@ export async function editPlaceRules(document) {
     const { escapeHTML } = globals().foundry.utils;
     const stored = document.flags?.wildpath?.rules ?? {};
     let typed = { name: stored.name ?? "", rules: stored.ruleElements?.length ? JSON.stringify(stored.ruleElements, null, 2) : "",
-        except: stored.except ? JSON.stringify(stored.except) : "" };
+        side: stored.side ?? "", except: stored.except ? JSON.stringify(stored.except) : "" };
     let errors = [];
     for (;;) {
         const group = (key, field) => `<div class="form-group stacked"><label for="wildpath-place-${key}">${localize(`WILDPATH.PLACE.${key}`)}</label>
@@ -85,14 +86,16 @@ export async function editPlaceRules(document) {
         const form = await askForm({ title: localize("WILDPATH.PLACE.Title"), width: 560, ok: localize("WILDPATH.PLACE.Save"),
             content: `<p>${localize("WILDPATH.PLACE.Intro")}</p>${errors.length ? `<ul class="json-errors" role="alert">${errors.map(text => `<li>${escapeHTML(text)}</li>`).join("")}</ul>` : ""}`
                 + group("Name", `<input id="wildpath-place-Name" type="text" name="name" value="${escapeHTML(typed.name)}">`)
-                + area("Rules", "rules", 12, typed.rules) + area("Except", "except", 2, typed.except),
+                + area("Rules", "rules", 12, typed.rules)
+                + group("Side", `<select id="wildpath-place-Side" name="side">${["", ...PLACE_SIDES].map(side => `<option value="${side}"${(side === typed.side) ? " selected" : ""}>${localize(`WILDPATH.PLACE.Sides.${side || "everyone"}`)}</option>`).join("")}</select>`)
+                + area("Except", "except", 2, typed.except),
             watch: element => {
                 element.addEventListener("dragover", event => event.preventDefault());
                 element.addEventListener("drop", event => void addDropped(event, element));
             } });
         if (!form)
             return;
-        typed = { name: String(form.get("name") ?? ""), rules: String(form.get("rules") ?? ""), except: String(form.get("except") ?? "") };
+        typed = { name: String(form.get("name") ?? ""), rules: String(form.get("rules") ?? ""), side: String(form.get("side") ?? ""), except: String(form.get("except") ?? "") };
         const read = readPlaceRules(typed);
         ({ errors } = read);
         if (errors.length)

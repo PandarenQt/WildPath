@@ -42,7 +42,7 @@
       },
       "ExhaustionAtZero": {
         "Name": "Exhaustion at 0 Hit Points",
-        "Hint": "A house rule. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
+        "Hint": "A house rule, on by default. On: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. Off: it gains none, as in the standard rules."
       },
       "DeathSaveDC": {
         "Name": "Death save DC",
@@ -697,6 +697,7 @@
         "AddedDie": "Added die",
         "Added": "Number added",
         "ForcedHit": "Miss made a hit",
+        "ForcedFail": "Success made a failure",
         "SetNatural": "d20 replaced",
         "Empowered": "Empowered Spell reroll",
         "Uncritical": "Critical hit made normal"
@@ -846,6 +847,13 @@
       "DefaultName": "Rules of this place",
       "Rules": "Rules",
       "RulesHint": "Build the rules on an item, then drop the item here to add them. Or write them as on an item's Advanced tab.",
+      "Side": "For",
+      "SideHint": "A player's creature is always on the players' side. Any other goes by its Token's disposition; a neutral one is on neither side.",
+      "Sides": {
+        "everyone": "Everyone here",
+        "friendly": "The players' side only",
+        "hostile": "Hostile creatures only"
+      },
       "Except": "Not for creatures that match",
       "ExceptHint": "A condition as on an item's Advanced tab, for example {\"equals\": {\"path\": \"actor.system.details.type\", \"value\": \"undead\"}}. Empty: everyone.",
       "BadJson": "{field}: this is not valid JSON. {reason}",
@@ -1051,6 +1059,8 @@
       "FoeFlat": "Subtract {value} with {name}'s {feature}",
       "FoeReroll": "{name}'s {feature}: make it reroll",
       "FoeUncritical": "{name}'s {feature}: a normal hit instead",
+      "FoeFail": "{name}'s {feature}: it fails instead",
+      "FoeNatural": "{name}'s {feature}: turn its d20 into a {natural}",
       "RerollWith": "Reroll with {name}",
       "RerollWithBonus": "Reroll with {name}, +{bonus}",
       "Monster": "Reroll {name}'s roll with a player character's Heroic Inspiration?",
@@ -1875,6 +1885,7 @@
           "reroll": "rolls the d20 again",
           "setNatural": "turns the d20 into",
           "succeed": "succeeds instead",
+          "fail": "makes an enemy's success fail",
           "advantage": "gives it Advantage, chosen before the roll",
           "disadvantage": "gives it Disadvantage, chosen before the roll",
           "normal": "takes away its Advantage or Disadvantage, chosen before the roll"
@@ -3065,6 +3076,7 @@
     "REACTIONS": {
       "Decline": "No reaction",
       "DontUse": "Don't use",
+      "FromSpace": "{action}, from {name}'s space",
       "Event": {
         "Default": "Use a reaction?",
         "Someone": "A creature",

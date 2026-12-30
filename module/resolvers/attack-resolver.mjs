@@ -67,8 +67,9 @@ export function resolveAttackAgainstDefense({
   // A critical hit a feature made a normal one (Guardian Emblem's `notCritical`) still hits.
   const criticalHit = naturalCritical && !normalizedRoll.metadata?.notCritical;
   const criticalMiss = isNaturalCriticalMiss(counted, activePolicy);
-  // A roll a feature turned into a hit (Peerless Aim's `forcedHit`) hits, even on a natural 1; a critical stays one.
-  const judged = ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
+  // A roll a feature turned into a hit (Peerless Aim's `forcedHit`) hits, even on a natural 1; a critical stays one. One a
+  // foe's feature made fail (`forcedFail`) misses, even on a natural 20.
+  const judged = normalizedRoll.metadata?.forcedFail ? ATTACK_OUTCOMES.MISS : ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
     : attackOutcome({criticalHit, criticalMiss, margin, policy: activePolicy});
   // A hit whose two d20s show the same number (`criticalOnDoubles`), or by at least `criticalMargin`; it still has to hit.
   const doubled = activePolicy.criticalOnDoubles && normalizedRoll.doubles && (normalizedRoll.doubles === normalizedRoll.die);

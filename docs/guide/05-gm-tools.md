@@ -51,7 +51,8 @@ A Scene, a Region or a fight can have rules of its own, which count for every cr
 
 1. Press **Edit Rules** in a Region's configuration (**Appearance** tab) or a Scene's (**Environment** tab). For a fight, open the combat tracker's menu and pick **Rules of This Fight**.
 2. Give the rules a name. Make them on an Item with its **Builder**, then drop the Item on the window.
-3. To leave some creatures out, write a condition in the last field.
+3. Under **For**, choose everyone, the players' side or hostile creatures.
+4. To leave some creatures out, write a condition in the last field.
 
 The rules stop when a creature leaves, or when you delete the Region, the Scene or the fight.
 

@@ -15,6 +15,7 @@ interface Globals {
   game: {combat?: CarouselCombat | null; user?: {isGM?: boolean}; settings: {get(scope: string, key: string): unknown};
     i18n: {lang: string; localize(key: string): string; format(key: string, data: Data): string}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>}};
+  ui?: {combat?: {render(options?: Data): unknown}};
   Hooks: {on(name: string, callback: (...args: unknown[]) => unknown): number};
 }
 
@@ -121,6 +122,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
 
 let carousel: WildPathCombatCarousel | null = null;
 let pending: ReturnType<typeof setTimeout> | null = null;
+/** The combatants this user was last shown (WildPathCombatant#visible): a plane or a move changes them, and draws Foundry's tracker again. */
+let shown: string | null = null;
 
 /** Show the carousel while the viewed combat runs, and hide it otherwise. */
 export function refreshCombatCarousel() {
@@ -128,6 +131,9 @@ export function refreshCombatCarousel() {
   pending = setTimeout(() => {
     pending = null;
     carousel ??= new WildPathCombatCarousel();
+    const now = (globals.game.combat?.turns ?? []).filter(combatant => combatant.visible !== false).map(combatant => combatant.id).join();
+    if ( (shown !== null) && (now !== shown) ) void globals.ui?.combat?.render();
+    shown = now;
     if ( globals.game.combat?.started ) void carousel.render({force: true});
     else if ( carousel.rendered ) void carousel.close();
   }, 50);

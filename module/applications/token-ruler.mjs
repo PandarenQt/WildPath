@@ -71,7 +71,8 @@ function hostilesAround(document) {
         grounded: onGround(document) })));
     const adapter = createFoundryV14TacticalGridAdapter({ scene: document.parent });
     const footprints = new Map(observers.flatMap(observer => {
-        const result = adapter.tokenToFootprint(observer.token, { position: observer.token.toObject(true) });
+        const stands = observer.from ?? observer.token;
+        const result = adapter.tokenToFootprint(stands, { position: stands.toObject(true) });
         return result.ok && result.footprint ? [[observer.id, { id: observer.id, footprint: result.footprint, reachFields: observer.reachFields }]] : [];
     }));
     const entry = { version, observers, footprints };
@@ -86,7 +87,7 @@ function opportunityThreats(token, positions) {
     // As the reaction itself is paid: its own Reaction or an extra one for this (a Hydra's heads).
     (resolvePaymentOptions({ cost: { capability: "reaction", amount: 1 }, action: { tags: ["opportunity"] },
         resources: economyResourcesFromActorResources(observer.token.actor?.system ?? {}) }).options.length > 0)
-        && (globals.game.user?.isGM || (!observer.token.hidden && (observer.token.object?.visible !== false))));
+        && (globals.game.user?.isGM || [observer.token, observer.from ?? observer.token].every(entry => !entry.hidden && (entry.object?.visible !== false))));
     if (!observers.length)
         return [];
     const adapter = createFoundryV14TacticalGridAdapter({ scene: document.parent });
@@ -96,7 +97,7 @@ function opportunityThreats(token, positions) {
     });
     const footprints = observers.flatMap(observer => hostiles.footprints.get(observer.id) ?? []);
     const ids = new Set(leftBehind(path, footprints));
-    return observers.filter(observer => ids.has(observer.id)).map(observer => observer.token.name ?? "?");
+    return observers.filter(observer => ids.has(observer.id)).map(observer => (observer.from ?? observer.token).name ?? "?");
 }
 /** What a move along `positions` would bring, in words: Opportunity Attacks and lasting areas entered. */
 export function movementWarnings(token, positions) {

@@ -2023,30 +2023,42 @@ recommended". "Rec." is what I would choose. Until a line is answered, that part
   Rec. 1.
 - (b) **A check in place of a save.** Each creature makes a Dexterity (Acrobatics) check or falls. Does a bonus to saves, such as a
   Paladin's aura, help (yes / no)? Rec. no.
+  A: Yes, the aura works on all saves. not checks.
 - (c) **Food and water on a journey.** Count nothing (1), or add a setting, off at first, for one ration and one gallon of water a day,
   with Exhaustion for going without (2)? Rec. 2.
+  A: 2, with a setting, off at first, for one ration and one gallon of water a day, with Exhaustion for going without.
 - (d) **Who may read a spell scroll.** Today only someone whose class has the spell. Should a world setting also offer any spellcaster
   (1), anyone at all (2), or both (3)? Today's rule stays the default. Rec. 3.
+  A: 3, both.
 - (e) **Shorter range.** A storm cuts the range of all ranged attacks by 30 feet. One kind of homebrew rule that says this does nothing
   today. May it count from now on (yes / no)? Rec. yes.
+  A: Yes, it counts from now on.
 - (f) **Acting from your familiar's space.** Some features let you attack or cast as if you stood where your familiar or double is. May
   you also make Opportunity Attacks from there (yes / no)? Rec. no.
+  A: yes, you may make Opportunity Attacks from your familiar's or double's space, if a feature lets you attack or cast as if you stood there.
 - (g) **A Long Rest from a potion.** You get back Hit Points, slots and uses. Does it use up your one Long Rest a day (yes / no)?
   Rec. no.
+  A: No, it does not use up your one Long Rest a day.
 - (h) **The same potion:** does it remove a level of Exhaustion when its text doesn't say so (yes / no)? Rec. no.
+  A: No, it does not remove a level of Exhaustion when its text doesn't say so.
 
 **What the system stores**
 - (i) **A subclass for several classes.** One playtest subclass is open to more than one class. May a subclass name several (yes / no)?
   Rec. yes.
+  A: yes, a subclass may name several classes.
 - (j) **Rules of a place.** In this temple, healing is halved. May the GM put such rules on a map, a part of a map or a fight, for
   everyone there (yes / no)? Rec. yes.
+  A: yes, the GM may put such rules on a map, a part of a map or a fight, for everyone there or just one side.
 - (k) **Your own diseases and curses.** Three diseases are built in. May each disease carry its own rules, so homebrew can add more
   (yes / no)? The three keep working. Rec. yes.
+  A: yes, each disease may carry its own rules.
 
 **Extras**
 - (l) **A die that grows and shrinks** (d6 to d8 and back), from a playtest that was withdrawn. Build it (yes / no)? Rec. no.
+A: Why would it grow? may it be replaced by a feature that increases by progression?: Yes
 - (m) **Extra settings, all off at first.** Pick any: (1) Exhaustion when you drop to 0 Hit Points, (2) another DC for death saves,
   (3) a limit on Short Rests a day, (4) sanity. Rec. 1, 2 and 3.
+A: 1 (true/active as default), 2 and 3, all off at first.
 
 Already answered (2026-12-29): companions share one Challenge Rating limit, and what is left of it can go to sidekick levels.
 (The letters are new; older notes that say "Q172 (l)" mean the companions.)
@@ -2055,6 +2067,12 @@ A: (2026-12-29) All as recommended: (a) 1, (b) no, (c) 2, (d) 3, (e) yes, (f) no
 (m) 1, 2 and 3.
 
 A: (2026-12-29, later) The check for reading a Spell Scroll is Arcana, whoever reads it. The other choices made in building these stand.
+
+A: (2026-12-30) The owner's own answers, written under each line above, replace the ones of 2026-12-29. Built from them: (f) Opportunity
+Attacks from the other space, with your own Reaction, when a feature lets you attack or cast from there for free; (j) a place's
+rules for everyone, the players' side or hostile creatures; (m) Exhaustion at 0 Hit Points is on by default, the death save DC and
+Short Rest limit stay as the standard rules until changed. (l) nothing new to build: a die that grows with class level is already
+written as a table by level. The rest was built that way already.
 
 ### Q173. Four more rules (2026-12-29, asked again in plainer words)
 - (a) **Ethereal creatures.** A ghost steps into the Ethereal Plane. Do others stop seeing it by itself (yes), or does the GM hide it
@@ -2073,3 +2091,10 @@ A: (2026-12-29) All as recommended: yes to (a), (b), (c) and (d).
   Rec. 1.
 
 A: (2026-12-29) As recommended: (a) no, (b) 1.
+
+### Q175. Two from round three (2026-12-30)
+- (a) **The turn order and creatures you can't see.** Should it hide the name and picture of an Ethereal creature from players who
+  can't see it (yes / no)?
+- (b) **Deciding an enemy's roll.** May a homebrew feature turn an enemy's success into a failure, or set its d20 (yes / no)?
+
+A: (2026-12-30) Yes to both. (b) only for features that say so.

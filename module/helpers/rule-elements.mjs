@@ -1955,7 +1955,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 
-const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical", "before"];
+const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural", "succeed", "fail", "forceHit", "uncritical", "before"];
 
 /**
  * Spending something to change a d20 test once it is seen: the keys of an Item's `flags.wildpath.testOffer`
@@ -1989,7 +1989,10 @@ function testOfferRuleElement(ruleElement, context) {
     return invalid("sets a natural from 1 to 20, or a formula.");
   }
   if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");
-  if ( spec.side && ["setNatural", "succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
+  if ( spec.side && ["succeed", "forceHit"].includes(change) ) return invalid(`with ${change} has no foe's side.`);
+  // A foe's roll is decided only by a rule that names foes, and them alone (the owner, 2026-12-30).
+  if ( (change === "fail") && (spec.side !== "foes") ) return invalid("with fail decides a foe's roll: its side is foes.");
+  if ( (change === "setNatural") && (spec.side === "both") ) return invalid("with setNatural is for its own side or for foes, not both.");
   if ( (change === "before") && !((spec.before === "normal") || (normalizeArray(spec.before).length && normalizeArray(spec.before).every(mode => ["advantage", "disadvantage"].includes(mode)))) ) {
     return invalid("made before the roll gives advantage, disadvantage or a choice of both, or makes the roll normal.");
   }

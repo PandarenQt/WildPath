@@ -1,5 +1,5 @@
-import {ARMOR_CLASS_KINDS, AURA_KINDS, AURA_ONLY, CAP_RESOURCES, CREATURE_PREDICATES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
-  WHILE_PREDICATES, onHealing, ruleDomains,
+import {ARMOR_CLASS_KINDS, AURA_KINDS, AURA_ONLY, CAP_RESOURCES, CREATURE_PREDICATES, CREATURE_TYPE_IDS, MOVEMENT_MODES, OFFER_CHANGES, OFFERS_BEFORE, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+  WHILE_PREDICATES, offerSides, onHealing, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {alignmentKey} from "../helpers/creature-facts.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
@@ -75,6 +75,13 @@ const options = (values, prefix) => Object.fromEntries(values.map(value => [valu
 const optional = (values, prefix) => ({"": `${prefix}NotSet`, ...options(values, prefix)});
 /** A stored value its choices do not list is still one of them: a select without it would post its first. */
 const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: value} : map);
+
+/** Whose rolls a test offer may change, or null where there is no choice (offerSides). */
+const offerSideChoices = change => {
+  const sides = offerSides(change);
+  const prefix = OFFERS_BEFORE.includes(change) ? "WILDPATH.RULES.Offer.SideBefore." : "WILDPATH.RULES.Offer.Side.";
+  return (sides.length < 2) ? null : Object.fromEntries(sides.map(side => [side, side ? `${prefix}${side}` : "WILDPATH.RULES.Offer.Side.Own"]));
+};
 
 /**
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
@@ -159,7 +166,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at, inAura) : null,
       isTestOffer: row.kind === "testOffer",
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
-        spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
+        spends: Boolean(row.offerPool) && (row.offerChange === "add"), sides: offerSideChoices(row.offerChange),
         noAttack: row.offerChange === "succeed", after: !OFFERS_BEFORE.includes(row.offerChange), changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       isCompel: row.kind === "compel", compelBands: ["within", "outside"].includes(row.compelMove), compelMarked: row.compelAnchor === "condition",
       compelAnchors: (row.compelMove && (row.compelMove !== "random")) || (row.compelAttack === "anchor"),
@@ -214,8 +221,6 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       groupModes: options(["shares", "single", ""], "WILDPATH.RULES.AttuneGroup."),
       attuneAbilities: {"": "", ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label]))},
       scoreModes: options(["upgrade", "add", "downgrade", "override"], "WILDPATH.RULES.ScoreMode."),
-      offerSides: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.Side.")},
-      offerSidesBefore: {"": "WILDPATH.RULES.Offer.Side.Own", ...options(OFFER_SIDES, "WILDPATH.RULES.Offer.SideBefore.")},
       armorKinds: options(ARMOR_CLASS_KINDS, "WILDPATH.RULES.ArmorKind."),
       outcomes: options(Object.keys(ROLL_OUTCOMES), "WILDPATH.RULES.Outcome."),
       conditions,

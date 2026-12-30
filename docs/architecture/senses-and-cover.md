@@ -43,7 +43,7 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 in range does not see it (`hiddenByPlane`, read by `attackSight`, so by every "a creature you can see"), and its Token is
 not drawn for that player (`WildPathToken#isVisible`, `planeHidesToken`), with Token vision or without. The GM and its
 owners always see it. A creature on that plane sees out as before. A homebrew plane without `seenBy` hides no one.
-shortcut: how far an Ethereal creature sees out (60 feet) is not measured. Its name stays in the turn order.
+shortcut: how far an Ethereal creature sees out (60 feet) is not measured. The turn order leaves it out for a user whose creatures can't see it (`WildPathCombatant#visible`).
 
 **"A creature you can see" (2026-11-20).** `tokenSees(scene, viewer, seen)` (`adapters/foundry-v14-senses.mts`) is the
 one directional sight check between two Tokens: the viewer perceives the other in its light (`attackSight().seesTarget`)

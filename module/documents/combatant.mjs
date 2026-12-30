@@ -3,6 +3,7 @@ import {actorAbilityModifier} from "../helpers/combat-statistics.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {fearContext} from "../adapters/foundry-v14-fear.mjs";
+import {planeHidesFromUser} from "../adapters/foundry-v14-senses.mjs";
 import {requestShownDice, requestShownRoll} from "../adapters/foundry-digital-roll-provider.mjs";
 import {askSituations} from "../applications/situations.mjs";
 
@@ -35,6 +36,11 @@ function initiativeTest(combatant, situations=[]) {
  * and Poisoned have disadvantage in 2024) and its initiative and check Modifiers (Exhaustion).
  */
 export default class WildPathCombatant extends FoundryCombatantDocument {
+
+  /** @inheritDoc Nor one on a plane none of this user's creatures sees into (Ethereal): both turn orders leave it out. */
+  get visible() {
+    return super.visible && !planeHidesFromUser(this.token);
+  }
 
   /** @override */
   _getInitiativeFormula(test=initiativeTest(this)) {
