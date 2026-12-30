@@ -2,7 +2,7 @@ import {actionNumbers, buildFoundryActionUseIntent, foundryCanCommitLocallyForIn
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaHiddenFromPlayers, areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
@@ -52,12 +52,16 @@ async function chooseTestSkill(actor, skills, name) {
  * The lasting spell areas and the spells on objects (enchanted Items) an Action that ends areas can end from `sourceToken`, that
  * its user knows of: none on a creature they can't see, nor an area only the GM sees unless the creature itself left it.
  */
-function dispelChoices(sourceToken, {range}) {
+function dispelChoices(sourceToken, definition) {
   if ( !sourceToken ) return [];
+  const {range} = definition;
   const feet = Number(range?.normal?.value ?? range?.distance?.value) || 0;
   const isGM = game.user?.isGM === true;
+  const ended = areasEndedBy(sourceToken, definition, {hidden: isGM});
   return [
-    ...spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid)).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
+    ...ended.map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}}, label: flag.label})),
+    ...spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid))
+      .filter(area => !ended.some(({region}) => region.id === area.region.id)).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
       label: game.i18n.format("WILDPATH.DISPEL.Option", {label: flag.label, level: flag.castLevel})})),
     ...enchantedObjectsWithin(sourceToken, feet).filter(({token}) => isGM || (!token.hidden && (token.object?.visible !== false))).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
       intent: {dispelObject: {effectUuid: effect.uuid}}, label: game.i18n.format("WILDPATH.DISPEL.ObjectOption",
@@ -109,14 +113,16 @@ async function chooseActingOrigin(from, sourceToken, name) {
 
 /**
  * Whether an Action with no creature targeted is used anyway (Q167 (c)): true, "unseen" for an attack on a creature its
- * user can't see (2024: with Disadvantage), or null when not.
+ * user can't see (2024: with Disadvantage), `area:<id>` for one of the lasting `areas` it can end (areasEndedBy), or null when not.
  */
-async function askUntargeted(definition, name) {
+async function askUntargeted(definition, name, areas) {
+  const rolls = rollsWithoutTarget(definition);
   return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light", "stacked-buttons"], rejectClose: false,
     window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")}, position: {width: 400},
-    content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.UNTARGETED.Text", {name}))}</p>`,
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format(rolls ? "WILDPATH.UNTARGETED.Text" : "WILDPATH.UNTARGETED.AreaText", {name}))}</p>`,
     buttons: [
-      {action: "roll", label: "WILDPATH.UNTARGETED.Roll", callback: () => true},
+      ...areas.map(({region, flag}) => ({action: `area-${region.id}`, label: game.i18n.format("WILDPATH.UNTARGETED.Area", {label: flag.label}), callback: () => `area:${region.id}`})),
+      {action: "roll", label: rolls ? "WILDPATH.UNTARGETED.Roll" : "WILDPATH.UNTARGETED.Elsewhere", callback: () => true},
       ...(definition.attack ? [{action: "unseen", label: "WILDPATH.UNTARGETED.Unseen", callback: () => "unseen"}] : []),
       {action: "cancel", label: "WILDPATH.UNTARGETED.Cancel", default: true, callback: () => null}
     ]});
@@ -145,7 +151,8 @@ async function aimTargets({definition, choices, actor, action, sourceToken, knoc
   const orDispel = Boolean(definition.ends?.areas) && (dispelChoices(sourceToken, definition).length > 0);
   const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
     min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: orDispel || rollsWithoutTarget(definition),
-    ...(orDispel ? {noneHint: "WILDPATH.AIM.ChooseOrEffect"} : {}),
+    ...(orDispel ? {noneHint: "WILDPATH.AIM.ChooseOrEffect"}
+      : areasEndedBy(sourceToken, aimed, {hidden: game.user?.isGM === true}).length ? {noneHint: "WILDPATH.AIM.ChooseOrArea"} : {}),
     card: (token, hits) => [{kind: "name", text: action.name}, ...targetLines({actor, action, definition: aimed, castLevel: spentSlotLevel(chosen?.configuration),
       sourceToken, knockOut}, token.document, hits)]});
   if ( !picked ) return null;
@@ -464,10 +471,18 @@ export default class WildPathItem extends Item {
       if ( targetRefs ) built.intent.targetRefs = targetRefs;
     }
     // Nobody targeted: the creature may be invisible, or there is no map, so its user is asked before anything is spent.
-    if ( definition.ok && !built.intent.targetRefs?.length && rollsWithoutTarget(definition.definition) ) {
-      const untargeted = await askUntargeted(definition.definition, this.name);
-      if ( ![true, "unseen"].includes(untargeted) ) return false;
-      built.intent.untargeted = untargeted;
+    // So is which lasting area in range it ends, when it can end one (Disintegrate at a Wall of Force).
+    const endable = (definition.ok && !built.intent.targetRefs?.length && !definition.definition.ends?.areas)
+      ? areasEndedBy(measured, used, {hidden: globalThis.game?.user?.isGM === true}) : [];
+    if ( definition.ok && !built.intent.targetRefs?.length && (endable.length || rollsWithoutTarget(definition.definition)) ) {
+      const untargeted = await askUntargeted(definition.definition, this.name, endable);
+      const area = endable.find(({region}) => untargeted === `area:${region.id}`);
+      if ( !area && ![true, "unseen"].includes(untargeted) ) return false;
+      built.intent.untargeted = area ? true : untargeted;
+      if ( area ) {
+        built.intent.dispelArea = {regionId: area.region.id};
+        built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
+      }
     }
     // With no GM connected, what needs one is refused before a scroll is read or a spot is clicked (the authority refuses it too).
     if ( (globalThis.game?.users?.activeGM === null)
@@ -480,7 +495,8 @@ export default class WildPathItem extends Item {
     if ( definition.ok && definition.definition?.scroll && !(await this.#readScroll(definition.definition)) ) return false;
     // Moving its lasting area (Moonbeam's Magic action): the new spot is placed with the area's own shape and size.
     const moving = definition.ok ? definition.definition?.moveArea : null;
-    if ( moving ) {
+    if ( moving?.detach && sourceToken ) built.intent.source = {tokenId: sourceToken.id, tokenRef: sourceToken.uuid, sceneId: sourceToken.parent?.id ?? null};
+    else if ( moving ) {
       const own = sourceToken?.parent ? areasLeftBy(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : [];
       if ( !own.length || !globalThis.canvas?.ready ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.AREA.NothingToMove"));

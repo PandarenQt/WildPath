@@ -290,6 +290,8 @@ test("a globe crossed in layers is a hollow area, each layer a trigger on enteri
   assert.equal(converted.items.length, 1);
   assert.deepEqual(converted.notes, [BY_HAND]);
   valid(definition);
+  // Rows that all say what destroys them end layer by layer, and nothing else dispels it.
+  assert.equal(persistence.endsWhenReached, undefined, "no row says so here");
   // Without "one layer at a time through all the layers" (any "creatures you designate": Illusory Script) it is the utility it was.
   const plain = prism(PRISM.replace("one layer at a time through all the layers", "all at once"));
   assert.equal(plain.items[0].system.definition.area, undefined);

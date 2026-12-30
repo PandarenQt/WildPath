@@ -325,7 +325,7 @@ test("a spell ward lasts as its emanation, its spell-slot choice binding the lev
     duration: {value: "1", units: "minute"}, properties: ["vocal", "somatic", "concentration"], level: 6});
   const {definition} = converted.items[0].system;
   assert.deepEqual([definition.area.shape, definition.area.size.value], ["emanation", 10]);
-  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 10}, concentration: true,
+  assert.deepEqual(definition.area.persistence, {duration: {unit: "round", value: 10}, concentration: true, fixed: true,
     bars: {unaffected: BELOW_SLOT, moves: [], way: "in"}, triggers: []});
   valid(definition);
   const slot = definition.configuration.find(entry => entry.id === "spell-slot");

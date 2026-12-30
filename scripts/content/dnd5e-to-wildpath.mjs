@@ -5832,7 +5832,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A spell that fills its area with light (2024 Daylight's sunlight) is a lasting area shedding it.
     // So does an item whose utility area is Heavily Obscured (an Eversmoking Bottle's smoke). shortcut: with no duration of
-    // its own it lasts until removed; the bottle's growth each minute is its clock's, and closing it is by hand.
+    // its own it lasts until removed; the bottle's growth each minute is its clock's, and closing it is an Action of its own.
     // Its area's repeat, a save dnd5e leaves passive (Stinking Cloud's Start of Turn Save, Wall of Thorns' Traversal Save):
     // what the lasting area does to a creature in it, not an Action.
     // Several, each on its own turn boundary (Hunger of Hadar's start and end of turn), are each a trigger of its area,
@@ -6504,7 +6504,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ...withCommonRequires(commonRules(again).requires ?? null, {hasCondition: identifierOf(document)}, false)}));
     // A lasting area its caster can move ("a Magic action ... to move the Cylinder up to 60 feet"): its own Action.
     const moveArea = moveAreaDefinition(document, definition);
-    if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (Move)`, moveArea));
+    if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (${moveArea.moveArea.detach ? "Close" : "Move"})`, moveArea));
     // A free one's use a turn (freeAreaMove): its own pool.
     const turnPool = moveArea?.costs.allOf.find(cost => cost.capability === areaMovePool(document));
     if ( turnPool ) items.at(-1).system.ruleElements.push({schemaVersion: 1, id: `${turnPool.capability}-uses`, type: "GrantResource",
@@ -9561,7 +9561,7 @@ function sheddingArea({document, activity, system, definition, scales={}, spell=
   const concentration = (system.properties ?? []).includes("concentration") || Boolean(!spell && light && lasting.concentration);
   // An emanation growing on its own ("Each minute the bottle remains open, the size of the Emanation increases by 10 feet
   // until it reaches its maximum size of 120 feet": an Eversmoking Bottle) grows by its clock (`clock.resize`), not by a
-  // size its user picks. shortcut: closing the bottle (fixed in place, gone 10 minutes later) is by hand.
+  // size its user picks. Closing it is its own Action (moveAreaDefinition); shortcut: a wind clearing it a minute later is by hand.
   const grows = (area.shape === "emanation") ? GROWS_EACH.exec(plainText(document)) : null;
   const clock = grows ? {...((grows[1].toLowerCase() === "round") ? {} : {every: {value: 1, units: `${grows[1].toLowerCase()}s`}}),
     resize: {size: Number(grows[2]), max: Number(grows[3])}} : null;
@@ -10264,11 +10264,27 @@ const LAYERED = /\bone layer at a time through all the layers\b/iu;
 /** "sheds Bright Light within 100 feet and Dim Light for an additional 100 feet": an area's light, from its center. */
 const SHEDS_WITHIN = /\bsheds Bright ?Light within (\d+) feet and Dim ?Light for an additional (\d+) feet\b/iu;
 /**
+ * What a layer's row says destroys it, as an ending of its area (`endsWhenReached`): "if it takes at least 25 Cold damage",
+ * "by a strong wind", or a spell it names ("A Passwall spell, or ...", "the Daylight spell", "by Dispel Magic"); null for
+ * anything else. shortcut: "another spell of equal or greater level that can open a portal" is not read; the GM ends that layer.
+ */
+function layerEnding(row) {
+  const text = linkLabels(row).replace(/<[^>]*>/gu, "").split(/(?<=\.)\s*/u).find(sentence => /\bdestroy(?:ed|s)\b/iu.test(sentence));
+  if ( !text ) return null;
+  const [, least, type] = /\bif it takes at least (\d+) (\w+) damage\b/iu.exec(text) ?? [];
+  if ( least ) return DAMAGE_TYPES.includes(type.toLowerCase()) ? {actions: {tagsAny: [`damage:${type.toLowerCase()}`]}, damage: Number(least)} : null;
+  if ( /\bdestroyed by a strong wind\b/iu.test(text) ) return {actions: {tagsAny: ["wind"]}};
+  const name = (/\b(?:A|the) ((?:[A-Z][\w']*)(?: [A-Z][\w']*)*) spell\b/u.exec(text) ?? /\bdestroyed by ((?:[A-Z][\w']*)(?: [A-Z][\w']*)*)\b/u.exec(text))?.[1];
+  return name ? {actions: {tagsAny: [`spell:${slugify(name)}`]}} : null;
+}
+
+/**
  * A lasting area crossed in layers (LAYERED): at `activity`'s template, each row of the table its text embeds (read by the
  * table-row reader, tableOptions) a trigger on entering it, with the save of the passive save beside it whose parts every
  * row names (Prismatic Wall's Traversal Save: Red its 12d6 fire, Indigo its Restrained), `oncePerTurn: false` so a crossing
  * meets every layer. "You and creatures you designate" are spared (Q150 (d) default: the caster's side, `affects:
- * "enemies"`); SHEDS_WITHIN is its light. `{definition, folded}`, or null without the wording, the table or that save.
+ * "enemies"`); SHEDS_WITHIN is its light. Where every row says what destroys it (layerEnding), its layers end one by one in
+ * the table's order, and nothing else ends it but those (`dispellable: false`: Dispel Magic only its last). `{definition, folded}`, or null without the wording, the table or that save.
  */
 function layeredArea({document, system, activity, definition, rollTables, convert, level, scales}) {
   if ( !LAYERED.test(plainText(document)) ) return null;
@@ -10285,13 +10301,16 @@ function layeredArea({document, system, activity, definition, rollTables, conver
     if ( !crossed || unread.length || !options.length || options.some(option => !keep[option.id].length) ) continue;
     const kept = (list, option) => list.filter(part => keep[option.id].includes(part.id));
     const near = marginSave({document, system, definition, convert});
-    const triggers = options.map(option => ({on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
+    const endings = (table.results ?? []).map(result => layerEnding(String(result.description ?? "").replaceAll("&amp;", "&")));
+    const layers = endings.every(Boolean) ? endings.map((ending, index) => ({...ending, layer: options[index].id})) : null;
+    const triggers = options.map(option => ({...(layers ? {id: option.id} : {}), on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
       damage: kept(parts, option), effects: kept(effects, option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
     return {folded: [entry, ...(near ? [near.entry] : [])], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
       area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
         concentration: (system.properties ?? []).includes("concentration"),
         ...(/\bYou and creatures you designate\b/iu.test(text) ? {affects: "enemies"} : {}),
         ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers,
+        ...(layers ? {endsWhenReached: layers, dispellable: false} : {}),
         ...(near ? {margin: near.margin} : {})}}}};
   }
   return null;
@@ -10702,6 +10721,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
     ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
       : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
     ...(bars ? {bars} : {}), ...(clock ? {clock} : {}), ...(sourceRules ? {sourceRules} : {}),
+    // "An immobile, shimmering barrier appears in a 10-foot Emanation around you" (Globe of Invulnerability).
+    ...(((definition.area?.shape === "emanation") && /\bAn immobile,? [^.]*\bEmanation around you\b/iu.test(text)) ? {fixed: true} : {}),
     ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})}
       : (OPAQUE_WALL.test(text) && (definition.area?.shape !== "emanation")) ? {blocks: ["sight"]} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
@@ -10735,6 +10756,8 @@ const WIND_SOURCE = /\bdisperses gas\b/iu;
  */
 export const readsThoughts = text => ((/(?=\bread)(?<!(?:n['’]t|\bnot|\bcannot) )(?<!\b(?:would|unable to)\b[^.]*)\b(?:reads?|reading) (?:the |its |their |that creature['’]s |the target['’]s )?(?:surface )?thoughts\b/iu
   .test(text) || /\blearns? what is most on (?:the|its|that) (?:target['’]s |creature['’]s )?mind\b/iu.test(text)) ? true : null);
+/** "A Disintegrate spell destroys the wall instantly" (Wall of Force): the spell that ends it when aimed at it. */
+const SPELL_DESTROYS = /\bAn? ([A-Z][\w']*(?: [A-Z][\w']*)*) spell destroys the \w+\b/u;
 /** "until a strong wind (such as one created by Gust of Wind) disperses it": a lasting area a `wind` Action's area ends. */
 const WIND_DISPERSES = /\buntil (?:a )?strong wind\b[^.]*?\bdisperses (?:it|the \w+)\b/iu;
 /**
@@ -10747,13 +10770,14 @@ const BURNS_AWAY = /\bexposed to (\w+) burns away in (\d+) rounds?, dealing (\d+
  * What its text says ends a lasting area when another Action's area reaches it (`persistence.endsWhenReached`, areas.md): a
  * strong wind dispersing it (WIND_DISPERSES: the whole area, by an Action tagged `wind`), or a damage type burning the
  * fields it reaches (BURNS_AWAY: Web's fire), which then burn for that many rounds, dealing their dice to a creature
- * starting its turn there (a spell's as its own damage). Null when its text says neither. Links are read by their labels.
+ * starting its turn there (a spell's as its own damage), or a spell aimed at it destroying it (SPELL_DESTROYS). Null when its text says neither. Links are read by their labels.
  */
 export function areaEndings(raw, definition, {spell=true, label=definition.label}={}) {
   const text = linkLabels(raw);
   const burns = BURNS_AWAY.exec(text);
   const [exposed, dealt] = burns ? [burns[1].toLowerCase(), burns[5].toLowerCase()] : [];
-  const endsWhenReached = [...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
+  const destroyer = SPELL_DESTROYS.exec(text)?.[1];
+  const endsWhenReached = [...(destroyer ? [{actions: {tagsAny: [`spell:${slugify(destroyer)}`]}}] : []), ...(WIND_DISPERSES.test(text) ? [{actions: {tagsAny: ["wind"]}}] : []),
     ...((burns && DAMAGE_TYPES.includes(exposed) && DAMAGE_TYPES.includes(dealt)) ? [{actions: {tagsAny: [`damage:${exposed}`]}, fields: "reached",
       leaves: {duration: {unit: "round", value: Number(burns[2])}, triggers: [{on: ["turn.started"], action: {schemaVersion: 1,
         id: `${definition.id}:${exposed}`, label, costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
@@ -10872,9 +10896,12 @@ function freeAreaMove(document, definition) {
     targeting: {type: "none"}, requires: {equals: {path: "ownTurn", value: true}}, moveArea: {of: definition.id, distance: Number(wording[1])}} : null;
 }
 
+/** "Closing the bottle causes the cloud to become fixed in place until it disperses after 10 minutes" (Eversmoking Bottle). */
+const CLOSES_CLOUD = /\bClosing the \w+ causes the \w+ to become fixed in place until it disperses after (\d+) minutes?\b/iu;
 /**
  * The Action that moves a lasting area its 2024 text lets its caster move ("you can take a Magic action on later turns
- * to move the Cylinder up to 60 feet", Moonbeam): that action's cost and `moveArea {of, distance}`. Null otherwise.
+ * to move the Cylinder up to 60 feet", Moonbeam): that action's cost and `moveArea {of, distance}`; or, where closing what it comes from leaves it in place (CLOSES_CLOUD), at the cost of
+ * opening it, `moveArea.detach` for that long. Null otherwise.
  */
 export function moveAreaDefinition(document, definition) {
   if ( !definition?.area?.persistence ) return null;
@@ -10885,6 +10912,9 @@ export function moveAreaDefinition(document, definition) {
   // "As a Bonus Action on your later turns, you can change the direction in which the Line blasts from you" (Gust of Wind).
   const turns = /\bAs a (Magic|Bonus) Action on your later turns, you can change the direction in which the \w+ blasts from you\b/iu.exec(plainText(document));
   const wording = each ?? turns ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
+  const closed = CLOSES_CLOUD.exec(plainText(document));
+  if ( closed && (definition.area.shape === "emanation") ) return {schemaVersion: 1, id: `${definition.id}:close`, costs: structuredClone(definition.costs),
+    targeting: {type: "none"}, moveArea: {of: definition.id, detach: {duration: {unit: "round", value: Number(closed[1]) * 10}}}};
   if ( !wording ) return freeAreaMove(document, definition);
   const capability = wording[1].toLowerCase() === "bonus" ? "bonus-action" : "action";
   return {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability, amount: 1}]}, targeting: {type: "none"},

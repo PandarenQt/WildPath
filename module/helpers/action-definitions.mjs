@@ -508,9 +508,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.teleport ) validateTeleport(definition.teleport, errors);
   // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
   if ( definition.moveArea && (!definition.moveArea.of || ((definition.moveArea.distance != null) && !(Number(definition.moveArea.distance) > 0))
-    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
+    || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))
+    || ((definition.moveArea.detach != null) && !(isPlainObject(definition.moveArea.detach) && !definition.moveArea.each && (definition.moveArea.distance == null)
+      && Object.keys(definition.moveArea.detach).every(key => key === "duration")
+      && ((definition.moveArea.detach.duration == null) || ((definition.moveArea.detach.duration.unit === "round")
+        && Number.isInteger(definition.moveArea.detach.duration.value) && (definition.moveArea.detach.duration.value > 0)))))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "moveArea",
-      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true."));
+      "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true, or to leave one around it where it is, detach: {duration?: {unit: \"round\", value}}."));
   }
   validatePredicateCandidates(definition, errors);
   validateTargeting(definition, errors);
@@ -2670,9 +2674,9 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
  * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
- * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
+ * includesAnchor?: boolean, includesSpace?: boolean, fixed?: true, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
- * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
+ * endsWhenReached?: [{actions: Predicate, damage?: number, fields?: "reached", leaves?: <lasting area>, layer?: <a trigger's id>, grows?: feet}]}`.
  * `sections` makes a wall or a ring whose blocks stop movement into object sections of `size` feet, each a Token; `leaves`, a lasting area's
  * persistence (no duration, concentration, elevation, endsWhen, dispellable, budget, blocks, walls, sections or onObject of its own),
  * is left in each opened section's space and ends with the wall (Wall of Ice's Frigid Air). `includesAnchor` puts the Token an
@@ -2730,6 +2734,10 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   } else if ( (persistence.includesSpace === true) && !surrounds ) {
     fail(".includesSpace", "Only an area that surrounds a creature or object covers its space: an emanation, or one cast on an object.");
   }
+  // `true`: an emanation that stands where it is made (Globe of Invulnerability's "immobile"), its user's space in it.
+  if ( (persistence.fixed != null) && ((persistence.fixed !== true) || (shape !== "emanation")) ) {
+    fail(".fixed", "Only an emanation is fixed where it is made: true or absent.");
+  }
   // How many of it one use places, each by its own clicks (a Ring of Shooting Stars' spheres): a whole number above 0, or
   // a `{{choice}}` its Action binds (the number chosen). Only an Action's own placed area: not an emanation, one cast on
   // an object, nor what an area leaves. At most MAX_AREA_PLACEMENTS (a bound choice's own max too), as many as the
@@ -2748,13 +2756,16 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // `fields: "reached"` only the fields reached (not a wall's, whose walls stand on its outline, nor an attached area's,
   // which go with its Token); `leaves` a lasting area standing alone over them as its caster's (as a spent budget's).
   if ( (persistence.endsWhenReached != null) && !(Array.isArray(persistence.endsWhenReached) && persistence.endsWhenReached.every(entry => isPlainObject(entry)
-    && Object.keys(entry).every(key => ["actions", "fields", "leaves"].includes(key)) && isPlainObject(entry.actions)
+    && Object.keys(entry).every(key => ["actions", "fields", "leaves", "damage", "layer", "grows"].includes(key)) && isPlainObject(entry.actions)
+    && [entry.damage, entry.grows].every(feet => (feet == null) || (Number.isFinite(feet) && (feet > 0)))
+    && ([entry.fields ?? entry.leaves, entry.layer, entry.grows].filter(part => part != null).length < 2)
+    && ((entry.layer == null) || (persistence.triggers ?? []).some?.(trigger => trigger?.id === entry.layer))
     && ((entry.fields == null) || (entry.fields === "reached")) && ((entry.leaves == null) || isPlainObject(entry.leaves)))) ) {
-    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, fields?: \"reached\", leaves?: <lasting area>}.");
+    fail(".endsWhenReached", "A lasting area's endsWhenReached is a list of {actions: Predicate, damage?: number} with fields: \"reached\" and leaves: <lasting area>, or layer: <a trigger's id>, or grows: feet.");
   } else for ( const [index, entry] of (persistence.endsWhenReached ?? []).entries() ) {
     validatePredicate(entry.actions, `${path}.endsWhenReached.${index}.actions`, errors, bound);
-    if ( (entry.fields === "reached") && (surrounds || (persistence.blocks != null)) ) {
-      fail(`.endsWhenReached.${index}.fields`, "Only a placed area without walls loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
+    if ( ((entry.fields === "reached") || entry.grows) && (surrounds || (persistence.blocks != null)) ) {
+      fail(`.endsWhenReached.${index}.${entry.grows ? "grows" : "fields"}`, "Only a placed area without walls grows or loses the fields reached: not an emanation, one cast on an object, nor a wall that blocks.");
     }
     if ( entry.leaves == null ) continue;
     validateAreaPersistence(entry.leaves, errors, `${path}.endsWhenReached.${index}.leaves`, shape, bound);

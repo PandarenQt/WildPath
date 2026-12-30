@@ -77,7 +77,7 @@ export function leftInPlace(state: Data, options: Data = {}): LeftPart[] {
   const checks = (at(state, "results.concentrationResolution") ?? {}) as {startedLost?: boolean; checks?: {breakEvents?: unknown[]}};
   const some = (value: unknown) => Boolean((value as unknown[] | undefined)?.length);
   const parts: Record<Exclude<LeftPart, "effects">, unknown> = {
-    area: at(definition, "area.persistence") || ends.ownAreas || options.dispelArea,
+    area: at(definition, "area.persistence") || ends.ownAreas || options.dispelArea || options.aimedArea,
     summon: definition.summon || ends.summons || ends.control,
     concentration: some(options.endsConcentration) || checks.startedLost || some(checks.checks?.breakEvents) || ends.concentration,
     moved: definition.push || definition.mount || definition.teleport || definition.swap || definition.fall || input.riderPush || input.riderTeleport || input.riderSwap,

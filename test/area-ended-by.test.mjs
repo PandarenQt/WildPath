@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {areasEndedBy, createFoundryPersistentAreas, persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {areaEndings, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
@@ -237,4 +237,115 @@ test("fire that hits a creature in webs burns those under it; a miss, a creature
   assert.equal(await struck("held", {type: "slashing", dealt: {slashing: 6, fire: 7}}), 3, "a sword whose fire a rule added");
   assert.equal(await struck("held", {tags: ["wind"], ends: ["wind"]}), 4, "a wind with no area");
   assert.equal(await struck("held", {options: {parentArea: {}}}), 4, "a lasting area's own trigger");
+});
+
+test("an area aimed at in place of a creature ends by anything it names, or loses the field nearest its user (Disintegrate at a Wall of Force)", async () => {
+  const scene = world([["caster", 0, 0]]);
+  const force = placed(scene, "force", block(4, 4), {endsWhenReached: [{actions: {tagsAny: ["spell:disintegrate"]}}]});
+  const webs = placed(scene, "webs", block(4, 4), {endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}, fields: "reached"}]});
+  const ray = (tags, type, extra={}) => ({...action(tags, type), range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true}, ...extra});
+  const caster = scene.tokens.get("caster");
+  const offered = definition => areasEndedBy(caster, definition).map(({region: {id}}) => id);
+  assert.deepEqual(offered(ray(["spell", "spell:disintegrate"], "force")), ["force"]);
+  assert.deepEqual(offered(ray(["spell"], "fire")), ["webs"], "a Fire Bolt can be aimed at webs");
+  assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {range: {type: "ranged", normal: {value: 10, unit: "ft"}}})), [], "out of range");
+  assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {targeting: {type: "area"}})), [], "an area Action reaches with its own area");
+  force.visibility = 1;
+  assert.deepEqual(offered(ray(["spell:disintegrate"], "force")), [], "one only the GM sees is not told");
+  assert.deepEqual(areasEndedBy(caster, ray(["spell:disintegrate"], "force"), {hidden: true}).length, 1);
+  const aim = (definition, regionId) => adapter(scene).reach({options: {aimedArea: {sceneId: "scene", regionId}},
+    state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: definition, configuration: null}});
+  await aim(ray(["spell"], "fire"), "webs");
+  assert.deepEqual(fieldsOf(webs), [[4, 5], [5, 4], [5, 5]], "the web nearest the caster burns, the rest and the wall over it stay");
+  await aim(ray(["spell:disintegrate"], "force"), "force");
+  assert.deepEqual(scene.regions, [webs]);
+});
+
+test("an area's layers end one at a time, in order, each by what it names and enough damage; the area with its last (Prismatic Wall)", async t => {
+  const said = [];
+  Object.assign(globalThis, {ChatMessage: {create: async ({content}) => said.push(content)}, foundry: {utils: {escapeHTML: text => text}}});
+  t.after(() => { delete globalThis.ChatMessage; delete globalThis.foundry; });
+  const scene = world([["caster", 0, 0]]);
+  const trigger = (id, label) => ({id, on: ["area.entered"], action: {...burn(), id: `action:${id}`, label}});
+  const wall = placed(scene, "wall", block(4, 4), {triggers: [trigger("red", "Red"), trigger("orange", "Orange")], endsWhenReached: [
+    {actions: {tagsAny: ["damage:cold"]}, damage: 25, layer: "red"}, {actions: {tagsAny: ["wind"]}, layer: "orange"}]});
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combat: null, combats: [], scenes: Object.assign([scene], {get: () => scene}),
+    i18n: {format: (key, data) => `${key}|${data.layer}`}};
+  const areas = createFoundryPersistentAreas({game, logger: {warn() {}}, coordinator: {}, resolveAction: async () => ({ok: false})});
+  const standing = () => wall.flags.wildpath.area.persistence.triggers.filter(({on}) => on.length).map(({id}) => id);
+  const cold = (amount, damageType="cold") => {
+    const event = reaching(action([], damageType), [[4, 4]]);
+    event.state.input = {damage: {components: [{amount, damageType}]}};
+    return event;
+  };
+  await areas.reach(reaching(action(["wind"]), [[4, 4]]));
+  assert.deepEqual(standing(), ["red", "orange"], "a wind does nothing while the first layer stands");
+  await areas.reach(cold(24));
+  await areas.reach(cold(40, "fire"));
+  assert.deepEqual(standing(), ["red", "orange"], "too little, or another type");
+  await areas.reach(cold(25));
+  assert.deepEqual(standing(), ["orange"]);
+  assert.equal(wall.flags.wildpath.area.persistence.triggers.length, 2, "each trigger keeps its place, which its records name");
+  await areas.reach(cold(60));
+  assert.deepEqual(standing(), ["orange"], "what ended the first does nothing to the second");
+  await areas.reach(reaching(action(["wind"]), [[4, 4]]));
+  assert.deepEqual(scene.regions, [], "its last layer gone, so is the wall");
+  assert.deepEqual(said, ["<p>WILDPATH.AREA.LayerGone|Red</p>", "<p>WILDPATH.AREA.LastLayerGone|Orange</p>"]);
+});
+
+test("an area that grows when it is reached spreads all round instead of ending (a mold fed by fire)", async () => {
+  const scene = world([["caster", 0, 0]]);
+  const mold = placed(scene, "mold", [[4, 4]], {endsWhenReached: [{actions: {tagsAny: ["damage:fire"]}, grows: 5}, {actions: {tagsAny: ["damage:cold"]}}]});
+  await adapter(scene).reach(reaching(action([], "fire"), [[4, 4]]));
+  assert.deepEqual(fieldsOf(mold).sort(), block(3, 3, 3).sort());
+  await adapter(scene).reach(reaching(action([], "cold"), [[3, 3]]));
+  assert.deepEqual(scene.regions, [], "and cold ends it");
+});
+
+test("a layer names a trigger, and an entry does one thing", () => {
+  const triggers = [{id: "red", on: ["area.entered"], action: burn()}];
+  assert.deepEqual(reasons({triggers, endsWhenReached: [{actions: {}, damage: 25, layer: "red"}]}), []);
+  assert.deepEqual(reasons({endsWhenReached: [{actions: {}, grows: 10}]}), []);
+  for ( const bad of [{layer: "blue"}, {layer: "red", fields: "reached"}, {grows: 0}, {grows: 5, layer: "red"}, {damage: -1}] ) {
+    assert.deepEqual(reasons({triggers, endsWhenReached: [{actions: {}, ...bad}]}), ["area.persistence.endsWhenReached"], JSON.stringify(bad));
+  }
+  assert.deepEqual(reasons({endsWhenReached: [{actions: {}, grows: 5}]}, {shape: "emanation"}), ["area.persistence.endsWhenReached.0.grows"]);
+});
+
+test("the SRD's Wall of Force ends by Disintegrate, and Prismatic Wall's seven layers each by its own row, Dispel Magic only the last", () => {
+  const force = srdItem("wall-of-force-panels").system.definition.area.persistence;
+  assert.deepEqual([force.endsWhenReached, force.dispellable], [[{actions: {tagsAny: ["spell:disintegrate"]}}], false]);
+  const prism = srdItem("prismatic-wall-create-wall").system.definition;
+  assert.deepEqual(prism.area.persistence.endsWhenReached.map(({actions, damage, layer}) => [layer, actions.tagsAny[0], damage]), [
+    ["red", "damage:cold", 25], ["orange", "wind", undefined], ["yellow", "damage:force", 60], ["green", "spell:passwall", undefined],
+    ["blue", "damage:fire", 25], ["indigo", "spell:daylight", undefined], ["violet", "spell:dispel-magic", undefined]]);
+  assert.deepEqual([prism.area.persistence.dispellable, validateActionDefinition(prism).ok], [false, true]);
+});
+
+test("an emanation left where it is stands there from then on, its creature in it, for its own time (closing an Eversmoking Bottle)", async () => {
+  const scene = world([["caster", 400, 400]]);
+  const smoke = placed(scene, "smoke", [], {obscures: "heavily", clock: {every: {value: 1, units: "minutes"}, resize: {size: 10, max: 120}}},
+    {attached: true, shape: "emanation", size: 5});
+  await adapter(scene).move({options: {areaMove: {sceneId: "scene", regionId: "smoke", fields: [], detach: {duration: {unit: "round", value: 100}}}}});
+  const {area} = smoke.flags.wildpath;
+  assert.deepEqual([area.attached, area.shape, area.persistence.clock, area.persistence.duration, smoke.attachment], [false, "radial", null, {unit: "round", value: 100}, {token: null}]);
+  assert.deepEqual(fieldsOf(smoke).sort(), block(3, 3, 3).sort(), "around where its creature stood, that space too");
+  Object.assign(scene.tokens.get("caster"), {x: 900, y: 900});
+  assert.equal(fieldsOf(smoke).length, 9, "walking off leaves it");
+});
+
+test("a fixed emanation is placed around its caster and stays there (Globe of Invulnerability)", () => {
+  const scene = world([["caster", 400, 400]]);
+  const make = persistence => persistentAreaRegionData({sourceToken: scene.tokens.get("caster"), placement: {sceneId: "scene", sourceTokenId: "caster",
+    footprint: {topology: "square", fields: []}, definition: {id: "action:globe", area: {shape: "emanation", size: {value: 5}, persistence}}}});
+  const globe = make({fixed: true});
+  assert.deepEqual([globe.attachment.token, globe.flags.wildpath.area.attached, globe.flags.wildpath.area.fields.length, globe.shapes[0].offsets.length], [null, false, 9, 9]);
+  assert.equal(make({}).attachment.token, "caster");
+  assert.deepEqual(reasons({fixed: true}, {shape: "emanation"}), []);
+  assert.deepEqual(reasons({fixed: true}), ["area.persistence.fixed"], "a placed area already stands");
+  const moving = moveArea => validateActionDefinition({schemaVersion: 1, id: "action:close", label: "Close", costs: {allOf: []}, targeting: {type: "none"}, moveArea}).ok;
+  assert.deepEqual([moving({of: "a", detach: {}}), moving({of: "a", detach: {duration: {unit: "round", value: 100}}}), moving({of: "a", detach: {duration: 5}}),
+    moving({of: "a", distance: 5, detach: {}})], [true, true, false, false]);
+  assert.equal(srdItem("globe-of-invulnerability").system.definition.area.persistence.fixed, true);
+  assert.deepEqual(srdItem("eversmoking-bottle-close").system.definition.moveArea, {of: "action:srd-eversmoking-bottle-open-bottle", detach: {duration: {unit: "round", value: 100}}});
 });

@@ -613,6 +613,8 @@
     },
     "AREA": {
       "Concentrating": "Concentrating: {area}",
+      "LayerGone": "{name}: the {layer} layer is gone.",
+      "LastLayerGone": "{name}: the {layer} layer is gone, and the area with it.",
       "Section": "{area}: section {number}",
       "PlaceRadial": "Click where the area is centered. Press Esc to cancel.",
       "PlaceFromEdge": "Click a corner on the edge of the Token it starts from, then click the direction. Press Esc to cancel.",
@@ -1586,11 +1588,15 @@
       "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
       "NoCreature": "Click a creature.",
       "ChooseOrNone": "Click the target, or an empty space if you can't see it. Press Esc to cancel.",
-      "ChooseOrEffect": "Click the creature, or an empty space to pick a lasting area or a spell on an object. Press Esc to cancel."
+      "ChooseOrEffect": "Click the creature, or an empty space to pick a lasting area or a spell on an object. Press Esc to cancel.",
+      "ChooseOrArea": "Click the target, or an empty space to pick a lasting area. Press Esc to cancel."
     },
     "UNTARGETED": {
       "Title": "No confirmed target",
       "Text": "No creature is targeted. {name} still spends its cost and rolls its dice, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
+      "AreaText": "Use {name} on a lasting area within range?",
+      "Area": "Aim at {label}",
+      "Elsewhere": "Use it elsewhere",
       "Roll": "Roll without a target",
       "Unseen": "Attack an unseen creature (Disadvantage)",
       "Cancel": "Cancel"

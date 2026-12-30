@@ -3180,6 +3180,27 @@ test("a save knows what it is against: a target's \"Advantage on saves against P
   assert.equal(await modeAgainst("frightened"), "normal", "a save against something else");
 });
 
+test("an Action aimed at a lasting area it ends reaches the authority as that area, within its range and by itself (Disintegrate)", async t => {
+  const ray = range => ({schemaVersion: 1, id: "action:ray", label: "Ray", tags: ["spell:disintegrate"], costs: {allOf: []},
+    range: {type: "ranged", normal: {value: range, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    damage: [{id: "damage-1", expression: {type: "constant", value: 1}, damageType: "force"}]});
+  const use = async (range, changes, {visibility=2, ends="spell:disintegrate"}={}) => {
+    const fixture = syntheticRuntimeFixture(t, ray(range));
+    const {footprint} = createFoundryV14TacticalGridAdapter({scene: fixture.scene}).tokenToFootprint(fixture.targetToken);
+    fixture.scene.regions = [{id: "wall", visibility, flags: {wildpath: {area: {label: "Wall", castLevel: null, topology: footprint.topology, fields: footprint.fields,
+      attached: false, band: {bottom: null, top: null}, persistence: {triggers: [], endsWhenReached: [{actions: {tagsAny: [ends]}}]}}}}}];
+    return foundryActionIntentToStagedOptions({intent: {...fixture.intent, ...changes}, senderUserId: "player-a", game: fixture.game});
+  };
+  const aimed = {targetRefs: [], targets: [], untargeted: true, dispelArea: {regionId: "wall"}};
+  const chosen = await use(60, aimed);
+  assert.equal(chosen.ok, true, JSON.stringify(chosen.reason));
+  assert.deepEqual([chosen.options.aimedArea, chosen.options.dispelArea], [{sceneId: "scene-models", regionId: "wall"}, undefined]);
+  for ( const [refused, why] of [[await use(0, aimed), "beyond its range"], [await use(60, aimed, {ends: "wind"}), "an area it does not end"],
+    [await use(60, aimed, {visibility: 1}), "one its player can't know of"], [await use(60, {dispelArea: {regionId: "wall"}}), "with a creature targeted"]] ) {
+    assert.match(refused.reason ?? "", /DISPEL.OutOfRange|out of range/, why);
+  }
+});
+
 test("Dispel Magic takes a creature or a lasting spell area within its range, never both and never neither", async t => {
   const dispel = range => ({schemaVersion: 1, id: "action:dispel", label: "Dispel Magic", tags: ["spell"], costs: {allOf: []},
     range: {type: "ranged", normal: {value: range, unit: "ft"}}, targeting: {type: "single", required: false, count: 1},

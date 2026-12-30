@@ -28,6 +28,9 @@
 - The turn order marks who has acted this round: a gray portrait with a check. Point at a creature there, or Tab to it, and its Token on the board lights up if you can see it. Creatures of one side next to each other share a thin frame.
 - The level-up window shows your Hit Point maximum before and after the level, and each step says how many of its choices you have made, such as 2 of 3.
 - The GM can set a Bastion facility's space (Cramped, Roomy or Vast) on its sheet, and its player can read it there.
+- A spell can be aimed at a lasting area it ends: Disintegrate at a Wall of Force, or a Fire Bolt at webs. Use it with nobody targeted and pick the area.
+- Prismatic Wall loses its layers one at a time, from red to violet, each by what its table names. Dispel Magic ends only the violet one.
+- Globe of Invulnerability stays where it was cast instead of moving with its caster, and the Eversmoking Bottle has a Close Action that leaves the smoke in place for 10 minutes.
 - A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.
 - Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead. Its list no longer tells a player of an area hidden from them, or of what a creature they can't see carries.
 - An Action used from a character sheet or a hotbar macro with nobody targeted lets you click its targets, as one from the action bar does.
@@ -172,6 +175,7 @@
 
 **For homebrew**
 
+- When an Action reaches a lasting area, the area can lose one layer at a time, end only by enough damage, or grow instead of ending. An Action can leave the area around its creature where it is, and an Emanation can stay where it is cast. These are set in the Advanced box.
 - Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.
 - Rule rows and the window for a place's rules refuse a Trigger whose Action is broken, such as damage without a type, and say what is wrong.
 - Dropping an item on the window for a place's rules says so when the text in the box can't be read. Before, nothing happened.
