@@ -45,7 +45,7 @@ export function outcomeLines(entry, {i18n, typeLabel}) {
     return each ? say(entry.attack ? "AllHit" : "Several", {amount: text, count: entry.count, each}) : text;
   };
   const lines = [];
-  const {damage, healing} = entry;
+  const {damage, healing, fate} = entry;
   if ( damage ) {
     const full = amount(damage.full);
     const dealt = entry.save ? say("Failed", {amount: full}) : (entry.attack && !damage.full.each) ? say("Hit", {amount: full}) : full;
@@ -53,5 +53,8 @@ export function outcomeLines(entry, {i18n, typeLabel}) {
     if ( damage.saved ) lines.push(say("Saved", {amount: amount(damage.saved)}));
   }
   if ( healing ) lines.push(say(entry.temporary ? "Temporary" : "Heals", {amount: rangesText(healing.ranges, {i18n}) ?? "0"}));
-  return [...lines.map(text => ({text, warning: false}))];
+  const warnings = entry.blocked.map(({key, data}) => i18n.format(key, {...data, cause: data.cause ? i18n.localize(data.cause) : ""}));
+  if ( fate?.least ) warnings.push(say(`Fate.${fate.least}.${fate.when}`));
+  if ( fate?.most && (fate.most !== fate.least) ) warnings.push(say(`Fate.${fate.most}.could`));
+  return [...lines.map(text => ({text, warning: false})), ...warnings.map(text => ({text, warning: true}))];
 }

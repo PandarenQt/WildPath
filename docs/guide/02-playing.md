@@ -113,6 +113,8 @@ Each Action posts one chat card: one row per target with its outcome (Hit, Criti
 
 **What it would do.** The same tooltip, and the card over a creature you point at while attacking or aiming, tell the least and most damage or healing on that creature: "2~5 Fire if it fails". The GM and the creature's owner see it after Resistance, Immunity and the like, and healing only up to what it is missing. For any other creature you see what the Action deals "before its defenses", the same whatever the creature is.
 
+The GM and the creature's owner also get a warning when the Action could kill it ("Could kill it", or "A hit kills it" when even the lowest roll does), or drop a character to 0 Hit Points, and when healing would do nothing, with the reason. A spell that would end your concentration says so, also on its slot buttons.
+
 ## Dice
 
 The GM picks digital or physical dice. With physical dice, you roll real dice and type in what they show:

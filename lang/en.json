@@ -1450,6 +1450,33 @@
       "Unadjusted": "{amount}, before its defenses",
       "Heals": "Heals {amount}",
       "Temporary": "{amount} Temporary Hit Points",
+      "Unaffected": "Not affected by this",
+      "NoHealing": "Can't be healed: {cause}",
+      "Dead": "it is dead",
+      "FullHealth": "Already at full Hit Points",
+      "Fate": {
+        "dies": {
+          "could": "Could kill it",
+          "hit": "A hit kills it",
+          "all": "Kills it if every hit lands",
+          "fail": "Kills it if it fails",
+          "sure": "Will kill it"
+        },
+        "falls": {
+          "could": "Could drop it to 0 Hit Points",
+          "hit": "A hit drops it to 0 Hit Points",
+          "all": "Drops it to 0 Hit Points if every hit lands",
+          "fail": "Drops it to 0 Hit Points if it fails",
+          "sure": "Will drop it to 0 Hit Points"
+        },
+        "out": {
+          "could": "Could knock it out",
+          "hit": "A hit knocks it out",
+          "all": "Knocks it out if every hit lands",
+          "fail": "Knocks it out if it fails",
+          "sure": "Will knock it out"
+        }
+      },
       "For": "{name}: {text}"
     },
     "CLICKATTACK": {

@@ -970,7 +970,7 @@ test("an item's name with angle brackets is escaped in the bar's tooltips, and p
   assert.doesNotMatch(template, /data-tooltip="(?:\{\{action\.label|[^"]*condition\.name)/u);
 });
 
-test("pointing at an Action adds what it would do to each target, and a slot's button too", async t => {
+test("pointing at an Action adds what it would do to each target, and a slot's button the same with the concentration it ends", async t => {
   barGlobals(t, {escapeHTML: text => String(text).replaceAll("&", "&amp;")});
   const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
   const text = key => key.split(".").reduce((value, part) => value?.[part], en) ?? key;
@@ -1005,10 +1005,10 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   };
   const shown = tooltip({itemId: "bolt", tooltip: "Bolt"});
   assert.match(shown, /2~12 Fire \(2d6\)/u);
-  assert.match(shown, /<br>Imp &amp; Co: 1~6 Fire if it fails<br>Imp &amp; Co: 0 Fire if it succeeds$/u);
+  assert.match(shown, /<br>Imp &amp; Co: 1~6 Fire if it fails<br>Imp &amp; Co: 0 Fire if it succeeds<br><strong>Imp &amp; Co: Could kill it<\/strong>$/u);
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt<br>No Action left"}, "true"), /Imp/u, "one that can't be used does nothing to anyone");
   game.user.isGM = false;
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
   const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
-  assert.match(slot, /^<strong>Level 1 spell slot<\/strong><br>/u);
+  assert.match(slot, /^<strong>Level 1 spell slot<\/strong>.*Ends your concentration on Haste\.$/u);
 });

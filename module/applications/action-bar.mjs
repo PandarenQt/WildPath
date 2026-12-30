@@ -109,11 +109,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             Object.assign(condition, { tooltipName: escapeHTML(i18n.localize(condition.name)) });
         // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
         const concentration = (concentrationLimit(actor) > 1) ? null : concentrations[0];
+        this.#ends = concentration ? i18n.format("WILDPATH.CONCENTRATION.Ends", { name: escapeHTML(concentration.name) }) : null;
         if (concentration)
             for (const action of context.groups.flatMap(group => group.actions)) {
                 const definition = actor.items.get(action.id ?? "")?.system?.definition;
                 if (action.enabled && startsConcentration(definition))
-                    Object.assign(action, { ends: i18n.format("WILDPATH.CONCENTRATION.Ends", { name: escapeHTML(concentration.name) }) });
+                    Object.assign(action, { ends: this.#ends });
             }
         // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
         // applies a condition (an immunity to it counts as much as one to its damage).
@@ -156,6 +157,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         await super._onRender(context, options);
         this.#markSpent(this.element.querySelector("[data-spends]:hover"));
     }
+    /** That a new concentration ends the one the shown creature has, as HTML; null when it wouldn't. */
+    #ends = null;
     /** Write what an Action, or one of its slots, does into its tooltip, after its name, the first time it is pointed at: worked out for one, not all. */
     #describe(from) {
         const button = from.closest(".bar-action, .bar-slot");
@@ -185,7 +188,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const outcomes = (!used || !targets.length || (button.getAttribute("aria-disabled") === "true")) ? []
             : namedOutcomes({ actor: host, action: item, definition: used.definition, castLevel: used.slotLevel, sourceToken: this.#sourceToken(host),
                 knockOut: knocksOut(actor.uuid) }, targets).map(({ text, warning }) => (warning ? `<strong>${escapeHTML(text)}</strong>` : escapeHTML(text)));
-        button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest, ...outcomes].join("<br>");
+        const ends = (choiceId && this.#ends && used && startsConcentration(used.definition)) ? [this.#ends] : [];
+        button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest, ...outcomes, ...ends].join("<br>");
     }
     #markSpent(from) {
         const spends = (from?.closest("[data-spends]")?.dataset.spends ?? "").split(" ");

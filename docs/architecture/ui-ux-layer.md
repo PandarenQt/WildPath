@@ -185,6 +185,18 @@ target, the least and most of the damage or healing on that creature: "Goblin: 2
 - **Not told:** a critical hit's damage, damage on a miss, an area's targets, healing divided among several, and healing on
   a creature whose own rules change it as it lands (`healing.received`), where no number is shown rather than a wrong one.
 
+**Warnings before acting (2026-12-30).** Below those lines, in bold words as well as in the warning colour on the card:
+- **At 0 Hit Points** (`fateOf`): "Could kill it" when the most reaches its Hit Points and Temporary Hit Points, "A hit kills it"
+  (or "if every hit lands", "if it fails", "Will kill it") when even the least does. A creature that makes death saves "drops to
+  0 Hit Points", unless the damage left over is its maximum or the Action kills outright; one an attack knocks out says so. The
+  dying rules judge it (`dyingConsequence`, foundry-v14-dying.mts), as they do once the damage lands. What is sure to keep it up
+  (Death Ward) takes the warning away; a rule asking for a save makes it "could".
+- **Healing that does nothing:** it is dead, a rule bars it (named, as the odds name a reason), or it is at full Hit Points.
+- **Concentration:** an Action or a spell slot's button that starts another says which one it ends.
+
+The first two only for the GM and the creature's owner: any other player would learn its Hit Points from them, or from their absence.
+A creature already at 0 has no warning, and a critical hit is not counted in "the most".
+
 **Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
 what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
 none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature

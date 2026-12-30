@@ -65,8 +65,47 @@ test("several rays on one target are told in all and each, after its Resistance 
   assert.deepEqual(board({health: [90, 90]}).says(darts), ["6~36 slashing from 3 hits (2~12 each)"]);
 });
 
-test("healing is told up to the missing Hit Points", () => {
+test("a kill is a warning when the most does it, surer when the least does; a character falls instead", () => {
+  assert.deepEqual(board({health: [12, 20]}).says(strike()).slice(1), ["! Could kill it"]);
+  assert.deepEqual(board({health: [13, 20]}).says(strike()).slice(1), []);
+  assert.deepEqual(board({health: [2, 20]}).says(strike()).slice(1), ["! A hit kills it"]);
+  assert.deepEqual(board({health: [2, 20], type: "character"}).says(strike()).slice(1), ["! A hit drops it to 0 Hit Points"]);
+  assert.deepEqual(board({health: [2, 10], type: "character"}).says(strike()).slice(1), ["! A hit drops it to 0 Hit Points", "! Could kill it"], "massive damage");
+  assert.deepEqual(board({health: [2, 20]}).says(strike(), GM, {knockOut: true}).slice(1), ["! A hit knocks it out"]);
+  // Temporary Hit Points hold it.
+  const held = board({health: [2, 20]});
+  held.target.system.resources.health.temp = 11;
+  assert.deepEqual(held.says(strike()).slice(1), []);
+  held.target.system.resources.health.temp = 10;
+  assert.deepEqual(held.says(strike()).slice(1), ["! Could kill it"]);
+  // A save half of which is enough kills either way.
+  const half = blast({damage: [{...blast().damage[0], saveOutcomePolicy: {success: "half", failure: "full"}}]});
+  assert.deepEqual(board({health: [2, 20]}).says(half).at(-1), "! Will kill it");
+  assert.deepEqual(board({health: [4, 20]}).says(half).at(-1), "! Kills it if it fails");
+});
+
+test("what keeps a creature up for sure takes the warning away, and a save it may fail leaves it unsure", () => {
+  const rule = zeroHp => ({id: "stay", system: {active: true, ruleElements: [{schemaVersion: 1, id: "stay", type: "Trigger", data: {event: "health.zero", zeroHp}}]}});
+  const at = zeroHp => {
+    const fixture = board({health: [2, 20]});
+    fixture.target.items.set("stay", rule(zeroHp));
+    fixture.target.items[Symbol.iterator] = fixture.target.items.values;
+    return fixture.says(strike()).slice(1);
+  };
+  assert.deepEqual(at({hitPoints: 1}), []);
+  assert.deepEqual(at({mode: "save", ability: "fortitude", dc: {base: 5}, hitPoints: 1}), ["! Could kill it"]);
+});
+
+test("healing is told up to the missing Hit Points, or why there is none", () => {
   assert.deepEqual(board({health: [15, 20]}).says(mend), ["Heals 2~5"]);
+  assert.deepEqual(board({health: [20, 20]}).says(mend), ["! Already at full Hit Points"]);
+  const dead = board({health: [0, 20]});
+  dead.target.statuses = new Set(["dead"]);
+  assert.deepEqual(dead.says(mend), ["! Can't be healed: it is dead"]);
+  const cursed = board({health: [5, 20]});
+  cursed.target.system.resourceCaps = {healing: 0};
+  cursed.target.resourceCapSources = id => ((id === "healing") ? [{source: {parent: {name: "Withering Touch"}}}] : []);
+  assert.deepEqual(cursed.says(mend), ["! Can't be healed: Withering Touch"]);
   const helped = board({health: [5, 20]});
   helped.target.hasModifiers = () => true;
   assert.deepEqual(helped.says(mend), [], "a rule that changes it as it lands: no number is better than a wrong one");
@@ -80,7 +119,7 @@ test("a player is told the plain range of a creature that isn't theirs, whatever
     assert.deepEqual(board(secret).tell(strike(), PLAYER), plain, JSON.stringify(secret));
   }
   assert.deepEqual(board({health: [20, 20]}).tell(mend, PLAYER), board({health: [1, 20]}).tell(mend, PLAYER), "nor its missing Hit Points");
-  assert.deepEqual(board({health: [2, 20], owners: ["player-a"]}).says(strike(), PLAYER), ["2~12 slashing on a hit"], "its owner is told all");
+  assert.deepEqual(board({health: [2, 20], owners: ["player-a"]}).says(strike(), PLAYER), ["2~12 slashing on a hit", "! A hit kills it"], "its owner is told all");
   const unseen = board();
   for ( const hidden of [{hidden: true}, {object: {visible: false}}] ) {
     assert.deepEqual(unseen.tell(strike(), PLAYER, {targetTokens: [{...unseen.targetToken, ...hidden}]}), []);

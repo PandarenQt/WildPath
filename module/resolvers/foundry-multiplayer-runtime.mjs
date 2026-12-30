@@ -39,7 +39,7 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, playerOf, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
-import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
+import {createFoundryDying, dyingConsequence} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
 import {createFoundryTemporaryItems, grantBatch, isBatchGrant} from "../adapters/foundry-v14-temporary-items.mjs";
 import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
@@ -164,7 +164,7 @@ import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplay
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
 import {castsWithSlot, configurationDeclined, drawnChoiceValue, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
-import {zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
+import {killsAtZeroFor, zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {createMultiplayerMovementAuthority} from "./multiplayer-movement-authority.mjs";
@@ -4526,13 +4526,14 @@ const RECEIVED_HEALING = ["healing.received", "healing.received.multiplier", "he
  * type), `castLevel` its slot's level, `shares` how many of its hits each target takes by Token id (evenly shared without).
  *
  * The GM and a target's owner are told all of it: `adjusted` numbers after every defense, healing up to its missing Hit
- * Points. Another player gets the plain amounts, the same whatever the creature is, so they give nothing of it away;
+ * Points, `blocked` (why it can't be healed or affected) and `fate` (what the least and the most make of it at 0 Hit
+ * Points). Another player gets the plain amounts, the same whatever the creature is, so they give nothing of it away;
  * one its target reveals `damage` to has them after the Immunities, Resistances and Vulnerabilities it knows, no more.
  * None of a target it no longer sees (seenBy).
  * shortcut: "the most" is an ordinary hit's, not a critical one's, and what a miss or an area does is not told; add them when asked for.
  */
 export function foundryActionOutcomes({actor, action, definition: configured=null, castLevel=null, sourceToken=null, targetTokens=[], shares=null,
-  user=null, game=globalThis.game}) {
+  knockOut=false, user=null, game=globalThis.game}) {
   const written = configured ? null : actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
   const definition = configured ?? (written.ok ? written.definition : null);
   if ( !(definition?.damage?.length || definition?.healing?.length) || ["area", "self", "none"].includes(definition.targeting?.type) ) return [];
@@ -4569,7 +4570,7 @@ export function foundryActionOutcomes({actor, action, definition: configured=nul
         adjustmentProfiles: {[token.id]: Object.fromEntries(REVEALED_DEFENSES.map(kind => [kind, profile[kind] ?? []]))},
         ...ignoring(actor, action, definition, {})};
       const {damage} = previewTargetOutcome({...previewed, healing: []}, {...shown, durability});
-      return [{...told, adjusted: Boolean(profile), damage, healing: previewTargetOutcome({...previewed, damage: []}, shown).healing}];
+      return [{...told, adjusted: Boolean(profile), damage, healing: previewTargetOutcome({...previewed, damage: []}, shown).healing, blocked: [], fate: null}];
     }
     const system = foundryActorSystemSnapshot(target);
     const context = attackContext(definition, spatial, entry, game, sourceToken, actor, {item: action, counts: foe => seenBy(user, foe), measured, viewer});
@@ -4588,17 +4589,23 @@ export function foundryActionOutcomes({actor, action, definition: configured=nul
     const verdict = dropVerdict(actor, definition, {item: action, contextOf: seenOf});
     const profile = target.getDamageProfile?.({token}) ?? null;
     const unaffecting = (target === actor) ? null : target.unaffectingRule?.(definition, {castLevel}) ?? null;
+    const barred = healingBarred(target, definition, {user, scene: token.parent});
     const own = previewTargetOutcome(previewed, {...shown,
       damage: actionCombatStatistics(actor, definition, {item: action, turn, ...(definition.attack ? {target, context: attack} : {})}).damage,
       healing: (heals && target.healingMaximized?.()) ? {...healing, maximumByTarget: {[token.id]: true}} : shown.healing,
       rollMode, critical, saves, overrides: evades ? [{type: evades}] : [], stateOf: () => relatedContext(target),
+      heals: () => !barred.length,
       durability: {targetSystems: {[token.id]: system}, ...(profile ? {adjustmentProfiles: {[token.id]: profile}} : {}),
         ...(times !== 1 ? {multipliersByTarget: {[token.id]: times}} : {}), ...(verdict ? {dropVerdictsByTarget: {[token.id]: verdict}} : {}),
-        // One that asks for a save may fail it: it is no sure rescue.
+        // One that asks for a save may fail it: it is no sure rescue (fateOf).
         ...((zeroHp?.mode === "set") ? {zeroHpByTarget: {[token.id]: zeroHp}} : {}), ...(deathWard ? {deathWardsByTarget: {[token.id]: deathWard}} : {}),
         ...ignoring(actor, action, definition, definition.attack ? attack : {})}});
     return [{...told, save: told.save && (saves.length > 1), adjusted: true, damage: unaffecting ? null : own.damage,
-      healing: (unaffecting || target.hasModifiers?.(RECEIVED_HEALING)) ? null : landedHealing(own.healing, told.temporary)}];
+      healing: (unaffecting || barred.length || target.hasModifiers?.(RECEIVED_HEALING)) ? null : landedHealing(own.healing, told.temporary),
+      blocked: unaffecting ? [{key: "WILDPATH.OUTCOME.Unaffected", data: {}}] : barred,
+      fate: unaffecting ? null : fateOf(own.damage, {definition, actor: target, critical, asks: zeroHp?.mode === "save", count,
+        legacyRules: game?.settings?.get?.("wildpath", "rulesVersion") === "2014",
+        knockOut: knockOut && (definition.attack?.type === "melee")})}];
   });
 }
 
@@ -4616,6 +4623,41 @@ function landedHealing(figure, temporary) {
     + ((plan.metadata?.form && plan.temporary) ? (plan.temporary.to - plan.temporary.from) : 0), 0), 0);
   const total = {min: landed(figure.ends.min), max: landed(figure.ends.max)};
   return {...figure, total, ranges: [{type: "", ...total}]};
+}
+
+/** Why `target` regains no Hit Points from `definition` now, by name where a rule says so; empty when it can, or when it heals nothing. */
+function healingBarred(target, definition, {user, scene}) {
+  if ( !definition.healing?.some(entry => entry.healingType !== "temporary") ) return [];
+  const because = data => [{key: "WILDPATH.OUTCOME.NoHealing", data}];
+  if ( deadCreature(target) && !definition.effects?.some(effect => (effect?.conditionId === "dead") && (Number(effect.levels) < 0)) ) return because({cause: "WILDPATH.OUTCOME.Dead"});
+  if ( target.system?.resourceCaps?.healing === 0 ) {
+    const [reason] = rollModeReasons(target.resourceCapSources?.("healing") ?? [], {user, scene});
+    return because({cause: reason?.name ?? "WILDPATH.REASONS.Other"});
+  }
+  const {value, max} = target.system?.resources?.health ?? {};
+  return (Number(value) >= Number(max)) ? [{key: "WILDPATH.OUTCOME.FullHealth", data: {}}] : [];
+}
+
+/**
+ * What the least and the most of `damage` make of a creature above 0 Hit Points, by its own dying rule (dyingConsequence):
+ * `dies`, `falls` (0 Hit Points, not dead) or `out` (knocked out). `least` is null unless even the least on a hit or a failed
+ * save (`when`: hit, all of several, fail, or sure) does it, `most` when the most does not.
+ */
+function fateOf(damage, {definition, actor, critical, asks, count, legacyRules, knockOut}) {
+  if ( !damage?.full.ends ) return null;
+  const at = plans => {
+    const change = plans.find(plan => (plan.from > 0) && (plan.to === 0));
+    if ( !change ) return null;
+    // Its form drops, not the creature.
+    if ( actor.transformation?.policy?.hitPoints ) return "falls";
+    const consequence = dyingConsequence(actor, change, {critical, kills: killsAtZeroFor(definition, actor), stable: definition.stableAtZero === true, knockOut, legacyRules});
+    return consequence?.die ? "dies" : consequence?.knockedOut ? "out" : "falls";
+  };
+  const most = at(damage.full.ends.max);
+  const least = asks ? null : at(damage.full.ends.min);
+  const either = !damage.saved || (at(damage.saved.ends.min) === least);
+  const when = definition.attack ? (!either ? null : (count > 1) ? "all" : "hit") : either ? "sure" : "fail";
+  return most ? {most, least: when ? least : null, when} : null;
 }
 
 /**

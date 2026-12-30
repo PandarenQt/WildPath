@@ -502,7 +502,7 @@ test("the card over a creature says what the attack or the aimed Action would do
   const used = {actor: hero, action: sword, sourceToken: me.document};
   assert.deepEqual(targetLines(used, foe.document), [{kind: "detail", text: "3 Slashing on a hit, before its defenses"}], "a player");
   game.user.isGM = true;
-  assert.deepEqual(targetLines(used, foe.document).slice(-1), [{kind: "detail", text: "3 Slashing on a hit"}], "the GM");
+  assert.deepEqual(targetLines(used, foe.document).slice(-2), [{kind: "detail", text: "3 Slashing on a hit"}, {kind: "warning", text: "A hit kills it"}], "the GM");
   // Aiming: pointed at, moved over, moved off, and cancelled.
   const moved = {};
   canvas.app.view.addEventListener = (name, handler) => { moved[name] = handler; };
