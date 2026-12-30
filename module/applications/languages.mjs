@@ -6,14 +6,15 @@
  */
 import { LANGUAGE_SCRIPT, SCRIPTS, TAGGABLE_LANGUAGES, parseLanguageFonts, speakerOf, transliterate, understands } from "../helpers/languages.mjs";
 const ENRICHER_ID = "wildpath-language";
-const TAG = new RegExp(`\\[(${TAGGABLE_LANGUAGES.join("|")})\\]([\\s\\S]*?)\\[\\/\\1\\]`, "gi");
+/** A tagged passage: its language, its text. */
+export const LANGUAGE_TAG = new RegExp(`\\[(${TAGGABLE_LANGUAGES.join("|")})\\]([\\s\\S]*?)\\[\\/\\1\\]`, "gi");
 const globals = () => globalThis;
 /** The enricher, the default Common, the editor's Language menu and the GM's fonts setting. Called in `init`. */
 export function registerLanguages() {
     const { game, CONFIG, Hooks } = globals();
     game.settings.register("wildpath", "languageFonts", { name: "WILDPATH.LANGUAGES.Fonts", hint: "WILDPATH.LANGUAGES.FontsHint",
         scope: "world", config: true, type: String, default: "" });
-    CONFIG.TextEditor.enrichers.push({ id: ENRICHER_ID, pattern: TAG,
+    CONFIG.TextEditor.enrichers.push({ id: ENRICHER_ID, pattern: LANGUAGE_TAG,
         enricher: (match) => {
             const span = document.createElement("span");
             span.classList.add("wildpath-language");

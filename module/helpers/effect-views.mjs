@@ -1,8 +1,15 @@
-/**
- * A creature's active conditions and the custom effects WildPath Actions gave it (Dodging, Blessed...), as icons with
- * what a tooltip explains (after Baldur's Gate 3): the condition's rules summary and the time left. Conditions come
- * first, in their configured order; custom effects follow.
- */
+import { sourceRefDocument } from "./related-creatures.mjs";
+/** The name of what gave a creature the effect shown as `id` (`activeEffectViews`): told to its owner of the players' own creatures only, to the GM of all. */
+export function effectSourceName(actor, id, user) {
+    if (!actor || !(user?.isGM || actor.isOwner))
+        return null;
+    const effect = [...(actor.effects ?? [])].filter(entry => !entry.disabled && !entry.isSuppressed && ((entry.id === id) || (entry.system?.type === id))).at(-1);
+    const flag = effect?.flags?.wildpath?.conditionEffect;
+    const source = sourceRefDocument(flag?.sourceRef ?? effect?.origin, { fromUuidSync: (uuid) => globalThis.fromUuidSync?.(uuid, { strict: false }) });
+    if (!source || (source === actor) || !(user?.isGM || (source.actor ?? source).hasPlayerOwner))
+        return null;
+    return source.name ?? null;
+}
 /** The time left on a temporary effect ("2 Rounds"), or null. */
 export const remainingOf = (effect) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
     && effect.duration?.label ? effect.duration.label : null);

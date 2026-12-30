@@ -42,6 +42,8 @@ test("a redraw gives the focus back to the button the keyboard was on, never to 
   const rows = [["a", "equip", "Equip"], ["b", "equip", "Equip"], ["b", "use", "Use"]];
   let sheet = draw(rows);
   sheet.buttons[1].focus();
+  // As a tooltip described when shown leaves it.
+  Object.assign(sheet.buttons[1].dataset, {tooltipHtml: "<div>Weight</div>", tooltipClass: "wildpath-tip", tipLevel: "short"});
   sheet = redraw(sheet, [["b", "equip", "Unequip"], ["b", "use", "Use"], ["a", "equip", "Equip"]]);
   assert.equal(root.activeElement, sheet.buttons[0], "the same item's button, wherever it is now");
   sheet = redraw(sheet, [["a", "equip", "Equip"]]);

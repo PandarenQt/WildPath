@@ -9,7 +9,8 @@ import {LANGUAGE_SCRIPT, SCRIPTS, TAGGABLE_LANGUAGES, parseLanguageFonts, speake
 
 type Data = Record<string, any>;
 const ENRICHER_ID = "wildpath-language";
-const TAG = new RegExp(`\\[(${TAGGABLE_LANGUAGES.join("|")})\\]([\\s\\S]*?)\\[\\/\\1\\]`, "gi");
+/** A tagged passage: its language, its text. */
+export const LANGUAGE_TAG = new RegExp(`\\[(${TAGGABLE_LANGUAGES.join("|")})\\]([\\s\\S]*?)\\[\\/\\1\\]`, "gi");
 const globals = () => globalThis as unknown as Data;
 
 /** Who reads a passage, and whether it is spoken (chat, a bubble) and by whom. */
@@ -20,7 +21,7 @@ export function registerLanguages() {
   const {game, CONFIG, Hooks} = globals();
   game.settings.register("wildpath", "languageFonts", {name: "WILDPATH.LANGUAGES.Fonts", hint: "WILDPATH.LANGUAGES.FontsHint",
     scope: "world", config: true, type: String, default: ""});
-  CONFIG.TextEditor.enrichers.push({id: ENRICHER_ID, pattern: TAG,
+  CONFIG.TextEditor.enrichers.push({id: ENRICHER_ID, pattern: LANGUAGE_TAG,
     enricher: (match: RegExpMatchArray) => {
       const span = document.createElement("span");
       span.classList.add("wildpath-language");

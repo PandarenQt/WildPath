@@ -33,7 +33,7 @@ export function showTooltipOnFocus(element) {
     const { game } = globalThis;
     let byKeyboard = false;
     element.addEventListener("focusin", event => {
-        const button = event.target.closest("[data-tooltip]");
+        const button = event.target.closest("[data-tooltip], [data-tooltip-text], [data-tooltip-html]");
         byKeyboard = Boolean(button?.matches(":focus-visible, [data-keyboard-focus]"));
         if (button && byKeyboard)
             game.tooltip?.activate(button);
@@ -100,7 +100,7 @@ export function pressEndTurn(root = document) {
 function buttonKey(button) {
     const keys = [];
     for (let part = button; part && !part.matches(".application"); part = part.parentElement) {
-        const { tooltip: _tooltip, ...data } = part.dataset;
+        const { tooltip: _tooltip, tooltipHtml: _html, tooltipClass: _class, tipLevel: _level, ...data } = part.dataset;
         keys.push(data);
     }
     return JSON.stringify(keys);

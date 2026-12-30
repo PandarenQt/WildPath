@@ -1,0 +1,11 @@
+{{!-- A number of the sheet: what it is made of, a row each, and what gives its d20 Advantage or Disadvantage (helpers/tooltips.mts). --}}
+<div class="tip tip-roll">
+  <strong class="tip-name" aria-hidden="true">{{name}}</strong>
+  {{#each parts as |part|}}
+    <p class="tip-part"><span class="tip-label">{{part.name}}</span> <span class="tip-value">{{part.value}}</span></p>
+  {{/each}}
+  {{#each lines as |line|}}
+    <p class="{{#if line.hidden}}for-readers{{/if}}">{{line.text}}</p>
+  {{/each}}
+  {{#if hint}}<p class="tip-hint" aria-hidden="true">{{hint}}</p>{{/if}}
+</div>

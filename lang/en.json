@@ -148,6 +148,12 @@
         "Name": "Show the party frame",
         "Hint": "The party's characters at the left of the screen, with your own creatures below yours. Shift+P shows or hides it."
       },
+      "TooltipDetail": {
+        "Name": "Tooltips show first",
+        "Hint": "How much a tooltip tells when it opens. While it shows the short text, hold the key in Configure Controls (X) for the rest.",
+        "Short": "The short text",
+        "Full": "Everything"
+      },
       "PlayersSeeOdds": {
         "Name": "Players see the odds",
         "Hint": "House rule. On: before acting, players see the chance to hit and the chance a target fails its save, which reveals targets' AC and save bonuses. Off: only the GM sees them, except against a creature whose defenses an effect has revealed to the player's creature."
@@ -1653,6 +1659,11 @@
       "Vulnerable": "vulnerable to {list}",
       "All": "all damage",
       "Some": "{types} (from some sources only)"
+    },
+    "TOOLTIP": {
+      "Key": "Show all of a tooltip (hold)",
+      "KeyHint": "While this key is held, an open tooltip shows everything it knows, not only the short text.",
+      "More": "Hold {key} for more"
     },
     "ACTIONBAR": {
       "NoActions": "No actions",

@@ -6,7 +6,7 @@
 /* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
 :root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
 .wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-party-frame, #wildpath-click-attack, #wildpath-landing,
-.chat-message :is(.wildpath-chat-button, .wildpath-roll-details) {
+.chat-message :is(.wildpath-chat-button, .wildpath-roll-details), .wildpath-tip {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
   --wp-surface-strong: #fffdf6;
@@ -811,7 +811,7 @@ body.wildpath-picking .application.wildpath.sheet { height: var(--header-height,
 #wildpath-action-bar .bar-name { font-weight: bold; }
 #wildpath-action-bar .bar-health { white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(#wildpath-action-bar, #wildpath-party-frame) .death-saves { --wp-muted: var(--wp-hud-muted); --wp-success: var(--wp-hud-health); --wp-danger: var(--wp-hud-danger); }
-#wildpath-action-bar .bar-condition { position: relative; display: inline-block; }
+#wildpath-action-bar .bar-condition { all: unset; position: relative; display: inline-block; cursor: help; }
 #wildpath-action-bar .condition-level {
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-hud-text); font-size: 0.65rem; text-align: center;
@@ -871,7 +871,7 @@ body.wildpath-picking .application.wildpath.sheet { height: var(--header-height,
 #wildpath-action-bar .bar-resource:has([aria-pressed="true"]) { border-color: var(--wp-hud-accent); opacity: 1; }
 #wildpath-action-bar .bar-groups [hidden] { display: none; }
 #wildpath-action-bar .bar-none { color: var(--wp-hud-muted); }
-#wildpath-action-bar .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(#wildpath-action-bar, .wildpath-tip) .for-readers { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The padding leaves room for focus rings. */
 #wildpath-action-bar .bar-groups { min-height: 2.25rem; overflow-y: auto; padding: 1px 3px; white-space: nowrap;
   scrollbar-color: var(--wp-hud-muted) transparent; }
@@ -968,6 +968,23 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath.item .sheet-header .active-toggle { flex: 0 0 auto; white-space: nowrap; }
 /* A GM's note that its conversion left parts by hand (conversion-notes.mjs). */
 .wildpath.item .sheet-header .by-hand-marker { flex: 0 0 auto; white-space: nowrap; font-size: var(--font-size-12); opacity: 0.8; cursor: help; }
+/* Wild Path's own tooltips (templates/tooltips/): the HUD's flat ink, over the board and over a sheet alike. */
+:is(#tooltip, .locked-tooltip).wildpath-tip {
+  max-width: min(24rem, 100vw - 10px); max-height: calc(100vh - 10px); overflow: hidden; padding: 0.4rem 0.6rem;
+  border: 1px solid var(--wp-hud-muted); border-radius: 4px; background: var(--wp-hud-bg); color: var(--wp-hud-text);
+  box-shadow: none; backdrop-filter: none; font-size: 0.85rem; line-height: 1.35; text-align: left; overflow-wrap: anywhere;
+}
+.locked-tooltip.wildpath-tip { overflow-y: auto; }
+.wildpath-tip p { margin: 0; }
+.wildpath-tip .tip-name { display: block; font-size: 0.95rem; }
+.wildpath-tip :is(.tip-label, .tip-hint) { color: var(--wp-hud-muted); }
+.wildpath-tip .tip-reason { color: var(--wp-hud-warning); font-weight: bold; }
+.wildpath-tip .tip-strong { font-weight: bold; }
+.wildpath-tip :is(.tip-text, .tip-hint) { margin-top: 0.35rem; }
+.wildpath-tip .tip-hint { font-size: 0.75rem; }
+.wildpath-tip .tip-condition-entry + .tip-condition-entry { margin-top: 0.35rem; }
+.wildpath-tip .tip-part { display: flex; justify-content: space-between; gap: 1rem; }
+.wildpath-tip .tip-value { font-variant-numeric: tabular-nums; }
 .tooltip.wildpath-by-hand { white-space: pre-line; max-width: 32rem; text-align: left; }
 .wildpath .builder fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
 .wildpath .builder fieldset > ol, .wildpath .builder fieldset > p { flex-basis: 100%; }
@@ -1061,7 +1078,7 @@ body:has(#sidebar-content.expanded) #wildpath-combat-carousel {
 #wildpath-combat-carousel .turn-tail { display: flex; gap: 2px; max-width: 100%; }
 #wildpath-combat-carousel .turn-stem { overflow: hidden; text-overflow: ellipsis; }
 /* Foundry lets nothing in a button meet the pointer, so these showed the portrait's tooltip and never their own. */
-#wildpath-combat-carousel .carousel-turn > button [data-tooltip] { pointer-events: auto; }
+#wildpath-combat-carousel .carousel-turn > button :is([data-tooltip], [data-tooltip-text]) { pointer-events: auto; }
 #wildpath-combat-carousel .turn-health { width: 48px; height: 4px; background: var(--wp-hud-health-track); border-radius: 2px; }
 #wildpath-combat-carousel .turn-health span { display: block; height: 100%; background: var(--wp-hud-health); border-radius: 2px; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
@@ -1258,7 +1275,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
   #wildpath-action-bar .bar-slot { min-width: 24px; min-height: 24px; }
-  #wildpath-action-bar .bar-counter { min-height: 24px; }
+  #wildpath-action-bar :is(.bar-counter, .bar-condition) { min-height: 24px; }
+  #wildpath-action-bar .bar-condition { min-width: 24px; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; gap: 0.25em; min-height: 24px; }
   .wildpath.actor button.row-name, #wildpath-combat-carousel .turn-next { min-height: 24px; }
   .wildpath.actor button.explained { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 24px; min-height: 24px; }
@@ -1268,8 +1286,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-fold, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
-  #wildpath-action-bar :is(.bar-policy, .bar-slot, .bar-fold),
+  #wildpath-action-bar :is(.bar-action, .bar-condition, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-fold, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-condition, .bar-policy, .bar-slot, .bar-fold),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel :is(.carousel-next, .turn-next), #wildpath-party-frame button { min-height: 44px; }
   /* A number that explains itself is a word in a pill or a skill's line: 44px would make the pill a disc. */
