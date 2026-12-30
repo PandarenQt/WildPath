@@ -54,7 +54,8 @@ import {stringOrNull} from "../helpers/values.mjs";
 
 const DEFAULT_APPROVAL_TIMEOUT_MS = 15000;
 // A step held while its reactions resolve (prompts included) waits at most this long. A Player who disconnects
-// has their prompts routed again (GM fallback); shortcut: a connected but idle Player can still hold it this long.
+// has their prompts routed again (GM fallback); shortcut: a connected but idle Player can still hold it this long. The
+// mover's own client waits a little longer, so the authority's answer, which says why, comes first.
 const REACTION_APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
 
 /* -------------------------------------------- */
@@ -227,7 +228,7 @@ export function createMultiplayerMovementAuthority({
       intent: sanitized,
       authorityUserId: authority.userId,
       timeoutMs: reactiveMovements.has(sanitized.foundry?.chain?.[0] ?? sanitized.movementId)
-        ? REACTION_APPROVAL_TIMEOUT_MS : approvalTimeoutMs
+        ? REACTION_APPROVAL_TIMEOUT_MS + approvalTimeoutMs : approvalTimeoutMs
     });
     pendingApprovals.set(sanitized.resolutionId, pending);
     const sent = await send(MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_INTENT, authority.userId, sanitized.resolutionId, {intent: sanitized});
@@ -1157,6 +1158,7 @@ export function createMultiplayerMovementAuthority({
       usedTriggerIds: [...(supplied.reactions?.usedTriggerIds ?? []), ...usedTriggerIds]}};
     let finish;
     let timer = null;
+    let unanswered = false;
     const finished = new Promise(resolve => { finish = resolve; });
     const hosted = await actionCoordinator.resolveTriggeredEvent({event: prepared.event, services,
       options: {persistencePort, targetActors: services.targetActors}, onComplete: ({state}) => finish(state)});
@@ -1167,13 +1169,19 @@ export function createMultiplayerMovementAuthority({
     const terminal = ["completed", "failed", "cancelled"].includes(hosted.state?.status);
     const state = (hosted.duplicate || (!hosted.ok && !terminal)) ? (hosted.state ?? {status: "failed"})
       : await Promise.race([finished, new Promise(resolve => {
-        timer = globalThis.setTimeout(() => resolve({status: "failed"}), REACTION_APPROVAL_TIMEOUT_MS);
+        timer = globalThis.setTimeout(() => {
+          unanswered = true;
+          resolve({status: "failed"});
+          // Its prompts close where they are open, and a late answer changes nothing.
+          void actionCoordinator.cancelResolution(hosted.state.id, {code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED,
+            reason: "Nobody answered in time."});
+        }, REACTION_APPROVAL_TIMEOUT_MS);
       })]);
     if ( timer ) globalThis.clearTimeout(timer);
     const used = (state.metadata?.reactionWindows ?? []).flatMap(window => window.candidates
       .filter(candidate => window.resolvedCandidateIds.includes(candidate.id)).map(candidate => candidate.triggerId));
     if ( state.status !== "completed" ) return {ok: false, eventId, usedTriggerIds: used,
-      reason: "A reaction stopped the movement."};
+      reason: unanswered ? MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED : "A reaction stopped the movement."};
     const current = currentTokenAnchor({tokenDocument: documents.token, scene: documents.scene,
       position: documents.token.toObject(true)});
     if ( !current.ok || !sameMovementFootprint(current.footprint, previous) ) return {ok: false, eventId, usedTriggerIds: used,

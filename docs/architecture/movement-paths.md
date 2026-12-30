@@ -681,6 +681,9 @@ segment, before that segment plays, and holds the Token while the call is pendin
 1. Preparation also checkpoints every step when any reaction trigger subscribes to
    `movement.transition-proposed` (`needsBeforeStepReactions`). Its reply tells the initiator that this
    root waits on reactions. The initiator then allows a step approval up to 10 minutes instead of 15 s.
+   A reaction nobody answers in those 10 minutes ends the move there: the authority cancels the hosted window with
+   `RESOLUTION_UNANSWERED`, so every prompt of it closes, and mover and reactor are each told why. The initiator waits
+   15 s longer than the authority, so that answer comes before its own "no GM".
 2. In each segment's approval the authority builds the step's `movement.transition-proposed` event.
    The event carries the approved `previous`/`proposed` footprints and the relations to every
    observer's reach (`foundryBeforeStepReaction`). The authority hosts the event through the Action

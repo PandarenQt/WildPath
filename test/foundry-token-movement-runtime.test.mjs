@@ -686,6 +686,26 @@ for ( const cancel of [false, true] ) test(`a before-step reaction resolves insi
   assert.equal(fixture.coordinator.records.size, 1);
 });
 
+test("a reaction left unanswered for its whole time ends the move in those words, and its prompt is withdrawn", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+  const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
+  await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
+  const approval = withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(
+    checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), {}));
+  await until(() => latestReactionRequest(fixture));
+  const request = latestReactionRequest(fixture);
+  t.mock.timers.tick(10 * 60 * 1000 + 40);
+  assert.equal(await approval, false);
+  assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.ReactionUnanswered");
+  assert.equal(fixture.playerAuthority.errors.length, 1, "told once");
+  await until(() => fixture.hub.messages.some(message => (message.messageType === "RESOLUTION_ERROR") && (message.recipientUserId === PLAYER.id)));
+  const withdrawn = fixture.hub.messages.find(message => (message.messageType === "RESOLUTION_ERROR") && (message.recipientUserId === PLAYER.id));
+  assert.deepEqual([withdrawn.payload.code, withdrawn.requestId], ["RESOLUTION_UNANSWERED", request.requestId]);
+  await fixture.playerTransport.send(reactionResponse(request, "use"));
+  assert.equal(fixture.reactors[0].effects.length, 0, "a late answer does nothing");
+});
+
 test("a step nobody answers asks for the reactions to movement alone; one that is answered asks for the rest too", async () => {
   for ( const match of [false, true] ) {
     const asked = [];

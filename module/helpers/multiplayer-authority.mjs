@@ -43,6 +43,8 @@ export const MULTIPLAYER_AUTHORITY_CODES = Object.freeze({
   REQUEST_ANSWERED_BY_GM: "REQUEST_ANSWERED_BY_GM",
   REQUEST_PASSED_BACK: "REQUEST_PASSED_BACK",
   RESOLUTION_CANCELLED_BY_GM: "RESOLUTION_CANCELLED_BY_GM",
+  // Nobody answered in the time the move it holds waits (multiplayer-movement-authority).
+  RESOLUTION_UNANSWERED: "RESOLUTION_UNANSWERED",
   // Another GM became the active one: this client may no longer commit what it was running.
   RESOLUTION_TAKEN_OVER: "RESOLUTION_TAKEN_OVER",
   // The active GM's page loaded again, so what it was running is gone.

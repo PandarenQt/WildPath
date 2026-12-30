@@ -987,6 +987,14 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
     globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.AnsweredByGM") ?? "");
     return;
   }
+  // Its time ran out: the prompt closes for whoever had it. The mover is told by the move itself (movementMessage).
+  if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED ) {
+    const {resolutionId=null, requestId=null} = event.envelope ?? {};
+    if ( requestId && closeFoundryPrompt({resolutionId, requestId}) ) {
+      globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.Unanswered") ?? "");
+    }
+    return;
+  }
   // The active GM's page loaded again: the prompts it had open here wait for nobody.
   if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_RESTARTED ) {
     for ( const request of event.error.requests ?? [] ) closeFoundryPrompt(request);
