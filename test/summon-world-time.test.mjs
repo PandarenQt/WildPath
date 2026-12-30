@@ -8,7 +8,7 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
  * A creature summoned at world time 1000 with this `summon` (10 rounds unless it says), outside a fight unless `fight` is its
  * caster's. `pass(seconds)` moves the world's clock as V14 does: the time first, then the updateWorldTime hook.
  */
-async function conjure(spec={}, {fight=null, dead=false, wildpath={}, ...more}={}) {
+async function conjure(spec={}, {fight=null, dead=false, wildpath={}, ...more}={}, definition={}) {
   const caster = {uuid: "Actor.caster", isToken: true, system: {}, effects: [],
     createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...entry, id: `m${i}`}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
@@ -22,7 +22,7 @@ async function conjure(spec={}, {fight=null, dead=false, wildpath={}, ...more}={
     token: i => ({name: "Steed", actor: {uuid: `Actor.t${i}`, statuses: new Set(dead ? ["dead"] : [])},
       async update(data) { updates.push(data); for ( const [path, value] of Object.entries(data) ) this.flags.wildpath.summon[path.split(".").at(-1)] = value; }})});
   caster.token = tokens.get("caster");
-  await cast({count: 1, rounds: 10, ...spec}, {actor: caster});
+  await cast({count: 1, rounds: 10, ...spec}, {...definition, actor: caster});
   return {scene, scenes, tokens, summons, users, fights: (...now) => game.combats.splice(0, Infinity, ...now), caster, dismissed, updates, game, flag: (id="t0") => tokens.get(id).flags.wildpath.summon,
     standing: () => [...tokens.keys()].filter(id => id !== "caster").length,
     pass: seconds => summons.onWorldTime(seconds, game.time.worldTime += seconds)};
@@ -48,6 +48,8 @@ test("a summon cast outside a fight leaves once its rounds have passed as world 
 test("a summon's rounds may be a formula or dice, worked out once as they appear", async t => {
   const byLevel = await conjure({count: 2, spellLevel: 1, rounds: {type: "multiply", terms: [2, {type: "context", path: "castLevel"}]}});
   assert.deepEqual([byLevel.flag().rounds, byLevel.flag("t1").rounds], [2, 2]);
+  // A spell the Builder made says its level itself, not in its summon: a scroll of it, cast with no slot, is at that level.
+  assert.equal((await conjure({rounds: {type: "context", path: "castLevel"}}, {}, {metadata: {spellLevel: 3}})).flag().rounds, 3);
   await byLevel.pass(12);
   assert.equal(byLevel.standing(), 0);
   setGlobals(t, {foundry: {utils: {randomID: () => "id"}}, Roll: class { async evaluate() { return this; } }});

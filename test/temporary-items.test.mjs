@@ -163,16 +163,16 @@ test("a grant's shapes are checked, and the old one is as it was", async () => {
 test("the Builder writes the Items an Action gives, and leaves a choice's to Advanced", () => {
   const stored = action({});
   const built = (definition, grants) => builderToDefinition({grants}, definition);
-  const made = built(stored, {items: "Item.a, Item.b", quantity: "1d4", lasts: "time", value: "8", units: "hours", replaces: true});
+  const made = built(stored, {items: ["Item.a", "Item.b"], quantity: "1d4", lasts: "time", value: "8", units: "hours", replaces: true});
   assert.deepEqual(made.errors, []);
   assert.deepEqual(made.definition.grantItems, {items: ["Item.a", "Item.b"], quantity: made.definition.grantItems.quantity, lasts: {value: 8, units: "hours"}, replaces: true});
   assert.equal(made.definition.grantItems.quantity.type, "dice");
   assert.deepEqual([validateActionDefinition(made.definition).ok, builderGaps(made.definition)], [true, []]);
   assert.deepEqual(built(made.definition, {quantity: "2", lasts: "longRest", replaces: false}).definition.grantItems, {items: ["Item.a", "Item.b"], quantity: 2, lasts: {until: "longRest"}});
-  assert.equal(built(made.definition, {items: ""}).definition.grantItems, null);
+  assert.equal(built(made.definition, {items: []}).definition.grantItems, null);
   assert.equal(built(made.definition, {quantity: "1d"}).errors[0].field, "grants.quantity");
   const chosen = action({grantItems: {choiceId: "land", options: {}}});
   assert.equal(definitionToBuilder(chosen).grantsReadOnly, true);
   assert.equal(builderGaps(chosen).length > 0, true);
-  assert.equal(built(chosen, {items: "Item.a"}).definition.grantItems.choiceId, "land");
+  assert.equal(built(chosen, {items: ["Item.a"]}).definition.grantItems.choiceId, "land");
 });

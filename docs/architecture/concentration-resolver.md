@@ -113,8 +113,8 @@ third creature ended in the same commit (`wildpath.representative-actions`).
     applied it (`metadata.resolutionIds`, as `endsWhen` effects already were), and `endEarlierConcentration` skips one
     stamped with the completing Action's id. The refreshed effect's concentration `sourceRef` still names its caster,
     so dropping the new concentration ends it. Recast on another creature, the old one's effect still ends.
-- shortcut: the Builder cannot set `metadata.followUp`, so a homebrew follow-up ends its own spell's concentration;
-  add a Builder checkbox when homebrew follow-ups need it.
+- The Builder sets `metadata.followUp` with "It goes on with a spell already cast" (2026-12-30), so a homebrew follow-up
+  keeps its own spell's concentration.
 
 Live (two browsers, 14.369): QA Caster's Hunter's Mark was on the Bandit Captain. Casting Hex on QA Saver
 ("Hexed Wisdom") removed the mark from the Captain, and the Saver kept the Hex.

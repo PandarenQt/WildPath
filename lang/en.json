@@ -2500,6 +2500,9 @@
         "push": "Push or pull",
         "reroll": "Damage dice rolled again",
         "summon": "Summon",
+        "transform": "Transform",
+        "picks": "Choices",
+        "uses": "What it uses next",
         "charges": "Charges"
       },
       "Summary": {
@@ -2539,12 +2542,16 @@
         "NoRange": "it targets creatures but has no range.",
         "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
         "Toggle": "\"Using it again ends it\" is only for an effect on the user, on an Action with no attack, save, damage or concentration of its own.",
+        "NoLabel": "a choice or an option has no name.",
+        "NoForm": "drop or pick at least one creature it turns into.",
+        "NeedsOneTarget": "to take its target's body, it needs exactly one target and no attack.",
         "NoCreature": "the creature is not a UUID, so nothing is summoned.",
         "UnknownPool": "this creature has no pool \"{pool}\".",
         "ReactionNotOffered": "nothing offers this reaction by itself. Use it by hand, or add \"Something happens when...\" on the Rules tab."
       },
       "Gap": {
         "configuration": "choices",
+        "uses_with": "what it changes on an action it uses",
         "configuration_upcast": "how it grows with a higher slot",
         "configuration_scaleTargets": "more targets with a higher slot",
         "configuration_scaleHealing": "more healing with a higher slot",
@@ -2552,7 +2559,11 @@
         "transform": "transformation",
         "moveArea": "moving its area",
         "controllerCosts": "controller cost",
-        "stabilize": "stabilizing",
+        "summon_choiceId": "which creature it summons",
+        "summon_counts": "how many it summons",
+        "summon_copyTarget": "a copy of its target",
+        "transform_choiceId": "which form it takes",
+        "effects_item": "what happens to an item",
         "ruleElements": "rule elements",
         "duration": "duration",
         "costs_anyOf": "a choice between costs",
@@ -2622,7 +2633,9 @@
         "SpellListsHint": "The classes that can learn it: each one's Identifier, as on the class's sheet, separated by commas.",
         "Tags": "Other tags",
         "TagsHint": "Words that rules can look for, separated by commas.",
-        "Concentration": "The user concentrates on it"
+        "Concentration": "The user concentrates on it",
+        "FollowUp": "It goes on with a spell already cast",
+        "FollowUpHint": "Using it casts nothing, so the user keeps the concentration of the spell it belongs to."
       },
       "Costs": {
         "Legend": "What does it cost to use?",
@@ -2632,20 +2645,139 @@
         "Add": "Add a cost",
         "Option": "Option",
         "OptionsHint": "Rows with the same option are paid together. The user pays one option.",
-        "Alternative": "Add another way to pay"
+        "Alternative": "Add another way to pay",
+        "Controller": "Costs its controller",
+        "ControllerHint": "For a creature someone else commands, such as a summoned one: what its controller spends when it does this. Leave empty for nothing."
+      },
+      "Picks": {
+        "Legend": "What does the user choose when using it?",
+        "Hint": "Damage, healing and effects listed under an option apply only with that option. Those under none always apply.",
+        "New": "Choice",
+        "Label": "Question",
+        "Required": "Must be answered",
+        "Many": "More than one can be picked",
+        "Max": "At most",
+        "Preset": "Picked at first",
+        "NoPreset": "nothing",
+        "Option": "Option",
+        "Parts": "Applies",
+        "More": "Its own cost, refill or damage type",
+        "Cost": "Also costs",
+        "Restores": "Also refills",
+        "DamageType": "All damage becomes",
+        "Add": "Add a choice",
+        "AddOption": "Add an option",
+        "Below": "set under the choices below."
+      },
+      "Documents": {
+        "Pick": "Pick from a list",
+        "PickHint": "Type a name to jump to it. Hold Ctrl to pick more than one.",
+        "Add": "Add",
+        "World": "This world",
+        "Placeholder": "Drop here, or paste a UUID"
+      },
+      "Transform": {
+        "Legend": "Does it change a creature's form?",
+        "Into": {
+          "Label": "It turns into",
+          "NotSet": "nothing",
+          "form": "another creature",
+          "target": "its target, taking that body",
+          "revert": "itself again, ending its form"
+        },
+        "Forms": "Forms",
+        "FormsHint": "With more than one, the user chooses when using it.",
+        "Choice": "Form",
+        "Targets": "The targets change, not the user",
+        "Limits": {
+          "Label": "Highest form",
+          "NotSet": "not set",
+          "self": "the user's level or Challenge Rating",
+          "number": "a Challenge Rating",
+          "Challenge": "Challenge Rating"
+        },
+        "HitPoints": {
+          "Label": "Hit Points",
+          "NotSet": "its own",
+          "temporary": "the form's as temporary ones; it changes back when they are gone",
+          "temporaryKept": "the form's as temporary ones; it stays changed without them",
+          "fresh": "the form's own, full each time",
+          "form": "the body's own"
+        },
+        "Takes": "It takes the form's",
+        "Copies": "It also gets the form's",
+        "Keeps": "It keeps its own",
+        "KeepsSpellcasting": "It can still cast spells",
+        "ArmorClass": "Armor Class",
+        "Speed": "Speed",
+        "Time": "Lasts at most",
+        "Status": "Known as",
+        "StatusHint": "A short id the creature has while changed, such as wild-shape. \"When can it be used?\" and rules can ask for it.",
+        "Hint": "It lasts until it is ended. A target never takes a form above its own level or Challenge Rating unless you set one."
       },
       "Summon": {
         "Legend": "Does it summon a creature?",
-        "Creature": "Creature (UUID)",
+        "Creatures": "Creatures",
+        "Choice": "Creature",
         "Count": "How many",
+        "CountHint": "A number, or a formula without dice, such as castlevel - 1. castlevel is the level the spell is cast at.",
         "Rounds": "Rounds",
-        "RoundsHint": "A number, or a formula such as 1d4 or level. A round is 6 seconds, so 10 rounds are 1 minute.",
+        "RoundsHint": "A number, or a formula such as 1d4, level or 10 * castlevel. A round is 6 seconds, so 10 rounds are 1 minute.",
         "UntilDismissed": "until dismissed",
-        "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
+        "Hint": "With more than one, the user chooses when using it. Leave it empty for no summon.",
+        "More": "Its turn, when it leaves and its numbers",
+        "Initiative": {
+          "Label": "Its turn",
+          "NotSet": "its own, if it has Actions",
+          "own": "its own Initiative",
+          "summoner": "right after its summoner",
+          "none": "none"
+        },
+        "Commanded": "Acts only when its summoner spends a Bonus Action",
+        "Uncontrolled": "Its summoner does not control it",
+        "LeavesAtDeath": "Gone when it dies",
+        "Limit": "Most at one time",
+        "Ends": "Leaves early when",
+        "End": {
+          "damaged": "It takes damage",
+          "itemGone": "The item is unequipped, unattuned or gone",
+          "itemLost": "The item is unattuned or gone, not when unequipped"
+        },
+        "Far": "Leaves when this far from its summoner (ft)",
+        "PlaceFar": "Leaves when this far from where it appeared (ft)",
+        "Fades": "Rounds it stays after its spell ends",
+        "MatchAttacks": "Attacks with its summoner's spell attack bonus",
+        "MatchSaves": "Its save DCs are its summoner's",
+        "BonusHint": "Added to the creature's own numbers. Formulas read the summoner, and castlevel is the level the spell is cast at.",
+        "Bonus": {
+          "hp": "Hit Points",
+          "ac": "Armor Class",
+          "attackDamage": "Damage of its attacks",
+          "saveDamage": "Its other damage",
+          "healing": "Its healing"
+        },
+        "Rules": "Each creature it summons has:"
+      },
+      "Uses": {
+        "Legend": "Does the user do something else right after?",
+        "Hint": "Once this action is over, the user uses each of these without paying for it. The user must have the action. What that action would use right after is skipped.",
+        "Action": "Uses",
+        "AnyWeapon": "An attack with a weapon picked at use",
+        "Weapon": "Weapon",
+        "Answered": "The attack or action it reacts to, again",
+        "Target": {
+          "Label": "On",
+          "same": "the same targets",
+          "pick": "a creature picked then",
+          "other": "another creature"
+        },
+        "Missed": "Only if the attack it reacts to missed",
+        "AnyRange": "At any range",
+        "Add": "Add an action"
       },
       "Grants": {
         "Legend": "Does it give its user Items?",
-        "Items": "Items (UUIDs, with commas)",
+        "Items": "Items",
         "Quantity": "How many of each",
         "QuantityHint": "A number, or a formula such as 1d4 or level. Leave empty for what the Item has.",
         "Lasts": "They last",
@@ -2845,6 +2977,10 @@
         "spell": "A spell",
         "Finesse": "Finesse",
         "Proficient": "Proficient (adds the proficiency bonus)",
+        "FixedBonus": "Fixed attack bonus",
+        "FixedBonusHint": "Used in place of the user's ability and proficiency. Leave empty to use those.",
+        "DcBonus": "Fixed bonus to the save DC",
+        "DcBonusHint": "Used in place of what the user's own rules add to a spell save DC. Leave empty to use those; 0 adds nothing.",
         "WeaponCategory": "Weapon kind",
         "WeaponBase": "Weapon",
         "Weapon": {
@@ -2902,7 +3038,8 @@
       "Healing": {
         "Legend": "What does it heal?",
         "Add": "Add healing",
-        "Temporary": "Temporary Hit Points"
+        "Temporary": "Temporary Hit Points",
+        "Stabilize": "It makes a dying target stable"
       },
       "Rest": {
         "Label": "Gives the benefits of",
@@ -2947,7 +3084,12 @@
         "EndsWhen": "Ends early when",
         "RepeatOnDamage": "Save again when it takes damage",
         "Separate": "Several add up",
+        "Replaces": "Giving it again ends the earlier one",
         "Toggle": "Using it again ends it",
+        "Gives": "Actions its creature can use while it lasts:",
+        "Give": "Add Actions",
+        "GiveHint": "Or drop an Action here. It gets a copy: later changes to the first one do not reach it.",
+        "EachTurn": "For something that happens each turn, add \"Something happens when...\" to these rules.",
         "ToggleHint": "Only for an effect on the user, on an action without an attack, a save, damage or its own concentration. While the effect lasts, the action only ends it, for its action cost but no resources.",
         "Tags": "Tags"
       },
@@ -3018,6 +3160,8 @@
       },
       "Ends": {
         "Legend": "What does it end on its targets?",
+        "Counters": "The action it reacts to",
+        "CountersHint": "For a reaction, such as Counterspell. With a saving throw, only when the target fails it.",
         "Spells": "Spells",
         "NoSpells": "None",
         "SlotLevel": "Up to the level it is cast at",

@@ -390,7 +390,7 @@ leaves the rules to the documents:
   was typed since the focus. An open rich text editor with changes is stored on the document at once, because Foundry
   ignores a form's change while it renders. If the stored text is no longer the one the editor started from, someone else
   saved meanwhile: theirs stays, and the writer's own is shown in a window to copy from. Known limit: the editor itself
-  closes.
+  closes. A button the keyboard is on keeps the focus too: with no id or name it is found again by its `data-` attributes, if they name one.
 - **Conditions:** a click toggles one; on a stacking condition (Exhaustion, Envenomed) a click adds a
   level, a right-click removes one, and the level shows on the icon.
 - **Death saves:** pips appear while the creature is at 0 health or has any marked. The "At 0 health"

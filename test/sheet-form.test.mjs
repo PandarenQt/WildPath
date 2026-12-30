@@ -167,6 +167,17 @@ test("a redraw with the focus on a tick box writes it no value, which its form w
   assert.equal(next.onblur, undefined);
 });
 
+test("a redraw gives the keyboard back to a button with no name, known by what it does unless others do the same", () => {
+  globalThis.CSS ??= {escape: String};
+  const button = {tagName: "BUTTON", attributes: [{name: "type", value: "button"}, {name: "data-action", value: "builderAdd"}, {name: "data-section", value: "picks"}, {name: "data-tooltip", value: "X"}]};
+  const focusOf = (alike, state={}) => {
+    new WildPathItemSheet()._preSyncPartState("sheet", {querySelectorAll: () => Array(alike)}, part(button), state);
+    return state.focus;
+  };
+  assert.equal(focusOf(1), 'button[data-action="builderAdd"][data-section="picks"]');
+  assert.deepEqual([focusOf(2), focusOf(0), focusOf(1, {focus: "#own"})], [undefined, undefined, "#own"]);
+});
+
 test("a redraw leaves the caret where it was in the box being typed in", () => {
   const prior = Object.assign(boxOf("name", "alphaX, beta", "alpha, beta"), {selectionStart: 6, selectionEnd: 8, selectionDirection: "backward"});
   const next = boxOf("name", "alpha, beta");

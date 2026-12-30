@@ -23,6 +23,8 @@ interface Token {kind: "number" | "dice" | "word" | "op" | "open" | "close" | "c
   number?: number; faces?: number; reroll?: number}
 
 const EVENT_DAMAGE = "event.data.damage";
+/** The words a field has for its own context paths while `formatFormula` writes it (`variables`, as parseFormula reads them). */
+let fieldWords: Readonly<Record<string, Expression>> = {};
 
 class FormulaFailure extends Error {
   constructor(readonly key: string, readonly data: Record<string, string>, readonly at: number) { super(key); }
@@ -67,7 +69,7 @@ function tokenize(text: string): Token[] {
  * the ability keys `mod(...)` accepts.
  */
 export function parseFormula(text: string, {dice=true, abilities=null, variables={}}: {dice?: boolean; abilities?: readonly string[] | null;
-  variables?: Record<string, Expression>}={}): FormulaResult {
+  variables?: Readonly<Record<string, Expression>>}={}): FormulaResult {
   try {
     const source = String(text ?? "");
     if ( !source.trim() ) throw new FormulaFailure("Empty", {}, 0);
@@ -229,11 +231,14 @@ export function parseFormula(text: string, {dice=true, abilities=null, variables
 const rerollText = (reroll: unknown) => (Number(reroll) >= 1 ? (Number(reroll) === 1 ? "r1" : `r<=${Number(reroll)}`) : "");
 
 /** The builder text of a ValueExpression, or null when it is outside the grammar (shown read-only, edited as JSON). */
-export function formatFormula(expression: unknown): string | null {
+export function formatFormula(expression: unknown, {variables={}}: {variables?: Readonly<Record<string, Expression>>}={}): string | null {
+  fieldWords = variables;
   try {
     return format(expression, 0);
   } catch {
     return null;
+  } finally {
+    fieldWords = {};
   }
 }
 
@@ -260,7 +265,8 @@ function format(expression: unknown, parent: number): string {
     case "proficiency-bonus": return "prof";
     case "spellcasting-modifier": if ( e.class || e.ability ) throw new Error("not a formula"); return "spellmod";
     case "character-level": return "level";
-    case "context": if ( e.path !== EVENT_DAMAGE ) throw new Error("not a formula"); return "damage";
+    case "context": for ( const [word, value] of Object.entries(fieldWords) ) if ( value.path === e.path ) return word;
+      if ( e.path !== EVENT_DAMAGE ) throw new Error("not a formula"); return "damage";
     case "class-level": return `level(${e.class})`;
     case "ability-modifier": return `mod(${e.ability})`;
     case "ability-score": return `score(${e.ability})`;
