@@ -273,11 +273,11 @@ function opportunityDefinition(actor, meets = () => true) {
         armed = true;
         const attack = asOpportunity(definition);
         if (meets(definition) && !actor.forbiddingRule?.(attack))
-            return { weapon: shownName(item), definition: attack };
+            return { weapon: shownName(item), weaponItem: item.id, definition: attack };
     }
     if (!armed && (actor.type !== "character") && strikes)
         return null;
-    return { weapon: null, definition: asOpportunity({ schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) }) };
+    return { weapon: null, weaponItem: null, definition: asOpportunity({ schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) }) };
 }
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */
 export function effectGroupKey(effect) {
@@ -453,9 +453,11 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         const attack = opportunityDefinition(creature, meets);
         if (!attack)
             return null;
-        const { weapon, definition } = attack;
+        const { weapon, weaponItem, definition } = attack;
         const name = `${localize("WILDPATH.COMMON.OpportunityAttack")}${weapon ? ` (${weapon})` : ""}`;
         return { id: "common-opportunity", uuid: "common:opportunity", type: "action", name, img: "icons/svg/sword.svg", flags,
+            // The weapon it strikes with, so that weapon's own rules count (weaponUsed), as on a weapon action.
+            ...(weaponItem ? { weaponItem } : {}),
             activationCost: costOf(definition), system: { active: true, definition: { ...definition, label: name } }, actor };
     }
     const entry = COMMON[id];

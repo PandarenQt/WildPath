@@ -5,6 +5,7 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 // Gap cluster p-dismiss-own: an Action that dismisses its user's own summon (`ends.summons`), and the converter read for a
 // summoning item's utility that turns the creature back into its object (Baba Yaga's Dancing Broom). Synthetic documents in
@@ -220,7 +221,7 @@ test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; anoth
     scene("s", [["lantern", {actionTags: ["light", "id:action:lantern"]}], ["fog", {}], ["theirs", {sourceActorRef: "Actor.druid"}],
       ["aura", {carriedBy: {owner: "x", rule: "y"}}], ["frost", {parentRegionId: "wall"}]]);
     scene("t", [["candle", {actionTags: ["light"]}], ["burst", {actionDefinitionId: "action:rune:leaves"}], ["pit", {actionDefinitionId: "action:rune:opens"}]]);
-    return {scenes: Object.assign(scenes, {get: id => scenes.find(entry => entry.id === id)}), user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+    return {scenes: withGet(scenes), user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   };
   const run = async (ends, extra={}) => {
     const game = fixture();

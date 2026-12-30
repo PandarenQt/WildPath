@@ -15,7 +15,7 @@ import {weaponAction, weaponActionsSetting, type WeaponActionsFor} from "./weapo
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
-interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean; definition?: {attack?: unknown} | null}}>;
+interface CommonActor {uuid?: string; type?: string; items?: Iterable<{id?: string | null; type?: string; name?: string; system?: {active?: boolean; definition?: {attack?: unknown} | null}}>;
   flags?: {wildpath?: {commonPolicies?: Record<string, string>}};
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 type HoldEnding = string | {when?: string; status?: string | string[]; of?: string};
@@ -281,10 +281,10 @@ function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => 
     if ( (definition.attack.statistic ?? "weapon") !== "weapon" ) { strikes ||= !definition.tags?.includes("spell"); continue; }
     armed = true;
     const attack = asOpportunity(definition);
-    if ( meets(definition) && !actor.forbiddingRule?.(attack) ) return {weapon: shownName(item), definition: attack};
+    if ( meets(definition) && !actor.forbiddingRule?.(attack) ) return {weapon: shownName(item), weaponItem: item.id, definition: attack};
   }
   if ( !armed && (actor.type !== "character") && strikes ) return null;
-  return {weapon: null, definition: asOpportunity({schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)})};
+  return {weapon: null, weaponItem: null, definition: asOpportunity({schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)})};
 }
 
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */
@@ -465,9 +465,11 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   if ( id === "opportunity" ) {
     const attack = opportunityDefinition(creature, meets);
     if ( !attack ) return null;
-    const {weapon, definition} = attack;
+    const {weapon, weaponItem, definition} = attack;
     const name = `${localize("WILDPATH.COMMON.OpportunityAttack")}${weapon ? ` (${weapon})` : ""}`;
     return {id: "common-opportunity", uuid: "common:opportunity", type: "action", name, img: "icons/svg/sword.svg", flags,
+      // The weapon it strikes with, so that weapon's own rules count (weaponUsed), as on a weapon action.
+      ...(weaponItem ? {weaponItem} : {}),
       activationCost: costOf(definition), system: {active: true, definition: {...definition, label: name}}, actor};
   }
   const entry = COMMON[id];

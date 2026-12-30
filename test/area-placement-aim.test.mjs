@@ -9,6 +9,7 @@ import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
 import {casterScene} from "./fixtures/caster-scene.mjs";
 import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 // WildPath field x is the Foundry row (canvas y) and y the column (canvas x); ranges below are [rows, columns].
 const range = fields => ["x", "y"].map(axis => {
@@ -165,7 +166,7 @@ test("the preview is worked out again only on another field or corner, and alway
       return other;
     });
     const all = [caster, ...others];
-    caster.parent.tokens = Object.assign(all, {get: id => all.find(token => token.id === id)});
+    caster.parent.tokens = withGet(all);
     const definition = {area: {shape, size: {value: size}}, range: {type, normal: {value: 100}}, targeting: {type: "area"}};
     const placing = placeFoundryArea({definition, sourceToken: caster});
     const event = ({x, y}) => ({clientX: x, clientY: y, button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}});

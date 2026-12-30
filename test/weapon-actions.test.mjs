@@ -15,9 +15,10 @@ import {WildPathActor, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDoc
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {packDocuments, srdItem} from "./fixtures/packed.mjs";
 import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const weapon = (prefix, id="weapon", over={}) => ({...srdItem(prefix), id, effects: [], ...over});
-const listOf = items => Object.assign([...items], {get: id => items.find(item => item.id === id)});
+const listOf = items => withGet([...items]);
 const training = (weapons=["simple", "martial"], masteries=[]) => ({weapons, masteries});
 const hero = (items, {type="character", trained=training()}={}) => ({id: "hero", uuid: "Actor.hero", type, items: listOf(items), effects: [],
   system: {...actorSystem(), training: trained, abilities: {might: {value: 16}, agility: {value: 14}}}});
@@ -199,7 +200,7 @@ async function used(t, item, row, {at=[1], conditions=[], pool=1, trained}={}) {
   const tokens = [actor, ...others].map((each, index) => fakeTokenDocument({id: `${each.id}-token`, actor: each, scene, offset: {i: index ? at[index - 1] : 0, j: 0},
     disposition: (index === 1) ? -1 : 1}));
   for ( const token of tokens ) Object.assign(token, {name: token.actor.id}).actor.tokens = [token];
-  scene.tokens = Object.assign(tokens, {get: id => tokens.find(token => token.id === id)});
+  scene.tokens = withGet(tokens);
   const game = fakeGame({actors: [actor, ...others], scenes: [scene]});
   game.settings = {get: (_scope, key) => ((key === "weaponActions") ? "characters" : null)};
   const intent = {actorRef: actor.uuid, actionRef: `common:weapon:${row}:weapon`, targetRefs: at.map((_, index) => ({actorRef: others[index].uuid, tokenId: `foe-${index}-token`, sceneId: scene.id}))};
@@ -290,6 +291,40 @@ test("on the bar they stand beside their weapon, not among the common actions, a
   assert.deepEqual(counters.pools.map(({id}) => id), ["luck"]);
   const why = id => actionUnavailableReason({actor, action: common.find(action => action.id === id)});
   assert.deepEqual([why("common-weapon:bleed:weapon")?.key, why("common-weapon:butt:weapon")], ["WILDPATH.ACTIONBAR.Reason.Spent", null]);
+});
+
+test("a weapon with several forms has each of its weapon actions once: with two hands, or with one while it can't", () => {
+  const shown = ({shield=false, items=[weapon("longsword-phb", "one"), weapon("longsword-two", "two")]}={}) => {
+    const actor = {...hero(items.map(item => ({...item, activationCost: actionDefinitionActivationCost(item.system.definition)}))),
+      forbiddingRule: definition => ((shield && definition?.attack?.properties?.includes("two-handed")) ? {name: "Shield"} : null)};
+    const common = ["opportunity", ...weaponActionIds(actor, "characters")].map(id => commonAction(actor, id, {weaponActions: "characters"}));
+    const {groups} = actionBarContext({actor, common});
+    assert.deepEqual(groups.at(-1).actions.map(({id}) => id), ["common-opportunity"], "the Opportunity Attack stays a common action");
+    return groups[0].actions.map(({id, weaponActions=[]}) => [id, weaponActions.map(entry => entry.id.split(":")[1])]);
+  };
+  assert.deepEqual(shown(), [["one", []], ["two", ["bleed", "butt"]]]);
+  assert.deepEqual(shown({shield: true}), [["one", ["bleed", "butt"]], ["two", []]]);
+  const hammer = shown({items: [weapon("warhammer-phb", "one"), weapon("warhammer-two", "two")], shield: true});
+  assert.deepEqual(hammer, [["one", ["floor"]], ["two", ["jar"]]], "one only its two-handed form has stays there");
+  assert.deepEqual(shown({items: [weapon("longsword-phb", "a"), weapon("longsword-two", "a2"), weapon("longsword-phb", "b"), weapon("longsword-two", "b2")]}),
+    [["a", []], ["a2", ["bleed", "butt"]], ["b", []], ["b2", ["bleed", "butt"]]], "a second Longsword has its own");
+});
+
+test("an Opportunity Attack used directly has its weapon's own numbers, a magic one's +3 too", t => {
+  let magic = 0;
+  for ( const item of packDocuments("srd-items").filter(entry => entry.system?.definition?.attack?.weapon?.category && (entry.system.definition.attack.type === "melee")) ) {
+    const own = {...item, id: "weapon"};
+    const actor = armed(t, [own]);
+    const action = commonAction(actor, "opportunity");
+    if ( action.weaponItem !== "weapon" ) continue;
+    const [direct, plain] = [action, own].map(used => {
+      const {attack, damage} = actionCombatStatistics(actor, actionDefinitionFromItem(used).definition, {item: used});
+      return [attack.statistic.totalModifier, damage?.modifierTotal, damage?.extraComponents];
+    });
+    assert.deepEqual(direct, plain, item.name);
+    if ( item.system.ruleElements?.length ) magic++;
+  }
+  assert.ok(magic > 20);
 });
 
 test("deleting another Item keeps the uses of a weapon action still had, and drops one no longer had", async () => {

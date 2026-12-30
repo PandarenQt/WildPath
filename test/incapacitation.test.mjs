@@ -14,6 +14,7 @@ import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
   sustainedEffects}
   from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 test("initiative rolls 2d20 with advantage or disadvantage and adds its Modifiers", () => {
   assert.equal(d20FormulaWith("1d20", {rollMode: "disadvantage", modifier: -4}), "2d20kl - 4");
@@ -183,7 +184,7 @@ test("ends.concentration breaks its targets' concentration (with on, only failed
   };
   const token = (id, actor) => ({id, uuid: `Scene.scene-a.Token.${id}`, actorLink: true, actorId: actor.id, actor, parent: null});
   const tokens = [token("caster-token", caster), token("ally-token", ally), token("enemy-token", enemy)];
-  const scene = {id: "scene-a", tokens: Object.assign(tokens, {get: id => tokens.find(entry => entry.id === id)})};
+  const scene = {id: "scene-a", tokens: withGet(tokens)};
   for ( const entry of tokens ) entry.parent = scene;
   const game = {actors: [caster, ally, enemy], scenes: [scene], i18n: {format: (key, data) => `${key}:${data.area}`}};
   const fromUuid = async () => tokens[0];

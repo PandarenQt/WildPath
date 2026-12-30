@@ -13,6 +13,7 @@ import {redirectCandidates} from "../module/resolvers/foundry-multiplayer-runtim
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 creature Tokens, `[id, column, {disposition, size, ...actor}]`, in one row. */
 function scene(creatures) {
@@ -27,7 +28,7 @@ function scene(creatures) {
     actor.toObject = () => ({system: actor.system});
     return token;
   });
-  place.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  place.tokens = withGet(list);
   return place;
 }
 
@@ -247,7 +248,7 @@ test("a granting row in a reaction's Action, or in a Trigger an effect holds, fi
   const log = [];
   const item = (id, type, extra={}) => ({id, type, name: id, actor: null, delete: async () => log.push(id), ...extra, system: {quantity: 1, ...extra.system}});
   const items = [item("ward", "gear"), item("gem", "gear"), item("flash", "action", {flags: {wildpath: {grantedBy: "gem"}}, system: {definition: {id: "action:flash"}}}), item("training", "feature")];
-  const actor = {uuid: "Actor.a", name: "Ada", items: Object.assign(items, {get: id => items.find(entry => entry.id === id)}),
+  const actor = {uuid: "Actor.a", name: "Ada", items: withGet(items),
     effects: [{id: "glow", flags: {wildpath: {conditionEffect: {originRef: "uuid:Actor.a.Item.flash"}}}}]};
   for ( const entry of items ) entry.actor = actor;
   const fromUuid = async uuid => ((uuid === "Actor.a.Item.flash") ? actor.items.get("flash") : null);

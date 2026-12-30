@@ -5,6 +5,7 @@ import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 import {tips} from "./fixtures/tips.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
   system: {getActivationCost: () => ({allOf: [{capability, amount: 1}]})}});
@@ -699,7 +700,6 @@ async function listening(bar) {
 
 test("a controller's bar lists the Actions its summons take at its cost; a summon's own bar leaves them out (Q99 (h))", async t => {
   barGlobals(t);
-  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const paidMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}),
     definition: {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}};
   const look = {id: "look", type: "action", name: "Look", system: {getActivationCost: () => ({allOf: [{capability: "action", amount: 1}]}),
@@ -747,7 +747,6 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
 
 test("a crew member's bar lists the vehicle's own Actions, not its cargo or what cargo brought", async t => {
   barGlobals(t);
-  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const action = (id, active, flags={}) => ({id, type: "action", name: id, flags: {wildpath: flags},
     system: {active, getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []}}}});
   const {system} = creature();
@@ -772,7 +771,6 @@ test("known defenses show on an Action that deals damage or applies a condition,
   globalThis.game = {user: {isGM: true, targets: [{document: {id: "o", name: "Ogre", actor: ogre}}]},
     i18n: {localize: key => key, format: (key, data) => `${key}${JSON.stringify(data)}`, has: () => false}};
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
-  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const item = (id, definition) => ({id, type: "action", name: id, system: {getActivationCost: () => ({allOf: [{capability: "action", amount: 1}]}),
     definition: {costs: {allOf: [{capability: "action", amount: 1}]}, ...definition}}});
   const system = creature().system;
@@ -792,7 +790,6 @@ test("known defenses show on an Action that deals damage or applies a condition,
 
 test("a pack's free Move is on its caster's bar, enabled once the caster has moved on its own turn, once (Q33)", async t => {
   barGlobals(t);
-  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const marker = "action:pack-move:effect-1";
   const freeMove = {id: "move", type: "action", name: "Move", system: {getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []},
     byController: true, requires: {all: [{equals: {path: "controller.ownTurn", value: true}},
@@ -1041,7 +1038,7 @@ test("an item's name with angle brackets is as it is on its button and to its to
   const items = [action("Flask <full>", "action"), {...action("Sip", "action"), flags: {wildpath: {grantedBy: "vial"}}}, vial];
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?names");
   const bar = new WildPathActionBar();
-  bar.actor = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)}), toObject: () => ({system: creature().system})};
+  bar.actor = {...creature(), uuid: "Actor.hero", items: withGet(items), toObject: () => ({system: creature().system})};
   bar.actor.effects = [{id: "e", name: "Flask <full>", img: "flask.svg", flags: {wildpath: {conditionEffect: {conditionId: "flask"}}}}];
   const context = await bar._prepareContext();
   const actions = context.groups.flatMap(group => group.actions);
@@ -1095,7 +1092,6 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   const targetSystem = {resources: {health: {value: 5, max: 9}}, pools: []};
   const target = {id: "imp", uuid: "Actor.imp", type: "npc", effects: [], items: [], system: targetSystem, toObject: () => ({system: targetSystem}),
     getDamageProfile: () => ({resistances: ["fire"]})};
-  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
   const cost = {allOf: [{capability: "action", amount: 1}]};
   const bolt = {id: "bolt", type: "action", name: "Bolt", system: {getActivationCost: () => cost, definition: {schemaVersion: 1, id: "bolt", label: "Bolt", costs: cost,
     targeting: {type: "single", required: true, count: 1}, save: {ability: "agility", dc: {value: 12}},
@@ -1226,7 +1222,7 @@ test("what blocks a counter or a slot is escaped in the tooltip only, and a pool
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
   const bless = {...srdItem("bless-phbsplBless00000"), id: "bless"};
   const items = [bless, action("Kick", "ki points"), {...action("Leap", "ki points"), system: {getActivationCost: () => ({allOf: [{capability: "ki points", amount: 9}]})}}];
-  const hero = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)}), resourceCapNames: () => ["Ogre <x>"]};
+  const hero = {...creature(), uuid: "Actor.hero", items: withGet(items), resourceCapNames: () => ["Ogre <x>"]};
   hero.system.resourceCaps = {bonus: 0, "spell-slot.1": 0};
   hero.system.resources.bonus = {value: 0, max: 0};
   hero.system.pools = [{id: "spell-slot.1", label: "L1", value: 0, max: 2}, {id: "spell-slot.2", label: "L2", value: 1, max: 2}, {id: "ki points", label: "Ki", value: 2, max: 3}];

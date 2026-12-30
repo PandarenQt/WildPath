@@ -6,6 +6,7 @@ import {areaEndings, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 // Gap-analysis framework 7 (F5c), first slice: a lasting area ended, or burnt in the fields reached, by another Action's
 // area (`persistence.endsWhenReached`): a strong wind dispersing a cloud, fire burning webs.
@@ -59,7 +60,7 @@ function world(tokens) {
       getOccupiedGridSpaceOffsets: (p=token) => [{i: p.y / 100, j: p.x / 100}]};
     return token;
   });
-  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = withGet(list);
   return scene;
 }
 

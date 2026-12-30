@@ -9,6 +9,7 @@ import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver
 import {actionItem, actorSystem, completed, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeClients, setGlobal, targetActorSystem} from "./fixtures/action-runtime.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const set = (target, path, value) => {
   const keys = path.split(".");
@@ -85,7 +86,7 @@ function table(t, {player: rolling={}}={}) {
   ally.system.resources.health.temp = 4;
   const tokens = [caster, goblin, ally].map((actor, i) => fakeTokenDocument({id: `${actor.id}-token`, actor, scene, offset: {i, j: 0}}));
   tokens.forEach(token => { token.actor.tokens = [token]; });
-  scene.tokens = Object.assign(tokens, {get: id => tokens.find(token => token.id === id)});
+  scene.tokens = withGet(tokens);
   const game = Object.assign(fakeGame({actors: [caster, goblin, ally], scenes: [scene]}), {user: {id: "gm-a", isGM: true}, combats: [], i18n: {format: key => key}});
   game.users.activeGM = game.users.get("gm-a");
   const documents = new Map([caster, goblin, ally, ...tokens].map(document => [document.uuid, document]));

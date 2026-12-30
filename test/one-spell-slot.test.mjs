@@ -7,6 +7,7 @@ import {afterCountered, buildFoundryActionUseIntent, foundryActionIntentToStaged
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {completed, counterattackFixture, runtimeClients, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 // One spell slot per turn (the `oneSpellSlotPerTurn` world setting, slotTurnOf).
 
@@ -69,7 +70,7 @@ async function castTwice(t, {on=true, slotRecall=null}={}) {
   const {sourceActor, targetToken, action, game} = syntheticRuntimeFixture(t, definition, {targetHealth: 30});
   sourceActor.system.resources.action = {value: 2, max: 2};
   sourceActor.system.pools = slots();
-  if ( slotRecall ) sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[action.id, action],
+  if ( slotRecall ) sourceActor.items = new Collection([[action.id, action],
     ["recall", {id: "recall", type: "feature", system: {active: true}, flags: {wildpath: {slotRecall}}}]]);
   // Each dart's 1d4 + 1, and Spell Recall's d4: a 1.
   const clients = runtimeClients({game, player: {rollProviders: [{...createTestRollProvider(), execute: request =>

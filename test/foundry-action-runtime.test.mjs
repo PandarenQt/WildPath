@@ -40,6 +40,7 @@ import {
 } from "./fixtures/action-runtime.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
 import {answer as answerRequest, pendingIds} from "./fixtures/pending-answers.mjs";
+import {Collection, withGet} from "./fixtures/collection.mjs";
 
 /** Two world Actors on neighbouring fields, each with its one Token; `source` and `target` are their fakeActor options. */
 function linkedPair({source={}, target={}}={}) {
@@ -1647,7 +1648,7 @@ test("a creature a reaction drops to 0 has what keeps it up: a use, a save its c
     let child = null;
     sourceActor.system.resources.health = {value: 3, max: 20};
     sourceActor.system.pools = [{id: "relentless", value: 1, max: 1}];
-    if ( feature ) sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...sourceActor.items.entries(), [feature.id, feature]]);
+    if ( feature ) sourceActor.items = new Collection([...sourceActor.items.entries(), [feature.id, feature]]);
     if ( ward ) sourceActor.effects = [ward];
     const declared = await player.declareActionIntent(intent);
     assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(gm.errors).slice(0, 1500));
@@ -2230,7 +2231,7 @@ for ( const decision of ["use", "decline"] ) test(`an effect's retaliation and t
   const claw = {id: "claw", type: "action", name: "Claw", flags: {wildpath: {reactionPolicy: "always"}}, system: {active: true,
     definition: free("claw", "poison", 2), ruleElements: [{schemaVersion: 1, id: "claw", type: "Trigger", data: {kind: "reaction",
       event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}};
-  sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...sourceActor.items.entries(), ["claw", claw]]);
+  sourceActor.items = new Collection([...sourceActor.items.entries(), ["claw", claw]]);
   await completed({player, gm}, intent);
   assert.deepEqual(offers.map(offer => offer.payload.candidates.map(candidate => candidate.actionId)), [["action:counterattack"]],
     "only the Counterattack is asked about, first");
@@ -2615,7 +2616,7 @@ test("the authority refuses what a magic item's binding carries while no binding
   // A Foundry Collection lists its documents, not [id, document] pairs.
   const binding = {flags: {wildpath: {enchantment: {key: "luck-blade", attunement: "required"}}}, disabled: false, isSuppressed: true};
   const longsword = {id: "longsword", type: "action", system: {active: true}, effects: [binding]};
-  f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[f.action.id, f.action], [longsword.id, longsword]]);
+  f.sourceActor.items = new Collection([[f.action.id, f.action], [longsword.id, longsword]]);
   const unattuned = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
   assert.deepEqual([unattuned.ok, unattuned.code], [false, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED], "bound but not attuned");
   binding.isSuppressed = false;
@@ -2628,7 +2629,7 @@ test("the authority's attack carries the working binding keys of its weapon, for
   const f = syntheticRuntimeFixture(t, {...strike, attack: {...strike.attack, weapon: {category: "martial", melee: true}}});
   // A weapon that is its own attack Action (an SRD Dagger) carries the binding itself.
   f.action.effects = [{flags: {wildpath: {enchantment: {key: "slayer"}}}, disabled: false, isSuppressed: false}];
-  f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[f.action.id, f.action]]);
+  f.sourceActor.items = new Collection([[f.action.id, f.action]]);
   const resolved = await foundryActionIntentToStagedOptions({intent: f.intent, senderUserId: "player-a", game: f.game});
   assert.equal(resolved.ok, true, resolved.reason);
   assert.deepEqual(resolved.options.attack.enchantments, ["slayer"]);
@@ -3071,7 +3072,7 @@ test("the authority uses unattuned gear's Action only when the Action says so", 
     fixture.action.flags = {wildpath: {grantedBy: "crown"}};
     const crown = {id: "crown", type: "gear", name: "Crown", system: {active, attunement: state, ruleElements: [], modifiers: []}, effects: [], flags: {}};
     const items = fixture.sourceActor.items, own = [...items, crown];
-    fixture.sourceActor.items = Object.assign(own, {get: id => own.find(item => item.id === id)});
+    fixture.sourceActor.items = withGet(own);
     const result = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
     return result.ok || /REFUSAL\.(\w+)|before|(attuned)/.exec(result.reason)?.[0];
   };
@@ -3108,7 +3109,7 @@ test("the authority casts an unprepared Ritual for a creature that may (Ritual A
     fixture.sourceActor.system.pools = [{id: "spell-slot.1", label: "Slot", value: 2, max: 2, recovery: "none"}];
     fixture.action.system.prepared = false;
     const items = [fixture.action, ...(feature ? [{...adept, id: "adept"}] : [])];
-    fixture.sourceActor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+    fixture.sourceActor.items = withGet(items);
     if ( started ) fixture.game.combat = {id: "c", started, round: 1, turn: 0, combatants: []};
     const previous = globalThis.game;
     globalThis.game = fixture.game;
@@ -3318,7 +3319,7 @@ test("a spell's rules see the tags its chosen cast option adds: a focus's healin
   const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
     flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
   const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
-  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+  fixture.sourceActor.items = new Collection([...fixture.sourceActor.items.entries(),
     ["savant", savant], ["kit", kit]]);
   // Its rules, as a Modifier on healing.spell gated on the tag would give them (the fake Actor has no rule engine).
   fixture.sourceActor.getStatistic = (domains, {tags=[]}={}) => ((domains.includes("healing.spell") && tags.includes(tag))
@@ -3335,7 +3336,7 @@ test("a spell attack's damage rules see the tags its chosen cast option adds: a 
   const savant = {id: "savant", type: "feature", name: "Kit Savant", system: {active: true},
     flags: {wildpath: {castOption: {choice: "focus", value: tag, when: {hasFeature: "herbalism-kit"}, effects: [{type: "add-tags", tags: [tag]}]}}}};
   const kit = {id: "kit", type: "gear", name: "Herbalism Kit", system: {active: true}, flags: {wildpath: {source: {identifier: "herbalism-kit"}}}};
-  fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+  fixture.sourceActor.items = new Collection([...fixture.sourceActor.items.entries(),
     ["savant", savant], ["kit", kit]]);
   // Its rules, as a damage Modifier gated on the tag would give them (the fake Actor has no rule engine).
   const own = fixture.sourceActor.getStatistic;
@@ -3799,7 +3800,7 @@ test("Mount: the authority asks whoever controls a creature its rider's user doe
   const at = (id, actor, on, offset, more={}) => Object.assign(fakeTokenDocument({id, actor, scene: on, offset}), more);
   const heroToken = at("hero", hero, scene, {i: 0, j: 0});
   const horseToken = at("horse", horse, scene, {i: 1, j: 0});
-  const tokens = list => Object.assign(list, {get: id => list.find(token => token.id === id)});
+  const tokens = list => withGet(list);
   scene.tokens = tokens([heroToken, horseToken]);
   earlier.tokens = tokens([at("old-hero", hero, earlier, {i: 0, j: 0}, {flags: {wildpath: {mount: "old-horse"}}}), at("old-horse", horse, earlier, {i: 0, j: 0})]);
   hero.tokens = [...earlier.tokens].slice(0, 1).concat(heroToken);
@@ -3886,7 +3887,7 @@ test("an ally's test offer honours `predicate` and `succeed`: a Might save its a
 test("an own attack test offer's `predicate` reads the attack's context (its target's type)", async () => {
   const hunter = (type, value=1) => ({prepareSource: actor => {
     actor.system.pools = [{id: "hunt", value, max: 1}];
-    actor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["hunt", {id: "hunt", name: "Hunt",
+    actor.items = new Collection([["hunt", {id: "hunt", name: "Hunt",
       system: {active: true}, flags: {wildpath: {testOffer: {tests: ["attack"], reroll: true, pool: "hunt",
         predicate: {equals: {path: "attack.targetType", value: "undead"}}}}}}]]);
   }, prepareTarget: actor => { actor.system.details = {...(actor.system.details ?? {}), type}; }});
@@ -3900,7 +3901,7 @@ test("an own attack test offer's `predicate` reads the attack's context (its tar
 test("a test offer's `natural` holds for every change it makes: a set d20, a forced hit, a reroll", async () => {
   const lucky = spec => ({prepareSource: actor => {
     actor.system.pools = [{id: "luck", value: 1, max: 1}];
-    actor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["luck", {id: "luck", name: "Bent Coin",
+    actor.items = new Collection([["luck", {id: "luck", name: "Bent Coin",
       system: {active: true}, flags: {wildpath: {testOffer: {tests: ["attack"], natural: 2, pool: "luck", ...spec}}}}]]);
   }});
   const offered = async (spec, natural) => (await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: {total: natural + 3, natural, die: natural}, ...lucky(spec)}))
@@ -3945,7 +3946,7 @@ test("an own test offer's `predicate` reads its Action's Item (`identifier`) and
   const offerOn = (spec, value=1) => ({prepareSource: actor => {
     actor.system.pools = [{id: "psi", value, max: 4}];
     actor.system.skills = {...(actor.system.skills ?? {}), stealth: {proficiency: 1}};
-    actor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["psi", {id: "psi", name: "Psi",
+    actor.items = new Collection([["psi", {id: "psi", name: "Psi",
       system: {active: true}, flags: {wildpath: {testOffer: {pool: "psi", faces: {type: "constant", value: 6}, refundOnFail: true, ...spec}}}}]]);
   }});
   // Homing Strikes: only a miss with its Psychic Blade.
@@ -4671,7 +4672,7 @@ test("a slot's healing features (SRD: Disciple of Life, Blessed Healer) add to a
   const bonuses = async (name, choice, pool) => {
     const f = syntheticRuntimeFixture(t, pack(name).definition);
     f.sourceActor.system.pools = [{id: pool, label: pool, value: 4, max: 10}];
-    f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...f.sourceActor.items.entries(), ...features.map(item => [item.id, item])]);
+    f.sourceActor.items = new Collection([...f.sourceActor.items.entries(), ...features.map(item => [item.id, item])]);
     Object.assign(f.sourceActor, {statuses: new Set(), flags: {}, allApplicableEffects: () => [], getStatistic: WildPathActor.prototype.getStatistic});
     Object.setPrototypeOf(f.sourceActor, WildPathActor.prototype);
     const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: f.game,

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ammunitionOf, lacksAmmunition, recoverable, spendAmmunition} from "../module/adapters/foundry-v14-ammunition.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const arrows = (id, quantity) => {
   const item = {id, type: "gear", name: "Arrows", flags: {wildpath: {source: {subtype: "arrow"}}}, system: {quantity},
@@ -8,7 +9,7 @@ const arrows = (id, quantity) => {
   return item;
 };
 const archer = items => {
-  const actor = {uuid: "Actor.archer", type: "character", flags: {}, items: Object.assign(items, {get: id => items.find(item => item.id === id)}),
+  const actor = {uuid: "Actor.archer", type: "character", flags: {}, items: withGet(items),
     setFlag: async (scope, key, value) => { actor.flags.wildpath = {...(actor.flags.wildpath ?? {}), [key]: value}; },
     unsetFlag: async (scope, key) => { delete actor.flags.wildpath[key]; }};
   return actor;

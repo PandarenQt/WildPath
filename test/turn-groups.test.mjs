@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 // Foundry V14's Combat, as far as the order goes: sorted anew after each write, the turn kept on its Combatant.
 class FakeFoundryCombat {
@@ -32,8 +33,6 @@ const {goNext, turnFrames, turnGroup} = await import("../module/adapters/foundry
 const {initiativeSwap} = await import("../module/adapters/foundry-v14-creature-tokens.mjs");
 const {combatCarouselContext} = await import("../module/helpers/combat-carousel-context.mjs");
 
-/** Foundry's Collection iterates its values. */
-class Collection extends Map { [Symbol.iterator]() { return this.values(); } }
 const GM = {id: "gm", isGM: true};
 const PLAYER = {id: "ann"};
 /** Combatants `[id, initiative, {side, owner, hidden, defeated, before, ethereal}]`: a player's (`owner`) is friendly, any other by `side`. */

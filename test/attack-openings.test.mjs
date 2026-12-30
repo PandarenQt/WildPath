@@ -10,6 +10,7 @@ import {WildPathActor, afterCastFixture, completed, fakeTokenDocument, runtimeCl
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 // The Light property's extra attack and Nick (`AttackOpening`): what a weapon attack opens for another weapon that turn.
 
@@ -150,7 +151,7 @@ test("in play: the Attack action, then the other weapon for the Bonus Action, th
   const {sourceActor, targetToken, action, game} = syntheticRuntimeFixture(t, first, {targetHealth: 30});
   const scimitar = {...weapon("scimitar"), actor: sourceActor, uuid: `${sourceActor.uuid}.Item.scimitar`};
   Object.assign(sourceActor, {getAttackOpenings: WildPathActor.prototype.getAttackOpenings,
-    items: new (class extends Map { [Symbol.iterator]() { return this.values(); } })([[action.id, action], ["scimitar", scimitar]])});
+    items: new Collection([[action.id, action], ["scimitar", scimitar]])});
   sourceActor.system.resources.bonus = {value: 1, max: 1};
   const resolve = globalThis.fromUuid;
   globalThis.fromUuid = async ref => ((ref === scimitar.uuid) ? scimitar : resolve(ref));

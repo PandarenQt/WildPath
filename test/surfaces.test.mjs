@@ -13,6 +13,7 @@ import {v14Dimensions, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids
 import {lastingAreaFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 // Surfaces (Baldur's Gate 3's, gap-roadmap B3): a lasting area with a kind, which other Actions change where they reach it.
 
@@ -40,7 +41,7 @@ function sceneOf(tokens=[["caster", 0, 0]]) {
   const list = tokens.map(([id, x, y]) => ({id, uuid: `Scene.scene.Token.${id}`, x: x * 100, y: y * 100, width: 1, height: 1, elevation: 0, parent: scene,
     actor: {id, uuid: `Actor.${id}`, statuses: new Set(), effects: []}, getCenterPoint: () => ({x: (x * 100) + 50, y: (y * 100) + 50}),
     getOccupiedGridSpaceOffsets: (at={x: x * 100, y: y * 100}) => [{i: at.y / 100, j: at.x / 100}]}));
-  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = withGet(list);
   return scene;
 }
 

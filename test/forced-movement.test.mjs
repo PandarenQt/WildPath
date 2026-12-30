@@ -6,6 +6,7 @@ import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {fillContextPaths} from "../module/helpers/value-expressions.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
@@ -21,7 +22,7 @@ function scene(tokens, {wallX=null}={}) {
       update: async (data, operation) => { token.updates.push({data, operation}); Object.assign(token, data); }};
     return token;
   });
-  world.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  world.tokens = withGet(list);
   return world;
 }
 const never = () => false;

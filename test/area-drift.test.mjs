@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {areaCovers, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {v14Dimensions, v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const burn = {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []},
   damage: [{id: "fire", expression: {type: "constant", value: 1}, damageType: "fire", provenance: "spell-base"}]};
@@ -61,7 +62,7 @@ function world(tokens, walls=[]) {
       }};
     return token;
   });
-  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = withGet(list);
   return scene;
 }
 

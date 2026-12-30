@@ -7,6 +7,7 @@ import {validateActionDefinition, actionDefinitionFromItem} from "../module/help
 import {square, summonRig} from "./fixtures/summon-rig.mjs";
 import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 test("summons go on the nearest free fields around the caster, skipping occupied ones", () => {
   const placed = summonPlacements({start: {i: 5, j: 5}, count: 3, occupied: new Set(["4,4", "4,5", "5,5"]), adjacent: square});
@@ -494,7 +495,7 @@ test("fromKilled.inArea: every corpse of its types lying in its area rises, its 
     getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
     getAdjacentOffsets: square},
   dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30},
-  tokens: Object.assign(tokens, {get: id => tokens.find(token => token.id === id)}),
+  tokens: withGet(tokens),
   createEmbeddedDocuments: async (type, data) => data.map((entry, i) => ({...entry, id: `z${i}`, parent: scene, actor: {}})),
   deleteEmbeddedDocuments: async () => {}};
   const updates = [];
