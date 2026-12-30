@@ -6,6 +6,7 @@ import { difficultTerrainPolicy } from "../adapters/foundry-v14-terrain.mjs";
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { straightWay } from "../adapters/foundry-v14-walk-path.mjs";
 import { movementTracked } from "../helpers/combat.mjs";
+import { noticeText } from "../helpers/gm-notice.mjs";
 import { countedRollTotal } from "../helpers/rolls.mjs";
 const LEAP = 10;
 /** 2024: landing in Difficult Terrain takes a DC 10 Acrobatics check, or the creature falls Prone. */
@@ -41,8 +42,8 @@ export async function chooseJump(token, rule) {
     const { game, ui } = globalThis;
     const landingAt = jumpLanding(token, rule);
     const reach = jumpDistance(token.actor);
-    ui.notifications.info(rule.feet ? game.i18n.format("WILDPATH.JUMP.PlaceWithin", { feet: rule.feet })
-        : game.i18n.format("WILDPATH.JUMP.Place", { running: Math.floor(reach?.running ?? 0), standing: Math.floor(reach?.standing ?? 0) }));
+    ui.notifications.info(noticeText(rule.feet ? game.i18n.format("WILDPATH.JUMP.PlaceWithin", { feet: rule.feet })
+        : game.i18n.format("WILDPATH.JUMP.Place", { running: Math.floor(reach?.running ?? 0), standing: Math.floor(reach?.standing ?? 0) })));
     const placed = await placeLanding({ token: token, hint: null, landingAt });
     const landing = placed && landingAt(placed.points[0]);
     return landing?.ok ? landing.position : null;
