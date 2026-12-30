@@ -330,7 +330,9 @@ of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` 
 every reader anyway: Advantage or Disadvantage, a natural 1 or 20 that counts as one (typed dice too), and for a reroll the
 total it took the place of with what caused it (`was`). `replacedD20` (`helpers/multiplayer-authority.mjs`) finds that
 earlier d20, and `foldReplaced` leaves its own row off a card only where the same readers see both; a hidden first roll
-leaves no trace. A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
+leaves no trace. Of several rays only the first is ever rolled again, so its row is the one replaced. What rolled it again is
+named as players may read it (`rerolledTold`: another side's feature by no name) except on a card GMs alone read. A GM-only card that the
+GM makes public later loses its rows for players as it is drawn (`data-gm-only`, `hideGmParts`). A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
 than GMs read has the rows only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
 Damage and healing dice are told as they counted (`damageDetails`): each face with what it counts as (a minimum, a die
 rolled again, one made its highest), the ones left out, dice taken at their highest unrolled, and the half a creature that

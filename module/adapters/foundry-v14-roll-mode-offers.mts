@@ -13,7 +13,7 @@ import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mj
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
 
 export const ROLL_MODE_QUERY = "wildpath.rollModeOffer";
-/** How long a player's answer is waited for; without one the roll keeps its mode. */
+/** How long another's answer is waited for, the GM's too; without one the roll keeps its mode. */
 const ANSWER_MS = 120000;
 /** After this long the roller is told what the roll waits for. */
 const WAIT_NOTE_MS = 2000;
@@ -45,7 +45,13 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
     const {kind, userIds = null} = request.authority ?? {};
     const decider = userIds ? userIds.map((id: string) => game.users.get(id)).find((user: Data | undefined) => user?.active && !user.isGM)
       : (kind === "gm") ? null : roller;
-    if ( !decider || (decider.id === game.user.id) ) return answerHere(request);
+    if ( roller.id === game.user.id ) {
+      if ( !decider || (decider.id === roller.id) ) return answerHere(request);
+    } else if ( !decider || (decider.id === game.user.id) ) {
+      let late;
+      try { return await Promise.race([answerHere(request), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); })]); }
+      finally { clearTimeout(late); }
+    }
     return decider.query(ROLL_MODE_QUERY, {request}, {timeout: ANSWER_MS}).catch(() => null);
   }
 
@@ -91,11 +97,20 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
       const data = {...roll, tokenUuid: token.uuid};
       if ( gm.id === game.user.id ) return decide(data, game.user);
       const note = setTimeout(() => { if ( !prompting ) notify(); }, WAIT_NOTE_MS);
-      try { return (await gm.query(ROLL_MODE_QUERY, data, {})) ?? null; }
+      // Foundry never settles a query whose recipient disconnected, so the roll goes on when that GM leaves.
+      const {Hooks} = globalThis as Data;
+      let left = 0;
+      const gone = new Promise<null>(resolve => { left = Hooks?.on("userConnected", (user: Data, connected: boolean) => {
+        if ( (user.id === gm.id) && !connected ) resolve(null);
+      }); });
+      try { return (await Promise.race([gm.query(ROLL_MODE_QUERY, data, {}), gone])) ?? null; }
       catch (error) {
         logger.warn("Wild Path | The GM's client did not answer before a roll, so nothing is offered on it", error);
         return null;
-      } finally { clearTimeout(note); }
+      } finally {
+        clearTimeout(note);
+        Hooks?.off("userConnected", left);
+      }
     },
     /** The query, on either end: the active GM's client decides a roll, a decider's client asks what a GM's sends. */
     async handleQuery(data: Data, {user}: {user: Data}) {

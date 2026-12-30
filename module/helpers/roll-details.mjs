@@ -97,15 +97,16 @@ function marksHtml({ mode, natural, was, total, highest, half }, shownTotal, { l
     return [
         (mode === "advantage") ? mark("advantage", escape(localize("WILDPATH.INSPECTOR.Mode.advantage")), "fa-angles-up")
             : (mode === "disadvantage") ? mark("disadvantage", escape(localize("WILDPATH.INSPECTOR.Mode.disadvantage")), "fa-angles-down") : "",
-        natural ? mark(`natural-${natural}`, escape(format("WILDPATH.CHAT.Breakdown.Natural", { natural: `${natural}` }))) : "",
-        was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${was.total}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", { total: `${now}` }))}`}${was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : "",
+        natural ? mark(escape(`natural-${natural}`), escape(format("WILDPATH.CHAT.Breakdown.Natural", { natural: `${natural}` }))) : "",
+        was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${escape(`${was.total}`)}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", { total: `${now}` }))}`}${was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : "",
         highest ? mark("highest", escape(localize("WILDPATH.CHAT.Breakdown.Highest"))) : "",
         (half === undefined) ? "" : mark("half", escape(format("WILDPATH.CHAT.Breakdown.Half", { total: `${half}` })))
     ].filter(Boolean).join(" ");
 }
 /**
  * `details` as the card's HTML: one line, opened in place with the browser's own disclosure where it has a breakdown. Empty
- * for none. `shownTotal`: the roll's total on its card.
+ * for none. `shownTotal`: the roll's total on its card. A sheet roll's come from a message's flags, which nothing cleans, so its
+ * numbers are escaped too. `data-gm-only` marks what only GMs may read, for a card they make public later (hideGmParts).
  */
 export function rollDetailsHtml(details, words, shownTotal = null) {
     const { localize, format, escape } = words;
@@ -113,18 +114,18 @@ export function rollDetailsHtml(details, words, shownTotal = null) {
     if (!(details?.parts || details?.dice))
         return marks && `<p class="wildpath-roll-details">${marks}</p>`;
     const row = (name, value, css = "") => `<div${css ? ` class="${css}"` : ""}><dt>${escape(localize(name))}</dt><dd>${value}</dd></div>`;
-    const die = (rolled, counts) => ((counts === undefined) ? `${rolled}`
-        : escape(format("WILDPATH.CHAT.Breakdown.CountsAs", { rolled: `${rolled}`, counted: `${counts}` })));
+    const die = (rolled, counts) => escape((counts === undefined) ? `${rolled}`
+        : format("WILDPATH.CHAT.Breakdown.CountsAs", { rolled: `${rolled}`, counted: `${counts}` }));
     const left = (rolled) => `<span class="dropped">${escape(format("WILDPATH.CHAT.Breakdown.Dropped", { rolled: `${rolled}` }))}</span>`;
     const { d20, dice } = details;
     const rows = [
         ...(d20 ? [row("WILDPATH.CHAT.Breakdown.Die", [die(d20.natural, d20.counted), ...((d20.dropped === undefined) ? [] : [left(d20.dropped)])].join(" "))] : []),
         ...(dice ? [row("WILDPATH.CHAT.Breakdown.Dice", dice.map(({ rolled, counts, out }) => (out ? left(rolled) : die(rolled, counts))).join(", "))] : []),
-        ...(details.parts ?? []).map(part => row(part.name, `${escape(part.value)}${(part.rolled === undefined) ? "" : ` (${part.rolled})`}`)),
-        ...(details.floor ? [row("WILDPATH.CHAT.Breakdown.Floor", `${details.floor}`)] : []),
-        ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", `${details.total}`, "total")])
+        ...(details.parts ?? []).map(part => row(part.name, escape(`${part.value}${(part.rolled === undefined) ? "" : ` (${part.rolled})`}`))),
+        ...(details.floor ? [row("WILDPATH.CHAT.Breakdown.Floor", escape(`${details.floor}`))] : []),
+        ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", escape(`${details.total}`), "total")])
     ];
     const reasons = (details.reasons ?? []).map(reason => `<li>${escape(rollReasonText(reason, { localize, format }))}</li>`);
-    return `<details class="wildpath-roll-details"><summary>${marks && `${marks} `}${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
+    return `<details class="wildpath-roll-details"${(details.parts && !details.open) ? " data-gm-only" : ""}><summary>${marks && `${marks} `}${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
         + `<dl>${rows.join("")}</dl>${reasons.length ? `<ul>${reasons.join("")}</ul>` : ""}</details>`;
 }

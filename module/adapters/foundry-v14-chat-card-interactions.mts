@@ -32,12 +32,27 @@ export function onRollCardRender(message: RollMessage | null, html: HTMLElement)
 }
 
 /**
+ * A GM-only card the GM makes public later (Foundry's "Reveal to Everyone") still has where a monster's rolls came from in
+ * its content or flags: players see only what the roll was.
+ */
+export function hideGmParts(html: HTMLElement) {
+  if ( (globalThis as {game?: {user?: {isGM?: boolean}}}).game?.user?.isGM ) return;
+  for ( const details of html?.querySelectorAll?.(".wildpath-roll-details[data-gm-only]") ?? [] ) {
+    const marks = document.createElement("p");
+    marks.className = "wildpath-roll-details";
+    marks.append(...details.querySelectorAll(".roll-mark"));
+    details.replaceWith(...(marks.childElementCount ? [marks] : []));
+  }
+}
+
+/**
  * A resolution card's named targets highlight their Token on hover and pan to it on click or Enter/Space
  * (structure inspired by Crucible's target links). Hidden targets are never linked by the card, and a Token
  * this client cannot see is ignored.
  */
 export function registerChatCardInteractions(hooks: Hooks | undefined = (globalThis as {Hooks?: Hooks}).Hooks) {
   hooks?.on("renderChatMessageHTML", onRollCardRender);
+  hooks?.on("renderChatMessageHTML", (_message, html) => hideGmParts(html));
   hooks?.on("renderChatMessageHTML", (_message, html) => {
     for ( const row of html?.querySelectorAll?.<HTMLElement>(".resolution-card [data-target-uuid]") ?? [] ) wireTargetRow(row);
   });

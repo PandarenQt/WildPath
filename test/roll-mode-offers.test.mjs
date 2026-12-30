@@ -72,3 +72,27 @@ test("what is taken is paid by its bearer once, and a failed write leaves the ro
     assert.deepEqual([writes.length, told.length], [1, fails ? 0 : 1]);
   }
 });
+
+test("the roll goes on when the GM leaves while it is asked, or when the GM answers nothing in time", async context => {
+  context.mock.timers.enable({apis: ["setTimeout"]});
+  const never = new Promise(() => {});
+  const hooks = new Map();
+  globalThis.Hooks = {on: (_name, fn) => { hooks.set(1, fn); return 1; }, off: (_name, id) => hooks.delete(id)};
+  const gm = {id: "gm", isGM: true, active: true, query: () => never};
+  const ana = {id: "ana", active: true};
+  const make = (user, extra = {}) => createRollModeOffers({game: {user, users: {activeGM: gm, get: () => null}}, logger: {warn: () => {}}, fromUuid: () => null, optionsFor: () => null,
+    prompt: () => never, ...extra});
+  const roll = {ability: "might", skill: null, save: null, modes: ["advantage"]};
+  const asked = make(ana).offer({token: {uuid: "Token.t"}, ...roll});
+  hooks.get(1)({id: "bo"}, false);
+  hooks.get(1)(gm, false);
+  assert.equal(await asked, null);
+  assert.equal(hooks.size, 0, "its hook goes with it");
+  delete globalThis.Hooks;
+  const options = [{value: "balance", name: "Balance", payerRef: "Actor.ogre", label: "", authority: {kind: "gm"}}];
+  const deciding = make(gm, {fromUuid: () => ({actor: {testUserPermission: () => true}}), optionsFor: () => ({chooser: "gm", rollerName: "Ana", options})})
+    .handleQuery({tokenUuid: "Token.t", ...roll}, {user: ana});
+  await new Promise(resolve => setImmediate(resolve));
+  context.mock.timers.tick(120000);
+  assert.equal(await deciding, null);
+});

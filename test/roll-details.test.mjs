@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 
 import {rollRecord} from "../module/adapters/foundry-v14-roll-breakdown.mjs";
-import {onRollCardRender} from "../module/adapters/foundry-v14-chat-card-interactions.mjs";
+import {hideGmParts, onRollCardRender} from "../module/adapters/foundry-v14-chat-card-interactions.mjs";
 import {statisticParts} from "../module/helpers/breakdowns.mjs";
 import {projectResolutionResultForCard, projectRollRequestForChooser, sanitizeResolutionResultForTransport} from "../module/helpers/multiplayer-authority.mjs";
 import {damageDetails, requestBreakdown, rollDetails, rollDetailsHtml} from "../module/helpers/roll-details.mjs";
@@ -158,4 +158,45 @@ test("damage rolled again shows its new total in one row; a foe's tells its dice
   assert.deepEqual(rolls.map(({requestId, total, foundryRoll, details}) => [requestId, total, foundryRoll, details]), [["d", 12, null,
     {was: {total: 9}, dice: [{rolled: 1, counts: 4}, {rolled: 5}], again: true, total: 12}]]);
   assert.doesNotMatch(JSON.stringify(rolls), /Secret/u);
+});
+
+test("of several rays only the first is ever rolled again: it is the one the reroll replaces, the others keep their rows", () => {
+  const ray = (id, natural, instance) => { const {request, result} = attack({id, natural, rollMode: "normal"});
+    return {requestId: id, type: "attack-roll", rollRequest: request, rollResult: result, ...(instance === undefined ? {targetKey: "attack", rerolledBy: "Secret Blade", rerolledTold: "WILDPATH.REASONS.OtherCreature"} : {instance})}; };
+  const card = (rows, messageMode = "public") => projectResolutionResultForCard(sanitizeResolutionResultForTransport({state: {id: "r", status: "completed", rollResults: rows}}),
+    {messageMode, initiatorUserId: "gm-a", gmUserIds: ["gm-a"]}).rolls;
+  const rays = [ray("one", 2, 0), ray("two", 15, 1), ray("three", 17, 2)];
+  const rolls = card([...rays, ray("again", 12)]);
+  assert.deepEqual(rolls.map(({requestId, details}) => [requestId, details.was?.total]), [["two", undefined], ["three", undefined], ["again", 10]]);
+  assert.equal(rolls[2].details.was.by, "WILDPATH.REASONS.OtherCreature");
+  assert.doesNotMatch(JSON.stringify(rolls), /Secret/u);
+  assert.equal(card([...rays, ray("again", 12)], "gm")[2].details.was.by, "Secret Blade");
+  // A reroll of a reroll shows the one just before it, and no roll twice.
+  assert.deepEqual(card([...rays, ray("again", 12), ray("more", 18)]).map(({requestId, details}) => [requestId, details.was?.total]),
+    [["two", undefined], ["three", undefined], ["more", 20]]);
+});
+
+test("a GM's own card made public later tells players only what a monster's roll was, not where it came from", () => {
+  const foe = rollDetailsHtml(rollDetails(...Object.values(attack({breakdown: {...RECORD, open: undefined}}))), words);
+  assert.match(foe, /^<details class="wildpath-roll-details" data-gm-only>/u);
+  assert.doesNotMatch(rollDetailsHtml(rollDetails(...Object.values(attack())), words), /data-gm-only/u);
+  const drawn = (isGM, marks) => {
+    let left = "all of it";
+    globalThis.game = {i18n: {localize, format}, user: {isGM}};
+    globalThis.document = {createElement: () => ({children: [], append(...nodes) { this.children.push(...nodes); }, get childElementCount() { return this.children.length; }})};
+    hideGmParts({querySelectorAll: selector => { assert.equal(selector, ".wildpath-roll-details[data-gm-only]");
+      return [{querySelectorAll: () => marks, replaceWith: (...nodes) => { left = nodes.map(node => node.children).flat(); }}]; }});
+    return left;
+  };
+  assert.deepEqual([drawn(true, ["Advantage"]), drawn(false, ["Advantage"]), drawn(false, [])], ["all of it", ["Advantage"], []]);
+});
+
+test("worst-case details: nothing in them becomes HTML, whatever a message's flags hold; zero, negative and huge numbers are shown", () => {
+  const bad = "<img src=x onerror=alert(1)>";
+  const html = rollDetailsHtml({mode: "advantage", natural: bad, was: {total: bad, by: bad}, half: bad, floor: bad, total: bad, d20: {natural: bad, counted: bad, dropped: bad},
+    dice: [{rolled: bad}, {rolled: bad, counts: bad}, {rolled: bad, out: true}], parts: [{name: bad, value: bad, rolled: bad}], reasons: [{mode: bad, name: bad}]}, words);
+  assert.doesNotMatch(html, /<img/u);
+  assert.deepEqual(text(rollDetailsHtml({parts: [{name: "Bane", value: "-1d4", rolled: 4}], d20: {natural: 1}, total: 0, was: {total: -3}, open: true}, words)).slice(0, 3),
+    ["Was -3, now 0 Breakdown d20 1", "Bane -1d4 (4)", "Total 0"]);
+  assert.match(rollDetailsHtml({parts: [], total: 1e9, half: 0, open: true}, words), /Halved on a save: 0.*1000000000/u);
 });

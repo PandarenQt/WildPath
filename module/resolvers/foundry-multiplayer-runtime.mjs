@@ -3880,7 +3880,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
       const push = option => options.push({value, group: offerValue, payerRef: bearer.uuid, offer: true, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
-        ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
+        ...(bearer.hasPlayerOwner ? {} : {told: "WILDPATH.REASONS.Other"}), ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
       // failure, as Legendary Resistance does (succeedInstead). An attack hits instead by `forceHit`.
       if ( spec.succeed ) {
@@ -4092,6 +4092,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces, natural: setNatural});
           options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, group: `${kind}:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
+            ...(bearer.hasPlayerOwner ? {} : {told: toldName(saverToken, token, "WILDPATH.REASONS.Other")}),
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
         // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).
@@ -4135,6 +4136,15 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
   return joinOwnOptions(offer, labeled, {chooser, rollerName: saverToken.actor?.name ?? null, label: ownLabel});
 }
 
+/**
+ * What a card says changed `roller`'s roll: `bearer`'s feature by its `name`, but on a player's roll another side's by no
+ * name, and that of a creature they don't know of not at all.
+ */
+function toldName(roller, bearer, name) {
+  if ( (bearer.id === roller.id) || !roller.actor?.hasPlayerOwner || bearer.actor?.hasPlayerOwner ) return name;
+  return knownTo(roller, bearer) ? "WILDPATH.REASONS.OtherCreature" : "WILDPATH.REASONS.Unseen";
+}
+
 /** What an offer's predicate reads of a sheet roll (`Actor#rollTest`), before it or from its card. */
 export function sheetRollContext(actor, token, {ability=null, skill=null, save=null}, game) {
   return save ? saveContext(null, save, token, {saver: actor, game}).context
@@ -4168,7 +4178,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
     const items = [...(bearer?.items ?? [])];
     // One option per spec, the flag a spec or a list of them.
     const flagged = items.flatMap(item => [item?.flags?.wildpath?.rollModeOffer ?? []].flat().map((spec, index) => ({
-      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: item.name ?? "", spec, item})));
+      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: shownName(item), spec, item})));
     const before = testOffersOf(bearer, context).filter(({spec}) => spec.before).map(({id, name, spec}) => ({id, name,
       spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
     for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
@@ -4190,14 +4200,11 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       const [payment] = offerPayments({pool: spec.pool, amount: spec.amount}, system, reacts);
       if ( !payment ) continue;
       register(bearer);
-      // What a player's roll says changed it: another side's feature by no name, a creature they don't know of not at all.
-      const told = (own || !rollerToken.actor?.hasPlayerOwner || bearer.hasPlayerOwner) ? name
-        : knownTo(rollerToken, token) ? "WILDPATH.REASONS.OtherCreature" : "WILDPATH.REASONS.Unseen";
       const deciders = own ? null : controllerAuthority(bearer, game);
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
-          name: told, payerRef: bearer.uuid, ...(add ? {add} : {}),
+          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});

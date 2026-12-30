@@ -511,7 +511,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         label: label ?? withDealtType(several ? withSaver(rollLabel(request), request) : rollLabel(request), requestId, current.results?.damageResolution),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null,
-        ...(replaced.row ? {...replaced.row, rerolledBy: entry.rerolledBy} : {}),
+        ...(replaced.row ? {...replaced.row, rerolledBy: entry.rerolledBy, ...(entry.rerolledTold ? {rerolledTold: entry.rerolledTold} : {})} : {}),
         // Damage dice rolled again (Empowered Spell): told on the damage they changed, where that is seen.
         ...((request?.metadata?.rollKind === "damage-empowered") ? {rolledAgain: true} : {}),
         ...detailsOf(rollDetails(request, entry.rollResult) ?? damageDetails(request, entry.rollResult, dealt.get(requestId)))
@@ -601,10 +601,11 @@ function withDealtType(label, requestId, damageResolution) {
 
 /**
  * The d20 that `entry` (at `index`) took the place of, the last its creature rolled: `rolls` with it marked, and what
- * the new `row` keeps of it, its total with any die added since. Only `rolls` without one.
+ * the new `row` keeps of it, its total with any die added since. Only `rolls` without one. Of an attack whose hits each
+ * roll their own d20 (`instance`), only the first is ever rolled again or set (requestInstanceAttacks).
  */
 function replacedD20(rolls, entries, index, entry) {
-  const same = other => !other.targetKey || !entry.targetKey || (other.targetKey === entry.targetKey);
+  const same = other => !(other.instance > 0) && (!other.targetKey || !entry.targetKey || (other.targetKey === entry.targetKey));
   const at = entries.findLastIndex((other, place) => (place < index) && same(other)
     && (other.rollRequest?.metadata?.d20 || String(other.type).endsWith("-set-natural")));
   const before = rolls[at];
@@ -616,16 +617,18 @@ function replacedD20(rolls, entries, index, entry) {
 
 /**
  * The rolls a card shows, a replaced one folded into the roll that took its place (`details.was`): both are seen by the
- * same readers, or else each stands as it is, with nothing of the hidden one.
+ * same readers, or else each stands as it is, with nothing of the hidden one. What rolled it again is named as players may
+ * read it (`rerolledTold`) unless the card is GMs' alone (`whole`).
  */
-function foldReplaced(rolls, shown) {
+function foldReplaced(rolls, shown, whole) {
   const folded = new Set();
   const seen = rolls.filter(shown);
   const again = seen.some(entry => entry.details?.again);
-  return seen.filter(entry => !(again && entry.rolledAgain)).map(({replaces, rerolledBy, ...entry}) => {
+  return seen.filter(entry => !(again && entry.rolledAgain)).map(({replaces, rerolledBy, rerolledTold, ...entry}) => {
     if ( !replaces || !shown(replaces) || (replaces.total === null) ) return entry;
     folded.add(replaces.by);
-    return {...entry, details: {...entry.details, was: {total: replaces.total, ...(rerolledBy ? {by: rerolledBy} : {})}}};
+    const by = (whole ? null : rerolledTold) ?? rerolledBy;
+    return {...entry, details: {...entry.details, was: {total: replaces.total, ...(by ? {by} : {})}}};
   }).filter(entry => !folded.has(entry.replacedBy));
 }
 
@@ -762,7 +765,7 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
     },
-    rolls: foldReplaced(normalizeArray(data.rolls), shown)
+    rolls: foldReplaced(normalizeArray(data.rolls), shown, whole)
       // Damage whose dice were changed since is shown at what it counts, as a floored total.
       .map(entry => ((entry.details?.dice && entry.details.was) ? {...entry, rollResult: {total: entry.details.total}} : entry))
       .map(entry => ({

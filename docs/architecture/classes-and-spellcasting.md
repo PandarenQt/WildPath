@@ -1381,8 +1381,8 @@ roll stage before the d20 is requested (architecture approved, Q72):
   finds the options, asks each decider on its own client (the same query with `request`, taken only from a GM), pays at
   once from what the payer holds then, and answers `{mode, changed}`. The rolling client is told only that, never what was
   offered or declined; what `changed` it names no other side's feature. Not asked: a reroll (it keeps the roll's own mode), a roll its
-  caller judges at once unless it `asks`, a creature with no Token on a Scene, and any roll while no GM is active. A player's
-  answer is waited for 2 minutes. A roll whose prompt is closed after an offer was taken gives nothing back.
+  caller judges at once unless it `asks`, a creature with no Token on a Scene, and any roll while no GM is active. Another
+  user's answer, the GM's too, is waited for 2 minutes, and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
 - **Limits:** Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
   rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
   window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the
