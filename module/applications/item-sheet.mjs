@@ -18,7 +18,7 @@ import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from 
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {ATTUNEMENT_STATES, normalizeRuleElementType} from "../helpers/rule-elements.mjs";
-import {itemActionLines} from "./action-facts.mjs";
+import {gearFacts, itemActionLines} from "./action-facts.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext, targetChecks} from "./rule-rows.mjs";
 import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
@@ -703,15 +703,11 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   }
 
   /** What only the GM sets (a class, a species, gear, a Bastion facility), as a player's sheet says it: `{label, text}` lines. */
-  #ownFacts({progression, isGear, isFacility, armorKinds, metalKinds, facilityKinds, facilitySpaces, facilityOrders}) {
+  #ownFacts({progression, isGear, isFacility, facilityKinds, facilitySpaces, facilityOrders}) {
     const localize = key => game.i18n.localize(key);
     const said = rows => rows.map(([key, text]) => ({label: localize(`WILDPATH.${key}`), text}));
-    const {weight, price, slot, armor, kind, level, size, hirelings, order} = this.item.system;
-    const metal = this.item.flags?.wildpath?.metal;
-    // An unidentified object's price would say that it is more than it looks.
-    if ( isGear ) return said([["ITEMSHEET.WeightLabel", weight], ...(this.#lookOnly ? [] : [["ITEMSHEET.Price", price]]),
-      ...(slot ? [["ITEMSHEET.Slot", slot]] : []), ...(armor ? [["ITEMSHEET.Armor", localize(armorKinds[armor])]] : []),
-      ...((armor && metal) ? [["ITEMSHEET.Metal", localize(metalKinds[metal])]] : [])]).concat(this.#stageFact());
+    if ( isGear ) return gearFacts(this.item).map(([label, text]) => ({label, text}));
+    const {kind, level, size, hirelings, order} = this.item.system;
     if ( isFacility ) return said([["BASTION.Kind", localize(facilityKinds[kind])], ["BASTION.Level", level], ["BASTION.Space", localize(facilitySpaces[size || "cramped"])],
       ["BASTION.Hirelings", hirelings], ["BASTION.TakesOrder", localize(facilityOrders[order])]]);
     if ( !progression ) return [];

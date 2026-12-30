@@ -1,0 +1,9 @@
+{{!-- An Item that is no Action (helpers/tooltips.mts). --}}
+<div class="tip tip-item">
+  <strong class="tip-name" aria-hidden="true">{{name}}</strong>
+  {{#each lines as |line|}}
+    <p class="{{#if line.hidden}}for-readers{{/if}}">{{#if line.label}}<span class="tip-label">{{line.label}}:</span> {{/if}}{{line.text}}</p>
+  {{/each}}
+  {{#if text}}<p class="tip-text">{{text}}</p>{{/if}}
+  {{#if hint}}<p class="tip-hint" aria-hidden="true">{{hint}}</p>{{/if}}
+</div>

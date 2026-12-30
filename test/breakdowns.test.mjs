@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./fixtures/foundry-actor-globals.mjs";
 
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, passiveScore, recordedAttackParts, recordedDefenseParts, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
+const {armorClassBreakdown, checkBreakdown, passivePerception, passiveScore, recordedAttackParts, recordedDefenseParts, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 
 const gear = (name, ruleElements=[], modifiers=[]) => ({id: name, uuid: `Actor.hero.Item.${name}`, name, type: "gear",
   system: {active: true, modifiers, ruleElements: ruleElements.map((entry, index) => ({schemaVersion: 1, id: `${name}.${index}`, ...entry}))}});
@@ -59,12 +59,6 @@ test("a spell save DC for each ability a creature's classes cast with, and none 
   const caster = hero([], {classes: [{spellcasting: {ability: "wits"}}, {spellcasting: {ability: "wits"}}, {spellcasting: {ability: "agility"}}, {}]});
   assert.deepEqual(spellDcBreakdowns(caster).map(entry => entry.total), [13, 14]);
   assert.deepEqual(spellDcBreakdowns(hero()), []);
-});
-
-test("a breakdown's tooltip escapes the names in it", () => {
-  const escape = text => text.replaceAll("<", "&lt;");
-  assert.equal(breakdownTooltip({total: 3, parts: [{name: "<b>Ring", value: "+1"}, {name: "KEY", value: "+2"}]},
-    {localize: key => (key === "KEY" ? "Proficiency" : key), escape}), "&lt;b>Ring +1<br>Proficiency +2");
 });
 
 test("a recorded attack's bonus and Armor Class name their parts from the record alone, and always add up", async () => {

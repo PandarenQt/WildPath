@@ -18,7 +18,7 @@
   <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
     <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
     <div class="row-main">
-      <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
+      <button type="button" class="row-name" data-action="openItem" data-tip="item">{{item.name}}</button>
       <span class="row-detail">{{localize (concat "TYPES.Item." item.type)}}</span>
       {{#if item.off}}<span class="row-detail">{{localize item.off}}</span>{{/if}}
     </div>
@@ -73,9 +73,9 @@
         {{#each header.speeds as |speed|}}
           <span>{{localize speed.label mode=speed.mode distance=speed.distance}}</span>
         {{/each}}
-        {{#if header.ac}}<span><button type="button" class="explained" data-action="explain" data-tooltip="{{acParts}}">{{localize "WILDPATH.SHEET.AC"}} {{header.ac}}</button></span>{{/if}}
+        {{#if header.ac}}<span><button type="button" class="explained" data-action="explain" data-tip="roll" data-roll="ac" data-tooltip-text="{{localize "WILDPATH.SHEET.ArmorClass"}}">{{localize "WILDPATH.SHEET.AC"}} {{header.ac}}</button></span>{{/if}}
         {{#each spellDcs as |dc|}}
-          <span><button type="button" class="explained" data-action="explain" data-tooltip="{{dc.parts}}">{{localize "WILDPATH.SHEET.SpellDc"}} {{dc.total}}</button></span>
+          <span><button type="button" class="explained" data-action="explain" data-tip="roll" data-roll="dc.{{@index}}" data-tooltip-text="{{localize "WILDPATH.SHEET.SpellDc"}}">{{localize "WILDPATH.SHEET.SpellDc"}} {{dc.total}}</button></span>
         {{/each}}
         {{#if header.level}}<span>{{localize "WILDPATH.SHEET.Level"}} {{header.level}}</span>{{/if}}
         {{#if experience}}
@@ -167,9 +167,9 @@
                   {{#if ability.saveGranted}}<i class="fa-solid fa-link granted" data-tooltip="WILDPATH.SHEET.GrantedSave"
                     aria-label="{{localize "WILDPATH.SHEET.GrantedSave"}}"></i>{{/if}}
                   <button type="button" class="icon-roll" data-action="rollTest" data-ability="{{ability.key}}"
-                          data-tooltip="{{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}<br>{{ability.check.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}"><i class="fa-solid fa-dice-d20" inert></i> {{ability.check.total}}</button>
+                          data-tip="roll" data-roll="check.{{ability.key}}" data-tooltip-text="{{localize "WILDPATH.SHEET.RollCheck"}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}"><i class="fa-solid fa-dice-d20" inert></i> {{ability.check.total}}</button>
                   <button type="button" class="icon-roll" data-action="rollTest" data-save="{{ability.key}}"
-                          data-tooltip="{{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}<br>{{ability.save.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}"><i class="fa-solid fa-shield-halved" inert></i> {{ability.save.total}}</button>
+                          data-tip="roll" data-roll="save.{{ability.key}}" data-tooltip-text="{{localize "WILDPATH.SHEET.RollSave"}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}"><i class="fa-solid fa-shield-halved" inert></i> {{ability.save.total}}</button>
                 </span>
               </label>
             {{/each}}
@@ -182,7 +182,7 @@
             <label class="resource">
               <span class="label">{{localize "WILDPATH.SHEET.ArmorClass"}}</span>
               <span class="resource-values">
-                <span class="max" data-tooltip="{{acParts}}">{{header.ac}}</span>
+                <span class="max" data-tip="roll" data-roll="ac" data-tooltip-text="{{localize "WILDPATH.SHEET.ArmorClass"}}">{{header.ac}}</span>
                 <input class="base" type="number" name="system.defenses.ac.value" value="{{header.baseAc}}" min="0"
                        placeholder="{{localize "WILDPATH.SHEET.AcCalculated"}}" title="{{localize "WILDPATH.SHEET.AcTyped"}}">
               </span>
@@ -215,7 +215,7 @@
               </select>
               <button type="button" class="skill-name" data-action="rollTest" data-skill="{{skill.key}}"
                       title="{{localize "WILDPATH.SHEET.RollSkill"}}">{{localize skill.label}} <span class="skill-ability">({{localize skill.abilityLabel}})</span></button>
-              <button type="button" class="explained skill-modifier" data-action="explain" data-tooltip="{{skill.parts}}">{{skill.modifierText}}</button>
+              <button type="button" class="explained skill-modifier" data-action="explain" data-tip="roll" data-roll="skill.{{skill.key}}" data-tooltip-text="{{localize skill.label}}">{{skill.modifierText}}</button>
               {{#if skill.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=(localize skill.granted)}}</span>{{/if}}
               {{#if skill.passive}}<span class="granted skill-passive">{{localize "WILDPATH.SHEET.PassivePerception" score=skill.passive}}</span>{{/if}}
             </li>
@@ -237,7 +237,7 @@
           {{#each conditions as |condition|}}
             <button type="button" class="condition {{#if condition.active}}active{{/if}}" data-action="toggleCondition" aria-pressed="{{#if condition.active}}true{{else}}false{{/if}}"
                data-condition-id="{{condition.id}}" {{#if condition.stacking}}data-stacking{{/if}}
-               data-tooltip="<strong>{{localize condition.name}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.stacking}}<br>{{localize "WILDPATH.SHEET.StackingHint"}}{{/if}}">
+               data-tip="condition" data-tooltip-text="{{localize condition.name}}">
               <img src="{{condition.img}}" width="28" height="28" alt="{{localize condition.name}}">
               {{#if condition.level}}<span class="condition-level">{{condition.level}}</span>{{/if}}
             </button>
@@ -290,7 +290,7 @@
           <li class="sheet-row action-row {{#unless item.availability.enabled}}unavailable{{/unless}} draggable" data-item-id="{{item.id}}">
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main">
-              <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
+              <button type="button" class="row-name" data-action="openItem" data-tip="item">{{item.name}}</button>
               {{#unless (and item.facts.length item.availability.enabled)}}<span class="row-detail">{{localize item.availability.reason name=item.availability.reasonData.name by=item.availability.reasonData.by need=item.availability.reasonData.need left=item.availability.reasonData.left armor=item.availability.reasonData.by}}</span>{{/unless}}
               {{#if item.facts}}<span class="row-detail">{{#each item.facts as |fact|}}<span class="row-fact">{{fact}}{{#unless @last}} ·{{/unless}}</span> {{/each}}</span>{{/if}}
               {{#if item.longUse}}<span class="row-detail">{{item.longUse}}</span>{{/if}}
@@ -364,7 +364,7 @@
               <li class="sheet-row gear-row draggable" data-item-id="{{item.id}}">
                 <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
                 <div class="row-main">
-                  <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
+                  <button type="button" class="row-name" data-action="openItem" data-tip="item">{{item.name}}</button>
                   <span class="row-detail">{{localize "WILDPATH.SHEET.Weight" weight=item.weight}}</span>
                   {{> enchantments item=item}}
                   {{#if item.idleAmmunition}}<span class="row-detail">{{localize "WILDPATH.SHEET.IdleAmmunition"}}</span>{{/if}}
@@ -432,7 +432,7 @@
             <li class="sheet-row" data-item-id="{{facility.id}}">
               <img class="row-image" src="{{facility.img}}" width="28" height="28" alt="{{facility.name}}">
               <div class="row-main">
-                <button type="button" class="row-name" data-action="openItem">{{facility.name}}</button>
+                <button type="button" class="row-name" data-action="openItem" data-tip="item">{{facility.name}}</button>
                 <span class="row-detail">{{localize facility.kindLabel}} · {{localize facility.size}}{{#if facility.crafting}} · {{localize "WILDPATH.BASTION.Making" item=facility.crafting progress=facility.progress}}{{else if (eq facility.crafting "")}} · {{localize "WILDPATH.BASTION.DropToCraft"}}{{/if}}</span>
               </div>
               <div class="row-commands">

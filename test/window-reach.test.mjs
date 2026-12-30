@@ -42,6 +42,8 @@ test("a redraw gives the focus back to the button the keyboard was on, never to 
   const rows = [["a", "equip", "Equip"], ["b", "equip", "Equip"], ["b", "use", "Use"]];
   let sheet = draw(rows);
   sheet.buttons[1].focus();
+  // As a tooltip described when shown leaves it.
+  Object.assign(sheet.buttons[1].dataset, {tooltipHtml: "<div>Weight</div>", tooltipClass: "wildpath-tip", tipLevel: "short"});
   sheet = redraw(sheet, [["b", "equip", "Unequip"], ["b", "use", "Use"], ["a", "equip", "Equip"]]);
   assert.equal(root.activeElement, sheet.buttons[0], "the same item's button, wherever it is now");
   sheet = redraw(sheet, [["a", "equip", "Equip"]]);
@@ -59,4 +61,24 @@ test("a redraw gives the focus back to the button the keyboard was on, never to 
   sheet.buttons[0].focus();
   redraw(sheet, rows, "bo");
   assert.equal(root.activeElement, body, "the same button of another window");
+});
+
+test("the tooltip the keyboard opened closes once its button is gone, by a redraw or a closed window", async t => {
+  const {keepKeyboardFocus, showTooltipOnFocus} = await import("../module/applications/hud-focus.mjs");
+  const saved = {game: globalThis.game, Hooks: globalThis.Hooks};
+  t.after(() => Object.assign(globalThis, saved));
+  const hooks = {}, on = {};
+  globalThis.Hooks = {on: (name, callback) => { hooks[name] = callback; }};
+  globalThis.game = {tooltip: {element: null, activate(element) { this.element = element; }, deactivate() { this.element = null; }}};
+  keepKeyboardFocus({body: {}, addEventListener() {}});
+  showTooltipOnFocus({addEventListener: (type, listener) => { on[type] = listener; }});
+  for ( const name of ["renderApplicationV2", "closeApplicationV2"] ) {
+    const button = {isConnected: true, matches: () => true, closest() { return this; }};
+    on.focusin({target: button});
+    hooks[name](null, {});
+    assert.equal(game.tooltip.element, button, "still there");
+    button.isConnected = false;
+    hooks[name](null, {});
+    assert.equal(game.tooltip.element, null, name);
+  }
 });

@@ -1,0 +1,16 @@
+{{!-- One condition, or a creature's portrait with all of its own (helpers/tooltips.mts). --}}
+<div class="tip tip-condition">
+  {{#if name}}<strong class="tip-name" aria-hidden="true">{{name}}</strong>{{/if}}
+  {{#each lines as |line|}}
+    <p {{#if line.said}}aria-hidden="true"{{/if}}>{{line.text}}</p>
+  {{/each}}
+  {{#each conditions as |condition|}}
+    <div class="tip-condition-entry">
+      <strong {{#if condition.said}}aria-hidden="true"{{/if}}>{{condition.name}}</strong>
+      {{#each condition.lines as |line|}}
+        <p class="{{#if line.hidden}}for-readers{{/if}}">{{line.text}}</p>
+      {{/each}}
+    </div>
+  {{/each}}
+  {{#if hint}}<p class="tip-hint" aria-hidden="true">{{hint}}</p>{{/if}}
+</div>

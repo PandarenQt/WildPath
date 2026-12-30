@@ -1,6 +1,9 @@
 import { turnKeyOf } from "../helpers/combat.mjs";
 import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
-import { followKeyboardFocus, goToToken } from "./hud-focus.mjs";
+import { effectSourceName } from "../helpers/effect-views.mjs";
+import { conditionTip } from "../helpers/tooltips.mjs";
+import { followKeyboardFocus, goToToken, showTooltipOnFocus } from "./hud-focus.mjs";
+import { describeTooltips } from "./tooltips.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** A second click this soon after the question is a double click (or a held Enter), not an answer. */
@@ -28,10 +31,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         const shared = globals.game.settings.get("wildpath", "sharedTurns") === true;
         const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
             user: user ?? null, sharedFor: shared ? user ?? null : null });
-        // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
-        for (const condition of context.turns.flatMap(turn => turn.conditions)) {
-            Object.assign(condition, { tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name)) });
-        }
+        this.#turns = context.turns;
         const { unspent: { action, bonus, movement }, recap } = context;
         const listed = (names) => new Intl.ListFormat(i18n.lang, { type: "unit" }).format(names);
         const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
@@ -47,6 +47,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         followKeyboardFocus(this.element);
+        describeTooltips(this.element, (element, full) => this.#describe(element, full));
+        showTooltipOnFocus(this.element);
         const highlight = (event) => this.#highlight(event.target.closest("[data-combatant-id]")?.dataset.combatantId, event);
         for (const type of ["mouseover", "focusin"])
             this.element.addEventListener(type, highlight);
@@ -60,6 +62,24 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     _onClose(options) {
         super._onClose(options);
         this.#highlight(undefined, new Event("mouseleave"));
+    }
+    /** The turns as last drawn, for their tooltips. */
+    #turns = [];
+    /** A creature's portrait with its conditions, or one of its conditions alone. */
+    #describe(element, full) {
+        const { game } = globals;
+        const turn = this.#turns.find(({ id }) => id === element.closest("[data-combatant-id]")?.dataset.combatantId);
+        if (!turn)
+            return null;
+        const actor = game.combat?.combatants.get(turn.id)?.actor;
+        const conditions = turn.conditions.filter(({ id }) => (element.dataset.conditionId ?? id) === id)
+            .map(condition => ({ ...condition, source: effectSourceName(actor, condition.id, game.user) }));
+        if (element.dataset.tip === "condition")
+            return conditionTip({ conditions, full, i18n: game.i18n });
+        return conditionTip({ name: turn.name, conditions, full, i18n: game.i18n, notes: [
+                ...(turn.health ? [{ text: game.i18n.format("WILDPATH.SHEET.Health", { value: turn.health.value, max: turn.health.max }), said: true }] : []),
+                ...(turn.waiting ? [{ text: game.i18n.localize("WILDPATH.CAROUSEL.WaitingHint") }] : turn.acted ? [{ text: game.i18n.localize("WILDPATH.CAROUSEL.Acted"), said: true }] : [])
+            ] });
     }
     /** The Token on the board whose tile is pointed at or has the focus. */
     #highlighted = null;

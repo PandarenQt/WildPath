@@ -3,7 +3,10 @@ import { noticeText } from "../helpers/gm-notice.mjs";
 import { partyFrameContext, partyName, partyRoster } from "../helpers/party-frame-context.mjs";
 import { partyMembers } from "../helpers/related-creatures.mjs";
 import { isPicking, pickAt } from "./area-placement.mjs";
-import { followKeyboardFocus, goToToken } from "./hud-focus.mjs";
+import { effectSourceName } from "../helpers/effect-views.mjs";
+import { conditionTip } from "../helpers/tooltips.mjs";
+import { followKeyboardFocus, goToToken, showTooltipOnFocus } from "./hud-focus.mjs";
+import { describeTooltips } from "./tooltips.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** Its entry among the folded parts of the HUD, which this browser remembers with the action bar's. */
@@ -36,8 +39,25 @@ export class WildPathPartyFrame extends HandlebarsApplicationMixin(ApplicationV2
     static PARTS = { party: { template: "systems/wildpath/templates/hud/party-frame.hbs", scrollable: [".party-members"] } };
     async _prepareContext() {
         const { game, CONFIG } = globals;
-        return { folded: foldedParts().includes(FOLDED), members: partyFrameContext({ roster: currentRoster(), user: game.user,
-                conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: actor => ownConcentrationViews(actor, game.i18n) }) };
+        this.#members = partyFrameContext({ roster: currentRoster(), user: game.user,
+            conditions: Object.values(CONFIG.WILDPATH.CONDITIONS), concentrationsOf: actor => ownConcentrationViews(actor, game.i18n) });
+        return { folded: foldedParts().includes(FOLDED), members: this.#members };
+    }
+    /** The creatures as last drawn, for their tooltips. */
+    #members = [];
+    /** A creature with what it concentrates on and its conditions, or one of its conditions alone. */
+    #describe(element, full) {
+        const { i18n, user } = globals.game;
+        const actor = this.#actorOf(element);
+        const member = this.#members.find(({ uuid }) => uuid === actor?.uuid);
+        if (!member)
+            return null;
+        const conditions = member.conditions.filter(({ id }) => (element.dataset.conditionId ?? id) === id)
+            .map(condition => ({ ...condition, source: effectSourceName(actor, condition.id, user) }));
+        if (element.dataset.tip === "condition")
+            return conditionTip({ conditions, full, i18n });
+        return conditionTip({ name: member.name, conditions, full, i18n,
+            notes: member.concentrations.map(({ name }) => ({ text: i18n.format("WILDPATH.AREA.Concentrating", { area: name }), said: true })) });
     }
     /** @inheritDoc */
     async _insertElement(element, options) {
@@ -53,6 +73,8 @@ export class WildPathPartyFrame extends HandlebarsApplicationMixin(ApplicationV2
         const { element } = this;
         element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.PARTY.Label"));
         followKeyboardFocus(element);
+        describeTooltips(element, (target, full) => this.#describe(target, full));
+        showTooltipOnFocus(element);
         element.addEventListener("dblclick", event => {
             const actor = this.#actorOf(event.target);
             if (actor && !this.#aimedJustNow() && actor.testUserPermission(globals.game.user, "LIMITED"))

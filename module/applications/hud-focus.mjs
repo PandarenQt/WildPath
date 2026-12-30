@@ -28,22 +28,32 @@ export function followKeyboardFocus(strip) {
         button.blur();
     });
 }
+/** What the keyboard's focus opened the tooltip of. */
+let opened = null;
 /** Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too. */
 export function showTooltipOnFocus(element) {
     const { game } = globalThis;
-    let byKeyboard = false;
     element.addEventListener("focusin", event => {
-        const button = event.target.closest("[data-tooltip]");
-        byKeyboard = Boolean(button?.matches(":focus-visible, [data-keyboard-focus]"));
-        if (button && byKeyboard)
-            game.tooltip?.activate(button);
+        const button = event.target.closest("[data-tooltip], [data-tooltip-text], [data-tooltip-html]");
+        opened = button?.matches(":focus-visible, [data-keyboard-focus]") ? button : null;
+        if (opened)
+            game.tooltip?.activate(opened);
     });
     // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
     element.addEventListener("focusout", () => {
-        if (byKeyboard)
+        if (opened)
             game.tooltip?.deactivate();
-        byKeyboard = false;
+        opened = null;
     });
+}
+/** Close the tooltip the keyboard opened once its button is gone: no pointer leaves it, and a button taken away need not say it lost the focus. */
+function closeOrphan() {
+    if (!opened || opened.isConnected)
+        return;
+    const { tooltip } = globalThis.game;
+    if (tooltip?.element === opened)
+        tooltip.deactivate();
+    opened = null;
 }
 /** Pan to a creature's Token this user can see, and select it for its owner. False for one not in sight. */
 export async function goToToken(token) {
@@ -100,7 +110,7 @@ export function pressEndTurn(root = document) {
 function buttonKey(button) {
     const keys = [];
     for (let part = button; part && !part.matches(".application"); part = part.parentElement) {
-        const { tooltip: _tooltip, ...data } = part.dataset;
+        const { tooltip: _tooltip, tooltipHtml: _html, tooltipClass: _class, tipLevel: _level, ...data } = part.dataset;
         keys.push(data);
     }
     return JSON.stringify(keys);
@@ -124,7 +134,9 @@ export function keepKeyboardFocus(root = document) {
     });
     root.addEventListener("pointerdown", () => { last = null; }, { capture: true });
     const { Hooks } = globalThis;
+    Hooks.on("closeApplicationV2", closeOrphan);
     Hooks.on("renderApplicationV2", (_app, element) => {
+        closeOrphan();
         // Another window's button can have the same data (every sheet's Long Rest, every window's Close).
         if (!last || (element.id !== last.windowId) || last.button.isConnected || (root.activeElement !== root.body))
             return;

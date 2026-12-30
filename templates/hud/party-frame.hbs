@@ -6,7 +6,7 @@
     <ul class="party-members">
       {{#each members as |member|}}
         <li class="{{#if member.follower}}follower{{/if}}">
-          <button type="button" class="party-member" name="member:{{member.uuid}}" data-action="member" data-uuid="{{member.uuid}}" data-tooltip-text="{{member.name}}">
+          <button type="button" class="party-member" name="member:{{member.uuid}}" data-action="member" data-uuid="{{member.uuid}}" data-tip="creature" data-tooltip-text="{{member.name}}">
             {{#if member.img}}<img class="member-portrait" src="{{member.img}}" alt="" width="32" height="32">{{/if}}
             <span class="member-facts">
               <span class="member-name"><span>{{member.stem}}</span>{{#if member.mark}} <span>{{member.mark}}</span>{{/if}}</span>
@@ -32,7 +32,7 @@
                   {{/each}}
                   {{#each member.conditions as |condition|}}
                     <span class="member-condition"><img src="{{condition.img}}" alt="{{localize condition.name}}{{#if condition.level}} {{condition.level}}{{/if}}" width="16" height="16"
-                          data-tooltip-text="{{localize condition.name}}{{#if condition.level}} {{condition.level}}{{/if}}"></span>
+                          data-tip="condition" data-condition-id="{{condition.id}}" data-tooltip-text="{{localize condition.name}}{{#if condition.level}} {{condition.level}}{{/if}}"></span>
                   {{/each}}
                 </span>
               {{/if}}
