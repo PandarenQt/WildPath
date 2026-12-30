@@ -1698,6 +1698,12 @@ const CURSE_HOLDS = Object.freeze({schemaVersion: 1, id: "curse-holds", type: "U
  * Half Cover when making a spell attack roll" (`cover.ignored`, the authority's cover).
  */
 const ENCHANT_TEXT_RULES = Object.freeze({
+  // 2024 Energy Bow: it "has no string", its arrows appear by themselves, and "An arrow produced by this weapon deals Force
+  // damage instead of Piercing damage".
+  "energy-bow": [{schemaVersion: 1, id: "energy-bow-force", type: "RollOutcome", data: {domains: ["damage.weapon"], outcome: "damage-types",
+    damageTypes: ["force"], force: true}, predicate: {tagsAny: ["weapon:{{host}}"]}},
+  {schemaVersion: 1, id: "energy-bow-arrows", type: "Modifier", data: {domains: ["ammunition"], modifierType: "untyped", value: -2},
+    predicate: {tagsAny: ["weapon:{{host}}"]}}],
   // 2024 Oathbow: against its sworn enemy (the `sworn-enemy` mark its Swear Oath gives), Advantage on its attack rolls and
   // an extra 3d6 Piercing on a hit, with no Disadvantage at long range. shortcut: ignoring Half and Three-Quarters Cover, one
   // sworn enemy at a time, and Disadvantage with other weapons while it lives are by hand; upgrade when cover rules see
@@ -2052,15 +2058,20 @@ const LOST_ON_HIT = /\b(?:is no longer magical|becomes nonmagical)\b/iu;
 /** Whether a magic piece of ammunition is lost once it hits (LOST_ON_HIT, on an ammunition document): true, else null. */
 export const pieceLostOnHit = document => (AMMO_ENCHANT(document) && LOST_ON_HIT.test(plainText(document))) || null;
 
+/** A save its user may ask for in place of its hit's damage, by its activation's condition. */
+const insteadOfDamage = activity => /^instead of dealing damage$/iu.test(activity.activation?.condition ?? "");
+
 /**
  * A magic piece of ammunition's passive saves its enchantment brings along (`riders.activity`: Ammunition of Slaying's
  * Slaying Save, Walloping Ammunition's), by id: each is the hit rider of the bound piece (ammunitionRiderRule), not an
- * Action of its own. Empty for anything else.
+ * Action of its own. So is a weapon enchantment's save "instead of dealing damage" (an Energy Bow's Arrow of Restraint).
+ * Empty for anything else.
  */
 export function ammunitionRiders(document, activities=[]) {
-  if ( !AMMO_ENCHANT(document) ) return new Map();
+  const ammo = AMMO_ENCHANT(document);
   const ridden = new Set(activities.filter(entry => entry.type === "enchant").flatMap(entry => (entry.effects ?? []).flatMap(ref => ref.riders?.activity ?? [])));
-  return new Map(activities.filter(entry => (entry.type === "save") && ridden.has(entry._id) && ["", "none"].includes(entry.activation?.type ?? ""))
+  return new Map(activities.filter(entry => (entry.type === "save") && ridden.has(entry._id)
+    && (ammo ? ["", "none"].includes(entry.activation?.type ?? "") : insteadOfDamage(entry)))
     .map(entry => [entry._id, entry]));
 }
 
@@ -2069,15 +2080,19 @@ export function ammunitionRiders(document, activities=[]) {
  * reaction Trigger carrying its save's Action, offered at once on a hit by a shot that stack fired (`weapon:{{host}}`:
  * foundry-v14-ammunition, the reaction provider's itemRules), free of the turn's economy, on the creature hit; only on a
  * creature of the type its binding's name ends in when it does (Ammunition of Slaying Dragons). shortcut: "takes damage
- * from the ammunition" is read as its hit; upgrade if a hit dealing no damage must skip it.
+ * from the ammunition" is read as its hit; upgrade if a hit dealing no damage must skip it. One instead of the damage
+ * (insteadOfDamage) is asked on the hit, of a ranged attack, and the hit then deals none (`rider.forgoDamage`). shortcut: its
+ * text has it chosen before the roll.
  */
 function ammunitionRiderRule(document, effect, definition, rider) {
   const type = creatureTypeOf(String(effect.name ?? "").split(/\s+/u).at(-1) ?? "");
   const label = rider.name ? `${document.name} (${rider.name})` : (definition.label ?? document.name);
+  const instead = insteadOfDamage(rider);
   return {schemaVersion: 1, id: `rider-${slugify(rider.name || rider._id)}`, type: "Trigger", data: {kind: "reaction", event: "attack.hit",
-    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon:{{host}}"]}, policy: "always",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon:{{host}}", ...(instead ? ["ranged"] : [])]}, policy: instead ? "ask" : "always",
     ...(type ? {triggerPredicate: {equals: {path: "targetType", value: type}}} : {}),
-    action: {...definition, label, costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1}}}};
+    action: {...definition, label, costs: {allOf: []}, range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+      ...(instead ? {rider: {forgoDamage: true}} : {})}}};
 }
 
 function itemEnchantDefinition({document, activity, activities=[], system, spell, level, pool, usesOf={}, scales={}, notes=[],
@@ -4851,8 +4866,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
   document = foldAppliedEnchantments(withUseInText(withEffectInText(withLimitsInText(upgraded))));
   scales = textScales(document, scales);
-  // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
-  const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))
+  // A magic weapon dnd5e leaves without damage of its own: its base weapon's, as dnd5e fills it when used.
+  // Not one an enchantment makes of the weapon it is put on (an Energy Bow too): its blank attack is that weapon's own.
+  const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination)
+    && !Object.values(document.system?.activities ?? {}).some(activity => activity?.type === "enchant"))
     ? weapons[document.system?.type?.baseItem] : null;
   if ( baseWeapon ) document = {...document, system: {...document.system, damage: {...document.system.damage, base: baseWeapon}}};
   const system = document.system ?? {};
@@ -5383,7 +5400,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
             : (enchant ? enchantDefinition({...scope, activity, enchant})
               : ((activity.type === "enchant")
                 ? (template ?? itemEnchantDefinition({...scope, activity, usesOf, notes, riders: pieceRiders,
-                  riderDefinition: entry => convertActivity({...scope, activity: entry, notes})}))
+                  // Its activation is the hit it answers.
+                  riderDefinition: entry => convertActivity({...scope, activity: {...entry, activation: {}}, notes})}))
                 : null))))))
       ?? moveUse({...scope, activity}) ?? commonAgainDefinition({...scope, activity, img});
     // An own teleport's dnd5e effects land on its user as it arrives (Moonlight Step's Advantage on its next attack roll).
@@ -5968,7 +5986,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(activities.some(entry => entry.again) ? [] : ["concentration: its caster concentrates; what it sustains is by hand"]));
     }
     // A cantrip's later activity (Dancing Lights' Move Lights) goes on with its first's concentration; it sustains nothing itself.
-    else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
+    else if ( spell && !level && (index > 0) ) {
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
+      // At its own action cost (Hurl Fire, Move Lights) it is no casting; another way to cast it (Elementalism's) has its spell's.
+      if ( activity.activation?.override ) definition = {...definition, metadata: {...(definition.metadata ?? {}), followUp: true}};
+    }
     if ( activity.mishap ) definition = mishapDefinition(document, definition, activity.mishap);
     if ( activity.melds ) {
       const {concentration: _concentration, ...marker} = laterTurnMarker(document, lastingDuration(system.duration));
@@ -9055,8 +9077,9 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // 2024 Boon of the Night Spirit's Shadowy Form. Its Merge with Shadows is its Action (endsOnActing).
   "boon-of-the-night-spirit": () => ({rules: [{schemaVersion: 1, id: "shadowy-form", type: "GrantResistance",
     predicate: structuredClone(NOT_IN_BRIGHT_LIGHT), data: {damageTypes: DAMAGE_TYPES.filter(type => !["psychic", "radiant"].includes(type))}}], notes: []}),
-  // 2024 Nature's Ward's Resistance follows the druid's land, which nothing stores (its Circle Spells are granted as chosen).
-  "natures-ward": () => ({rules: [], notes: ["text: its Resistance by the land chosen (by hand)"]}),
+  // 2024 Nature's Ward's Resistance follows the land its druid chose at the last Long Rest (its Circle Spells' choice).
+  "natures-ward": () => ({rules: Object.entries(LAND_RESISTANCES).map(([land, damageType]) => ({schemaVersion: 1, id: `ward-${land}`,
+    type: "GrantResistance", predicate: {hasFeature: `circle-of-the-land-spells:${land}`}, data: {damageTypes: [damageType]}})), notes: []}),
   // 2024 Trance: "magic can't put you to sleep" (Sleep: a creature that doesn't sleep succeeds on its saves). shortcut: its
   // 4-hour Long Rest is by hand (a party rest is 8 hours).
   trance: {type: "RollOutcome", predicate: {tagsAny: ["sleep"]}, data: {domains: ["save"], outcome: "automatic-success"}},
@@ -12464,6 +12487,10 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const above = Boolean(charged) || (castLevel > (Number(spellDocument.system?.level) || 0));
   const repeated = converted.notes.filter(note => !note.startsWith("uses:") && !(unheld && note.startsWith("concentration:")) && (above || !note.startsWith("upcast:")));
   notes.push(...repeated);
+  // What only another of the spell's Actions leaves by hand (Wall of Ice's Globe, not its Panels) is not this one's.
+  const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
+  const elsewhere = new Set(converted.items.flatMap(notesOf));
+  const ownNotes = item => notes.filter(note => !elsewhere.has(note) || notesOf(item).includes(note));
   options.castNotes?.push(...repeated);
   const pool = activityPool({document, activity, scales: options.scales, spellName: spellDocument.name});
   const id = stableId(`${document._id}:cast:${activity._id ?? spellDocument._id}`);
@@ -12525,14 +12552,14 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     system: {active: true, description: action.system.description, definition, ruleElements: [itemPool?.rule, pool?.rule, ...spellPools,
       // A spell's reaction Trigger (a Mage's Counterspell) comes with it.
       ...triggers(action)].filter(Boolean)},
-    flags: {wildpath: {source, conversion: {notes: [...notes]}}}},
+    flags: {wildpath: {source, conversion: {notes: ownNotes(action)}}}},
   // Its pools come with its first Action, which they share.
   ...(effectOf ? [] : others).map(item => {
     const castId = stableId(`${id}:${item._id}`);
     const label = options.creature ? item.name : `${document.name}: ${item.name}`;
     return {_id: castId, _key: `!items!${castId}`, name: label, type: "action", img: kept(spellDocument.img, options.images ?? ["icons/"]) ?? item.img,
       system: {active: true, description: item.system.description, definition: castOf(item, castIdOf(item), label, []),
-        ruleElements: triggers(item)}, flags: {wildpath: {source, conversion: {notes: [...notes]}}}};
+        ruleElements: triggers(item)}, flags: {wildpath: {source, conversion: {notes: ownNotes(item)}}}};
   }),
   ...followUps.map(item => {
     const followUpId = stableId(`${id}:${item._id}`);
@@ -12643,6 +12670,9 @@ const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
 // A repeated save asked only more than 120 feet from what gave its effect (Antipathy/Sympathy; the same shortcut).
 const FAR_FROM_GIVER = Object.freeze({atLeast: {path: "giverDistance", value: 121}});
 
+/** 2024 Nature's Ward's Resistance by the land a druid's Circle Spells were chosen for (the grant choice's values). */
+const LAND_RESISTANCES = Object.freeze({"arid-land": "fire", "polar-land": "cold", "temperate-land": "lightning", "tropical-land": "poison"});
+
 /**
  * Actions whose 2024 text the converter writes, by `<identifier>/<activity name>`: the definition dnd5e's activity
  * leaves out, and the activities of the same item it folds in (`folds`, by name, else type), which are then no passive
@@ -12650,6 +12680,18 @@ const FAR_FROM_GIVER = Object.freeze({atLeast: {path: "giverDistance", value: 12
  * the rules its Action's Item carries besides its own pool (a folded activity's uses), `rules({document, activities, scales})`.
  */
 const ACTIONS_BY_HAND = Object.freeze({
+  // 2024 Nature's Sanctuary: "You and your allies have Half Cover while in that area, and your allies gain the current
+  // Resistance of your Nature's Ward while there": the Cube's caster's land gives it (natures-ward), not a choice as it is used.
+  "natures-sanctuary/Spectral Trees and Vines": {folds: [], definition: ({configuration: _configuration, effects, ...definition}) => ({...definition, effects: [
+    {id: "effect-1", type: "condition", conditionId: "coverHalf"},
+    {id: "effect-2", type: "effect", name: "Nature's Ward", ...(effects?.find(effect => effect.img)?.img ? {img: effects.find(effect => effect.img).img} : {}),
+      ruleElements: Object.entries(LAND_RESISTANCES).map(([land, damageType]) => ({schemaVersion: 1, id: `ward-${land}`, type: "GrantResistance",
+        predicate: {related: {creature: "giver", predicate: {hasFeature: `circle-of-the-land-spells:${land}`}}}, data: {damageTypes: [damageType]}}))}]})},
+  // 2024 Energy Bow's Arrow of Transport: "a target you can see within 60 feet of yourself ... a willing Medium or smaller
+  // creature ... teleports the target to an unoccupied space you can see within 10 feet of you". An object is its GM's to move.
+  "energy-bow/Arrow of Transport": {folds: [], definition: definition => ({...definition, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1, maxSize: "medium", notHostile: true, eligible: structuredClone(SEEN_BY_SOURCE)},
+    push: {distance: 10, choose: "space", thrown: true, teleport: true, seen: true}})},
   // 2024 Helm of Brilliance's Taking Fire Damage: "Each creature within a 60-foot Emanation originating from you must succeed
   // on a DC 17 Dexterity saving throw or be struck by a beam, taking Radiant damage equal to the number of gems in the helm"
   // (its gem pools: TEXT_POOLS), none on a success, where dnd5e asks for the count (`@scaling`). "and is then destroyed":
@@ -13182,7 +13224,10 @@ function gateFollowUps(document, items) {
   const later = actions.filter(({system: {definition}}) => definition.metadata?.followUp && !definition.requires
     && !definition.targeting?.sourceCondition
     && (definition.costs?.allOf ?? []).every(cost => Object.values(ACTIVATION_COST).includes(cost.capability)));
-  const casts = actions.filter(({system: {definition}}) => !definition.metadata?.followUp && (definition.concentration || sustainsConcentration(definition)));
+  // Without concentration, a cast whose timed effect is on its caster (Produce Flame).
+  const timedOnSelf = ({targeting, effects=[]}) => (targeting?.type === "self") && effects.some(effect => (effect.type === "effect") && effect.duration);
+  const casts = actions.filter(({system: {definition}}) => !definition.metadata?.followUp
+    && (definition.concentration || sustainsConcentration(definition) || timedOnSelf(definition)));
   if ( !later.length || !casts.length ) return;
   const activityName = item => item.name.slice(document.name.length + 2, -1);
   const things = later.map(item => new RegExp(`\\b${(/[\p{L}]+$/u.exec(activityName(item)) ?? [""])[0]}\\b`, "iu"));
@@ -13194,7 +13239,7 @@ function gateFollowUps(document, items) {
     const {concentration, ...rest} = system.definition;
     const effects = rest.effects ?? [];
     const own = ((marking.length === 1) && (rest.targeting?.type === "self"))
-      ? effects.find(effect => (effect.type === "effect") && effect.concentration && !effect.slug) : null;
+      ? effects.find(effect => (effect.type === "effect") && (effect.concentration || timedOnSelf(rest)) && !effect.slug) : null;
     system.definition = {...rest, effects: own ? effects.map(effect => ((effect === own) ? {...effect, slug: marker} : effect))
       : [...effects, {id: `effect-${effects.length + 1}`, ...laterTurnMarker(document, concentration?.duration
         ?? lastingDuration(document.system?.duration)), slug: marker}]};
@@ -14573,10 +14618,11 @@ function skillChecks(document, skill) {
  * out or inline ([[/check ability=str skill=ath dc=@attributes.spell.dc]], [[/skill ath 10]]): how a held creature
  * frees itself (2024 Web, Entangle, Iron Bands, a Net). "An engulfed target can try to escape by taking an action to make"
  * (a Gelatinous Cube's Engulf) too. An inline roll written long says "check" itself ("make a [[/check ath dc=15
- * format=long]], freeing the weapon on a success": a 2025 Kuo-toa's Sticky Shield), its skill first ("/check ath"); not
+ * format=long]], freeing the weapon on a success": a 2025 Kuo-toa's Sticky Shield), its skill first ("/check ath"), as is
+ * "As an action, a creature Restrained by an arrow can make a DC 20 ..." (an Energy Bow); not
  * one of two ("a [[/check ath]] or [[/check acr]]": either skill, escapeTryOf's).
  */
-const ESCAPE_CHECK = /\b(?:(?:can|must) take|can try to escape by taking) an action to make an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\) check\b|\[\[\/(check|skill) ([^\]]+)\]\](?: check\b|(?! or\b)))( against (?:your|its) spell save DC)?/iu;
+const ESCAPE_CHECK = /\b(?:(?:(?:can|must) take|can try to escape by taking) an action to make|As an action, a creature (?:Restrained|Grappled) by [^.,]{1,40}? can make) an? (?:DC (\d+) )?(?:\w+ \(([\w ]+)\) check\b|\[\[\/(check|skill) ([^\]]+)\]\](?: check\b|(?! or\b)))( against (?:your|its) spell save DC)?/iu;
 
 /**
  * Read 1 (wave E C7), on its described text (its numbers filled in): "The target or a creature within 5 feet of it can

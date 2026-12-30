@@ -503,6 +503,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
 - **A rider on the Action it answers (2026-10-19).** A reaction's definition may carry `rider`; once the reaction is
   paid for, its `parentDirective` is `{type: "augment", data: rider}`, and the parent's re-evaluation turns it into an
   input patch (`riderPatch`, at any window):
+  - `forgoDamage: true` (2026-12-30): the hit deals no damage and rolls none ("instead of dealing damage": an Energy Bow's
+    Arrow of Restraint, offered on `attack.hit`); its save and effects follow.
   - `forgoDice: {ruleId, dice}`: that many dice of the planned extra damage from that rule (`metadata.ruleId`:
     "sneak-attack") go unrolled; a component with none left rolls nothing. It is applied once, to the planned component;
     later planning keeps a component's planned dice.

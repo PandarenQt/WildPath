@@ -845,9 +845,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "save: a failure marks its creature (narrative)"
-            ]
+            "notes": []
           }
         }
       }
@@ -1345,8 +1343,7 @@
           },
           "conversion": {
             "notes": [
-              "not automated (teleport, narrative): using it spends its cost; its description says the rest",
-              "not automated (utility, narrative): using it spends its cost; its description says the rest"
+              "not automated (teleport, narrative): using it spends its cost; its description says the rest"
             ]
           }
         }
@@ -1405,7 +1402,6 @@
           },
           "conversion": {
             "notes": [
-              "not automated (teleport, narrative): using it spends its cost; its description says the rest",
               "not automated (utility, narrative): using it spends its cost; its description says the rest"
             ]
           }

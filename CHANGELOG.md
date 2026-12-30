@@ -125,6 +125,9 @@
 - A creature can no longer be thrown to a space its thrower can't see, such as one in darkness its senses don't reach, or while the thrower is Blinded (a Kraken's Fling).
 - An attack on several targets (rays, beams) works out its attacker's extra damage for each target: a bonus that holds against one creature only, such as one for a nearby target, no longer goes to all of them or to none. Extra damage you deal once a turn goes to the first creature hit that it counts against, once.
 - A player who rolls Initiative for their own summoned creature from the combat tracker is no longer refused: the GM's Foundry rolls it, so a GM must be connected.
+- Energy Bow: put its magic on your longbow or shortbow with its Action. That bow then deals Force damage and makes its own arrows. On a hit you can restrain the creature instead of dealing damage, and Arrow of Transport teleports a willing creature to a space you click near you.
+- Nature's Ward gives the Resistance of the land you chose at your last Long Rest, and Nature's Sanctuary gives the same to your allies without asking. Use Refresh items.
+- Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
 **For homebrew**
 
@@ -210,6 +213,8 @@
 - Fixed: finding a creature's way, for a click-to-attack or a forced move, no longer stops the page for seconds, and a fast creature that flees uses all its movement.
 - Fixed: attuning to magic on a weapon, such as Flame Tongue, now frees its Action on the action bar at once.
 - Fixed: a creature repeating its save against a spell, or a lasting spell area reaching a creature, no longer asks a spellcaster for a Counterspell. Nothing is cast then.
+- A reaction on a hit can give up the attack's damage (`rider.forgoDamage`), a push can teleport its creature (`push.teleport`), and -2 on `ammunition` is a weapon that needs none.
+- A rule can ask what a feature was granted by: `hasFeature` with `<feature>:<choice>`.
 - A damage part can drop its creature to 0 Hit Points (`toZero`), and an ability score rule can be fatal when it leaves the score at 0 (`fatal`).
 - A Trigger on damage taken can ask that it came from a failed save (the tag `failed-save`).
 

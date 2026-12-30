@@ -1049,9 +1049,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "save: a failure marks its creature (narrative)"
-            ]
+            "notes": []
           }
         }
       }

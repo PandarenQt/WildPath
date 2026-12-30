@@ -5858,6 +5858,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
 
 /**
  * A reaction's rider on the Action it answered (Cunning Strike, Brutal Strike), as a patch to its input:
+ * - `forgoDamage: true`: it deals no damage at all, answering `attack.hit` (an Energy Bow's Arrow of Restraint);
  * - `forgoDice: {ruleId, dice}`: that many dice of its extra damage from that rule go unrolled (Sneak Attack's d6s);
  * - `damage`: more damage, of the Action's own type unless it names one (Brutal Strike's 1d10);
  * - `rollMode`: its attack roll's mode (Brutal Strike gives up Advantage);
@@ -6111,6 +6112,8 @@ function riderPatch(state, rider, {window, childState}) {
     inputPatch: {
       ...(changed ? {damage: changed} : {}),
       ...(attack !== input.attack ? {attack} : {}),
+      // "Instead of dealing damage to it": the hit stands, its damage is never rolled (preparedResolverInput).
+      ...(rider.forgoDamage === true ? {damageForgone: true} : {}),
       ...(rider.tags?.length ? {riderTags: uniqueStrings([...(input.riderTags ?? []), ...rider.tags])} : {}),
       ...(ownHealing.length ? {riderOwnHealing: [...normalizeArray(input.riderOwnHealing), ...ownHealing]} : {}),
       ...(rider.push ? {riderPush: clonePlain(rider.push)} : {}),
@@ -6577,6 +6580,8 @@ function preparedResolverInput(state) {
   return withDrawnParts({
     ...input,
     ...prepared,
+    // A rider gave its damage up (`forgoDamage`): whatever the definition or an earlier stage planned.
+    ...(input.damageForgone ? {damage: null} : {}),
     // Read from the definition alone: an entry the check removed must not come back from the input carried over.
     ownHealing: riderOwn.length ? {...(prepared.ownHealing ?? {}), components: [...normalizeArray(prepared.ownHealing?.components), ...riderOwn]}
       : (prepared.ownHealing ?? null),

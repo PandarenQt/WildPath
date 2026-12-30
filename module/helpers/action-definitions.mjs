@@ -2355,7 +2355,8 @@ function validatePush(push, errors, targeting, targetChoice) {
     || ((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count)))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push moves one target."));
   }
-  for ( const key of ["self", "inRange", "thrown", "seen", "out", "half", "random"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
+  if ( push.teleport && !push.thrown ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.teleport", "teleport needs thrown."));
+  for ( const key of ["self", "inRange", "thrown", "teleport", "seen", "out", "half", "random"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} is true or false.`));
   }
   // A throw, and a landing its user must see, are where an aimed push lands on any space.

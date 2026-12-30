@@ -1656,7 +1656,7 @@ tool (`applications/place-object.mjs`); the rules are `adapters/foundry-v14-lock
 
 ## Forced Movement (2026-10-15)
 
-An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
+An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, teleport?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
 (`module/adapters/foundry-v14-forced-movement.mts`). Thunderwave is `{distance: 10}`, and the Merrow's Harpoon is
 `{distance: 15, toward: true, maxSize: "large"}`.
 
@@ -1751,6 +1751,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
     its source sees (`WILDPATH.PUSH.NotSeen`): no sight-blocking wall between the two centres, and the space seen as a creature there
     would be (`seesPlace`: darkness, fog, the thrower's senses, Blinded). shortcut: walls from centre to centre, not for each field the
     creature covers; upgrade with `coverBetween`.
+  - `teleport: true` (2026-12-30) sends the creature there instead (an Energy Bow's Arrow of Transport): the space must be
+    free, and the lasting areas that bar teleporting judge the arrival, not those that bar a forced move.
   - A landing with living creatures on the ground of its Level and plane (`occupants`; one in the air above, on another
     Level, dead or on the other plane is not there, Q106 (d) default) puts the thrown creature in the nearest free space
     beside it (`spaceBeside`, Q106 (a) default) that the throw also reaches (within `distance`, seen with `seen`, no wall

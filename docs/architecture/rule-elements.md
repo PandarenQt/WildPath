@@ -507,6 +507,9 @@ included, also has:
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
   - An attack's Modifiers, extra damage and outcomes see `attack.longRange`, `attack.enemyNear`, `attack.enemyNearIgnored` and
     the underwater facts too, which only its roll modes saw before.
+- **`hasFeature: "<identifier>:<choice>"`** (2026-12-30) holds while that feature's granted Items are those of that choice
+  (`grantItems`' `flags.wildpath.grantChoice`): Nature's Ward's Resistance follows the land chosen at the last Long Rest
+  (`circle-of-the-land-spells:arid-land`), and Nature's Sanctuary gives its druid's through `related`'s giver.
 - **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
   number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
   the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).

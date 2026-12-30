@@ -2256,7 +2256,7 @@
         "rangeNormal": "Normal range (ft)",
         "rangeLong": "Long range (ft)",
         "rangeMultiplier": "Range, times",
-        "ammunition": "Extra ammunition each attack uses (-1: none is used up)",
+        "ammunition": "Extra ammunition each attack uses (-1: none is used up, -2: none is needed)",
         "damageThreshold": "Damage Threshold",
         "healingCeiling": "Most it can be healed to (share of its Hit Point maximum: 0.5 is half)",
         "temporaryHealthReceived": "Temporary Hit Points it gains",

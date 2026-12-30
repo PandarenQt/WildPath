@@ -15,9 +15,8 @@
         "cantrip",
         "school:conjuration",
         "spell:produce-flame",
-        "component:verbal",
-        "component:somatic",
-        "damage:fire"
+        "damage:fire",
+        "component:none"
       ],
       "costs": {
         "allOf": [
@@ -81,12 +80,16 @@
         }
       ],
       "metadata": {
+        "followUp": true,
         "spellLevel": 0,
         "spellLists": [
           "druid"
         ]
       },
-      "label": "Produce Flame (Hurl Fire)"
+      "label": "Produce Flame (Hurl Fire)",
+      "requires": {
+        "hasCondition": "produce-flame"
+      }
     },
     "ruleElements": []
   },

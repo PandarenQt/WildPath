@@ -3,7 +3,8 @@
  * "arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"); its character's gear of that kind (an
  * Item whose `flags.wildpath.source.subtype` is it) supplies it.
  * - An attack without any is refused (foundry-multiplayer-runtime.mjs); each attack spends one, on the authority, or as
- *   many as its creature's `ammunition` Modifiers say (ammunitionUsed).
+ *   many as its creature's `ammunition` Modifiers say (ammunitionUsed); at -2 or lower its weapon makes its own and none
+ *   is needed or fired (an Energy Bow).
  * - In combat, what it spends is counted on its creature (`flags.wildpath.ammunitionSpent`, by Item). When the combat
  *   ends, the GM is asked whether its creatures recover half of it (2024: "After a fight, you can spend 1 minute to
  *   recover half the ammunition, rounded down"). Only characters: a stat block's attacks need none.
@@ -27,9 +28,17 @@ export function ammunitionOf(actor, kind) {
   return [...pieces.filter(item => item.system?.active === true), ...pieces.filter(item => item.system?.active !== true)];
 }
 
-/** The piece of ammunition an attack Action of `actor` fires and spends: a character's first (ammunitionOf), else null. */
-export function firedAmmunition(actor, definition) {
-  return (definition?.ammunition && definition.attack && (actor?.type === "character")) ? (ammunitionOf(actor, definition.ammunition)[0] ?? null) : null;
+/** What its creature's `ammunition` Modifiers add to an attack with these tags. */
+const ammunitionAdded = (actor, item, tags) => Math.trunc(Number(actor?.getStatistic?.(["ammunition"], {item, auras: true, tags})?.totalModifier) || 0);
+
+/**
+ * The piece of ammunition an attack Action of `actor` fires and spends: a character's first (ammunitionOf), else null. Null
+ * too for a weapon that makes its own (its Modifiers, on the attack's `tags`, at -2 or lower).
+ */
+export function firedAmmunition(actor, definition, {item=null, tags=[]}={}) {
+  if ( !definition?.ammunition || !definition.attack || (actor?.type !== "character") ) return null;
+  const [piece] = ammunitionOf(actor, definition.ammunition);
+  return (piece && (ammunitionAdded(actor, item, tags) > -2)) ? piece : null;
 }
 
 /**
@@ -37,21 +46,22 @@ export function firedAmmunition(actor, definition) {
  * ammunition is not used up; +2: three at once), an aura's too. They see the attack's tags.
  */
 export function ammunitionUsed(actor, definition, item=null) {
-  const added = Number(actor?.getStatistic?.(["ammunition"], {item, auras: true, tags: attackTags(actor, definition, {item}).tags})?.totalModifier) || 0;
-  return Math.max(1 + Math.trunc(added), 0);
+  return Math.max(1 + ammunitionAdded(actor, item, attackTags(actor, definition, {item}).tags), 0);
 }
 
-/** Whether an Action of `actor` needs ammunition it does not have: what it uses up, and one even when it uses none. */
+/** Whether an Action of `actor` needs ammunition it does not have: what it uses up, and one even when it uses none (-1), but at -2 or lower. */
 export function lacksAmmunition(actor, definition, item=null) {
   if ( !definition?.ammunition || (actor?.type !== "character") ) return false;
   const held = ammunitionOf(actor, definition.ammunition).reduce((sum, piece) => sum + Number(piece.system.quantity), 0);
-  return held < Math.max(ammunitionUsed(actor, definition, item), 1);
+  const added = ammunitionAdded(actor, item, attackTags(actor, definition, {item}).tags);
+  return held < Math.max(1 + added, Math.min(2 + added, 1));
 }
 
 /** After an attack Action: its ammunition spent (ammunitionUsed), the piece it fired first, and counted when in combat. */
 export async function spendAmmunition({options, state}, {game}) {
   const actor = options?.actor;
-  const item = firedAmmunition(actor, state?.actionDefinition);
+  const fired = attackTags(actor, state?.actionDefinition, {item: options?.action ?? null}).ammunitionId;
+  const item = fired ? [...actor.items].find(entry => entry.id === fired) ?? null : null;
   if ( !item ) return null;
   // A hit ends each working binding lost on a hit: the magic piece was the one fired.
   const lost = state?.results?.attackResolution?.hits?.length ? [...(item.effects ?? [])]

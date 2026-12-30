@@ -2031,6 +2031,16 @@ test("a reaction's rider on the attack it answers (Cunning Strike): a Sneak Atta
   assert.equal(targetActor.system.resources.health.value, 6, "the smite's 9, the weapon's 6, 5 and 4");
 });
 
+test("a reaction's rider giving up the damage (forgoDamage): the hit stands, its damage is not rolled or dealt, only the reaction's own", async t => {
+  const {targetActor, player, gm, offers, intent, playerRollRequests} = counterattackFixture(t, {reactor: "source", rider: {forgoDamage: true},
+    queue: [{natural: 18, total: 22}, {total: 9}]});
+  await completed({player, gm}, intent);
+  assert.equal(offers.length, 1);
+  assert.deepEqual(playerRollRequests.filter(request => request.type === "damage").map(request => request.definition.dice.map(die => die.number)), [[2]],
+    "the reaction's 2d8 alone");
+  assert.equal(targetActor.system.resources.health.value, 21, "30 less those 9");
+});
+
 test("a forced damage type (a blade that burns) reaches a rider's untyped damage and the Graze its miss deals", async t => {
   for ( const natural of [18, 2] ) {
     const {sourceActor, sourceToken, player, gm, intent} = counterattackFixture(t, {reactor: "source",

@@ -531,7 +531,9 @@ function resolveCharacterLevel(context) {
 /**
  * The source identifiers of its creature's Items that count: active (gear: equipped) and attuned when they need it, and one an
  * Item brought (`grantedBy`) only while that Item does. `attuned`: instead those it is attuned to, equipped or not;
- * "any": those that are active, attuned or not (a ring that works on whoever wears it).
+ * "any": those that are active, attuned or not (a ring that works on whoever wears it). One whose Items were chosen
+ * (grantItems' `flags.wildpath.grantChoice`) counts as `<identifier>:<choice>` too, for a rule that follows the choice
+ * (the Resistance of a druid's current land).
  */
 export function activeIdentifiers(context, {attuned=false}={}) {
   const items = [...(context.actor?.items ?? [])];
@@ -539,7 +541,8 @@ export function activeIdentifiers(context, {attuned=false}={}) {
     : ((item?.system?.active !== false) && ((attuned === "any") || (item?.system?.attunement !== "required")));
   const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
   return new Set(items.filter(item => counts(item) && ((attuned === true) || !granter(item) || counts(granter(item))))
-    .map(item => item?.flags?.wildpath?.source?.identifier).filter(Boolean));
+    .flatMap(({flags: {wildpath: {source, grantChoice}={}}={}}) => (source?.identifier
+      ? [source.identifier, ...Object.values(grantChoice ?? {}).map(choice => `${source.identifier}:${choice}`)] : [])));
 }
 
 /**

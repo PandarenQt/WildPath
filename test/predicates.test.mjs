@@ -92,6 +92,22 @@ test("hasFeature: its creature has an active feature by identifier (an Assassin'
   [false, true, true]);
 });
 
+test("hasFeature: <identifier>:<choice> while that is the choice its Items were granted by (Nature's Ward follows the land)", async () => {
+  const fs = await import("node:fs");
+  const {ruleElements} = JSON.parse(fs.readFileSync("packs/_source/srd-items/nature-s-ward-phbdrdNaturesWar.json", "utf8")).system;
+  const druid = land => ({items: [{type: "feature", system: {active: true}, flags: {wildpath: {source: {identifier: "circle-of-the-land-spells"},
+    ...(land ? {grantChoice: {land}} : {})}}}]});
+  const resists = land => ruleElements.filter(rule => (rule.type === "GrantResistance") && evaluatePredicate(rule.predicate, {actor: druid(land)}).ok)
+    .flatMap(rule => rule.data.damageTypes);
+  assert.deepEqual([resists("arid-land"), resists("polar-land"), resists("temperate-land"), resists("tropical-land"), resists(null)],
+    [["fire"], ["cold"], ["lightning"], ["poison"], []]);
+  // Nature's Sanctuary's allies read the same of the druid that made it.
+  const {effects} = JSON.parse(fs.readFileSync("packs/_source/srd-items/nature-s-sanctuary-spectral-trees-and-vines-phbdrdNaturesSan.json", "utf8"))
+    .system.definition.area.persistence.triggers[0].action;
+  assert.deepEqual(effects.map(effect => effect.conditionId ?? effect.ruleElements.filter(rule => evaluatePredicate(rule.predicate,
+    {related: {giver: druid("polar-land")}}).ok).map(rule => rule.data.damageTypes)), ["coverHalf", [["cold"]]]);
+});
+
 test("hasFeature: an Item that needs attunement counts only when attuned, as a reaction's whileFeature", () => {
   const actor = attunement => ({items: [{type: "equipment", system: {active: true, attunement},
     flags: {wildpath: {source: {identifier: "belt-of-giant-strength"}}}}]});

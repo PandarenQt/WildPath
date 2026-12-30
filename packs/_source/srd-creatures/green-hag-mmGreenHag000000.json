@@ -1948,7 +1948,23 @@
           "metadata": {
             "spellLevel": 0
           },
-          "label": "Dancing Lights"
+          "label": "Dancing Lights",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Dancing Lights",
+              "slug": "dancing-lights",
+              "img": "icons/magic/light/light-candles-lit-white.webp",
+              "appliesTo": "source",
+              "duration": {
+                "value": 1,
+                "units": "minutes"
+              },
+              "concentration": true,
+              "ruleElements": []
+            }
+          ]
         },
         "ruleElements": []
       },
@@ -1967,9 +1983,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "not automated (utility, narrative): using it spends its cost; its description says the rest"
-            ]
+            "notes": []
           }
         }
       }
@@ -1985,15 +1999,13 @@
         "description": "<p>You create up to four torch-size lights within range, making them appear as torches, lanterns, or glowing orbs that hover for the duration. Alternatively, you combine the four lights into one glowing Medium form that is vaguely humanlike. Whichever form you choose, each light sheds Dim Light in a 10-foot radius.</p><p>As a Bonus Action, you can move the lights up to 60 feet to a space within range. A light must be within 20 feet of another light created by this spell, and a light vanishes if it exceeds the spell's range.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-spellcasting-dancing-lights-move-lights",
+          "id": "action:srd-dancing-lights-move-lights",
           "tags": [
             "spell",
             "cantrip",
             "school:illusion",
             "spell:dancing-lights",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": [
@@ -2004,9 +2016,13 @@
             ]
           },
           "metadata": {
+            "followUp": true,
             "spellLevel": 0
           },
-          "label": "Dancing Lights (Move Lights)"
+          "label": "Dancing Lights (Move Lights)",
+          "requires": {
+            "hasCondition": "dancing-lights"
+          }
         },
         "ruleElements": []
       },

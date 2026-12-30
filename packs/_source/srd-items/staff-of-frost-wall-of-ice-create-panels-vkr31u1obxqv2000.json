@@ -209,9 +209,7 @@
         "castBy": "Staff of Frost"
       },
       "conversion": {
-        "notes": [
-          "concentration: nothing it sustains was converted"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"

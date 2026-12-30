@@ -10,6 +10,58 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "ward-arid-land",
+        "type": "GrantResistance",
+        "predicate": {
+          "hasFeature": "circle-of-the-land-spells:arid-land"
+        },
+        "data": {
+          "damageTypes": [
+            "fire"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ward-polar-land",
+        "type": "GrantResistance",
+        "predicate": {
+          "hasFeature": "circle-of-the-land-spells:polar-land"
+        },
+        "data": {
+          "damageTypes": [
+            "cold"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ward-temperate-land",
+        "type": "GrantResistance",
+        "predicate": {
+          "hasFeature": "circle-of-the-land-spells:temperate-land"
+        },
+        "data": {
+          "damageTypes": [
+            "lightning"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ward-tropical-land",
+        "type": "GrantResistance",
+        "predicate": {
+          "hasFeature": "circle-of-the-land-spells:tropical-land"
+        },
+        "data": {
+          "damageTypes": [
+            "poison"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "nature-s-ward-1",
         "type": "ConditionImmunity",
         "data": {
@@ -34,9 +86,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "text: its Resistance by the land chosen (by hand)"
-        ]
+        "notes": []
       }
     }
   }

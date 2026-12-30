@@ -69,100 +69,75 @@
                   {
                     "id": "effect-2",
                     "type": "effect",
-                    "name": "Nature's Ward: Arid",
+                    "name": "Nature's Ward",
                     "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
                     "ruleElements": [
                       {
                         "schemaVersion": 1,
-                        "id": "nature-s-ward-arid-1",
+                        "id": "ward-arid-land",
                         "type": "GrantResistance",
+                        "predicate": {
+                          "related": {
+                            "creature": "giver",
+                            "predicate": {
+                              "hasFeature": "circle-of-the-land-spells:arid-land"
+                            }
+                          }
+                        },
                         "data": {
                           "damageTypes": [
                             "fire"
                           ]
                         }
-                      }
-                    ],
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-3",
-                    "type": "condition",
-                    "conditionId": "coverHalf",
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-4",
-                    "type": "effect",
-                    "name": "Nature's Ward: Polar",
-                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-                    "ruleElements": [
+                      },
                       {
                         "schemaVersion": 1,
-                        "id": "nature-s-ward-polar-1",
+                        "id": "ward-polar-land",
                         "type": "GrantResistance",
+                        "predicate": {
+                          "related": {
+                            "creature": "giver",
+                            "predicate": {
+                              "hasFeature": "circle-of-the-land-spells:polar-land"
+                            }
+                          }
+                        },
                         "data": {
                           "damageTypes": [
                             "cold"
                           ]
                         }
-                      }
-                    ],
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-5",
-                    "type": "condition",
-                    "conditionId": "coverHalf",
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-6",
-                    "type": "effect",
-                    "name": "Nature's Ward: Temperate",
-                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-                    "ruleElements": [
+                      },
                       {
                         "schemaVersion": 1,
-                        "id": "nature-s-ward-temperate-1",
+                        "id": "ward-temperate-land",
                         "type": "GrantResistance",
+                        "predicate": {
+                          "related": {
+                            "creature": "giver",
+                            "predicate": {
+                              "hasFeature": "circle-of-the-land-spells:temperate-land"
+                            }
+                          }
+                        },
                         "data": {
                           "damageTypes": [
                             "lightning"
                           ]
                         }
-                      }
-                    ],
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-7",
-                    "type": "condition",
-                    "conditionId": "coverHalf",
-                    "metadata": {
-                      "endsWhen": "leavesArea"
-                    }
-                  },
-                  {
-                    "id": "effect-8",
-                    "type": "effect",
-                    "name": "Nature's Ward: Tropical",
-                    "img": "icons/magic/nature/vines-thorned-curled-glow-green.webp",
-                    "ruleElements": [
+                      },
                       {
                         "schemaVersion": 1,
-                        "id": "nature-s-ward-tropical-1",
+                        "id": "ward-tropical-land",
                         "type": "GrantResistance",
+                        "predicate": {
+                          "related": {
+                            "creature": "giver",
+                            "predicate": {
+                              "hasFeature": "circle-of-the-land-spells:tropical-land"
+                            }
+                          }
+                        },
                         "data": {
                           "damageTypes": [
                             "poison"
@@ -181,69 +156,6 @@
           "endsWhen": "sourceIncapacitated"
         }
       },
-      "configuration": [
-        {
-          "id": "effect-choice",
-          "type": "option",
-          "label": "Effect",
-          "required": true,
-          "options": [
-            {
-              "id": "effect-option-1",
-              "label": "Nature's Ward: Arid",
-              "value": "effect-option-1"
-            },
-            {
-              "id": "effect-option-2",
-              "label": "Nature's Ward: Polar",
-              "value": "effect-option-2"
-            },
-            {
-              "id": "effect-option-3",
-              "label": "Nature's Ward: Temperate",
-              "value": "effect-option-3"
-            },
-            {
-              "id": "effect-option-4",
-              "label": "Nature's Ward: Tropical",
-              "value": "effect-option-4"
-            }
-          ],
-          "effects": [
-            {
-              "type": "keepEffect",
-              "effectIds": [
-                "effect-1",
-                "effect-2",
-                "effect-3",
-                "effect-4",
-                "effect-5",
-                "effect-6",
-                "effect-7",
-                "effect-8"
-              ],
-              "keep": {
-                "effect-option-1": [
-                  "effect-1",
-                  "effect-2"
-                ],
-                "effect-option-2": [
-                  "effect-3",
-                  "effect-4"
-                ],
-                "effect-option-3": [
-                  "effect-5",
-                  "effect-6"
-                ],
-                "effect-option-4": [
-                  "effect-7",
-                  "effect-8"
-                ]
-              }
-            }
-          ]
-        }
-      ],
       "label": "Nature's Sanctuary (Spectral Trees and Vines)"
     },
     "ruleElements": []

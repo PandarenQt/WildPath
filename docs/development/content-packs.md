@@ -229,7 +229,7 @@ itself is `dnd5e-to-wildpath.mjs`.
   - A creature's own effects that are on: `invisible` only (Arcane Eye), and an AC set to "mage" or "mage + N" (Mage,
     Archmage). Its other statuses are not read: an Invisible Sensor's are the senses its caster picks between.
   - A versatile weapon whose two-handed dice are weaker than its own has no two-handed form (Ettin).
-  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's growing range is by hand, with a note.
+  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's range grows by level.
 - **Proficiency.** Converted attacks are proficient (`attack.proficient`), and a creature's proficient saves carry
   over (`saveProficient`). So a stat block's to-hit matches: the Bandit Captain's Scimitar is +5.
 - **Descriptions** are the SRD's own text, copied as placeholders (maintainer decision; AGENTS §22 forbids only
@@ -632,7 +632,7 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   (Potion of Longevity) and "Once the bands are used ... until the next dawn" as one use a day (Iron Bands); a magic potion
   drunk as a Bonus Action; "Applying the oil takes 10 minutes" as a `longUse` (Oils of Etherealness, Slipperiness, Sharpness);
   and how long its one effect lasts ("For 1 minute after you drink this potion", "have the Invisible condition for 2d4
-  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen, Torpor's halved Speed,
+  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen,
   and the hour an Oil of Sharpness lasts (a binding has no time limit).
 - **Items that bind a creature (2026-12-28, `bindingOf`, `withBinding`).** A Chain, Rope, Manacles and Dimensional Shackles take one
   creature within 5 feet with a condition and of a size their text asks (`targeting.eligible`). The hold carries its ways out:
@@ -1542,7 +1542,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Emblem).
 - **Smaller features (2026-10-20):**
   - Steady Aim, Superior Defense and Survivor are automated.
-  - Nature's Ward, Second-Story Work, Alter Self's swim Speed and Sear Undead's dice now convert
+  - Nature's Ward (its Resistance by the land chosen since 2026-12-30), Second-Story Work, Alter Self's swim Speed and Sear Undead's dice now convert
     (classes-and-spellcasting.md).
 - **Metamagic (2026-10-19):** its options are features flagged `metamagic`, which a sorcerer's spells offer
   (classes-and-spellcasting.md). Since 2026-12-05 each also carries its `castOption` (the data the engine reads). Empowered Spell is a choice on the cast (2026-10-20: its Action is gone). The class lists only what brings its Actions
@@ -1827,7 +1827,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **A later use needs its spell running (2026-12-27, `gateFollowUps`).** A concentration spell's later use that nothing
   else gates requires a marker its cast leaves on its caster, held by the same concentration: Hunter's Mark and its
   Favored Enemy copy, Hex, Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good, Conjure Woodland
-  Beings, Control Weather.
+  Beings, Control Weather, and since 2026-12-30 a cantrip's at a cost of its own (Dancing Lights' Move Lights; Produce
+  Flame's Hurl Fire, whose flame is its caster's timed effect with no concentration).
   - The marker is the spell's identifier, or `<identifier>-caster` where the mark on the target has that one (Hunter's
     Mark, Hex). A cast whose own effect is on its caster (Flame Blade) is marked by that effect.
   - Of several casts, the ones whose paragraph names the later use's thing leave it: Alter Self's claws need Natural

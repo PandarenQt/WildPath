@@ -5609,6 +5609,13 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([srdItem("dancing-lights-move-lights-"), hag.items.find(item => item.name === "Dancing Lights")]
     .map(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("concentration: nothing"))), [false, false],
     "a cantrip's later activity goes on with its first's concentration");
+  // At a cost of its own it is no casting, and only while the spell runs; Elementalism's other uses are castings.
+  assert.deepEqual(["dancing-lights-move-lights-", "produce-flame-hurl-fire-", "elementalism-sculpt-"].map(prefix => srdItem(prefix).system.definition)
+    .map(({metadata, requires, tags}) => [metadata.followUp, requires?.hasCondition, tags.filter(tag => tag.startsWith("component:"))]),
+  [[true, "dancing-lights", ["component:none"]], [true, "produce-flame", ["component:none"]], [undefined, undefined, ["component:verbal", "component:somatic"]]]);
+  assert.equal(srdItem("produce-flame-cast-").system.definition.effects[0].slug, "produce-flame", "its flame is that marker");
+  // An item's copies of a spell's two castings keep each its own gaps.
+  assert.deepEqual(["staff-of-frost-wall-of-ice-98", "staff-of-frost-wall-of-ice-create-panels-"].map(prefix => srdItem(prefix).flags.wildpath.conversion.notes.length), [1, 0]);
   const cube = packed("srd-creatures", "gelatinous-cube-mmGelatinousCube");
   const engulf = cube.items.find(item => item.name === "Engulf (Save)").system.definition;
   assert.deepEqual([engulf.targeting.type, engulf.range.type], ["single", "special"], "the engulfed creature saves, not the cube");
@@ -5621,8 +5628,6 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([srdItem("scrying-secondhand-and-picture-phbspl").system.definition, srdItem("crystal-ball-scrying-1").system.definition,
     hag.items.find(item => item.name === "Scrying").system.definition].map(({targeting, range}) => [targeting.type, range.type]),
   [["single", "special"], ["single", "special"], ["single", "special"]], "the scried creature saves, not its caster");
-  assert.deepEqual(srdItem("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
-    "a magic weapon with no damage of its own has its base weapon's (a longbow)");
   const burst = srdItem("sorcerous-burst-").system.definition;
   assert.deepEqual([burst.damage[0].expression.rows[1], burst.configuration[0].type], [{type: "dice", number: 1, faces: 8}, "damage-type"],
     "Sorcerous Burst: its 1d8 of a chosen type (its dice don't explode)");

@@ -88,6 +88,108 @@
                     "weapon:{{host}}"
                   ]
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "energy-bow-force",
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "damage.weapon"
+                  ],
+                  "outcome": "damage-types",
+                  "damageTypes": [
+                    "force"
+                  ],
+                  "force": true
+                },
+                "predicate": {
+                  "tagsAny": [
+                    "weapon:{{host}}"
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "energy-bow-arrows",
+                "type": "Modifier",
+                "data": {
+                  "domains": [
+                    "ammunition"
+                  ],
+                  "modifierType": "untyped",
+                  "value": -2
+                },
+                "predicate": {
+                  "tagsAny": [
+                    "weapon:{{host}}"
+                  ]
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "rider-arrow-of-restraint",
+                "type": "Trigger",
+                "data": {
+                  "kind": "reaction",
+                  "event": "attack.hit",
+                  "match": {
+                    "phase": "interrupt",
+                    "sourceTokenId": "{self}",
+                    "tagsAll": [
+                      "weapon:{{host}}",
+                      "ranged"
+                    ]
+                  },
+                  "policy": "ask",
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-energy-bow-arrow-of-restraint",
+                    "tags": [
+                      "magical"
+                    ],
+                    "costs": {
+                      "allOf": []
+                    },
+                    "targeting": {
+                      "type": "single",
+                      "required": true,
+                      "count": 1
+                    },
+                    "save": {
+                      "ability": "might",
+                      "dc": {
+                        "value": 15
+                      }
+                    },
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "condition",
+                        "conditionId": "restrained",
+                        "saveOutcomePolicy": "failure",
+                        "duration": {
+                          "value": 60,
+                          "units": "seconds",
+                          "expiry": "turnStart"
+                        },
+                        "metadata": {
+                          "escapeDC": 20,
+                          "escapeSkills": [
+                            "athletics"
+                          ]
+                        }
+                      }
+                    ],
+                    "label": "Energy Bow (Arrow of Restraint)",
+                    "range": {
+                      "type": "special"
+                    },
+                    "rider": {
+                      "forgoDamage": true
+                    }
+                  }
+                }
               }
             ]
           }

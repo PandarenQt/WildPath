@@ -721,9 +721,7 @@
             "castBy": "Ice Wall"
           },
           "conversion": {
-            "notes": [
-              "concentration: nothing it sustains was converted"
-            ]
+            "notes": []
           }
         }
       }

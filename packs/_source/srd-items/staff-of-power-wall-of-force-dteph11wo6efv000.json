@@ -204,8 +204,7 @@
       "conversion": {
         "notes": [
           "not automated (utility): using it spends its cost; its description says the rest",
-          "concentration: its caster concentrates; what it sustains is by hand",
-          "area: what else its description says is by hand"
+          "concentration: its caster concentrates; what it sustains is by hand"
         ]
       },
       "price": 40000,

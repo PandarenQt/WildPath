@@ -314,7 +314,8 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   // binding sharing a key answers `enchanted:<key>`, so two would both count on either weapon.
   // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
   // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
-  const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
+  const ammunitionId = firedAmmunition(actor, definition, {item, tags: [attack?.type, ...(definition?.tags ?? []), ...weaponKind, ability,
+    ...[weaponId, ...weaponFormIds].filter(Boolean).map(id => `weapon:${id}`)].filter(Boolean)})?.id ?? null;
   // The Items this attack is with, a Bite of no weapon kind too: its own, what brought it, its other forms and its
   // ammunition. Only its events carry them (`item:<id>`, attackEventTags): rolls read `weapon:<id>` as a real weapon.
   const itemIds = attack ? [...new Set([item?.id, item?.flags?.wildpath?.grantedBy, ...weaponFormIds, ammunitionId].filter(Boolean))] : [];

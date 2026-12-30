@@ -1306,8 +1306,7 @@
           "conversion": {
             "notes": [
               "not automated (utility, narrative): using it spends its cost; its description says the rest",
-              "activation: 10 minute is not an action-economy cost",
-              "activation: 1 hour is not an action-economy cost"
+              "activation: 10 minute is not an action-economy cost"
             ]
           }
         }
@@ -1934,7 +1933,6 @@
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
-          "Spellcasting: activation: 1 hour is not an action-economy cost",
           "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)",
           "Weight of Years: \"Years Older\" is passive or triggered (narrative): not automated"
         ]

@@ -211,7 +211,7 @@ function seesPlace(viewer: PushToken, token: PushToken, position: Point & {eleva
  * (no creature or wall on the straight way). With `seen`, one `sourceToken` sees (seesPlace, and no sight-blocking wall
  * between their centres). A `thrown` creature flies: `distance` is from `sourceToken`, nothing on the way stops it, and a field with
  * creatures on the ground (`occupants`) puts it in the nearest free space beside (Q106 (a) and (d) defaults; refused
- * when none is free, or on its thrower). A lasting area whose `bars` judge forced moves refuses a walk or a throw across
+ * when none is free, or on its thrower); with `teleport` it is sent there, onto a free field only. A lasting area whose `bars` judge forced moves refuses a walk or a throw across
  * its edge (forcedStepBlocker, areaBarsLanding). A refusal is a lang key.
  */
 export function pushLanding({token, sourceToken, point, push, definition}: {token: (PushToken & TeleportToken) | null;
@@ -221,7 +221,7 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
   const feet = Number(push.distance) || 0;
   const chosen = teleportDestination({token, point,
     distance: push.thrown ? Infinity : grid ? Math.max(feet, pushFields(feet, grid) * (Number(grid.distance) || 5)) : feet,
-    occupied: Boolean(push.thrown && !push.on)});
+    occupied: Boolean(push.thrown && !push.on && !push.teleport)});
   if ( !chosen.ok ) return {ok: false, key: {NoToken: "WILDPATH.PUSH.NoTarget", OutOfRange: "WILDPATH.PUSH.OutOfRange",
     Occupied: "WILDPATH.TELEPORT.Occupied", OffScene: "WILDPATH.TELEPORT.OffScene"}[chosen.code]};
   let landing: {ok: true; position: Point} = chosen;
@@ -243,7 +243,7 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
   if ( push.thrown ) {
     const spaces = new Set((token!.getOccupiedGridSpaceOffsets?.(landing.position) ?? []).map(key));
     // A lasting area whose bars judge forced moves keeps it from landing across its edge, on its floor (areaBarsLanding).
-    const barred = (position: Point) => Boolean(areaBarsLanding(token as never, {...position, elevation: floor(token!)}, "forced"));
+    const barred = (position: Point) => Boolean(areaBarsLanding(token as never, {...position, elevation: floor(token!)}, push.teleport ? "teleport" : "forced"));
     if ( barred(landing.position) ) return {ok: false, key: "WILDPATH.TELEPORT.Barred"};
     // Only a creature in the way on its Level is where it lands.
     const inWay = inTheWay(scene, token!);
@@ -254,7 +254,7 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
     // Those in the air above it are not where it lands.
     const occupants = there.filter(other => standingAt(other).elevation <= floor(other));
     if ( !occupants.length ) return {...landing, occupants};
-    if ( push.on ) return {ok: false, key: "WILDPATH.TELEPORT.Occupied"};
+    if ( push.on || push.teleport ) return {ok: false, key: "WILDPATH.TELEPORT.Occupied"};
     // The space beside is one the throw reaches too: within its distance, seen with `seen`, and no wall from the landing.
     const beside = spaceBeside(token!, token!, position => !refusal(position) && !barred(position)
       && !collides(at, token!.getCenterPoint(position), {type: "move"}), landing.position);
@@ -464,7 +464,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       }
       // Thrown: set down on its landing (Q42: "not in the air"), so only an area there sees it arrive (Q106 (c) default).
       if ( spec.thrown && aimed ) {
-        await blink(token, {x: aimed.x, y: aimed.y, elevation: Number(scene.levels?.get(String(token.level))?.elevation?.bottom) || 0}, "forced");
+        await blink(token, {x: aimed.x, y: aimed.y, elevation: Number(scene.levels?.get(String(token.level))?.elevation?.bottom) || 0}, spec.teleport ? "teleport" : "forced");
         moved.push(token);
         continue;
       }

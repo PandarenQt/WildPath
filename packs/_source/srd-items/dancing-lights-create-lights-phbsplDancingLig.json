@@ -76,7 +76,23 @@
           "wizard"
         ]
       },
-      "label": "Dancing Lights (Create Lights)"
+      "label": "Dancing Lights (Create Lights)",
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Dancing Lights",
+          "slug": "dancing-lights",
+          "img": "icons/magic/light/light-candles-lit-white.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
+        }
+      ]
     },
     "ruleElements": []
   },
