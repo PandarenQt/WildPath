@@ -331,8 +331,8 @@ Live (two browsers, 14.369):
   taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs.
 - **Commands:** `goToToken` (`hud-focus.mts`), as the carousel's. While `isPicking()`, `pickAt(token)` (`area-placement.mts`) is the aim's next click: the same
   `accept` and `take`, on that Token even where another lies over it. For an area or a landing it is a click on the Token's middle.
-- **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin is the
-  action bar's greatest height. It writes where it ends to `--wp-party-right`, and the carousel, which is centred, keeps clear of that on both sides.
+- **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin clears
+  Foundry's list of players, or, where the action bar could reach under it (a low screen with a large Interface Scale), the bar's greatest height. It writes where it ends to `--wp-party-right`, and the carousel, which is centred, keeps clear of that on both sides.
 - **Settings:** `partyFrame` (client); folded is `party` among `foldedBarGroups`. The landing page hides it, as it shows the party itself.
 
 ## Character Sheet (M6, 2026-10-14)

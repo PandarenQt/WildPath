@@ -54,7 +54,7 @@ export async function goToToken(token: PlacedToken | null | undefined) {
 }
 
 /** Focus a HUD button as the keyboard does: a browser need not take a shortcut with Ctrl or Alt for the keyboard's focus. */
-function focusByKeyboard(button: HTMLElement | null) {
+export function focusByKeyboard(button: HTMLElement | null) {
   if ( !button ) return false;
   button.dataset.keyboardFocus = "true";
   button.focus();

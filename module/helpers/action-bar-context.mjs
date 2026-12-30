@@ -247,10 +247,10 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return { own: paid, any: paid.length ? paid : (action.cost?.branches ?? []).flat().map(({ capability }) => capability) };
     };
     // What of the turn it takes, for its button's mark: the counter it spends now, else what its cost asks; `free` for
-    // nothing at all, null for only a pool's or movement.
-    const takes = (action, spent) => {
+    // nothing at all, null for only a pool's or movement. One that can't be used now (`enabled`) spends nothing, but isn't free.
+    const takes = (action, spent, enabled) => {
         const { any } = askedBy(action);
-        if (!any.length || (action.enabled && !controller && action.payment?.defaultOptionId && !spent.length))
+        if (!any.length || (enabled && !controller && action.payment?.defaultOptionId && !spent.length))
             return "free";
         const paid = spent.length ? any.filter(capability => pays.some(({ id, paymentCapabilities }) => spent.includes(id) && paymentCapabilities.includes(capability))) : any;
         const turn = ["action", "bonus-action", "reaction"];
@@ -351,7 +351,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             // What it spends, its cheapest slot included (idList).
             spends: idList([...cost, ...(controller ? [] : (slot?.cheapest ?? []))]),
             costs: idList(costsOf(action, cost)),
-            takes: takesView(takes(action, cost)),
+            takes: takesView(takes(action, cost, enabled)),
             // The counters it can't be used for want of; a vehicle's own aren't shown.
             lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
             // A spell whose only choice is its slot: one button per slot level its creature has.

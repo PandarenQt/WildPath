@@ -1236,6 +1236,11 @@ test("each bar button is marked with what of the turn it takes: the counter it s
   Object.assign(hero.system.resources, {action: {value: 0, max: 1}, bonus: {value: 0, max: 1}});
   const spent = marks();
   assert.deepEqual([spent.Strike[0], spent.Jab[0], spent.Either[0]], ["action", "bonus-action", "bonus-action"], "a greyed one keeps its mark");
+  // One a rule forbids (Silenced, Transformed) can be paid for, and still isn't free.
+  const barred = {...creature(), forbiddingRule: () => ({name: "Silenced", reason: "WILDPATH.REFUSAL.Forbidden"})};
+  barred.items = [{...items[0], system: {...items[0].system, definition: {id: "strike"}}}];
+  const [strike] = actionBarContext({actor: barred, conditions}).groups[0].actions;
+  assert.deepEqual([strike.enabled, strike.takes.kind], [false, "action"]);
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
   assert.match(template, /aria-label="\{\{action\.label\}\}\{\{#if action\.takes\}\} \(\{\{localize action\.takes\.label\}\}\)/u);
 });
@@ -1293,9 +1298,16 @@ test("every setting that is read has a button: on its Action, else on its own am
     const answer = new FormData();
     answer.set("policy", picked);
     return answer; }};
-  const press = () => WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "luck"}, closest: () => null});
+  const press = (event={detail: 1}) => WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, event, {name: "policy:reaction:luck", dataset: {itemId: "luck"}, closest: () => null});
   await press();
   assert.equal(written.length, 1);
+  // Opened with a key, it gives the keyboard back to the toggle.
+  let focused = null;
+  Object.defineProperty(bar, "element", {value: {querySelector: selector => ({dataset: {}, focus() { focused = selector; }, matches: () => true})}});
+  await press();
+  assert.equal(focused, null, "a click keeps the canvas keys");
+  await press({detail: 0});
+  assert.equal(focused, '[name="policy:reaction:luck"]');
   picked = "saves";
   await press();
   assert.deepEqual(written[1], ["wildpath", "reactionPolicy", "saves"]);

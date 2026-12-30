@@ -19,7 +19,7 @@ import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system
 import { namedOutcomes } from "./token-card.mjs";
 import { isPicking } from "./area-placement.mjs";
 import { movementAfterPath, watchPlannedPath } from "./token-ruler.mjs";
-import { followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
+import { focusByKeyboard, followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
 const globals = globalThis;
 /** The whole bar's entry among the folded groups: folded, it leaves the board free (a small screen). */
 const WHOLE_BAR = "bar";
@@ -440,6 +440,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
             const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
             const chosen = (item && asksBeforeRolls(item)) ? await chooseRollAsk(item) : next(item);
+            // The window took the keyboard from the bar (a press with a key has no detail): back to the toggle, which may be redrawn.
+            if (!event.detail)
+                focusByKeyboard(this.element?.querySelector(`[name="${target.name}"]`) ?? null);
             if (chosen)
                 await item?.setFlag("wildpath", "reactionPolicy", chosen);
         }

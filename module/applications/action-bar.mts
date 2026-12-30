@@ -21,7 +21,7 @@ import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-a
 import {namedOutcomes} from "./token-card.mjs";
 import {isPicking} from "./area-placement.mjs";
 import {movementAfterPath, watchPlannedPath} from "./token-ruler.mjs";
-import {followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
+import {focusByKeyboard, followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 interface UseOptions {configuration?: unknown; controllerRef?: string; aim?: boolean; knockOut?: boolean}
@@ -463,6 +463,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
       const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
       const chosen = (item && asksBeforeRolls(item)) ? await chooseRollAsk(item) : next(item);
+      // The window took the keyboard from the bar (a press with a key has no detail): back to the toggle, which may be redrawn.
+      if ( !(event as UIEvent).detail ) focusByKeyboard(this.element?.querySelector<HTMLElement>(`[name="${(target as HTMLButtonElement).name}"]`) ?? null);
       if ( chosen ) await item?.setFlag("wildpath", "reactionPolicy", chosen);
     }
     // Its own click is answered at once, not after the pause a changed document waits for.
