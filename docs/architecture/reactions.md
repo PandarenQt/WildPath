@@ -140,17 +140,22 @@ is offered again (`siblingReoffer`). Its rules:
 - **`check.succeeded`.** The penalty must bring the total under the DC, or to a tie in a contest (`contest`). A total that is
   kept (`keepsTotal`: Hide's) always counts; a success that isn't the roll's (`settled`) never does.
 - **`damage.applied`, before.** Damage of a type it lowers must be coming to the creature, after its defenses
-  (`relations.<token>.takes`), so an immune creature isn't asked. Damage not told counts as coming.
+  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked. Damage not told counts as
+  coming.
 - **Dice and tables** count at their highest (`largestValue`), at the most any payable slot gives. An amount that can't be
-  worked out is asked about. The slot choices in the prompt are not filtered.
+  worked out here, or that this may read as less than it is (a table whose key can't be read, an ability its gear raises), is asked
+  about. The slot choices in the prompt are not filtered.
+- **Two that only together do** (`reactionsMatterTogether`). When nothing else is offered, reactions that each change nothing
+  alone are asked about if together they could: one of each creature, on one hit or one check. Those taking a die off are
+  asked first; the window then judges the rest on what was rolled.
 - Every other event (Counterspell, Opportunity Attacks, Hellish Rebuke) is asked about as before.
 
 The test offers after a d20 (`inspirationReroll`, `portentReplace`) use the same idea, with no setting of their own: an
 option that adds a number (`addDice`, `addFlat`) or sets the d20 (`setNatural`) is left out when the outcome with its highest number
-is the outcome already there (`optionsThatMatter`). A reroll, or a success instead, always stays. Options of one `group`
+is the outcome already there (`optionsThatMatter`); failing a save by less than an effect's or a push's `failedBy` is another outcome. A reroll, or a success instead, always stays. Options of one `group`
 (charges to spend, a Diviner's dice) stay or go together. Portent's feature set to Ask asks on every d20.
 
-shortcuts: each reactor is judged alone, so two small bonuses that only together turn a hit are not offered; a homebrew
+shortcuts: an offer after a d20 is judged without the reactions that may follow it; a homebrew
 Trigger on another reaction's result is not looked ahead to; a creature already resistant to the damage is still
 offered a resistance. Tests: `test/reaction-relevance.test.mjs`.
 

@@ -708,7 +708,7 @@ function damageComingReactionEvent(state, services={}) {
 /**
  * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
  * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
- * up does: a save against dropping is not known yet), `takes` (that damage by type), and `saveSuccess` when it saved
+ * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted), and `saveSuccess` when it saved
  * against the Action.
  */
 function comingOutcomes(state, input, services, damageResolution) {
@@ -727,7 +727,9 @@ function comingOutcomes(state, input, services, damageResolution) {
     const refs = targetLookupRefs(target);
     const takes = {};
     for ( const {plan} of plans.filter(entry => (entry?.type === "durabilityDamage") && sameTargetRefs(targetLookupRefs(entry.target), refs)) ) {
-      for ( const [type, amount] of Object.entries(plan?.metadata?.damageResult?.byDamageType ?? {}) ) takes[type] = (takes[type] ?? 0) + (Number(amount) || 0);
+      // With what a ward or pool of its takes for it, which less damage would spare.
+      for ( const {damageType, amount, metadata} of plan?.metadata?.damageResult?.components ?? [] ) takes[damageType] = (takes[damageType] ?? 0)
+        + (Number(amount) || 0) + normalizeArray(metadata?.damageAdjustments).reduce((sum, entry) => sum + (Number(entry.absorbedAmount) || 0), 0);
     }
     return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0), takes} : {}),
       ...(among(successes, target) ? {saveSuccess: true} : among(failures, target) ? {saveSuccess: false} : {})};
@@ -2624,6 +2626,8 @@ function rollWithOption(option, original) {
 function optionsThatMatter(options, original, judge, test) {
   if ( !judge ) return options;
   const now = judge(original);
+  // Not judged (no such result): nothing is known to change nothing.
+  if ( !now ) return options;
   const groupOf = option => option.group ?? option.value;
   const matter = new Set(options.filter(option => {
     const roll = rollWithOption(option, original);
@@ -2922,6 +2926,13 @@ function saveTargetKey(target) {
   return String(target?.tokenId ?? target?.target?.tokenId ?? target?.id ?? target?.actorRef ?? target?.uuid ?? "");
 }
 
+/** The margins at which failing its save does something else ("by 5 or more"): an effect's, or its push's. */
+function failedBySteps(state, input) {
+  const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
+  return [...normalizeArray(definition?.effects).map(effect => (effect?.application?.saveOutcomePolicy ?? effect?.saveOutcomePolicy)?.failedBy),
+    definition?.push?.failedBy?.by, input.riderPush?.failedBy?.by].map(Number).filter(by => by > 0);
+}
+
 /** Hand each target the save it rolled itself (per-target fan-out); others keep the shared roll. */
 function withTargetSaveRolls(entries, rollsByTarget) {
   if ( !rollsByTarget ) return entries;
@@ -2977,12 +2988,14 @@ function createSaveOutcomeStage() {
       // Portent: each target's d20 may be replaced with a foretelling roll, each Diviner's once.
       const rerolls = [];
       const foretelling = new Set();
-      // What a save comes to with another roll of its target's.
+      // What a save comes to with another roll of its target's: its outcome, and each "failed by 5 or more" it fails by.
+      const failedBy = failedBySteps(state, input);
       const judgeOf = target => roll => {
         const key = saveTargetKey(target);
         const rolls = {...(input.save.rollsByTarget ?? {}), [key]: roll};
         const results = resolveSaves(contextsFor(rolls), rolls).results ?? [];
-        return results.find(entry => saveTargetKey(entry.targetContext?.target ?? entry.target) === key)?.outcome ?? null;
+        const result = results.find(entry => saveTargetKey(entry.targetContext?.target ?? entry.target) === key);
+        return result?.outcome ? `${result.outcome}:${failedBy.filter(by => result.margin <= -by).length}` : null;
       };
       for ( const result of saveResolution.ok ? [...saveResolution.failures, ...saveResolution.successes] : [] ) {
         // An automatic result rolls no d20 to replace.

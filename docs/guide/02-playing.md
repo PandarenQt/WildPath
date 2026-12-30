@@ -86,7 +86,7 @@ When something moves the mount against its will, or knocks it or you Prone, you 
 
 Each reaction on the bar has a toggle that cycles through four policies:
 
-- **When it matters** (the default): you are asked when it could change the result. If a hit would land even with Shield's bonus, you are not asked and you keep your Reaction. A reaction that does something else too, such as dealing damage, always asks.
+- **When it matters** (the default): you are asked when it could change the result. If a hit would land even with Shield's bonus, you are not asked and you keep your Reaction. When only two creatures' reactions together could stop it, the first is asked, and the second once it could finish the job. A reaction that does something else too, such as dealing damage, always asks.
 - **Ask**: you are asked every time it could be used.
 - **Always**: it is used for you, without asking, even when it changes nothing.
 - **Never**: it is never offered.
