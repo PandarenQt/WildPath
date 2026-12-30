@@ -56,9 +56,14 @@
   told; a fleeing creature goes at most about 120 feet over open ground; Flame Tongue's and Frost Brand's lists also offer bows; a card for
   several rays says only "Hit" when one missed. Not tried live: Boon of Irresistible Offense in the level-up dialog, a player's card
   after the GM reveals a creature's defenses.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: faults in
-  auras, turns and throws; more SRD rules; the action bar. Then rolls on the card, the turn order, small BG3 settings, a party
-  frame, surfaces, area leftovers, weapon actions, tooltips, builder editors.
+- **The action bar tells what blocks, what it costs and what is left; faults in auras, turns, effect lengths, several targets and
+  throws are fixed; a second round of SRD rules** (5,445 tests and 115 Quench cases, 0 failed; tried live with two clients, compendiums
+  freshly built). To know: worlds need "Refresh items" for changed Triggers and weapon lists. Left: a high-level Paladin's bar has a
+  button for each slot of each smite; targets stay chosen after an Action (Q177); the GM isn't told whose reaction is waited for.
+  Not tried live: the when-to-ask setting on a companion's or vehicle's Action, whether the folded bar stays folded after a reload.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: rolls on the
+  card and in the prompt; the turn order, level-up window and small sheet gaps. Then SRD mistakes and more rules, small BG3 settings, a
+  party frame, surfaces, area leftovers, weapon actions, tooltips, builder editors.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
