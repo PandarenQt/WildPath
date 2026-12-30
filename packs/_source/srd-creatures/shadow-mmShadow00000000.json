@@ -223,7 +223,8 @@
                         },
                         -1
                       ]
-                    }
+                    },
+                    "fatal": true
                   }
                 }
               ]
@@ -247,9 +248,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "drain: its target dying at a score of 0 is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -509,9 +508,7 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": [
-          "Draining Swipe: drain: its target dying at a score of 0 is by hand"
-        ]
+        "notes": []
       }
     }
   }

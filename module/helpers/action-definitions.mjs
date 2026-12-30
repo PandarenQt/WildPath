@@ -1738,6 +1738,7 @@ function damageComponentForResolver(read) {
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
     ...(component.unreducible ? {unreducible: true} : {}),
+    ...(component.toZero ? {toZero: true} : {}),
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     ...(component.predicate ? {predicate: clonePlain(component.predicate)} : {}),
     // Its most extra dice worked out for this creature (a spellcasting modifier), as the damage roll stage reads it.
@@ -3131,6 +3132,9 @@ function validateDamage(components, errors, prefix="damage") {
     if ( (component.unreducible != null) && (typeof component.unreducible !== "boolean") ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.unreducible`, "unreducible is true or false."));
     }
+    if ( (component.toZero != null) && (typeof component.toZero !== "boolean") ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.toZero`, "toZero is true or false."));
+    }
     const miss = component.missOutcomePolicy;
     if ( (miss != null) && !["half", "none", "full"].includes(miss) && !(Number.isFinite(miss) && (miss >= 0)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DAMAGE, `${path}.missOutcomePolicy`,
@@ -3961,6 +3965,8 @@ function normalizeDamageDefinition(written, index=0) {
     ...(component.ignoreImmunity === true ? {ignoreImmunity: true} : {}),
     // Nothing its target has takes from it but its Temporary Hit Points and wards; kept only when written.
     ...((component.unreducible != null) ? {unreducible: component.unreducible} : {}),
+    // It takes its target from the Hit Points it has to 0 (Death Glare), whatever its expression; kept only when written.
+    ...((component.toZero != null) ? {toZero: component.toZero} : {}),
     // What a creature its attack missed takes of it ("half": Acid Arrow's splash); kept only when written.
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
     // Each die showing `on` rolls one more, up to `max` more (Sorcerous Burst's 8s); kept only when written.

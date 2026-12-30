@@ -1921,6 +1921,31 @@
               "saveOutcomePolicy": {
                 "success": "none",
                 "failure": "full"
+              },
+              "predicate": {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 21
+                }
+              }
+            },
+            {
+              "id": "damage-2",
+              "expression": {
+                "type": "constant",
+                "value": 0
+              },
+              "damageType": "untyped",
+              "toZero": true,
+              "saveOutcomePolicy": {
+                "success": "none",
+                "failure": "full"
+              },
+              "predicate": {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 20
+                }
               }
             }
           ],
@@ -1958,9 +1983,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "save: a target with 20 Hit Points or fewer dropping to 0 is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -2102,7 +2125,6 @@
           "Coven Magic: activation: 10 minute is not an action-economy cost",
           "Coven Magic: save: a failure marks its creature (narrative)",
           "Coven Magic: \"Create Sensor\" is passive or triggered (narrative): not automated",
-          "Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand",
           "Illusory Appearance: effect: \"Disguised\" marks its creature (narrative)"
         ]
       }

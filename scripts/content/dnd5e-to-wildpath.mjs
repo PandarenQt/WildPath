@@ -1244,7 +1244,14 @@ function gateByHitPoints(document, definition, effects, groups, notes) {
     groups.splice(0, groups.length, ...groups.filter(group => !own.includes(group)));
   }
   const drops = /\bIf the target has (\d+) Hit Points or fewer, it drops to 0 Hit Points\b/iu.exec(text);
-  if ( drops ) notes.push(`save: a target with ${drops[1]} Hit Points or fewer dropping to 0 is by hand`);
+  // Death Glare: "it drops to 0 Hit Points. Otherwise, the target takes 13 (3d8) Psychic damage".
+  if ( drops ) {
+    const atMost = Number(drops[1]);
+    const own = definition.damage ?? [];
+    for ( const part of own ) part.predicate = {atLeast: {path, value: atMost + 1}};
+    definition.damage = [...own, {id: `damage-${own.length + 1}`, expression: {type: "constant", value: 0}, damageType: "untyped", toZero: true,
+      ...(own[0]?.saveOutcomePolicy ? {saveOutcomePolicy: structuredClone(own[0].saveOutcomePolicy)} : {}), predicate: {atMost: {path, value: atMost}}}];
+  }
   const home = /\bRegardless of its Hit Points, an? (.{1,80}?) target that fails its save is forced back to its plane of origin\b/iu.exec(text);
   if ( home ) notes.push(`save: sending a ${home[1].replace(/\ban? /gu, "")} that fails to its plane of origin is by hand`);
 }
@@ -8135,6 +8142,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(ACTION_OR_BONUS, {id: "acted-no-bonus", type: "ResourceCap", predicate: spentAny("action"), data: {resources: ["bonus"], maximum: 0}}),
     ...rule(ACTION_OR_BONUS, {id: "bonus-no-action", type: "ResourceCap", predicate: spentAny("bonus"), data: {resources: ["action"], maximum: 0}}),
     ...rule(/\bcan make only one attack if it takes the Attack action\b/iu, {id: "one-attack", type: "ResourceCap", data: {resources: ["attacks"], maximum: 1}}),
+    ...somaticFailure(words, effect?.name),
     ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -11325,10 +11333,12 @@ const SCORE_DRAIN = new RegExp(String.raw`\bthe target's ${ABILITY_WORD} score d
 
 /** An ability score lowered by dice rolled as the hit lands, one more each time (a Shadow's Draining Swipe); null without that wording. */
 export function scoreDrain(document) {
-  const read = SCORE_DRAIN.exec(inlineRolls(plainText(document)));
+  const text = inlineRolls(plainText(document));
+  const read = SCORE_DRAIN.exec(text);
   return read ? {type: "effect", name: `${document.name} (${read[1]})`, img: "icons/svg/downgrade.svg", stack: "separate", amount: {formula: read[2]},
     ruleElements: [{schemaVersion: 1, id: "score-drain", type: "AbilityScore", label: document.name, data: {ability: ABILITY_NAMES[read[1].toLowerCase()], mode: "add",
-      value: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]}}}]} : null;
+      value: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]},
+      ...(/\bdies if this reduces that score to 0\b/iu.test(text) ? {fatal: true} : {})}}]} : null;
 }
 
 /** Whether a use only offers scoreDrain's amounts as effects to pick from ("STR Score -1" to "-4"). */
@@ -15727,6 +15737,19 @@ function saverTypes(list) {
 }
 
 /**
+ * "If it casts a spell with a Somatic component, there is a 25 percent chance the spell fails" (Slow): asked of a plain d20
+ * as it casts one, whose highest numbers are that chance and stop the spell, its slot spent.
+ */
+function somaticFailure(words, label="Slowed") {
+  const [, chance] = /\bcasts a spell with a Somatic component, there is an? (?:\[\[[^\]]*\]\]\{)?(\d+) percent\}? chance the spell fails\b/iu.exec(words) ?? [];
+  if ( !chance || (Number(chance) % 5) ) return [];
+  return [{schemaVersion: 1, id: "somatic-fails", type: "Trigger", data: {kind: "reaction", event: "action.declared",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["spell", "component:somatic"], notTagsAny: [UNCOUNTERABLE]}, policy: "always",
+    action: {schemaVersion: 1, id: "action:somatic-fails", label, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      check: {skills: ["d20"], dc: {value: 21 - (Number(chance) / 5)}}, counters: true, wastes: true}}}];
+}
+
+/**
  * The creatures whose type or size gives their save Advantage or Disadvantage: "A Construct has Disadvantage on the save"
  * (Shatter), "If the target is a Fiend or an Undead, it has Disadvantage on the save" (Talisman of Pure Good), "A Large or
  * larger creature has Advantage on this save" (Ensnaring Strike), as `save.rollModes`.
@@ -15738,11 +15761,6 @@ export function typedSaveModes(text) {
     .map((predicate, index) => ({schemaVersion: 1, id: `saver-${mode.toLowerCase()}${index ? `-${index + 1}` : ""}`, type: "RollMode",
       data: {domains: ["save"], mode: mode.toLowerCase()}, predicate})));
 }
-
-/** What a failed save limits that no rule expresses (Slow), for a by-hand note. */
-const LIMITS_BY_HAND = Object.freeze([
-  [/\bcasts a spell with a Somatic component\b[^.]*\bthe spell fails\b/iu, "the chance that its spells with a Somatic component fail"]
-]);
 
 function administered(definition, document) {
   if ( !drunkPotion(document) ) return definition;
@@ -18251,7 +18269,6 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Elves among them succeed by their own Trance (tag `sleep`).
   const sleepless = (definition.save && !immune.length) ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;
   if ( sleepless ) notes.push(`save: "${sleepless}" is by hand`);
-  if ( definition.save ) for ( const [pattern, limit] of LIMITS_BY_HAND ) if ( pattern.test(plainText(document)) ) notes.push(`effect: ${limit} is by hand`);
   // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it is
   // Incapacitated (or dies, which that includes).
   if ( turned ) for ( const effect of effects ) withEndings(effect, ["damaged", {when: "incapacitated", of: "source"}]);
@@ -18324,10 +18341,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const drained = (definition.attack || definition.save) ? hitPointDrain(document, definition, damage, notes, shares) : null;
   if ( drained ) effects.push({id: `effect-${effects.length + 1}`, ...drained});
   const weakened = (activity.type === "attack") ? scoreDrain(document) : null;
-  if ( weakened ) {
-    effects.push({id: `effect-${effects.length + 1}`, ...weakened});
-    if ( /\bdies if this reduces that score to 0\b/iu.test(plainText(document)) ) notes.push("drain: its target dying at a score of 0 is by hand");
-  }
+  if ( weakened ) effects.push({id: `effect-${effects.length + 1}`, ...weakened});
   const shared = shares[0] ?? (((definition.attack || definition.save) && damage.length) ? ownShare(document, activity, definition, damage) : null);
   if ( shared ) definition.healing = [...(definition.healing ?? []), {id: `healing-${(definition.healing?.length ?? 0) + 1}`, ...shared}];
   effects.push(...intervalDrainEffects(document, effects, notes));

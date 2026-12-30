@@ -1330,7 +1330,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Scroll | equipment24 | Scroll (gear) | — |
 | Scrying | spells24 | Scrying (Secondhand and Picture) (automated), Scrying (Secondhand and Garment) (automated), Scrying (Secondhand and Body Part) (automated), Scrying (Firsthand and Picture) (automated), Scrying (Firsthand and Garment) (automated), Scrying (Firsthand and Body Part) (automated), Scrying (Extensive and Picture) (automated), Scrying (Extensive and Garment) (automated), Scrying (Extensive and Body Part) (automated) | save: a failure marks its creature (narrative); "Create Sensor" is passive or triggered (narrative): not automated |
 | Sculpt Spells | classes24 | Sculpt Spells (feature) | — |
-| Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
+| Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
 | Seahorse | actors24 | Seahorse (3 items) | — |
 | Sear Undead | classes24 | Sear Undead (automated) | — |
 | Searing Smite | spells24 | Searing Smite (Damage) (automated) | — |
@@ -1347,7 +1347,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sequester | spells24 | Sequester (automated) | — |
 | Serpent Venom | equipment24 | Serpent Venom (automated) | — |
 | Serpentine Owl | equipment24 | Serpentine Owl (gear), Serpentine Owl (automated) | — |
-| Shadow | actors24 | Shadow (6 items) | Draining Swipe: drain: its target dying at a score of 0 is by hand |
+| Shadow | actors24 | Shadow (6 items) | — |
 | Shambling Mound | actors24 | Shambling Mound (5 items) | — |
 | Shapechange | spells24 | Shapechange (automated) | — |
 | Shatter | spells24 | Shatter (automated) | — |
@@ -1384,7 +1384,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sling | equipment24 | Sling (automated) | — |
 | Slippers of Spider Climbing | equipment24 | Slippers of Spider Climbing (gear) | text: it can't climb a slippery surface this way (by hand) |
 | Slippery Mind | classes24 | Slippery Mind (feature) | — |
-| Slow | spells24 | Slow (automated) | effect: the chance that its spells with a Somatic component fail is by hand |
+| Slow | spells24 | Slow (automated) | — |
 | Slow Fall | classes24 | Slow Fall (automated) | — |
 | Small Animated Object | actors24 | Small Animated Object (2 items) | — |
 | Smite of Protection | classes24 | Smite of Protection (feature) | — |
@@ -1464,7 +1464,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Stinking Cloud | spells24 | Stinking Cloud (Create Cloud) (automated) | — |
 | Stirge | actors24 | Stirge (3 items) | — |
 | Stone Giant | actors24 | Stone Giant (5 items) | — |
-| Stone Golem | actors24 | Stone Golem (7 items) | Slow: effect: the chance that its spells with a Somatic component fail is by hand |
+| Stone Golem | actors24 | Stone Golem (7 items) | — |
 | Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated), Stone of Controlling Earth Elementals (Dismiss) (automated) | — |
 | Stone of Good Luck (Luckstone) | equipment24 | Stone of Good Luck (Luckstone) (gear) | — |
 | Stone Shape | spells24 | Stone Shape (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |

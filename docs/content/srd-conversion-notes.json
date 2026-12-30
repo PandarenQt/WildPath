@@ -832,9 +832,6 @@
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
   ],
-  "Sea Hag [mmSeaHag00000000]": [
-    "Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand"
-  ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -844,9 +841,6 @@
   ],
   "Sending [phbsplSending000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Shadow [mmShadow00000000]": [
-    "Draining Swipe: drain: its target dying at a score of 0 is by hand"
   ],
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"
@@ -862,9 +856,6 @@
   ],
   "Slippers of Spider Climbing [dmgSlippersOfSpi]": [
     "text: it can't climb a slippery surface this way (by hand)"
-  ],
-  "Slow [phbsplSlow000000]": [
-    "effect: the chance that its spells with a Somatic component fail is by hand"
   ],
   "Sovereign Glue [dmgSovereignGlue]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
