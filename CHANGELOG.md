@@ -99,6 +99,15 @@
 - A Staff of the Magi that takes in too much is destroyed even when nobody is near it.
 - The Collapsing Roof trap falls once, on everyone beneath it, and leaves Difficult Terrain.
 - A Mimic's grapple gives Disadvantage on the check to escape it, and Torpor halves Speed while its creature is Poisoned.
+- An aura no longer reaches creatures on a Scene where its bearer only has a leftover Token. A creature with Tokens on several Scenes counts on the one where it fights, else on the active one.
+- With shared turns on, a creature that ends its turn just as an ally asks to go now or next no longer gets that turn back, and the ally no longer loses its own: the End Turn counts, and whoever asked is told no.
+- An Initiative changed by hand while a creature waits for an ally that went first no longer costs anyone their turn that round: they go right after the current turn, and keep that place until their Initiative changes or is rolled again.
+- An effect that lasts until the end of your next turn no longer ends a turn early when a creature joins the turn order ahead of you, when you are last in the order, or when an ally went first that turn.
+- What began this turn is still known after a creature joins the turn order ahead of you or an ally takes over, so a spell's "on your later turns" Action keeps waiting.
+- A creature that joins a fight after round 1 has a first turn of its own for features that ask for it, and does not count as having acted before that.
+- A creature can no longer be thrown to a space its thrower can't see, such as one in darkness its senses don't reach, or while the thrower is Blinded (a Kraken's Fling).
+- An attack on several targets (rays, beams) works out its attacker's extra damage for each target: a bonus that holds against one creature only, such as one for a nearby target, no longer goes to all of them or to none. Extra damage you deal once a turn goes to the first creature hit that it counts against, once.
+- A player who rolls Initiative for their own summoned creature from the combat tracker is no longer refused: the GM's Foundry rolls it, so a GM must be connected.
 
 **For homebrew**
 

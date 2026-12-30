@@ -191,6 +191,42 @@ test("a ray's damage after the first: its creature's damage modifier on each hit
   assert.deepEqual(damagePlans(state), [["token-orc", 30, 16], ["token-orc", 16, 8]], "14 with the extra, then 8 without it");
 });
 
+test("a once-a-turn extra holding against one creature only rides the first ray that hits it, and is dealt and spent once", () => {
+  const once = {key: "near", turn: "1.1"};
+  const extra = (id, refs) => ({id, expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", once, metadata: {ruleId: "near", targetRefs: refs}});
+  const run = (id, dice, extraComponents) => {
+    let {state} = answerRoll(planRays(id, ["orc", "elf"], {damage: {extraComponents}}).state, shares({orc: 1, elf: 2}));
+    for ( const [index, natural] of dice.entries() ) state = answer(state, index ? `attack-roll:${index + 1}` : "attack-roll", {natural, total: natural});
+    const rolled = [];
+    while ( state.pendingRequests.length ) {
+      const [suffix] = pendingIds(state);
+      rolled.push(suffix);
+      state = answer(state, suffix, {total: /:1$/.test(suffix) ? 5 : 2});
+    }
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    return {rolled, taken: damagePlans(state).map(([token, from, to]) => [token, from - to]),
+      spent: state.mutationPlans.filter(entry => (entry.type === "sourceUpdate") && ("flags.wildpath.onceUsed.near" in entry.updates)).length};
+  };
+  const elf = [extra("extra:near:1", ["token-elf"])];
+  assert.deepEqual(run("resolution:near-elf", [15, 16, 17], elf), {rolled: ["damage-roll", "damage-roll:hit-2", "damage-roll:hit-2:1", "damage-roll:hit-3"],
+    taken: [["token-orc", 2], ["token-elf", 7], ["token-elf", 2]], spent: 1}, "not on the orc's ray before it, nor on the elf's second");
+  assert.deepEqual(run("resolution:near-missed", [15, 2, 3], elf), {rolled: ["damage-roll"], taken: [["token-orc", 2]], spent: 0},
+    "the elf missed: nothing rolled, dealt or spent");
+  assert.deepEqual(run("resolution:near-both", [15, 16, 17], [extra("extra:near:0", ["token-orc"]), ...elf]).taken,
+    [["token-orc", 7], ["token-elf", 2], ["token-elf", 2]], "holding on each in its own way: the first of them alone");
+});
+
+test("a once-a-turn extra on one roll against several creatures goes to the first it hits, not to each", () => {
+  const {repeatable: _repeatable, ...targeting} = rays.targeting;
+  let state = planRays("resolution:sweep-once", ["orc", "elf"], {definition: {...rays, targeting: {...targeting, count: 2}},
+    damage: {extraComponents: [{id: "extra:once", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", once: {key: "once", turn: "1.1"}}]}}).state;
+  state = answer(state, "attack-roll", {natural: 15, total: 15});
+  state = answer(state, "damage-roll", {total: 8});
+  state = answer(state, "damage-roll:1", {total: 4});
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+  assert.deepEqual(damagePlans(state), [["token-orc", 30, 18], ["token-elf", 30, 22]]);
+});
+
 test("a once-a-turn extra gated on the d20 (natural) is judged on the first ray it rides: a later ray's 20 spends and tags nothing", () => {
   const events = [];
   const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};

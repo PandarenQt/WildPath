@@ -548,8 +548,8 @@ marker on its caster whatever the save (`appliesTo: "source"`, `slug: "telekines
 (Again)" is its cast as an Action of its own (`metadata.followUp`: no slot, no new concentration) that requires
 `{hasCondition: "telekinesis"}` and, for "on your later turns" (Q38, 2026-11-20), that the marker was not begun this
 combat turn: `{not: {equals: {path: "startedThisTurn.telekinesis", value: true}}}`. `startedThisTurn` (`requiresContext`)
-holds `{<status>: true}` for each effect on the creature whose V14 `start` names the running combat, round and turn
-(the marker's `start` is its caster's turn, written by `customEffectDocumentData`), so an Action Surge on the cast's turn
+holds `{<status>: true}` for each effect on the creature begun in the running turn (`flags.wildpath.begunTurn`, the turn's key,
+noted as an effect is given: `WildPathActiveEffect#_preCreate`), so an Action Surge on the cast's turn
 does not give a second use. Outside combat no turn exists and it is `{}`: the Again Action is usable right after the
 cast (Q104's default). A cast copy (a Ring of Telekinesis, a Cloud Giant's Spellcasting) brings its Again Action with it.
 A concentration spell that sustains nothing else and whose later use has no cost of its own (Control Weather's Change
@@ -764,8 +764,9 @@ its own result. The first hit's damage is the Action's ordinary damage roll; eac
 (`damage-roll:hit-<n>`) with its own critical hit, kept in the transient `damage.byInstance` by instance, which the
 damage resolver deals to that hit. Each further roll is the definition's damage unrolled: the creature's damage modifier
 is on every roll (Agonizing Blast, once per beam) but the part of it a Modifier gives to one damage roll only
-(`metadata.oneRoll`, the runtime's transient `damage.modifierOneRoll`: Empowered Evocation, Elemental Affinity), and a
-once-a-turn extra (Sneak Attack) and a reaction rider's added damage are only on the first. A target's own extra damage
+(`metadata.oneRoll`, the runtime's transient `damage.modifierOneRoll`: Empowered Evocation, Elemental Affinity), a
+reaction rider's added damage is only on the first, and a once-a-turn extra (Sneak Attack) only on the first hit it could
+count on (rule-elements.md, ExtraDamage). A target's own extra damage
 (Hex, Hunter's Mark) is rolled only for the hits on that target. An Action of one instance (Eldritch Blast below level 5) keeps the single-roll path. Everything keyed
 by creature (forced outcomes, bonuses, the defense Shield raises) applies to each instance at that creature: Shield,
 lasting to its caster's next turn, judges every ray again. An event about the attack, its damage or its push names each

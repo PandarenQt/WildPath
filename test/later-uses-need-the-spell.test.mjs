@@ -46,7 +46,7 @@ test("a later use of a concentration spell is refused without its cast and allow
 
 test("one its text gives a later turn waits for it (Hex, Heat Metal), Move Mark and Flame Blade's attack don't", () => {
   const game = {combat: {id: "c", started: true, round: 2, turn: 0}};
-  const caster = slug => ({statuses: new Set([slug]), effects: [{statuses: new Set([slug]), start: {combat: {id: "c"}, round: 2, turn: 0}}]});
+  const caster = slug => ({statuses: new Set([slug]), effects: [{statuses: new Set([slug]), flags: {wildpath: {begunTurn: "c:2:0"}}}]});
   assert.deepEqual([["hex-curse-new-creature-", "hex-caster"], ["heat-metal-reheat-", "heat-metal"], ["hunter-s-mark-move-mark-", "hunters-mark-caster"],
     ["flame-blade-attack-", "flame-blade"]].map(([file, slug]) => allowed(definitionOf(file), caster(slug), game)), [false, false, true, true]);
 });

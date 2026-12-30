@@ -5,7 +5,7 @@ import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-a
 import {fieldDistance, feetApart, feetToFields} from "../helpers/grid-footprints.mjs";
 import {WILDPATH} from "../config.mjs";
 import {bestAuraCopies, placeRuleProblem, standingAuraRule} from "../helpers/rule-elements.mjs";
-import {creatureTokens, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {creatureTokens, deadCreature, isWhereItIs, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {floorBetween} from "./foundry-v14-cover.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {onGround} from "../helpers/senses.mjs";
@@ -247,9 +247,10 @@ export function createFoundryAuras() {
    * Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it.
    * With `standing` only the rules it is prepared with (standingAuraRule), judged where each Token was moved to, not where its
    * animation has it, and never asking a Token V14 has not built yet for its creature; else only the others.
+   * Neither `actor` nor another creature counts at a Token on a Scene it is not on (isWhereItIs).
    */
   function ownersFor(actor: AuraActor, {standing=false}: {standing?: boolean} = {}) {
-    const tokens = creatureTokens(actor);
+    const tokens = creatureTokens(actor).filter(isWhereItIs);
     const owners: Array<{ruleElements: Data[]; source: Data}> = [];
     const given = (aura: AuraEntry) => aura.ruleElements.filter(rule => standing ? (standingAuraRule(rule) && !placeRuleProblem(rule)) : !standingAuraRule(rule));
     // Played without a map (its sheet alone), it still has its own aura; `bearerOnly` needs another creature near.
@@ -271,11 +272,11 @@ export function createFoundryAuras() {
           if ( !ruleElements.length ) continue;
           const reaches = aura.bearerOnly
             ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !(standing && other.isLazyDelta) && !!other.actor && samePlane(bearer, other)
-              && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius) && !leftOut(aura, other, bearer))
+              && affectsToken(aura.affects, bearer, other) && near(bearer, other, aura.radius) && !leftOut(aura, other, bearer) && isWhereItIs(other))
             // Its bearer whatever its disposition: a neutral creature has no allies, but keeps its own aura.
             : (bearer.id === token.id) ? (aura.affects !== "enemies")
               : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && near(bearer, token, aura.radius);
-          if ( !reaches || (!aura.bearerOnly && leftOut(aura, token, bearer)) ) continue;
+          if ( !reaches || (!aura.bearerOnly && leftOut(aura, token, bearer)) || !isWhereItIs(bearer) ) continue;
           owners.push({ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id, ...(bearer.uuid ? {bearer: bearer.uuid} : {})}});
         }
       }

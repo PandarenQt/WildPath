@@ -8,7 +8,7 @@ import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, 
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
 import {effectSourceOutOfSight} from "./foundry-v14-fear.mjs";
-import {turnFacts} from "../helpers/combat.mjs";
+import {beganIn, turnFacts} from "../helpers/combat.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {namedValues} from "../helpers/modifiers.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
@@ -16,7 +16,7 @@ import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, markedBy, ruleAttuned, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
-import {creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding, type LazyToken, type StoredCreature} from "./foundry-v14-creature-tokens.mjs";
+import {combatantOf, combatOf, creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding, type LazyToken, type StoredCreature} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {ordinaryFailure, refusalMessage} from "../helpers/refusal-messages.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
@@ -763,7 +763,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       // What it did this turn ("if you didn't attack on your turn"): the turn that ended, for its end.
       ...turnFacts(actor as never, {game: game as never, at: type.startsWith("turn.") ? data as never : null}),
       // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
-      firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token as never, game as never)});
+      firstTurn: type.startsWith("turn.") ? (data.round === beganIn(combatantOf(token as never, combatOf(token as never, game as never)))) : firstTurnOf(token as never, game as never)});
     // The effects an `endsEffect` Trigger ended here with nothing run yet: another of the same effect may still answer.
     const unanswered = new Set<string>();
     // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.

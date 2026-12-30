@@ -22,6 +22,23 @@ test("on an attack with several targets, each creature's own extra damage is mea
     "one target: as before");
 });
 
+test("on an attack with several targets, the attacker's own extra damage is read for each: one holding on some is meant for those", () => {
+  const near = {id: "near", expression: {type: "dice", number: 1, faces: 4}, damageType: "fire", once: "turn"};
+  const always = {id: "always", expression: {type: "constant", value: 1}, damageType: "cold"};
+  // One more only under Advantage on every target but the far one, where it always holds.
+  const sneak = {id: "sneak", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire"};
+  const attacker = {...caster, getExtraDamage: (_domains, {context}) => [always, ...((context.attack.distance <= 10) ? [near] : []),
+    ...(((context.attack.distance > 10) || (context.attack.rollMode === "advantage")) ? [sneak] : [])]};
+  const at = (ref, distance) => ({actor: creature([]), refs: [ref], context: {attack: {distance, rollMode: "normal"}}});
+  const extras = list => actionCombatStatistics(attacker, definition, {turn: "1.1", targets: list, context: list[0].context}).damage.extraComponents
+    .map(({id, metadata, once}) => [id, metadata.targetRefs ?? "all", metadata.rollModes ?? "any", Boolean(once)]);
+  assert.deepEqual(extras([at("token:far", 60), at("token:a", 5), at("token:b", 10)]), [["extra:owner-always", "all", "any", false],
+    ["extra:owner-sneak:0", ["token:far"], "any", false], ["extra:owner-near:1", ["token:a", "token:b"], "any", true],
+    ["extra:owner-sneak:1", ["token:a", "token:b"], ["advantage"], false]]);
+  assert.deepEqual(extras([at("token:a", 5), at("token:b", 10)]), [["extra:owner-always", "all", "any", false], ["extra:owner-near", "all", "any", true],
+    ["extra:owner-sneak", "all", ["advantage"], false]], "holding alike on all of them: one part, as before");
+});
+
 test("the damage resolver keeps a component meant for one creature on that creature only", () => {
   const components = [{id: "beam", amount: 5, damageType: "force"},
     {id: "extra:hunters-mark:0", amount: 4, damageType: "force", metadata: {targetRefs: ["a"]}}];

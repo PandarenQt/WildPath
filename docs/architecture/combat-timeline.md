@@ -45,7 +45,8 @@ the order is then stepped forward. Each Combatant therefore keeps the last round
 that ran does only its repeatable part: it refills the creature's turn resources and pools and the movement of those it
 controls, and ends the effects that last until it, so nothing it spent since a mistaken Next stays spent. It gives no
 second death save, turn-start trigger, burning or recharge (`startTurn({again: true})`). A start the Combat had
-already passed (`actor.startTurn` refuses it) is not kept as run. A fight begun again from round 0 clears both. shortcut:
+already passed (`actor.startTurn` refuses it) is not kept as run. Its first start in the fight also records its round (`firstTurn`, optional), so a creature that joins from
+round 2 on has a first turn too. A fight begun again from round 0 clears them. shortcut:
 a combatant moved later in the order after its turn gets no second one that round, and one that began dying or burning
 only after its first start waits for the next round's.
 
@@ -94,7 +95,8 @@ active GM's client adds its user and those it was hostile to to the started figh
   a familiar of someone in the fight, or is struck by it, joins (`takesPart`). A creature with several linked Tokens joins once.
 - Taking the Action back leaves whoever joined in the fight. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
 - `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
-  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here, a player's unlinked summon too (the server goes by its world Actor). V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
+  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here, a player's unlinked summon too (the server goes by its world Actor).
+  A player who rolls for that summon from the tracker has the active GM's client do it (the same query, for creatures the asker owns only). V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
   An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
 - V14 has the client that adds a Combatant or changes an Initiative send the running creature's new place. Of two that roll at once neither
   knows the other's number, and the turn landed on somebody else (seen live). So a write that names no place itself (`options.wildpath.turnStays`)
@@ -161,7 +163,12 @@ current at a time and each has one whole turn a round, so every rule that asks w
     from (`options.wildpath.turnOf`, `_preUpdate`); where that one waits by then, every client keeps the turn on the one that took over
     and the active GM's writes it back (`_onUpdate`). Foundry has every Combatant write name the turn's place too, so one that moves
     nobody (a turn's end being recorded) leaves it out (`Combatant._preUpdateOperation`): on its way as an ally took over, it passed that ally by. The active GM's own advances and changes of the order go one after another
-    (`#advance`). A player's advance the server has just before the takeover is taken back: that creature has the turn again after.
+    (`#advance`). A player's advance the
+    server has just before a change of the order wins: the change names the turn it was judged on (`options.wildpath.orderOf`), a client that is past that turn by then
+    leaves the turn where it is, and the active GM's gives the places back before anybody may advance. Whoever asked is told no.
+  - **An Initiative changed by hand while someone waits** can put creatures still to act ahead of the running turn. The active GM's client has them go just behind it
+    (`#passNobody`, `behindRunning`); one that rolls for the first time joins where it stands. shortcut: they keep that place in later rounds, until their Initiative changes or is rolled.
+    With nobody waiting, a number typed ahead of the running turn costs its creature that round's turn, as in Foundry.
   - Quench (`wildpath.combat`) has cases for V14's own part of it: the place the turn stays at, the events that run, and when effects end.
   - shortcut: a free thing that is no Action (putting a weapon away) is not seen as done. A lasting area keeps one turn a creature, so
     one that hurt the waiting creature as its turn began, and again as it was moved in on the ally's turn, can hurt it once more when it goes on.
@@ -203,6 +210,13 @@ Supported units:
 
 Turn durations can tick on their owner's turn start or turn end. Round durations tick on round
 events. Combat and rest durations expire on the matching lifecycle event.
+
+V14's effect `start` keeps the place in the order of the turn an effect was given in, and the Combatant whose turn ends it. Creatures that
+join, leave or take over move that place, so each effect also notes whose turn it was (`flags.wildpath.begunTurn: "<combat>:<round>:<combatant>"`,
+optional, since 2026-12-30): durations in turns are counted from where that creature stands now, and "begun this turn" (`turnFacts`) compares it. At a turn's end V14
+has already moved the combat on, so an effect prepared again meanwhile would count the next turn or round and end one turn early;
+`isExpiryEvent` counts it at the turn that ended. A copy that keeps its `start` (an effect a summon
+takes from its caster) keeps the turn noted with it.
 
 ### Rounds after a fight (2026-12-27)
 

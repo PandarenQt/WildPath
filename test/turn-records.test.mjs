@@ -132,9 +132,9 @@ test("a move's turn (encounterTurnKey) is its Combatant's: a mount joining ahead
 });
 
 test("a spell's marker begun this combat turn (startedThisTurn): Telekinesis (Again) only on later turns (Q38)", () => {
-  const marker = start => ({statuses: new Set(["telekinesis"]), start});
-  const actor = {flags: {}, statuses: new Set(["telekinesis"]), effects: [marker({combat: {id: "combat-1"}, round: 2, turn: 0}),
-    {statuses: new Set(["blessed"]), start: {combat: {id: "combat-1"}, round: 1, turn: 0}}]};
+  const marker = begunTurn => ({statuses: new Set(["telekinesis"]), flags: {wildpath: {begunTurn}}});
+  const actor = {flags: {}, statuses: new Set(["telekinesis"]), effects: [marker("combat-1:2:0"),
+    {statuses: new Set(["blessed"]), flags: {wildpath: {begunTurn: "combat-1:1:0"}}}, {statuses: new Set(["old"]), flags: {}}]};
   assert.deepEqual(requiresContext(actor, {game}).startedThisTurn, {telekinesis: true}, "only this turn's, by its statuses");
   assert.deepEqual(requiresContext(actor, {game: {combat: {...game.combat, turn: 1}}}).startedThisTurn, {}, "another turn");
   assert.deepEqual(requiresContext(actor, {game: {combat: {...game.combat, round: 3}}}).startedThisTurn, {}, "the next round");
