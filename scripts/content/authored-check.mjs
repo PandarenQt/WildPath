@@ -52,7 +52,7 @@ const ALSO_READ_AT = {
   GrantVulnerability: "from notFrom",
   GrantSense: "add extend of",
   Unseen: "by",
-  Compel: "move feet attack anchor anchor.condition forced",
+  Compel: "move feet attack anchor anchor.condition forced heading dash reaction saves",
   GrantMovement: "extend aloft",
   GrantLight: "sunlight",
   GrantLanguage: "writtenOnly spokenOnly understood",

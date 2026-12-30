@@ -17,8 +17,8 @@ import {tokenSees} from "./foundry-v14-senses.mjs";
 
 type Data = Record<string, unknown>;
 type Move = "away" | "toward" | "within" | "outside";
-export interface Compulsion {id?: string; move?: Move | "random"; feet?: number; attack?: "nearest" | "anchor" | "random";
-  anchor?: "nearest" | {condition: string}; forced?: true}
+export interface Compulsion {id?: string; move?: Move | "random" | "heading"; feet?: number; attack?: "nearest" | "anchor" | "random";
+  anchor?: "nearest" | {condition: string}; forced?: true; heading?: string; dash?: true; reaction?: true; saves?: string}
 interface FearEffect {id?: string; name?: string; disabled?: boolean; isSuppressed?: boolean; statuses?: Iterable<string>; system?: unknown}
 interface FearActor {uuid?: string; name?: string; effects?: Iterable<FearEffect>; statuses?: Iterable<string>}
 interface FearToken {id: string; hidden?: boolean; actor?: FearActor | null; parent?: FearScene | null}
@@ -57,6 +57,9 @@ export function compelledBy(actor: FearActor | null | undefined): Array<{effect:
   return [...(actor?.effects ?? [])].map(effect => ({effect, rules: compulsionsOf(effect, actor!)})).filter(entry => entry.rules.length);
 }
 
+/** Whether a rule directs every willing move of its creature: a random one, a heading or one made at once with its Reaction does not. */
+const directs = (rule: Compulsion) => Boolean(rule.move) && !["random", "heading"].includes(rule.move!) && !rule.reaction;
+
 /** The Tokens on `token`'s Scene of the creature that gave `effect` to `token`'s creature. */
 function giversOf(token: FearToken, effect: FearEffect): FearToken[] {
   return [...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.id !== token.id)
@@ -78,12 +81,12 @@ export function anchorsOf(token: FearToken, effect: FearEffect, {anchor, forced}
 }
 
 /**
- * Each compulsion directing `token`'s creature's movement, once per Token it is measured from (anchorsOf) on its Scene; a
- * `random` one keeps it from nothing. `known` is false when one such effect has none there (it then can't be measured or seen).
+ * Each compulsion directing `token`'s creature's movement, once per Token it is measured from (anchorsOf) on its Scene; one
+ * that only sends it (`directs`) keeps it from nothing. `known` is false when one such effect has none there (it then can't be measured or seen).
  */
 export function directedSources(token: FearToken | null | undefined): {sources: DirectedSource[]; known: boolean} {
   const actor = token?.actor;
-  const moving = compelledBy(actor).map(({effect, rules}) => ({effect, rules: rules.filter(rule => rule.move && (rule.move !== "random"))})).filter(entry => entry.rules.length);
+  const moving = compelledBy(actor).map(({effect, rules}) => ({effect, rules: rules.filter(directs)})).filter(entry => entry.rules.length);
   if ( !actor || !moving.length ) return {sources: [], known: true};
   const sources: DirectedSource[] = [];
   let known = true;

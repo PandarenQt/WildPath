@@ -48,6 +48,9 @@ test("a save repeated as its creature takes damage (Dominate Person) answers dam
     [[["charmed"], ["spell", "repeat:damaged"]], [["laughing"], ["spell", "repeat:damaged"]]]);
   assert.deepEqual(repeatSaveGroups(effects, "turn.ended").map(group => [group.effectIds, group.tags]),
     [[["laughing"], ["spell"]], [["held"], ["spell"]]], "a damage-only repeat waits for no turn");
+  // A Harpy's song: damage "from a source other than the harpy".
+  const sung = [effect("sung", "action:song", "s", {...save, onDamage: true, damageFrom: "others"})];
+  assert.deepEqual([true, false].map(damagedByGiver => repeatSaveGroups(sung, "damage.taken", null, () => ({damagedByGiver})).length), [0, 1]);
 
   const dominate = {schemaVersion: 1, id: "action:dominate", label: "Dominate Person", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 15}},

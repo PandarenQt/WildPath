@@ -83,19 +83,18 @@
         {
           "id": "effect-1",
           "type": "effect",
-          "name": "Reaction Used",
-          "slug": "reaction-used",
+          "name": "Must Flee",
+          "slug": "must-flee",
           "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "no-reaction",
-              "type": "ResourceCap",
+              "id": "flees-at-once",
+              "type": "Compel",
               "data": {
-                "resources": [
-                  "reaction"
-                ],
-                "maximum": 0
+                "move": "away",
+                "forced": true,
+                "reaction": true
               }
             }
           ],
@@ -104,6 +103,11 @@
             "value": 1,
             "units": "rounds",
             "expiry": "targetTurnStart"
+          },
+          "metadata": {
+            "endsWhen": {
+              "when": "moves"
+            }
           }
         }
       ],
@@ -222,9 +226,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: the move away with its Reaction is by hand"
-        ]
+        "notes": []
       }
     }
   }

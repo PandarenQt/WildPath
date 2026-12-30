@@ -175,9 +175,6 @@
   "Commune with Nature [phbsplCommunewit]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Compulsion [phbsplCompulsion]": [
-    "save: the directed move, and the save repeated after it, are by hand"
-  ],
   "Confusion [phbsplConfusion0]": [
     "draw: what else its result's text says is by hand"
   ],
@@ -283,9 +280,6 @@
   "Dispel Evil and Good [phbsplDispelEvil]": [
     "save: a failure marks its creature (narrative)"
   ],
-  "Dissonant Whispers [phbsplDissonantW]": [
-    "effect: the move away with its Reaction is by hand"
-  ],
   "Divination [phbsplDivination]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -353,9 +347,6 @@
   ],
   "Fates [dmgDmtFates00000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
-  ],
-  "Fear [phbsplFear000000]": [
-    "effect: the move away on its turns is by hand"
   ],
   "Feather Token (Fan) [dmgFanQuaalsFeat]": [
     "effect: \"Feather Token: Fan\" marks its creature (narrative)"
@@ -490,7 +481,7 @@
     "\"Handy Haversack\" is passive or triggered (narrative): not automated"
   ],
   "Harpy [mmHarpy000000000]": [
-    "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+    "Luring Song: save: repeating it before moving into damaging terrain is by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
     "unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition"
@@ -591,9 +582,6 @@
   "Locate Object [phbsplLocateObje]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
-  ],
-  "Mace of Terror [dmgMaceOfTerror0]": [
-    "effect: the move away on its turns is by hand"
   ],
   "Magic Circle [phbsplMagicCircl]": [
     "area: what else its description says is by hand"

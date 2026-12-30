@@ -511,7 +511,7 @@ test("a Harpy's Luring Song lasts while it concentrates, on Humanoids and Giants
   assert.deepEqual(effects.slice(0, 2).map(({conditionId, duration, concentration, repeatSave}) => [conditionId, duration, concentration, repeatSave]),
     [["charmed", undefined, true, "turnEnd"], ["incapacitated", undefined, true, "turnEnd"]]);
   // A later success gives the 24-hour immunity the first one does; the song ending gives none.
-  const [, , immune, marker] = effects;
+  const [immune, marker] = ["Luring Song: immune", "Luring Song"].map(name => effects.find(effect => effect.name === name));
   assert.deepEqual([marker.saveOutcomePolicy, marker.concentration, marker.repeatSave, marker.endsWhen], ["failure", true, "turnEnd", undefined]);
   const [{data}] = marker.ruleElements;
   assert.deepEqual([data.event, data.triggerPredicate], ["effect.ended", {equals: {path: "event.data.endedBy", value: "repeatSave"}}]);
@@ -551,8 +551,21 @@ test("Irresistible Dance gives its creature an Action repeating the save at its 
   assert.deepEqual([await afterSave(false), await afterSave(true)], [["charmed", "dance", "other"], ["other"]]);
 });
 
-test("Compulsion's save after its directed move stays by hand, and says so", () => {
-  const compulsion = srdItem("compulsion-phbsplCompulsion");
-  assert.equal(compulsion.system.definition.effects[0].repeatSave, undefined);
-  assert.match(compulsion.flags.wildpath.conversion.notes.join(), /directed move/u);
+test("the SRD's compulsions move their creatures: who, when and at what cost, as each text says", () => {
+  const compels = name => srd("srd-items", name).effects.flatMap(effect => (effect.ruleElements ?? []).filter(rule => rule.type === "Compel").map(rule => [effect.slug, rule.data]));
+  const flees = ["fleeing", {move: "away", forced: true, dash: true}];
+  for ( const name of ["fear-phb", "mace-of-terror-wave", "wand-of-fear-fear"] ) assert.deepEqual(compels(name), [flees], name);
+  const allowed = name => srd("srd-items", name).effects.find(({slug}) => slug === "fleeing").ruleElements[0].data.actions.all[1].notTagsAny;
+  assert.deepEqual([allowed("mace-of-terror-wave").includes("id:common:dodge"), allowed("fear-phb").includes("id:common:dodge")], [true, false]);
+  assert.deepEqual(compels("dissonant-whispers"), [["must-flee", {move: "away", forced: true, reaction: true}]]);
+  const compulsion = srd("srd-items", "compulsion-phb");
+  const [charm, own] = compulsion.effects;
+  assert.deepEqual([charm.metadata.repeatSave, charm.repeatSave, own.appliesTo, own.concentration], [{}, undefined, "source", true]);
+  const direct = own.grantedActions[0].system.definition;
+  assert.deepEqual(validateActionDefinition(direct).errors, []);
+  assert.deepEqual([direct.costs.allOf[0].capability, direct.targeting.sourceCondition, direct.configuration[0].options.length], ["bonus-action", compulsion.id, 8]);
+  assert.deepEqual(direct.effects[2].ruleElements[0].data, {heading: "east", forced: true, saves: "charmed"});
+  const song = srd("srd-creatures", "harpy-mm", "Luring Song");
+  assert.deepEqual(song.effects.find(({slug}) => slug === "lured").ruleElements[0].data, {move: "within", feet: 5, forced: true});
+  assert.ok(song.effects.filter(effect => effect.saveOutcomePolicy === "failure").every(effect => effect.repeatOnDamage && (effect.metadata.repeatSave.damageFrom === "others")));
 });

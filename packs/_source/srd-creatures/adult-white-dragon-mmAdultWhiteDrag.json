@@ -693,6 +693,19 @@
                       ]
                     }
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "flees-on-its-turns",
+                  "type": "Compel",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
+                  "data": {
+                    "move": "away",
+                    "forced": true,
+                    "dash": true
+                  }
                 }
               ],
               "saveOutcomePolicy": "failure",
@@ -760,9 +773,7 @@
             "castBy": "Frightful Presence"
           },
           "conversion": {
-            "notes": [
-              "effect: the move away on its turns is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -988,9 +999,7 @@
         "challenge": 13
       },
       "conversion": {
-        "notes": [
-          "Frightful Presence: effect: the move away on its turns is by hand"
-        ]
+        "notes": []
       }
     }
   }

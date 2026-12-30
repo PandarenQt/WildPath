@@ -3290,6 +3290,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     const counted = effect.metadata?.repeatSave;
     // The predicate it is repeated only while (repeatSaveGroups: `sourceOutOfSight`).
     if ( counted?.when != null ) validatePredicate(counted.when, `${path}.metadata.repeatSave.when`, errors);
+    if ( ![undefined, "others"].includes(counted?.damageFrom) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.damageFrom`,
+      "A repeated save's damageFrom is others."));
     for ( const key of ["successes", "failures"] ) {
       if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.${key}`,

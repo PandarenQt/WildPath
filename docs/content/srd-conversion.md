@@ -26,7 +26,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Adamantine Armor | equipment24 | Adamantine Armor (gear), Adamantine Armor (automated) | — |
 | Additional Fighting Style | classes24 | Additional Fighting Style (feature) | — |
 | Adrenaline Rush | origins24 | Adrenaline Rush (automated) | — |
-| Adult Black Dragon | actors24 | Adult Black Dragon (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: the move away on its turns is by hand; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Frightful Presence: effect: the move away on its turns is by hand |
+| Adult Black Dragon | actors24 | Adult Black Dragon (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Adult Blue Dragon | actors24 | Adult Blue Dragon (22 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Cloaked Flight: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Adult Brass Dragon | actors24 | Adult Brass Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Blazing Light: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Adult Bronze Dragon | actors24 | Adult Bronze Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
@@ -35,7 +35,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Adult Green Dragon | actors24 | Adult Green Dragon (13 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Adult Red Dragon | actors24 | Adult Red Dragon (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
 | Adult Silver Dragon | actors24 | Adult Silver Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
-| Adult White Dragon | actors24 | Adult White Dragon (9 items) | Frightful Presence: effect: the move away on its turns is by hand |
+| Adult White Dragon | actors24 | Adult White Dragon (9 items) | — |
 | Agonizing Blast | classes24 | Agonizing Blast (feature) | — |
 | Aid | spells24 | Aid (automated) | — |
 | Air Elemental | actors24 | Air Elemental (5 items) | — |
@@ -54,7 +54,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Amulet of Health | equipment24 | Amulet of Health (gear) | — |
 | Amulet of Proof against Detection and Location | equipment24 | Amulet of Proof against Detection and Location (gear) | silent: its text names a rule that is not converted (by hand) |
 | Amulet of the Planes | equipment24 | Amulet of the Planes (gear), Amulet of the Planes (automated) | — |
-| Ancient Black Dragon | actors24 | Ancient Black Dragon (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: the move away on its turns is by hand; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Frightful Presence: effect: the move away on its turns is by hand |
+| Ancient Black Dragon | actors24 | Ancient Black Dragon (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Ancient Blue Dragon | actors24 | Ancient Blue Dragon (22 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Ancient Brass Dragon | actors24 | Ancient Brass Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative) |
 | Ancient Bronze Dragon | actors24 | Ancient Bronze Dragon (29 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
@@ -63,7 +63,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ancient Green Dragon | actors24 | Ancient Green Dragon (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: its end if "is targeted by another spell" is by hand; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Ancient Red Dragon | actors24 | Ancient Red Dragon (21 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Ancient Silver Dragon | actors24 | Ancient Silver Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
-| Ancient White Dragon | actors24 | Ancient White Dragon (9 items) | Frightful Presence: effect: the move away on its turns is by hand |
+| Ancient White Dragon | actors24 | Ancient White Dragon (9 items) | — |
 | Animal Friendship | spells24 | Animal Friendship (automated) | — |
 | Animal Messenger | spells24 | Animal Messenger (automated) | effect: "Carrying Message" marks its creature (narrative) |
 | Animal Shapes | spells24 | Animal Shapes (automated) | transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand |
@@ -315,7 +315,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Commune with Nature | spells24 | Commune with Nature (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Component Pouch | equipment24 | Component Pouch (gear) | — |
 | Comprehend Languages | spells24 | Comprehend Languages (automated) | — |
-| Compulsion | spells24 | Compulsion (automated) | save: the directed move, and the save repeated after it, are by hand |
+| Compulsion | spells24 | Compulsion (automated) | — |
 | Cone of Cold | spells24 | Cone of Cold (automated) | — |
 | Confusion | spells24 | Confusion (automated) | draw: what else its result's text says is by hand |
 | Conjure Animals | spells24 | Conjure Animals (automated) | unread: its Advantage, which its text names, is by hand |
@@ -418,7 +418,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Disintegrate | spells24 | Disintegrate (automated) | — |
 | Dispel Evil and Good | spells24 | Dispel Evil and Good (Cast) (automated), Dispel Evil and Good (Dismissal) (automated), Dispel Evil and Good (Break Enchantment) (automated) | save: a failure marks its creature (narrative) |
 | Dispel Magic | spells24 | Dispel Magic (automated) | — |
-| Dissonant Whispers | spells24 | Dissonant Whispers (automated) | effect: the move away with its Reaction is by hand |
+| Dissonant Whispers | spells24 | Dissonant Whispers (automated) | — |
 | Distant Spell | classes24 | Distant Spell (feature) | — |
 | Divination | spells24 | Divination (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Divine Favor | spells24 | Divine Favor (automated) | — |
@@ -567,7 +567,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Fast Movement | classes24 | Fast Movement (feature) | — |
 | Fates | equipment24 | Fates (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Favored Enemy | classes24 | Favored Enemy: Hunter's Mark (automated), Favored Enemy: Hunter's Mark (Move Mark) (automated) | unread: its Advantage, which its text names, is by hand |
-| Fear | spells24 | Fear (automated) | effect: the move away on its turns is by hand |
+| Fear | spells24 | Fear (automated) | — |
 | Feather Fall | spells24 | Feather Fall (automated) | — |
 | Feather Token | equipment24 | Feather Token (gear) | — |
 | Feather Token (Anchor) | equipment24 | Feather Token (Anchor) (automated) | — |
@@ -756,7 +756,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Handaxe | equipment24 | Handaxe (automated), Handaxe (Thrown) (automated) | — |
 | Handy Haversack | equipment24 | Handy Haversack (gear) | "Handy Haversack" is passive or triggered (narrative): not automated |
 | Harm | spells24 | Harm (automated) | — |
-| Harpy | actors24 | Harpy (3 items) | Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand |
+| Harpy | actors24 | Harpy (3 items) | Luring Song: save: repeating it before moving into damaging terrain is by hand |
 | Haste | spells24 | Haste (Cast) (automated) | — |
 | Hat of Disguise | equipment24 | Hat of Disguise (gear), Hat of Disguise: Disguise Self (automated) | effect: "Disguised" marks its creature (narrative) |
 | Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells (Unknown Spell) (automated) | unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition |
@@ -916,7 +916,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Lesser Restoration | spells24 | Lesser Restoration (automated) | — |
 | Lessons of the First Ones | classes24 | Lessons of the First Ones (feature) | — |
 | Levitate | spells24 | Levitate (automated) | — |
-| Lich | actors24 | Lich (38 items) | Spirit Jar: "Days to Reform" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Frightening Gaze: effect: the move away on its turns is by hand |
+| Lich | actors24 | Lich (38 items) | Spirit Jar: "Days to Reform" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Life Domain | classes24 | Life Domain (subclass) | — |
 | Life Domain Spells | classes24 | Life Domain Spells (feature) | — |
 | Lifedrinker | classes24 | Lifedrinker (damage) (automated) | — |
@@ -942,7 +942,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Mace | equipment24 | Mace (automated) | — |
 | Mace of Disruption | equipment24 | Mace of Disruption (gear), Mace of Disruption (attack) (automated) | — |
 | Mace of Smiting | equipment24 | Mace of Smiting (attack) (automated), Mace of Smiting (Attack Construct) (automated) | — |
-| Mace of Terror | equipment24 | Mace of Terror (attack) (automated), Mace of Terror (Wave of Terror) (automated) | effect: the move away on its turns is by hand |
+| Mace of Terror | equipment24 | Mace of Terror (attack) (automated), Mace of Terror (Wave of Terror) (automated) | — |
 | Mage | actors24 | Mage (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Mage Armor | spells24 | Mage Armor (automated) | — |
 | Mage Hand | spells24 | Mage Hand (automated) | — |
@@ -1252,7 +1252,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Riding Horse | actors24 | Riding Horse (1 items) | — |
 | Ring | equipment24 | Ring (gear) | — |
 | Ring Mail | equipment24 | Ring Mail (gear) | — |
-| Ring of Animal Influence | equipment24 | Ring of Animal Influence (gear), Ring of Animal Influence: Animal Friendship (automated), Ring of Animal Influence: Fear (Affects Beasts Only) (automated), Ring of Animal Influence: Speak with Animals (automated) | effect: the move away on its turns is by hand |
+| Ring of Animal Influence | equipment24 | Ring of Animal Influence (gear), Ring of Animal Influence: Animal Friendship (automated), Ring of Animal Influence: Fear (Affects Beasts Only) (automated), Ring of Animal Influence: Speak with Animals (automated) | — |
 | Ring of Djinni Summoning | equipment24 | Ring of Djinni Summoning (gear), Ring of Djinni Summoning (automated) | — |
 | Ring of Elemental Command | equipment24 | Ring of Elemental Command (gear) | "Ring of Elemental Command" is passive or triggered (narrative): not automated |
 | Ring of Evasion | equipment24 | Ring of Evasion (gear), Ring of Evasion (feature) | — |
@@ -1615,7 +1615,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Wand | equipment24 | Wand (gear) | — |
 | Wand of Binding | equipment24 | Wand of Binding (gear), Wand of Binding: Hold Monster (automated), Wand of Binding: Hold Person (automated) | — |
 | Wand of Enemy Detection | equipment24 | Wand of Enemy Detection (gear), Wand of Enemy Detection (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Wand of Fear | equipment24 | Wand of Fear (gear), Wand of Fear: Command (automated), Wand of Fear: Fear (automated) | effect: the move away on its turns is by hand |
+| Wand of Fear | equipment24 | Wand of Fear (gear), Wand of Fear: Command (automated), Wand of Fear: Fear (automated) | — |
 | Wand of Fireballs | equipment24 | Wand of Fireballs (gear), Wand of Fireballs: Fireball (automated) | — |
 | Wand of Lightning Bolts | equipment24 | Wand of Lightning Bolts (gear), Wand of Lightning Bolts: Lightning Bolt (automated) | — |
 | Wand of Magic Detection | equipment24 | Wand of Magic Detection (gear), Wand of Magic Detection: Detect Magic (automated) | effect: "Detect Magic" marks its creature (narrative) |

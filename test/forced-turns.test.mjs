@@ -14,7 +14,7 @@ const blade = {id: "blade", uuid: "Actor.brute.Item.blade", type: "action", name
  * A brute on its turn at column 0 with `data` as its Compel, given by the witch, and the others at their columns; `answer` is
  * the GM's. What it did, in order: moves as columns walked, attacks as their target, and what was told.
  */
-async function turn(t, data, {others={witch: 4}, answer=true, gm=true, statuses=[], hidden=[], wall=null, before, dice=1}={}) {
+async function turn(t, data, {others={witch: 4}, answer=true, gm=true, lands=false, own=[], statuses=[], hidden=[], wall=null, before, dice=1}={}) {
   const did = [], told = [], notices = [], asked = [];
   const scene = {id: "scene", tokenVision: false, grid: new FakeSquareGrid({size: 100}), dimensions: {size: 100, distance: 5}, tokens: [],
     walls: (wall == null) ? [] : [{c: [wall * 100, -5000, wall * 100, 5000], move: 20, sight: 0, light: 0, sound: 0, dir: 0, door: 0, ds: 0, threshold: {}}]};
@@ -32,6 +32,7 @@ async function turn(t, data, {others={witch: 4}, answer=true, gm=true, statuses=
         Object.assign(this, {x: path.at(-1).x, y: path.at(-1).y});
         return true;
       }};
+    actor.getDependentTokens = () => [token];
     scene.tokens.push(token);
     return token;
   };
@@ -39,7 +40,7 @@ async function turn(t, data, {others={witch: 4}, answer=true, gm=true, statuses=
   const brute = place("brute", 0, [blade]);
   brute.actor.statuses = new Set(statuses);
   brute.actor.effects = [{id: "rage", name: "Red Haze", statuses: new Set(), system: {ruleElements: [{schemaVersion: 1, id: "c", type: "Compel", data}]},
-    flags: {wildpath: {conditionEffect: {sourceRef: "Actor.witch"}}}}];
+    flags: {wildpath: {conditionEffect: {sourceRef: "Actor.witch"}}}, parent: brute.actor}, ...own];
   for ( const [id, column] of Object.entries(others) ) place(id, column);
   const combatants = scene.tokens.map(token => ({id: token.id, tokenId: token.id, sceneId: "scene", actor: token.actor, token}));
   const combat = {id: "c", started: true, round: 2, turn: 0, scene, combatants, combatant: combatants[0]};
@@ -51,8 +52,14 @@ async function turn(t, data, {others={witch: 4}, answer=true, gm=true, statuses=
   const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {declareActionIntent: async intent => {
     did.push([intent.actionRef, intent.targetRefs[0].tokenId]);
     return {ok: true};
-  }}, ask: async question => { asked.push(question); before?.({combat, brute}); return answer; }});
-  await turns.onTurnStart({combatant: combatants[0]});
+  }}, use: async (token, action) => {
+    did.push([action.system.definition.id, ...action.system.definition.costs.allOf.map(cost => cost.capability)]);
+    // What Dash and Ready's move do to its movement.
+    if ( action.system.definition.id === "common:dash" ) token.actor.system.resources.movement = {value: 60, max: 60};
+    else token.actor.getStatistic = domain => (domain === "movement.free") ? {applied: [{domains: ["movement.free"], value: 30}]} : null;
+  }, repeatSaves: async (actor, token, ids) => did.push(["saves", ...ids]), ask: async question => { asked.push(question); before?.({combat, brute}); return answer; }});
+  if ( lands ) await turns.onEffectCreated(brute.actor.effects[0]);
+  else await turns.onTurnStart({combatant: combatants[0]});
   return {did, told, notices, asked, brute};
 }
 
@@ -89,6 +96,7 @@ test("the GM can stop it: skipped, or asked too late, nothing happens; only the 
   assert.deepEqual((await turn(t, rule, {before: ({combat}) => { combat.combatant = combat.combatants[1]; }})).did, [], "its turn passed");
   assert.deepEqual((await turn(t, rule, {before: ({brute}) => { brute.actor.effects = []; }})).did, [], "the effect ended");
   assert.deepEqual((await turn(t, rule, {gm: false})).asked, []);
+  assert.equal((await turn(t, {move: "within", feet: 5, forced: true}, {statuses: ["charmed", "incapacitated"]})).did.length, 1, "one Incapacitated still moves (a Harpy's song)");
   for ( const status of ["dead", "stunned"] ) assert.deepEqual((await turn(t, rule, {statuses: [status]})).asked, [], status);
 });
 
@@ -101,4 +109,30 @@ test("a random direction is a die's, straight until a wall stops it or its movem
   assert.deepEqual((await turn(t, {move: "random", forced: true}, {others: {witch: -9}, dice: 3})).did, [["dragging", 6]]);
   assert.deepEqual((await turn(t, {move: "random", forced: true}, {others: {witch: -9}, dice: 3, wall: 3})).did, [["dragging", 2]]);
   assert.deepEqual((await turn(t, {attack: "random", forced: true}, {others: {witch: 1, near: -1}, dice: 2})).did, [["Actor.brute.Item.blade", "near"]], "a die among those in reach");
+});
+
+test("it Dashes before it flees, unless it has no action or nowhere to go", async t => {
+  const rule = {move: "away", forced: true, dash: true};
+  const {did, asked} = await turn(t, rule);
+  assert.deepEqual([did[0], did[1].length, asked[0].dash], [["common:dash", "action"], 13, true], "twelve fields");
+  const spent = await turn(t, rule, {before: ({brute}) => { brute.actor.system.resources.action.value = 0; }});
+  assert.deepEqual(spent.did.map(([what, ...path]) => [what, path.length]), [["dragging", 6]]);
+});
+
+test("a reaction rule moves its creature at once for its Reaction, never as its turn starts; without one it stays", async t => {
+  const rule = {move: "away", forced: true, reaction: true};
+  const {did, asked} = await turn(t, rule, {lands: true});
+  assert.deepEqual([did[0], did[1].length, asked[0].reaction], [["common:readymove", "reaction"], 7, true], "its Speed, not that and its own movement");
+  assert.deepEqual((await turn(t, rule)).asked, []);
+  assert.deepEqual((await turn(t, rule, {lands: true, answer: false})).did, []);
+  assert.deepEqual((await turn(t, {move: "away", forced: true}, {lands: true})).asked, [], "one for its turns waits for them");
+  assert.deepEqual((await turn(t, rule, {lands: true, statuses: ["incapacitated"]})).asked, []);
+});
+
+test("a heading sends it as far that way as it can go, then it repeats its giver's save", async t => {
+  const charm = (id, sourceRef) => ({id, name: id, statuses: new Set(["charmed"]), system: {ruleElements: []}, flags: {wildpath: {conditionEffect: {sourceRef}}}});
+  const rule = {heading: "west", forced: true, saves: "charmed"};
+  const {did} = await turn(t, rule, {own: [charm("spell", "Actor.witch"), charm("other", "Actor.near")]});
+  assert.deepEqual([did[0].at(-1), did[1]], [-6, ["saves", "spell"]]);
+  assert.deepEqual((await turn(t, rule, {wall: 0})).did, [], "nowhere to go: no move, no save");
 });

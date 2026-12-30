@@ -13,6 +13,7 @@
 
 import {CLASS_ICON, creatureIcon, progressionIcon} from "./default-icons.mjs";
 import {parseFormula} from "../../module/helpers/formula.mjs";
+import {COMPEL_HEADINGS} from "../../module/helpers/rule-elements.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {HELP_CHECK, commonAction} from "../../module/helpers/common-actions.mjs";
@@ -1182,11 +1183,13 @@ function repeatSaveFields(document, damage=[]) {
   // Only out of its giver's sight (Fear).
   const unseen = /\bIf the creature ends its turn in a space where it doesn[’']t have line of sight to you, the creature makes an? \w+ saving throw\. On a successful save, the spell ends\b/iu.exec(text);
   if ( !found && unseen ) return {repeatSave: "turnEnd", wording: unseen[0], metadata: {repeatSave: {when: {equals: {path: "sourceOutOfSight", value: true}}}}};
+  // "whenever it takes damage from a source other than the harpy, the target repeats the save" (its song).
+  const byOthers = /\bwhenever it takes damage from a source other than the [\w ]+, the target repeats the save\b/i.test(text);
   const qualifier = found && /\bwith (dis)?advantage if ([^,.]+)/i.exec(found[0]);
   const timing = (found ?? (repeatDamage.length ? hurts : null))?.[1].toLowerCase();
   return {...(timing ? {repeatSave: timing === "end" ? "turnEnd" : "turnStart", wording: (found ?? hurts)[0]} : {}),
     ...(repeatDamage.length ? {repeatDamage} : {}),
-    ...(onDamage ? {repeatOnDamage: true} : {}),
+    ...((onDamage || byOthers) ? {repeatOnDamage: true} : {}), ...(byOthers ? {metadata: {repeatSave: {damageFrom: "others"}}} : {}),
     ...(qualifier ? {qualifier: `${qualifier[1] ? "Disadvantage" : "Advantage"} if ${qualifier[2]}`} : {})};
 }
 /**
@@ -11794,11 +11797,34 @@ const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "C
 /**
  * A Frightened creature that runs: "takes the Dash action and moves away from you ... on each of its turns" (Fear), "For its
  * action, it can use only the Dash action or try to escape" (Mace of Terror). Its action is held to those while it is
- * Frightened, so one Immune to that is free to act; the move itself is not made for it.
+ * Frightened, so one Immune to that is free to act, and it Dashes and moves away as its turn starts (`Compel`, `dash`).
  */
 const FLEES = /\bA Frightened creature takes the (?:&(?:amp;)?Reference\[)?dash\]? action and moves away from you\b|\bFor its action, it can use only the (?:&(?:amp;)?Reference\[)?Dash\]? action\b/iu;
 const FLEEING = Object.freeze({schemaVersion: 1, id: "fleeing", type: "Forbid", predicate: {hasCondition: "frightened"},
   data: {reason: "WILDPATH.REFUSAL.Fleeing", actions: {all: [{tagsAny: ["cost:action"]}, {notTagsAny: ["id:common:dash", "id:common:escape", "id:common:free"]}]}}});
+const FLEES_ON_ITS_TURNS = Object.freeze({schemaVersion: 1, id: "flees-on-its-turns", type: "Compel", predicate: {hasCondition: "frightened"},
+  data: {move: "away", forced: true, dash: true}});
+// "If it has nowhere it can move, the creature can take the Dodge action" (Mace of Terror). shortcut: at any time, as nothing says when it has nowhere.
+const DODGES_CORNERED = /\bIf it has nowhere it can move, the creature can take the (?:&(?:amp;)?Reference\[)?Dodge\b/iu;
+
+/**
+ * A Bonus Action sending each creature the spell has Charmed one way on its next turn, after which it repeats the save
+ * (Compulsion: "designate a direction that is horizontal to you"), as its caster's effect while the spell lasts gives it.
+ * shortcut: its caster targets them, and a direction is one of eight.
+ */
+function directedMove(document, definition, {duration, concentration}) {
+  const effects = Object.keys(COMPEL_HEADINGS).map((heading, index) => ({id: `effect-${index + 1}`, type: "effect", name: document.name, slug: "directed", img: "icons/svg/direction.svg",
+    ruleElements: [{schemaVersion: 1, id: `directed-${heading}`, type: "Compel", data: {heading, forced: true, saves: "charmed"}}],
+    duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}, metadata: {endsWhen: {when: "statusEnds", status: "charmed"}}}));
+  const name = `${document.name} (Direct)`;
+  return {id: "directs", type: "effect", name: document.name, slug: slugify(document.name), img: document.img, appliesTo: "source", ruleElements: [],
+    ...(duration ? {duration: structuredClone(duration)} : {}), ...(concentration ? {concentration: true} : {}),
+    grantedActions: [{name, type: "action", img: document.img, system: {description: describe(document), ruleElements: [],
+      definition: {schemaVersion: 1, id: `${definition.id}-direct`, label: name, tags: ["magical"], costs: {allOf: [{capability: "bonus-action", amount: 1}]},
+        range: {type: "special"}, targeting: {type: "multiple", required: true, count: 20, refinementPolicy: {minSelections: 1}, sourceCondition: definition.id},
+        configuration: [effectChoice(Object.keys(COMPEL_HEADINGS).map((heading, index) => ({label: capitalize(heading), ids: [effects[index].id]})),
+          effects.map(effect => effect.id), "Direction")], effects}}}]};
+}
 
 /**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is
@@ -17843,16 +17869,25 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const flees = definition.save ? effects.find(effect => (effect.conditionId === "frightened") && FLEES.test(plainText(document))) : null;
   if ( flees ) {
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Fleeing", slug: "fleeing", img: "icons/svg/wingfoot.svg",
-      ruleElements: [structuredClone(FLEEING)], saveOutcomePolicy: "failure", ...(flees.duration ? {duration: structuredClone(flees.duration)} : {}),
+      ruleElements: [structuredClone(FLEEING), structuredClone(FLEES_ON_ITS_TURNS)], saveOutcomePolicy: "failure", ...(flees.duration ? {duration: structuredClone(flees.duration)} : {}),
       ...(flees.concentration ? {concentration: true} : {}), metadata: {endsWhen: {when: "statusEnds", status: "frightened"}}});
-    notes.push("effect: the move away on its turns is by hand");
+    if ( DODGES_CORNERED.test(plainText(document)) ) effects.at(-1).ruleElements[0].data.actions.all[1].notTagsAny.push("id:common:dodge");
   }
-  // "must immediately use its Reaction, if available, to move as far away from you as it can" (Dissonant Whispers): the
-  // Reaction is gone until its turn, as one spent is.
+  // "must immediately use its Reaction, if available, to move as far away from you as it can" (Dissonant Whispers): at
+  // once, as the effect lands (`Compel`, `reaction`).
   if ( definition.save && /\bOn a failed save, it [^.]*\bmust immediately use its Reaction, if available, to move\b/u.test(plainText(document)) ) {
-    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Reaction Used", slug: "reaction-used", img: "icons/svg/wingfoot.svg",
-      ruleElements: [turnCap("no-reaction", ["reaction"])], saveOutcomePolicy: "failure", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}});
-    notes.push("effect: the move away with its Reaction is by hand");
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Must Flee", slug: "must-flee", img: "icons/svg/wingfoot.svg",
+      ruleElements: [{schemaVersion: 1, id: "flees-at-once", type: "Compel", data: {move: "away", forced: true, reaction: true}}], saveOutcomePolicy: "failure",
+      duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, metadata: {endsWhen: {when: "moves"}}});
+  }
+  // "the target moves on its turn toward the harpy by the most direct route, trying to get within 5 feet of the harpy" (its
+  // song): it only moves, so Incapacitated or not.
+  const lured = (sung && definition.save) ? /\bthe target moves on its turn toward the [^.]*\bwithin (\d+) feet\b/u.exec(plainText(ownText)) : null;
+  if ( lured ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Lured", slug: "lured", img: "icons/svg/sound.svg", ruleElements: [{schemaVersion: 1,
+      id: "moves-toward", type: "Compel", data: {move: "within", feet: Number(lured[1]), forced: true}}], saveOutcomePolicy: "failure", concentration: true,
+      metadata: {endsWhen: {when: "statusEnds", status: "charmed"}}});
+    notes.push("save: repeating it before moving into damaging terrain is by hand");
   }
   gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
@@ -17886,10 +17921,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
         ends: {statuses: [carrier.slug], on: "success"}}}}];
   } else if ( bySelf ) notes.push("save: repeating it with an action is by hand");
   if ( definition.save && /\bAfter moving in this way, a target repeats the save\b/u.test(plainText(ownText)) ) {
-    notes.push("save: the directed move, and the save repeated after it, are by hand");
-  }
-  if ( sung && definition.save && /\bthe target moves on its turn toward the\b/u.test(plainText(ownText)) ) {
-    notes.push("save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand");
+    const charm = effects.find(effect => effect.conditionId === "charmed");
+    charm.metadata = {...charm.metadata, repeatSave: {}};
+    effects.push(directedMove(document, definition, charm));
   }
   const restored = definition.save ? /\bThe effect also ends on any creature targeted by an? (?:@UUID\[[^\]]*\]\{)?([\w ]+)\}? spell\b/u.exec(plainText(ownText))?.[1] : null;
   if ( restored ) notes.push(`effect: ${restored} ending it is by hand`);

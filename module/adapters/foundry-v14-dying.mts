@@ -427,8 +427,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * repeat its save at once (repeatSaveGroups). Its tags are that Action's own (`definition.tags`), which a Trigger's `match`
    * reads: damage passed on (`shared-damage`) is not passed on again.
    */
-  async function dispatchDamageTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = []) {
-    await dispatchTaken(actor, entry, resolutionId, tags);
+  async function dispatchDamageTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = [], damagerRef: string | null = null) {
+    await dispatchTaken(actor, entry, resolutionId, tags, damagerRef);
     // `damage.subjected`: what it was dealt before its defenses, so one Immune to it answers too (an ooze that splits), and
     // whether this brought it to half its Hit Points (`becameBloodied`).
     if ( ![...summonedOwners(actor), ...((actor as unknown as {items?: Iterable<Listener>}).items ?? []),
@@ -443,7 +443,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /** `damage.taken` alone, after its defenses. */
-  async function dispatchTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = []) {
+  async function dispatchTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null, tags: readonly string[] = [], damagerRef: string | null = null) {
     const listens = (summonedOwners(actor) as Array<{system: {ruleElements?: Data[]}}>).some(owner => carriesTrigger(owner)) || [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
       .some(item => (item.system?.active !== false) && carriesTrigger(item))
       // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
@@ -461,7 +461,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
     if ( turn ) turnDamage.set(actor.uuid, {turn, amount: before + amount});
     await raise("damage.taken", actor, {damageTaken: Object.fromEntries(types.map(type => [type, true])),
-      ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before, ...(resolutionId ? {resolutionId} : {})}, "Wild Path | A damage trigger failed", tags);
+      ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before, ...(resolutionId ? {resolutionId} : {}), ...(damagerRef ? {damagerRef} : {})}, "Wild Path | A damage trigger failed", tags);
   }
 
   /**
@@ -474,8 +474,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * `spentWards`: the effects that kept a creature up earlier in the Action (zeroHpFor).
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>(), kills=false, stable=false, knockOut=false, definition=null, resolutionId=null, apart=false, spentWards=[]}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
-    dropped?: Set<string>; kills?: boolean; stable?: boolean; knockOut?: boolean; definition?: Data | null; resolutionId?: string | null;
+    dropped=new Set<string>(), kills=false, stable=false, knockOut=false, definition=null, resolutionId=null, damagerRef=null, apart=false, spentWards=[]}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped?: Set<string>; kills?: boolean; stable?: boolean; knockOut?: boolean; definition?: Data | null; resolutionId?: string | null; damagerRef?: string | null;
     apart?: boolean; spentWards?: readonly unknown[]}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
@@ -490,7 +490,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
       if ( DAMAGE.has(type) ) await recordStoppingDamage(actor, entry);
       if ( DAMAGE.has(type) ) {
-        const told = dispatchDamageTaken(actor, entry, resolutionId, (definition?.tags as string[] | undefined) ?? []);
+        const told = dispatchDamageTaken(actor, entry, resolutionId, (definition?.tags as string[] | undefined) ?? [], damagerRef);
         if ( apart ) told.catch(error => logger.warn("Wild Path | A damage trigger failed", error));
         else await told;
       }
@@ -672,6 +672,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       if ( await afterPlans(actor, [entry], {critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
         rescue: (entry.plan as Data | undefined)?.zeroHpUnchecked === true, spentWards, killed, dropped,
         apart: !options, definition: (state?.actionDefinition as Data | undefined) ?? null, resolutionId: (state?.id as string | undefined) ?? null,
+        damagerRef: (state?.source as {actorRef?: string | null} | undefined)?.actorRef ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
         // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
         stable: stableAtZero && ((entry.plan as Data | undefined)?.zeroHpUnchecked !== true), knockOut}) && actor ) killed.push(actor.uuid);

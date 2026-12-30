@@ -3413,6 +3413,19 @@
                       ]
                     }
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "flees-on-its-turns",
+                  "type": "Compel",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
+                  "data": {
+                    "move": "away",
+                    "forced": true,
+                    "dash": true
+                  }
                 }
               ],
               "saveOutcomePolicy": "failure",
@@ -3480,9 +3493,7 @@
             "castBy": "Frightening Gaze"
           },
           "conversion": {
-            "notes": [
-              "effect: the move away on its turns is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -3879,8 +3890,7 @@
           "Spellcasting: activation: 1 minute is not an action-economy cost",
           "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
-          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated",
-          "Frightening Gaze: effect: the move away on its turns is by hand"
+          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated"
         ]
       }
     }
