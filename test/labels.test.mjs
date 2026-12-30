@@ -48,7 +48,8 @@ test("a refused edit's reasons are tied to its field", () => {
 
 test("Foundry's editors and multi-selects pass their name on to what the keyboard reaches", async () => {
   const {nameInnerControls} = await import("../module/applications/sheet-form.mjs");
-  const control = {parentElement: {getAttribute: name => (name === "aria-label") ? "Biography" : null}, setAttribute(name, value) { this[name] = value; }};
-  nameInnerControls({querySelectorAll: selector => (/prose-mirror.+button.+multi-select.+select/u.test(selector) ? [control] : [])});
+  const named = {getAttribute: name => (name === "aria-label") ? "Biography" : null};
+  const control = {parentElement: {closest: selector => ((selector === "[aria-label]") ? named : null)}, setAttribute(name, value) { this[name] = value; }};
+  nameInnerControls({querySelectorAll: selector => (/prose-mirror.+button.+multi-select.+select.+document-tags.+input/u.test(selector) ? [control] : [])});
   assert.equal(control["aria-label"], "Biography");
 });

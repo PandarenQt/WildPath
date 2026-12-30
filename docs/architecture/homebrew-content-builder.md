@@ -88,8 +88,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
   pools). A blank id is no issue: the first save fills it.
 - **A roll that stops being a save** drops every damage and effect row's save outcome: an effect still waiting for one
   makes the Action fail.
-- **Read-only parts.** Choices, transform, summon, controller costs, stabilizing, rule elements and alternative
-  costs are named as "edited on the Advanced tab".
+- **Read-only parts.** What no field shows is named as "edited on the Advanced tab" (`builderGaps`).
 - **Templates.** Melee attack, ranged attack, spell attack, saving throw, area saving throw, healing and custom.
   Applying one over an Action that already does something asks first.
 
@@ -101,7 +100,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - Quench covers a builder edit that keeps hidden data, a bad formula kept as a marked draft, a template on a blank
   Action, and no raw keys on the sheet.
 
-**Not yet (later phases):** summon, transform and choice editors. Triggers are rule rows ("The Trigger row").
+Triggers are rule rows ("The Trigger row"); forms, creatures and choices came later ("Forms, creatures and choices").
 
 ## Third slice: rule rows (2026-10-14)
 
@@ -335,8 +334,8 @@ Then (the second round):
 - **Items it gives** (2026-12-29): the Items by UUID, how many of each (a number or a formula), how long they last (for
   good, until its user's rest, or a time) and whether new ones end the earlier ones (`grantItems`). Those a choice picks
   are Advanced only.
-- **Summon:** the creature by UUID (its name is shown when it resolves), how many (1-20), rounds (blank: until
-  dismissed), and concentration. A creature chosen when cast (`choiceId`) and bonuses by level stay Advanced.
+- **Summon:** how many (1-20), rounds (blank: until dismissed), and concentration. Its creatures and the rest: "Forms,
+  creatures and choices" below.
 
 | Fully editable | First run | First fields | Second round (summon, skills) |
 | --- | --- | --- | --- |
@@ -757,3 +756,54 @@ The Item sheet says when a valid row or Action has no effect:
 
 A save counts for the damage and effects beside it, whichever was added first: half damage on a success, an effect on a
 failure. A removed damage or healing row hands its slot or charge scaling to the first row left.
+
+## Forms, creatures and choices (2026-12-30)
+
+- **Creatures are dropped or picked, never only typed.** The `documents` partial (builder.hbs) is Foundry's `<document-tags>`
+  with a button beside it that lists the world's documents of its type and each compendium's (`builderPick`, item-sheet.mjs).
+  `creaturesOf` and `withCreatures` (builder-choices.mts) read and write such a list: one creature is the part's own
+  (`formRef`), more are a `select-one` choice of the Action, as the converter writes it (`form`; option ids are UUIDs).
+  An emptied list takes its choice along. A choice already there stays one, and each creature it keeps stays as stored, label and all. A list that a die or a
+  search decides (`draw`, `optionsFrom`) is read-only.
+- **"Does it change a creature's form?"** (`transform`): into another creature, its target's body (`formFrom: "target"`) or
+  itself again (`revert`). For a form: who changes, the highest Challenge Rating, the Hit Points (`temporaryHealth`,
+  `untilTemporaryHealthLost` and `hitPoints` as one question), what is taken, copied and kept (their defaults shown), how
+  long, concentration and the status it has. Limits and a duration that grow with a class level, and `inPlace`, are kept
+  and Advanced only.
+- **"Does it summon a creature?"** (`summon`): its creatures (`summon-creature`), how many, rounds, concentration, whose turn
+  (`initiative`), commanded with a Bonus Action (`controllerCosts`), uncontrolled, gone at death, the most at once
+  (`limit`), its early endings and `fades`, its summoner's attack bonus and save DC (`match`), numbers added (`bonuses`)
+  and rule rows for each creature (`rules`).
+  - A formula for how many is written to `counts`, the same for each creature on the list; counts that differ are read-only.
+  - These formulas know one more word, `castlevel` (`CAST_LEVEL`, given to parseFormula and formatFormula as `variables`),
+    the level the summons adapter writes in: the slot's, else the summon's or the Action's own `metadata.spellLevel` (a scroll). A damage formula has no such word: its slot scaling is a field.
+  - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
+    `system` are kept and Advanced only.
+- **"What does the user choose when using it?"** (`configuration`, the rows `picks`): a question with options, one or several
+  picked (`select-one`, `select-many` with `max`), and one picked at first (`defaultValue`).
+  - Each option applies damage, healing and effect rows (`keepEffect`, whose `effectIds` are all the parts any option
+    lists), may cost (`add-cost`), refill (`restore`) or make all damage one type (`replaceDamageType`, no `componentIds`).
+    With several picked, `keepEffect` keeps what each lists.
+  - `picksOf` says which choices the rows show: only those they show whole. A slot, charges, a row's damage type, "apply
+    one of these effects" and a creature list have sections of their own. One that another part reads (any
+    of its `…ChoiceId` keys: an enchantment's, `variantChoiceId`, a `draw`'s), that binds a value (`bindChoice`) or searches (`optionsFrom`), a number and a yes or no
+    are kept and Advanced only.
+  - One made here has an id `choice-N`, which is never taken for "apply one of these effects".
+  - A removed row leaves every option that listed it (`forgetPart`). A label that is a language key shows its words, and
+    stays a key until it is typed over (`localize`).
+- **Follow-ups** (`module/helpers/builder-follow-ups.mts`).
+  - A custom effect's `grantedActions` are listed on its row by name. One is added by dropping an Action Item on it or from
+    the list ("Add Actions"), as a copy like gear's (`carriedAction`), and removed there. A copy is not edited in place:
+    change its first Action and give it again. What the given Action's own Builder could not show counts as a gap here.
+  - "Does the user do something else right after?" is `uses`: the Action (a common one, the creature's own, the world's while
+    no creature has it, the one a reaction answers, or an attack with a weapon picked at use), at whom, and only after a
+    miss. The weapon one makes and removes its `weapons` choice (`{{weapon}}`), kept while another part reads it. What a use
+    changes on that Action (`with`) stays, and is Advanced only.
+  - "It goes on with a spell already cast" is `metadata.followUp`, shown for a spell and for anything concentrated on.
+  - What happens each turn is a Trigger row among the effect's rules, as before.
+- **Small parts:** `attack.fixedBonus`, `spellDcBonus` (a stored 0 is shown as 0, not as empty), `controllerCosts` (one pool; more
+  is Advanced only), `stabilize`, `counters`, a custom effect's `replacesEarlier`, and `grantItems.items` as dropped or picked Items.
+- **Checked:** every Action of the SRD Items, creatures and classes, read into rows and written back, is unchanged. SRD fully
+  editable Actions: 1,974 of 2,856 before, 2,124 after (rule lists unchanged, 1,476 of 1,920).
+- **Still Advanced only:** `enchant`, a choice another part reads or that searches, what happens to an Item (`effects.item`), a
+  lasting area a summon carries (`summon.area`), creatures or forms a die or a search decides, `uses.with`, other `rider`s.

@@ -74,8 +74,8 @@ export interface PublicResolutionResult {
     readonly stopped?: readonly PublicRef[];
     /** Whose damage another creature took instead (`to`: Arrow-Catching Shield). */
     readonly redirected?: readonly {readonly target?: PublicRef | null; readonly to?: PublicRef | null}[];
-    /** It was used with no confirmed target; `dc` its save DC, when shown. */
-    readonly untargeted?: {readonly dc?: number | null} | null;
+    /** It was used with no confirmed target; `dc` its save DC, when shown; `area` the lasting area it was aimed at. */
+    readonly untargeted?: {readonly dc?: number | null; readonly area?: string} | null;
     /** Each target given more than one of the Action's instances, and how many (Magic Missile's darts). */
     readonly shares?: readonly {readonly target?: PublicRef | null; readonly count?: number}[];
     /** What it gave to (above 0) or took from its targets' pools, by the pool's id. */
@@ -113,6 +113,7 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
   someHit: "WILDPATH.CHAT.Outcome.SomeHit",
   untargeted: "WILDPATH.CHAT.Outcome.Untargeted",
   untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave",
+  aimedArea: "WILDPATH.CHAT.Outcome.AimedArea",
   poolGained: "WILDPATH.CHAT.Outcome.PoolGained",
   poolLost: "WILDPATH.CHAT.Outcome.PoolLost"
 });
@@ -157,7 +158,7 @@ export interface ResolutionCardView {
   /** The acting creature's own check, if the Action has one. */
   readonly check: CardOutcome | null;
   /** Said when it was used with no confirmed target: its rolls were applied to nobody. */
-  readonly untargeted?: {readonly label: string; readonly dc: number | null};
+  readonly untargeted?: {readonly label: string; readonly dc: number | null; readonly area?: string};
   readonly targets: readonly ResolutionCardTarget[];
   readonly rolls: readonly Readonly<Record<string, unknown>>[];
   /** Each of `rolls`' label, in the same order (null for one without). */
@@ -177,7 +178,7 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
     actionName: textOrNull(result.action?.name ?? result.action?.label),
     check: !result.outcomes?.check ? null : checkOutcome(result.outcomes.check),
     ...(result.outcomes?.untargeted ? {untargeted: {dc: result.outcomes.untargeted.dc ?? null,
-      label: (result.outcomes.untargeted.dc == null) ? CHAT_OUTCOME_KEYS.untargeted : CHAT_OUTCOME_KEYS.untargetedSave}} : {}),
+      ...(result.outcomes.untargeted.area ? {area: result.outcomes.untargeted.area, label: CHAT_OUTCOME_KEYS.aimedArea} : {label: (result.outcomes.untargeted.dc == null) ? CHAT_OUTCOME_KEYS.untargeted : CHAT_OUTCOME_KEYS.untargetedSave})}} : {}),
     // A target the Action did nothing to is no longer among its targets, but is still named.
     targets: [...(result.targets ?? []), ...(result.outcomes?.unaffected ?? [])
       .filter(spared => !(result.targets ?? []).some(target => sameTarget(spared, target)))].map(target => {

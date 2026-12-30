@@ -103,6 +103,9 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "self"
+      },
       "metadata": {
         "spellLevel": 1,
         "spellLists": [
@@ -110,9 +113,6 @@
           "sorcerer",
           "wizard"
         ]
-      },
-      "range": {
-        "type": "self"
       },
       "targeting": {
         "type": "self"

@@ -1143,8 +1143,10 @@ went with it, and the Dagger was back to 75%.
     dispel. The intent carries it as Dispel Magic's area (`dispelArea: {regionId}`); the authority works it out again (range, not
     one only the GM sees, no creature targeted) into `options.aimedArea`, and `reach` then judges that area alone, by
     anything the entry names. With `fields: "reached"` it loses the field nearest its user. shortcut: an attack roll at an area
-    always hits, and an Action whose definition has no range (Passwall) reaches any distance; one with a `special` range (a smite's
+    always hits, and an Action whose definition has no range reaches any distance; one with a `special` range (a smite's
     damage) none. Without a GM connected it is refused, as only the active GM's client ends the area.
+    Areas that share a name are offered with how far off and which way each lies (`areaChoiceNames`). The card says
+    "Aimed at <area>" (`outcomes.untargeted.area`), unless only the GM sees it.
   - **Enough damage.** `damage: N` on an entry: only when the Action rolled at least N of the damage types that meet its
     `actions`, before saves and Resistances; rolled for the wall when it caught no creature.
   - **Layers (2026-12-30).** `layer: "<a trigger's id>"`: the entry ends that trigger alone (its `on` emptied, so the others keep their

@@ -256,7 +256,8 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     the fight. A source under a change of size (`ownSize`) gives each its own size too, for when that ends.
     shortcut: they come fresh from `actorRef`, so a GM's edits to the source are not carried over.
 - **What it gains with the spell's level (2026-10-15).** `summon.bonuses: {hp, ac, attackDamage, saveDamage}` are
-  ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`).
+  ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`, else its
+  Action's `metadata.spellLevel`).
   - Each summoned Token's own Actor gains the Hit Points and the AC.
   - The context also carries `summon.hp`, the placed creature's own current Hit Points, and a bonus may read its
     summoner's current ones (`resource-current` of `health`). The `hp` bonus is added to both its maximum and current Hit

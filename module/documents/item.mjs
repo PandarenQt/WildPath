@@ -2,7 +2,7 @@ import {actionNumbers, buildFoundryActionUseIntent, foundryCanCommitLocallyForIn
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaChoiceNames, areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
@@ -58,11 +58,13 @@ function dispelChoices(sourceToken, definition) {
   const feet = Number(range?.normal?.value ?? range?.distance?.value) || 0;
   const isGM = game.user?.isGM === true;
   const ended = areasEndedBy(sourceToken, definition, {hidden: isGM});
+  const spells = spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid))
+    .filter(area => !ended.some(({region}) => region.id === area.region.id));
+  const names = areaChoiceNames(sourceToken, [...ended, ...spells]);
   return [
-    ...ended.map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}}, label: flag.label})),
-    ...spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid))
-      .filter(area => !ended.some(({region}) => region.id === area.region.id)).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
-      label: game.i18n.format("WILDPATH.DISPEL.Option", {label: flag.label, level: flag.castLevel})})),
+    ...ended.map(({region}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}}, label: names.get(region.id)})),
+    ...spells.map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
+      label: game.i18n.format("WILDPATH.DISPEL.Option", {label: names.get(region.id), level: flag.castLevel})})),
     ...enchantedObjectsWithin(sourceToken, feet).filter(({token}) => isGM || (!token.hidden && (token.object?.visible !== false))).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
       intent: {dispelObject: {effectUuid: effect.uuid}}, label: game.i18n.format("WILDPATH.DISPEL.ObjectOption",
         {label: effect.name ?? "", item: item.name ?? "", holder: token.name ?? "", level: effect.flags.wildpath.enchantment.spellLevel})}))];
@@ -113,15 +115,16 @@ async function chooseActingOrigin(from, sourceToken, name) {
 
 /**
  * Whether an Action with no creature targeted is used anyway (Q167 (c)): true, "unseen" for an attack on a creature its
- * user can't see (2024: with Disadvantage), `area:<id>` for one of the lasting `areas` it can end (areasEndedBy), or null when not.
+ * user can't see (2024: with Disadvantage), `area:<id>` for one of the lasting `areas` it can end from `sourceToken` (areasEndedBy), or null when not.
  */
-async function askUntargeted(definition, name, areas) {
+async function askUntargeted(definition, name, areas, sourceToken) {
+  const names = areas.length ? areaChoiceNames(sourceToken, areas) : null;
   const rolls = rollsWithoutTarget(definition);
   return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light", "stacked-buttons"], rejectClose: false,
     window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")}, position: {width: 400},
     content: `<p>${foundry.utils.escapeHTML(game.i18n.format(rolls ? "WILDPATH.UNTARGETED.Text" : "WILDPATH.UNTARGETED.AreaText", {name}))}</p>`,
     buttons: [
-      ...areas.map(({region, flag}) => ({action: `area-${region.id}`, label: game.i18n.format("WILDPATH.UNTARGETED.Area", {label: flag.label}), callback: () => `area:${region.id}`})),
+      ...areas.map(({region}) => ({action: `area-${region.id}`, label: game.i18n.format("WILDPATH.UNTARGETED.Area", {label: names.get(region.id)}), callback: () => `area:${region.id}`})),
       {action: "roll", label: rolls ? "WILDPATH.UNTARGETED.Roll" : "WILDPATH.UNTARGETED.Elsewhere", callback: () => true},
       ...(definition.attack ? [{action: "unseen", label: "WILDPATH.UNTARGETED.Unseen", callback: () => "unseen"}] : []),
       {action: "cancel", label: "WILDPATH.UNTARGETED.Cancel", default: true, callback: () => null}
@@ -480,7 +483,7 @@ export default class WildPathItem extends Item {
     const endable = (definition.ok && !built.intent.targetRefs?.length && !definition.definition.ends?.areas)
       ? areasEndedBy(measured, used, {hidden: globalThis.game?.user?.isGM === true}) : [];
     if ( definition.ok && !built.intent.targetRefs?.length && (endable.length || rollsWithoutTarget(definition.definition)) ) {
-      const untargeted = await askUntargeted(definition.definition, this.name, endable);
+      const untargeted = await askUntargeted(definition.definition, this.name, endable, measured);
       const area = endable.find(({region}) => untargeted === `area:${region.id}`);
       if ( !area && ![true, "unseen"].includes(untargeted) ) return false;
       built.intent.untargeted = area ? true : untargeted;

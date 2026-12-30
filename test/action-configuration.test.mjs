@@ -1441,6 +1441,11 @@ test("a slot too low to summon anything is not offered, and a creature its slot 
   assert.deepEqual(levels(undead, slots(6, 8, 9)), [6, 8, 9]);
   assert.deepEqual([cast(undead, slots(6, 9), 6, "Ghoul"), cast(undead, slots(6, 9), 6, "Mummy"), cast(undead, slots(6, 9), 9, "Mummy")],
     [6, ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING, 9]);
+  // One the Builder made names its level itself, not in its summon: with no slot (its scroll) it is cast at that level.
+  const {spellLevel, ...summon} = undead.definition.summon;
+  const ofLevel = own => ({...undead.definition, summon, metadata: {spellLevel: own}, configuration: undead.definition.configuration.filter(({id}) => id === summon.choiceId)});
+  const mummy = ofLevel(6).configuration[0].options.find(({label}) => label.includes("Mummy"));
+  assert.deepEqual([spellLevel, 9].map(own => resolveActionConfiguration({definition: ofLevel(own), actorSystem: slots(), choices: {[summon.choiceId]: {optionId: mummy.id}}}).ok), [false, true]);
   // A count that reads its caster (Animate Objects) is worked out when it is summoned, with its prepared numbers.
   assert.deepEqual(levels(srdItem("animate-objects").system, slots(5)), [5]);
 });

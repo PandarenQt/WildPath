@@ -75,9 +75,14 @@
   frame (Shift+P); one button for each option of an offer and for each smite; berserk golems, Conjure Elemental's own space, Cloak of
   the Bat, Prismatic Wall's blinding zone, Interposing Hand. To know: "When it matters" asked 16 times in a fight of 4 rounds (Q179); at
   1366x768 with Interface Scale 1.5 an open action bar covers the party frame. Lucky was tried with a stand-in, as the SRD has none.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: area
-  leftovers, tooltips with two levels of detail. Being built: surfaces, weapon actions. Then the Homebrew Builder's editors and the live
-  checks never made.
+- **Area leftovers and tooltips with two levels of detail** (5,562 tests and 115 Quench cases, 0 failed; tried live). Areas as targets,
+  Prismatic Wall's layers, stages by round, solid barriers, effects that stay for good after their full time; tooltips
+  (`helpers/tooltips.mts`, hold X for everything). To know: a timed effect now counts a fight's rounds (ten to a minute); before, it never ran out in
+  a fight. About 76 pack documents gained a range, so worlds are offered a refresh. Not tried: a flying or jumping creature over Grease and Spike
+  Growth, touch, a screen reader.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: surfaces and weapon
+  actions (both off by default), Lucky's quieter start, the Homebrew Builder's editors. Being built: measuring the reaction lookup, small
+  leftovers. Then the live checks never made.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

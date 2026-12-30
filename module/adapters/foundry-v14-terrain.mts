@@ -76,7 +76,8 @@ export function difficultTerrainPolicy(token: TerrainToken | null | undefined) {
   return ({points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode}: Step) => {
     if ( (movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length) ) return null;
     const points = at ?? centers(toFootprint);
-    const before = from ?? centers(fromFootprint);
+    // Beside `points` its caller's `from` is points too; the path evaluator's is an anchor field, so its footprint counts.
+    const before = at ? (from ?? []) : centers(fromFootprint);
     let worst = 1;
     for ( const region of regions ) {
       const area = region.flags?.wildpath?.area;

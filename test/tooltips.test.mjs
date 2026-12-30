@@ -69,6 +69,9 @@ test("what gave an effect is told to its creature's owner only of the players' o
   const hero = {isOwner: true, effects: [{id: "a", system: {type: "prone"}, origin: "Actor.ogre"}, {id: "b", flags: {wildpath: {conditionEffect: {sourceRef: "uuid:Actor.mira"}}}}]};
   const told = (actor, user) => ["prone", "b"].map(id => effectSourceName(actor, id, user));
   assert.deepEqual([told(hero, {isGM: false}), told(hero, {isGM: true}), told({...hero, isOwner: false}, {isGM: false})], [[null, "Mira"], ["Ogre", "Mira"], [null, null]]);
+  // The sheet asks by the effect's own id, one that is off too.
+  hero.effects[0].disabled = true;
+  assert.deepEqual([effectSourceName(hero, "a", {isGM: true}), effectSourceName(hero, "a", {isGM: false}), effectSourceName(hero, "prone", {isGM: true})], ["Ogre", null, null]);
 });
 
 /** Foundry's globals around the tooltips, with an element described by how often it was asked. */

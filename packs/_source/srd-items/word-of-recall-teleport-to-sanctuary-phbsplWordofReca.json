@@ -67,6 +67,13 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 6,
         "spellLists": [

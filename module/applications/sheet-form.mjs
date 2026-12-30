@@ -27,10 +27,10 @@ export function restoreBlankNumbers(form, values) {
   }
 }
 
-/** Foundry's own rich text editors and multi-selects hold an icon button or a select with no name: it takes its element's. */
+/** Foundry's own rich text editors, multi-selects and document lists hold an icon button, a select or a text box with no name: it takes its element's. */
 export function nameInnerControls(element) {
-  for ( const control of element.querySelectorAll("prose-mirror[aria-label] > button.toggle, multi-select[aria-label] > select") ) {
-    control.setAttribute("aria-label", control.parentElement.getAttribute("aria-label"));
+  for ( const control of element.querySelectorAll("prose-mirror[aria-label] > button.toggle, multi-select[aria-label] > select, document-tags[aria-label] input") ) {
+    control.setAttribute("aria-label", control.parentElement.closest("[aria-label]").getAttribute("aria-label"));
   }
 }
 
@@ -74,8 +74,15 @@ export const KeepsTyping = Base => class extends Base {
     }
     // A tick box's value is always "on" and never typed: written to the next one, its form would save "on", read as unticked.
     const typing = box => !["checkbox", "radio"].includes(box.type) && ![box.defaultValue, announced.get(box)].includes(box.value);
-    const prior = priorElement.querySelector("input:focus, textarea:focus");
+    const prior = priorElement.querySelector("input:focus, textarea:focus, button:focus-visible");
     if ( !prior ) return;
+    if ( prior.tagName === "BUTTON" ) {
+      // Foundry finds it again by an id or a name; one with neither is known by what it does, unless others do the same.
+      // Only the keyboard's: one clicked would be pressed again by the next space.
+      const same = `button${[...prior.attributes].filter(({name}) => /^data-(?!tooltip)/.test(name)).map(({name, value}) => `[${name}="${CSS.escape(value)}"]`).join("")}`;
+      if ( !state.focus && (newElement.querySelectorAll(same).length === 1) ) state.focus = same;
+      return;
+    }
     prior.onblur = null;
     const box = state.focus ? newElement.querySelector(state.focus) : null;
     if ( !box?.matches("input, textarea") || !typing(prior) ) return;

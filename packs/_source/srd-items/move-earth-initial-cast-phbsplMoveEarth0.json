@@ -75,6 +75,13 @@
           "units": "hours"
         }
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 6,
         "spellLists": [

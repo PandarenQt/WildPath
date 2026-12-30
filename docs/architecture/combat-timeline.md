@@ -230,8 +230,12 @@ the running effects of world and synthetic Actors, and settles those the fight c
   so its `effect.ended` Triggers and every other `deleteActiveEffect` step run.
 - More is left: the effect keeps that many rounds, started now, with no combat. A later fight goes on from them.
 
-A combat that never started settles nothing. Effects "until combat ends" (`combatEnd`) stay V14's and the lifecycle's;
-those in seconds or longer are untouched.
+A combat that never started settles nothing. Effects "until combat ends" (`combatEnd`) stay V14's and the lifecycle's.
+
+A minute is ten rounds (2026-12-30). Turns move no world time, so an effect timed in seconds or longer never ran out in a
+fight. One begun in a running fight now counts 6 seconds for each round since (`fightSeconds`), besides the world time the
+GM moves on, and ends at its expiry event. When the fight ends, those seconds are taken off its `start.time`, so it
+keeps what is left. One begun before the fight still counts world time only.
 
 Outside a counting combat, a round or turn is 6 seconds of world time (`WildPathActiveEffect#_prepareCombatBasedDuration`).
 `CONFIG.time.roundTime` stays V14's 0, so turns move no world time; V14 alone would then end such an effect at the first

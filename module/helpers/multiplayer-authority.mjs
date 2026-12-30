@@ -368,9 +368,9 @@ export function projectPendingRequestPayloadForChooser(type, payload, {privateCa
       return pick(data, ["requests", "user", "actionLabel"]);
     // A choice (Legendary Resistance's yes or no; Careful Spell's creatures): its question, options, how many may be
     // picked (`type`, `max`) and what is picked already. Its question's data (`labelData`: an offer's roll total, never an
-    // AC or DC, which the pipeline gives only a GM's question).
+    // AC or DC, which the pipeline gives only a GM's question). `roll`: which d20 it is about (a hidden target unnamed).
     case RESOLUTION_REQUEST_TYPES.CHOICE:
-      return pick(data, ["id", "label", "labelData", "description", "options", "defaultValue", "type", "max", "required"]);
+      return pick(data, ["id", "label", "labelData", "description", "options", "defaultValue", "type", "max", "required", "roll"]);
     default:
       return {};
   }
@@ -771,8 +771,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // The targets the Action did nothing to (`Unaffected`), as the table sees nothing happen to them.
       ...(normalizeArray(data.outcomes?.unaffected).length ? {unaffected: normalizeArray(data.outcomes.unaffected)
         .map(projectEntityRefForDisclosure)} : {}),
-      // It was used with no confirmed target; `dc` its save DC, there for a player's creature only.
-      ...(data.outcomes?.untargeted ? {untargeted: {dc: Number.isFinite(data.outcomes.untargeted.dc) ? data.outcomes.untargeted.dc : null}} : {}),
+      // It was used with no confirmed target; `dc` its save DC, there for a player's creature only; `area` the lasting area aimed at.
+      ...(data.outcomes?.untargeted ? {untargeted: {dc: Number.isFinite(data.outcomes.untargeted.dc) ? data.outcomes.untargeted.dc : null,
+        ...(stringOrNull(data.outcomes.untargeted.area) ? {area: String(data.outcomes.untargeted.area)} : {})}} : {}),
       // How many of its darts or rays each target was given, as the table sees them strike.
       ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
         .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),

@@ -71,6 +71,13 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 10,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 5,
         "materials": "rare inks worth 50+ GP, which the spell consumes",

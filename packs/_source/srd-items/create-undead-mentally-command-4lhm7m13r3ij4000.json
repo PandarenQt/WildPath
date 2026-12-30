@@ -33,6 +33,13 @@
           "wizard"
         ]
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
+        }
+      },
       "label": "Create Undead (Mentally Command)"
     },
     "ruleElements": []

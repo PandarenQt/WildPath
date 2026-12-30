@@ -60,7 +60,8 @@ test("a deleted fight ends what had at most a round left, on world and unlinked 
   ]);
   await settleRoundEffects(combat, {game: world([]), registry});
   assert.deepEqual(hero.log, [["end", ["dodge", "disengage", "nearly"]], ["update", [
-    {_id: "long", duration: {value: 7, units: "rounds"}, start: AFTER}, {_id: "before", duration: {value: 6, units: "rounds"}, start: AFTER}]]]);
+    {_id: "long", duration: {value: 7, units: "rounds"}, start: AFTER}, {_id: "before", duration: {value: 6, units: "rounds"}, start: AFTER},
+    {_id: "minute", start: {...AFTER, time: 0}}]]]);
   assert.deepEqual(ogre.log, [["end", ["stunned"]]]);
   assert.deepEqual(stray.log, [["end", ["shielded"]]], "given by a combatant to a creature outside the fight; one no fight counted stays");
   await settleRoundEffects(combat, {game: world([]), registry});
@@ -118,6 +119,23 @@ test("rounds no combat counts pass by world time, 6 seconds each; counted ones a
   assert.equal(prepare({...DODGE, expiry: "combatEnd"}).remaining, Infinity);
   globalThis.game._documentsReady = false;
   assert.equal(prepare(DODGE).remaining, Infinity);
+});
+
+test("a minute given in a fight is ten of its rounds, and keeps what is left once the fight is over", async t => {
+  t.after(() => { delete globalThis.game; });
+  const hero = creature("hero");
+  const combat = fight("f", [combatant(hero)], {round: 12});
+  globalThis.game = {...world([combat]), _documentsReady: true};
+  const minute = {value: 60, units: "seconds", expiry: "turnStart"};
+  const left = (start, context) => Object.assign(Object.create(WildPathActiveEffect.prototype), {start})._prepareTimeBasedDuration({...minute}, context).remaining;
+  assert.equal(left({time: 500, combat, round: 2}), 0);
+  assert.equal(left({time: 500, combat, round: 3}), 6);
+  assert.equal(left({time: 500, combat, round: 3}, {combat, round: 13}), 0, "the round V14 tells of");
+  assert.equal(left({time: 500, combat, round: 3}, {combat: fight("g", []), round: 40}), 6, "another fight's round is not its own");
+  assert.equal(left({time: 490, combat, round: 9}), 32, "world time the GM moves on counts as well");
+  assert.equal(left({time: 500, combat: null, round: null}), 60);
+  await settleRoundEffects(combat, {game: world([]), registry: new Set([effect(hero, "minute", minute, {...on(combat, combat.turns[0], 8), time: 500})])});
+  assert.deepEqual(hero.log, [["update", [{_id: "minute", start: {...AFTER, time: 476}}]]]);
 });
 
 test("a creature in a started fight the GM does not view has its rounds counted there, not by world time", t => {

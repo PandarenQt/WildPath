@@ -2,8 +2,14 @@
 {{#*inline "checkbox"}}<label class="checkbox"><input type="checkbox" name="{{name}}" {{checked on}}> {{localize label}}</label> {{/inline}}
 {{#*inline "choice"}}<label>{{localize label}} <select name="{{name}}">{{selectOptions from selected=selected localize=true}}</select></label> {{/inline}}
 {{!-- A row's remove button. --}}
-{{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}"
-  data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
+{{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}" data-option="{{option}}"
+  data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}{{#if of}}: {{of}}{{/if}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
+{{!-- Documents (a type) dropped here or picked from a list, by UUID. --}}
+{{#*inline "documents"}}<div class="documents">
+      <span class="label">{{localize label}}</span>
+      <document-tags name="{{name}}" type="{{type}}" value="{{value}}" aria-label="{{localize label}}" placeholder="{{localize "WILDPATH.BUILDER.Documents.Placeholder"}}"></document-tags>
+      {{#if @root.b.editable}}<button type="button" data-action="builderPick" data-label="{{label}}">{{localize "WILDPATH.BUILDER.Documents.Pick"}}</button>{{/if}}
+    </div>{{/inline}}
 {{!-- What each spell slot level (key "slot") or each charge (key "charges") above the first adds. --}}
 {{#*inline "scaleFormula"}}
     {{#if readOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
@@ -71,6 +77,8 @@
     {{/if}}
     <label>{{localize "WILDPATH.BUILDER.Basics.Tags"}}
       <input type="text" name="wildpath.builder.basics.tags" value="{{b.values.basics.tags}}" data-tooltip="WILDPATH.BUILDER.Basics.TagsHint"></label>
+    {{#if b.showFollowUp}}<label class="checkbox" data-tooltip="WILDPATH.BUILDER.Basics.FollowUpHint"><input type="checkbox" name="wildpath.builder.basics.followUp" {{checked b.values.basics.followUp}}>
+      {{localize "WILDPATH.BUILDER.Basics.FollowUp"}}</label>{{/if}}
     {{> checkbox name="wildpath.builder.sustain.concentration" on=b.values.sustain.concentration label="WILDPATH.BUILDER.Basics.Concentration"}}
     {{#if b.values.sustain.concentration}}
     <label>{{localize "WILDPATH.BUILDER.Effects.Duration"}}
@@ -127,6 +135,12 @@
       {{localize "WILDPATH.BUILDER.ReplacesAttack.Label"}}</label>
     <label data-tooltip="{{localize "WILDPATH.BUILDER.AttunementHint"}}">{{localize "WILDPATH.RULES.Attunement.Label"}}
       <select name="wildpath.builder.sequence.attunement">{{selectOptions b.choices.attunements selected=b.values.sequence.attunement localize=true}}</select></label>
+    {{#if b.values.controllerCostsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Costs.Controller"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    <label data-tooltip="WILDPATH.BUILDER.Costs.ControllerHint">{{localize "WILDPATH.BUILDER.Costs.Controller"}}
+      <input type="text" name="wildpath.builder.sequence.controllerPool" value="{{b.values.sequence.controllerPool}}" list="{{b.listId}}-capabilities"></label>
+    {{#if b.values.sequence.controllerPool}}<label>{{localize "WILDPATH.BUILDER.Costs.Amount"}}
+      <input type="number" name="wildpath.builder.sequence.controllerAmount" value="{{b.values.sequence.controllerAmount}}" min="1" step="1"></label>{{/if}}
+    {{/if}}
     <datalist id="{{b.listId}}-capabilities">{{#each b.capabilities as |value|}}<option value="{{value}}"></option>{{/each}}</datalist>
   </fieldset>
 
@@ -361,6 +375,8 @@
       <select name="wildpath.builder.roll.statistic" aria-label="{{localize "WILDPATH.BUILDER.Roll.Statistic"}}">
         {{selectOptions b.choices.statistics selected=b.values.roll.statistic localize=true}}</select>
       {{> checkbox name="wildpath.builder.roll.proficient" on=b.values.roll.proficient label="WILDPATH.BUILDER.Roll.Proficient"}}
+      <label data-tooltip="WILDPATH.BUILDER.Roll.FixedBonusHint">{{localize "WILDPATH.BUILDER.Roll.FixedBonus"}}
+        <input type="number" name="wildpath.builder.roll.fixedBonus" value="{{b.values.roll.fixedBonus}}" step="1"></label>
       {{> checkbox name="wildpath.builder.roll.finesse" on=b.values.roll.finesse label="WILDPATH.BUILDER.Roll.Finesse"}}
       {{> checkbox name="wildpath.builder.roll.light" on=b.values.roll.light label="WILDPATH.BUILDER.Roll.Light"}}
       {{> checkbox name="wildpath.builder.roll.thrown" on=b.values.roll.thrown label="WILDPATH.BUILDER.Roll.Thrown"}}
@@ -402,6 +418,10 @@
                {{#if b.dcError}}aria-invalid="true" aria-describedby="{{b.listId}}-dc-error"{{/if}}></label>
       {{#if b.dcError}}<span class="field-error" id="{{b.listId}}-dc-error">{{b.dcError}}</span>{{/if}}
       {{/if}}
+    {{/if}}
+    {{#if b.showDcBonus}}
+      <label data-tooltip="WILDPATH.BUILDER.Roll.DcBonusHint">{{localize "WILDPATH.BUILDER.Roll.DcBonus"}}
+        <input type="number" name="wildpath.builder.roll.dcBonus" value="{{b.values.roll.dcBonus}}" step="1"></label>
     {{/if}}
     {{#if b.rollIsSave}}{{#if b.values.damage.length}}
       {{> choice name="wildpath.builder.roll.onSuccess" from=b.choices.onSuccess selected=b.values.roll.onSuccess label="WILDPATH.BUILDER.Roll.OnSuccess"}}
@@ -453,6 +473,7 @@
       {{/each}}
     </ol>
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="healing">{{localize "WILDPATH.BUILDER.Healing.Add"}}</button>{{/if}}
+    {{> checkbox name="wildpath.builder.outcome.stabilize" on=b.values.outcome.stabilize label="WILDPATH.BUILDER.Healing.Stabilize"}}
     <div data-tooltip="WILDPATH.BUILDER.Rest.Hint">{{> choice name="wildpath.builder.basics.rest" from=b.choices.rests selected=b.values.basics.rest label="WILDPATH.BUILDER.Rest.Label"}}</div>
   </fieldset>
 
@@ -494,7 +515,7 @@
           {{/if}}
           {{> choice name=(concat "wildpath.builder.effects." @index ".repeatSave") from=../b.choices.repeatSaves selected=row.repeatSave label="WILDPATH.BUILDER.Effects.RepeatSave"}}
         {{/if}}
-        <details class="advanced"{{#if row.more}} open{{/if}}>
+        <details class="advanced" data-sync="effect-{{@index}}"{{#if row.more}} open{{/if}}>
           <summary>{{localize "WILDPATH.BUILDER.Effects.More"}}</summary>
           {{> checkbox name=(concat "wildpath.builder.effects." @index ".onUser") on=row.onUser label="WILDPATH.BUILDER.Effects.OnUser"}}
           {{#if row.endsWhenReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
@@ -507,6 +528,7 @@
           {{> choice name=(concat "wildpath.builder.effects." @index ".maxSize") from=../b.choices.targetSizes selected=row.maxSize label="WILDPATH.BUILDER.Push.MaxSize"}}
           {{#unless row.isCondition}}
           {{> checkbox name=(concat "wildpath.builder.effects." @index ".separate") on=row.separate label="WILDPATH.BUILDER.Effects.Separate"}}
+          {{> checkbox name=(concat "wildpath.builder.effects." @index ".replaces") on=row.replaces label="WILDPATH.BUILDER.Effects.Replaces"}}
           <label class="checkbox" data-tooltip="WILDPATH.BUILDER.Effects.ToggleHint"><input type="checkbox" name="wildpath.builder.effects.{{@index}}.toggle" {{checked row.toggle}}>
             {{localize "WILDPATH.BUILDER.Effects.Toggle"}}</label>
           <label data-tooltip="WILDPATH.BUILDER.Effects.SlugHint">{{localize "WILDPATH.BUILDER.Effects.Slug"}}
@@ -521,18 +543,94 @@
         <div class="effect-rules">
           <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
           {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.r.rows ctx=row.r.ctx path=""}}
+          <p class="hint">{{localize "WILDPATH.BUILDER.Effects.EachTurn"}}</p>
+        </div>
+        <div class="effect-rules granted-actions" data-gives="{{@index}}">
+          <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Gives"}}</span>
+          <ul class="builder-rows">
+            {{#each row.actions as |action|}}
+            <li><img src="{{action.img}}" alt="" width="24" height="24"> <span>{{action.name}}</span>
+              {{#if @root.b.editable}}{{> rowRemove section="effects" index=@../index option=@index of=action.name}}{{/if}}</li>
+            {{/each}}
+          </ul>
+          {{#if @root.b.editable}}<button type="button" data-action="builderGive" data-index="{{@index}}">{{localize "WILDPATH.BUILDER.Effects.Give"}}</button>
+          <span class="hint">{{localize "WILDPATH.BUILDER.Effects.GiveHint"}}</span>{{/if}}
         </div>
         {{/unless}}
       </li>
       {{/each}}
     </ol>
-    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>
+    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}: {{#if b.picksParts}}{{localize "WILDPATH.BUILDER.Picks.Below"}}{{else}}{{localize "WILDPATH.BUILDER.EditInAdvanced"}}{{/if}}</p>
     {{else if b.effects.[1]}}{{> choice name="wildpath.builder.choices.effectMode" from=b.choices.effectModes selected=b.values.choices.effectMode label="WILDPATH.BUILDER.Effects.Mode.Label"}}{{/if}}
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="effects">{{localize "WILDPATH.BUILDER.Effects.Add"}}</button>{{/if}}
   </fieldset>
 
   <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Picks.Legend"}}</legend>
+    <p class="hint">{{localize "WILDPATH.BUILDER.Picks.Hint"}}</p>
+    <ol class="builder-rows">
+      {{#each b.picks as |row|}}
+      <li>
+        <input type="hidden" name="{{row.name}}.id" value="{{row.id}}">
+        <label>{{localize "WILDPATH.BUILDER.Picks.Label"}} <input type="text" name="{{row.name}}.label" value="{{row.label}}"></label>
+        {{> checkbox name=(concat row.name ".required") on=row.required label="WILDPATH.BUILDER.Picks.Required"}}
+        {{> checkbox name=(concat row.name ".many") on=row.many label="WILDPATH.BUILDER.Picks.Many"}}
+        {{#if row.many}}<label>{{localize "WILDPATH.BUILDER.Picks.Max"}}
+          <input type="number" name="{{row.name}}.max" value="{{row.max}}" min="1" step="1"></label>{{else}}
+        <label>{{localize "WILDPATH.BUILDER.Picks.Preset"}} <select name="{{row.name}}.preset">{{selectOptions row.presets selected=row.preset}}</select></label>{{/if}}
+        {{#if @root.b.editable}}{{> rowRemove section="picks" index=@index}}{{/if}}
+        <ol class="builder-rows">
+          {{#each row.options as |option|}}
+          <li>
+            <input type="hidden" name="{{option.name}}.value" value="{{option.value}}">
+            <label>{{localize "WILDPATH.BUILDER.Picks.Option"}} <input type="text" name="{{option.name}}.label" value="{{option.label}}"></label>
+            <label class="multi">{{localize "WILDPATH.BUILDER.Picks.Parts"}}
+              <multi-select name="{{option.name}}.parts" aria-label="{{localize "WILDPATH.BUILDER.Picks.Parts"}}">{{selectOptions @root.b.choices.parts selected=option.parts}}</multi-select></label>
+            {{#if @root.b.editable}}{{> rowRemove section="picks" index=@../index option=@index}}{{/if}}
+            <details class="advanced" data-sync="pick-{{@../index}}-{{@index}}"{{#if option.more}} open{{/if}}>
+              <summary>{{localize "WILDPATH.BUILDER.Picks.More"}}</summary>
+              <label>{{localize "WILDPATH.BUILDER.Picks.Cost"}}
+                <input type="text" name="{{option.name}}.pool" value="{{option.pool}}" list="{{@root.b.listId}}-capabilities"></label>
+              <label>{{localize "WILDPATH.BUILDER.Costs.Amount"}}
+                <input type="number" name="{{option.name}}.amount" value="{{option.amount}}" min="1" step="1"></label>
+              <label>{{localize "WILDPATH.BUILDER.Picks.Restores"}}
+                <input type="text" name="{{option.name}}.restores" value="{{option.restores}}" list="{{@root.b.listId}}-capabilities"></label>
+              <label>{{localize "WILDPATH.BUILDER.Costs.Amount"}}
+                <input type="number" name="{{option.name}}.restored" value="{{option.restored}}" min="1" step="1"></label>
+              <label>{{localize "WILDPATH.BUILDER.Picks.DamageType"}}
+                <input type="text" name="{{option.name}}.damageType" value="{{option.damageType}}" list="{{@root.b.listId}}-damage-types"></label>
+            </details>
+          </li>
+          {{/each}}
+        </ol>
+        {{#if @root.b.editable}}<button type="button" data-action="builderAdd" data-section="picks" data-index="{{@index}}">{{localize "WILDPATH.BUILDER.Picks.AddOption"}}</button>{{/if}}
+      </li>
+      {{/each}}
+    </ol>
+    {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="picks">{{localize "WILDPATH.BUILDER.Picks.Add"}}</button>{{/if}}
+  </fieldset>
+
+  <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Uses.Legend"}}</legend>
+    <p class="hint">{{localize "WILDPATH.BUILDER.Uses.Hint"}}</p>
+    <ol class="builder-rows">
+      {{#each b.values.uses as |row|}}
+      <li>
+        {{> choice name=(concat "wildpath.builder.uses." @index ".action") from=@root.b.choices.usable selected=row.action label="WILDPATH.BUILDER.Uses.Action"}}
+        {{> choice name=(concat "wildpath.builder.uses." @index ".target") from=@root.b.choices.useTargets selected=row.target label="WILDPATH.BUILDER.Uses.Target.Label"}}
+        {{> checkbox name=(concat "wildpath.builder.uses." @index ".missed") on=row.missed label="WILDPATH.BUILDER.Uses.Missed"}}
+        {{> checkbox name=(concat "wildpath.builder.uses." @index ".anyRange") on=row.anyRange label="WILDPATH.BUILDER.Uses.AnyRange"}}
+        {{#if @root.b.editable}}{{> rowRemove section="uses" index=@index}}{{/if}}
+      </li>
+      {{/each}}
+    </ol>
+    {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="uses">{{localize "WILDPATH.BUILDER.Uses.Add"}}</button>{{/if}}
+  </fieldset>
+
+  <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Ends.Legend"}}</legend>
+    <label class="checkbox" data-tooltip="WILDPATH.BUILDER.Ends.CountersHint"><input type="checkbox" name="wildpath.builder.outcome.counters" {{checked b.values.outcome.counters}}>
+      {{localize "WILDPATH.BUILDER.Ends.Counters"}}</label>
     {{> choice name="wildpath.builder.ends.spells" from=b.choices.endsSpells selected=b.values.ends.spells label="WILDPATH.BUILDER.Ends.Spells"}}
     <label>{{localize "WILDPATH.BUILDER.Ends.Statuses"}}
       <input type="text" name="wildpath.builder.ends.statuses" value="{{b.values.ends.statuses}}" placeholder="blinded, restrained"></label>
@@ -560,33 +658,103 @@
   </fieldset>
 
   <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Transform.Legend"}}</legend>
+    {{> choice name="wildpath.builder.transform.into" from=b.choices.transformInto selected=b.values.transform.into label="WILDPATH.BUILDER.Transform.Into.Label"}}
+    {{#if b.transforms}}
+    {{#if b.transformsToForm}}
+      {{#if b.values.formsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Transform.Forms"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+      {{> documents name="wildpath.builder.transform.forms" type="Actor" value=b.transformForms label="WILDPATH.BUILDER.Transform.Forms"}}
+      <p class="hint">{{localize "WILDPATH.BUILDER.Transform.FormsHint"}}</p>
+      {{/if}}
+      {{> checkbox name="wildpath.builder.transform.targets" on=b.values.transform.targets label="WILDPATH.BUILDER.Transform.Targets"}}
+      {{#if b.values.transformLimitReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Transform.Limits.Label"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+      {{> choice name="wildpath.builder.transform.limit" from=b.choices.transformLimits selected=b.values.transform.limit label="WILDPATH.BUILDER.Transform.Limits.Label"}}
+      {{#if b.transformsToNumber}}<label>{{localize "WILDPATH.BUILDER.Transform.Limits.Challenge"}}
+        <input type="number" name="wildpath.builder.transform.challenge" value="{{b.values.transform.challenge}}" min="0" step="any"></label>{{/if}}
+      {{/if}}
+    {{/if}}
+    {{> choice name="wildpath.builder.transform.hitPoints" from=b.choices.transformHitPoints selected=b.values.transform.hitPoints label="WILDPATH.BUILDER.Transform.HitPoints.Label"}}
+    <label class="multi">{{localize "WILDPATH.BUILDER.Transform.Takes"}}
+      <multi-select name="wildpath.builder.transform.takes" aria-label="{{localize "WILDPATH.BUILDER.Transform.Takes"}}">{{selectOptions b.choices.formStatistics selected=b.values.transform.takes localize=true}}</multi-select></label>
+    <label class="multi">{{localize "WILDPATH.BUILDER.Transform.Copies"}}
+      <multi-select name="wildpath.builder.transform.copies" aria-label="{{localize "WILDPATH.BUILDER.Transform.Copies"}}">{{selectOptions b.choices.itemTypes selected=b.values.transform.copies localize=true}}</multi-select></label>
+    <label class="multi">{{localize "WILDPATH.BUILDER.Transform.Keeps"}}
+      <multi-select name="wildpath.builder.transform.keepItemTypes" aria-label="{{localize "WILDPATH.BUILDER.Transform.Keeps"}}">{{selectOptions b.choices.itemTypes selected=b.values.transform.keepItemTypes localize=true}}</multi-select></label>
+    {{> checkbox name="wildpath.builder.transform.keepsSpellcasting" on=b.values.transform.keepsSpellcasting label="WILDPATH.BUILDER.Transform.KeepsSpellcasting"}}
+    {{#if b.values.transformTimeReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Transform.Time"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    <label>{{localize "WILDPATH.BUILDER.Transform.Time"}}
+      <input type="number" name="wildpath.builder.transform.value" value="{{b.values.transform.value}}" min="0" step="1"></label>
+    <select name="wildpath.builder.transform.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
+      {{selectOptions b.choices.transformUnits selected=b.values.transform.units localize=true}}</select>
+    {{/if}}
+    {{> checkbox name="wildpath.builder.transform.concentration" on=b.values.transform.concentration label="WILDPATH.BUILDER.Concentration"}}
+    <label data-tooltip="WILDPATH.BUILDER.Transform.StatusHint">{{localize "WILDPATH.BUILDER.Transform.Status"}}
+      <input type="text" name="wildpath.builder.transform.status" value="{{b.values.transform.status}}" placeholder="wild-shape"></label>
+    <p class="hint">{{localize "WILDPATH.BUILDER.Transform.Hint"}}</p>
+    {{/if}}
+  </fieldset>
+
+  <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Summon.Legend"}}</legend>
     {{#if b.values.summonReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>{{else}}
-    <label>{{localize "WILDPATH.BUILDER.Summon.Creature"}}
-      <input type="text" name="wildpath.builder.summon.creature" value="{{b.values.summon.creature}}"
-             placeholder="Compendium.wildpath.srd-creatures.Actor..."></label>
-    {{#if b.summonName}}<span class="hint">{{b.summonName}}</span>{{/if}}
-    {{#if b.values.summon.creature}}
+    {{#if b.values.summonedReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Creatures"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    {{> documents name="wildpath.builder.summon.creatures" type="Actor" value=b.summonCreatures label="WILDPATH.BUILDER.Summon.Creatures"}}
+    <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
+    {{/if}}
+    {{#if b.summons}}
+    {{#if b.values.summonCountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Count"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
     <label>{{localize "WILDPATH.BUILDER.Summon.Count"}}
-      <input type="number" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" min="1" max="20" step="1"></label>
+      <input type="text" class="formula" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" data-tooltip="WILDPATH.BUILDER.Summon.CountHint"
+             {{#if b.summonErrors.count}}aria-invalid="true" aria-describedby="{{b.listId}}-summon-count-error"{{/if}}></label>
+    {{#if b.summonErrors.count}}<span class="field-error" id="{{b.listId}}-summon-count-error">{{b.summonErrors.count}}</span>{{/if}}
+    {{/if}}
     <label>{{localize "WILDPATH.BUILDER.Summon.Rounds"}}
       <input type="text" class="formula" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}"
-             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
-             {{#if b.summonRoundsError}}aria-invalid="true"{{/if}}></label>
-    {{#if b.summonRoundsError}}<span class="field-error">{{b.summonRoundsError}}</span>{{/if}}
+             placeholder="{{#if b.summonRoundsUnshown}}{{localize "WILDPATH.BUILDER.EditInAdvanced"}}{{else}}{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}{{/if}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
+             {{#if b.summonErrors.rounds}}aria-invalid="true" aria-describedby="{{b.listId}}-summon-rounds-error"{{/if}}></label>
+    {{#if b.summonErrors.rounds}}<span class="field-error" id="{{b.listId}}-summon-rounds-error">{{b.summonErrors.rounds}}</span>{{/if}}
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
+    <details class="advanced" data-sync="summon"{{#if b.summonMore}} open{{/if}}>
+      <summary>{{localize "WILDPATH.BUILDER.Summon.More"}}</summary>
+      {{> choice name="wildpath.builder.summon.initiative" from=b.choices.summonInitiative selected=b.values.summon.initiative label="WILDPATH.BUILDER.Summon.Initiative.Label"}}
+      {{> checkbox name="wildpath.builder.summon.commanded" on=b.values.summon.commanded label="WILDPATH.BUILDER.Summon.Commanded"}}
+      {{> checkbox name="wildpath.builder.summon.uncontrolled" on=b.values.summon.uncontrolled label="WILDPATH.BUILDER.Summon.Uncontrolled"}}
+      {{> checkbox name="wildpath.builder.summon.leavesAtDeath" on=b.values.summon.leavesAtDeath label="WILDPATH.BUILDER.Summon.LeavesAtDeath"}}
+      <label>{{localize "WILDPATH.BUILDER.Summon.Limit"}}
+        <input type="number" name="wildpath.builder.summon.limit" value="{{b.values.summon.limit}}" min="0" step="1"></label>
+      {{#if b.values.summonEndingsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Ends"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+      <label class="multi">{{localize "WILDPATH.BUILDER.Summon.Ends"}}
+        <multi-select name="wildpath.builder.summon.ends" aria-label="{{localize "WILDPATH.BUILDER.Summon.Ends"}}">{{selectOptions b.choices.summonEnds selected=b.values.summon.ends localize=true}}</multi-select></label>
+      <label>{{localize "WILDPATH.BUILDER.Summon.Far"}}
+        <input type="number" name="wildpath.builder.summon.far" value="{{b.values.summon.far}}" min="0" step="5"></label>
+      <label>{{localize "WILDPATH.BUILDER.Summon.PlaceFar"}}
+        <input type="number" name="wildpath.builder.summon.placeFar" value="{{b.values.summon.placeFar}}" min="0" step="5"></label>
+      {{/if}}
+      <label>{{localize "WILDPATH.BUILDER.Summon.Fades"}}
+        <input type="number" name="wildpath.builder.summon.fades" value="{{b.values.summon.fades}}" min="0" step="1"></label>
+      {{> checkbox name="wildpath.builder.summon.matchAttacks" on=b.values.summon.matchAttacks label="WILDPATH.BUILDER.Summon.MatchAttacks"}}
+      {{> checkbox name="wildpath.builder.summon.matchSaves" on=b.values.summon.matchSaves label="WILDPATH.BUILDER.Summon.MatchSaves"}}
+      <p class="hint">{{localize "WILDPATH.BUILDER.Summon.BonusHint"}}</p>
+      {{#each b.summonBonuses as |bonus|}}
+      <label>{{localize bonus.label}}
+        <input type="text" class="formula" name="wildpath.builder.summon.{{bonus.field}}" value="{{bonus.value}}"
+               {{#if bonus.unshown}}placeholder="{{localize "WILDPATH.BUILDER.EditInAdvanced"}}"{{/if}} {{#if bonus.error}}aria-invalid="true" aria-describedby="{{../b.listId}}-summon-{{bonus.field}}-error"{{/if}}></label>
+      {{#if bonus.error}}<span class="field-error" id="{{../b.listId}}-summon-{{bonus.field}}-error">{{bonus.error}}</span>{{/if}}
+      {{/each}}
+    </details>
+    <div class="effect-rules">
+      <span class="hint">{{localize "WILDPATH.BUILDER.Summon.Rules"}}</span>
+      {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=b.summonRules.rows ctx=b.summonRules.ctx path=""}}
+    </div>
     {{/if}}
-    <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
     {{/if}}
   </fieldset>
 
   <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Grants.Legend"}}</legend>
     {{#if b.values.grantsReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>{{else}}
-    <label>{{localize "WILDPATH.BUILDER.Grants.Items"}}
-      <input type="text" name="wildpath.builder.grants.items" value="{{b.values.grants.items}}"
-             placeholder="Compendium.wildpath.srd-items.Item..."></label>
-    {{#if b.values.grants.items}}
+    {{> documents name="wildpath.builder.grants.items" type="Item" value=b.grantItems label="WILDPATH.BUILDER.Grants.Items"}}
+    {{#if b.grantItems}}
     <label>{{localize "WILDPATH.BUILDER.Grants.Quantity"}}
       <input type="text" class="formula" name="wildpath.builder.grants.quantity" value="{{b.values.grants.quantity}}"
              data-tooltip="WILDPATH.BUILDER.Grants.QuantityHint" {{#if b.grantsError}}aria-invalid="true"{{/if}}></label>

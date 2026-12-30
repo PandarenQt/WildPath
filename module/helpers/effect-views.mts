@@ -17,7 +17,7 @@ interface EffectLike {
 /** The name of what gave a creature the effect shown as `id` (`activeEffectViews`): told to its owner of the players' own creatures only, to the GM of all. */
 export function effectSourceName(actor: EffectBearer | null | undefined, id: string, user: {isGM?: boolean} | null | undefined): string | null {
   if ( !actor || !(user?.isGM || actor.isOwner) ) return null;
-  const effect = [...(actor.effects ?? [])].filter(entry => !entry.disabled && !entry.isSuppressed && ((entry.id === id) || (entry.system?.type === id))).at(-1);
+  const effect = [...(actor.effects ?? [])].filter(entry => (entry.id === id) || (!entry.disabled && !entry.isSuppressed && (entry.system?.type === id))).at(-1);
   const flag = effect?.flags?.wildpath?.conditionEffect as {sourceRef?: string} | undefined;
   const source = sourceRefDocument(flag?.sourceRef ?? effect?.origin, {fromUuidSync: (uuid: string) =>
     (globalThis as unknown as {fromUuidSync?(uuid: string, options: {strict: boolean}): unknown}).fromUuidSync?.(uuid, {strict: false})}) as

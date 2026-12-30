@@ -3,7 +3,7 @@ import { sourceRefDocument } from "./related-creatures.mjs";
 export function effectSourceName(actor, id, user) {
     if (!actor || !(user?.isGM || actor.isOwner))
         return null;
-    const effect = [...(actor.effects ?? [])].filter(entry => !entry.disabled && !entry.isSuppressed && ((entry.id === id) || (entry.system?.type === id))).at(-1);
+    const effect = [...(actor.effects ?? [])].filter(entry => (entry.id === id) || (!entry.disabled && !entry.isSuppressed && (entry.system?.type === id))).at(-1);
     const flag = effect?.flags?.wildpath?.conditionEffect;
     const source = sourceRefDocument(flag?.sourceRef ?? effect?.origin, { fromUuidSync: (uuid) => globalThis.fromUuidSync?.(uuid, { strict: false }) });
     if (!source || (source === actor) || !(user?.isGM || (source.actor ?? source).hasPlayerOwner))

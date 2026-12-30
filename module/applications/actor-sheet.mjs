@@ -20,7 +20,8 @@ import {identifierOf} from "../helpers/values.mjs";
 import {movementTracked, payDonning, noRestReason, restTags} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {idleMagicAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
-import {attunementRefusal, effectGiverActor, sourceRefDocument, unmetAttunement, unremovable} from "../helpers/effect-sources.mjs";
+import {attunementRefusal, effectGiverActor, unmetAttunement, unremovable} from "../helpers/effect-sources.mjs";
+import {effectSourceName} from "../helpers/effect-views.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, ORIGIN_TYPES, raisedPools, restSwapsOf, spellSwapsOf, subclassClasses, TOOLS, toolKey} from "../helpers/level-up.mjs";
@@ -337,12 +338,10 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       context.variant = String(this.actor.flags?.wildpath?.variant ?? "");
       context.variantEditable = this.isEditable && game.user.isGM;
     }
-    // Where each effect came from, by name (never a raw uuid).
+    // Where each effect came from, by name (never a raw uuid), as its tooltip tells it: a foe's is the GM's to know.
     for ( const entry of context.effects ?? [] ) {
       const effect = this.actor.effects.get(entry.id);
-      const source = sourceRefDocument(effect?.flags?.wildpath?.conditionEffect?.sourceRef ?? effect?.origin,
-        {fromUuidSync: uuid => fromUuidSync(uuid, {strict: false})});
-      entry.sourceName = (source && (source !== this.actor)) ? (source.name ?? null) : null;
+      entry.sourceName = effectSourceName(this.actor, entry.id, game.user);
       // A GM may release the cast it holds (Contingency), its title naming the stored spell, an Item of the effect's giver;
       // not while it is suppressed (an Antimagic Field), as releaseStored refuses it then.
       const stored = (game.user.isGM && !effect?.disabled && !effect?.isSuppressed) ? storedCastOf(effect) : null;

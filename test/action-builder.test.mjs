@@ -1,11 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
+import {ACTION_TEMPLATES, EFFECT_ENDINGS, SUMMON_BONUSES, SUMMON_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
   removeBuilderRow, withBuilderDraft} from "../module/helpers/action-builder.mjs";
+import {addRule} from "../module/helpers/rule-builder.mjs";
+import {giveActions} from "../module/helpers/builder-follow-ups.mjs";
 import {nextRowId} from "../module/helpers/builder-rows.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
-import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, startsConcentration, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 const folder = new URL("../packs/_source/actions/", import.meta.url);
 const packDefinitions = readdirSync(folder).filter(name => name.endsWith(".json"))
@@ -18,7 +21,8 @@ function asForm(builder) {
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
-    longUse: builder.longUse};
+    longUse: builder.longUse, transform: builder.transform, uses: rows(builder.uses), sequence: builder.sequence, outcome: builder.outcome, grants: builder.grants,
+    picks: rows(builder.picks.map(row => ({...row, options: rows(row.options)})))};
 }
 
 /** Submit `changes` (section → fields, or rows by index) over the definition's current builder values. */
@@ -248,11 +252,15 @@ test("which Actions' summons it dismisses is a field, kept by an unchanged form"
   assert.deepEqual(submit(still, {ends: {summonedBy: "id:action:bell, spell:gong"}}).definition.ends, {summons: true, summonedBy: ["id:action:bell", "spell:gong"]});
 });
 
-test("an unchanged form gives back every converted SRD Action exactly", () => {
-  const srd = new URL("../packs/_source/srd-items/", import.meta.url);
-  const definitions = readdirSync(srd).filter(name => name.endsWith(".json")).map(file => [file, JSON.parse(readFileSync(new URL(file, srd), "utf8"))])
-    .filter(([, document]) => document.type === "action").map(([file, document]) => [file, document.system.definition]);
-  assert.ok(definitions.length > 1000);
+test("an unchanged form gives back every converted SRD Action exactly, a creature's own too", () => {
+  const definitions = ["srd-items", "srd-classes", "srd-creatures"].flatMap(pack => {
+    const folder = new URL(`../packs/_source/${pack}/`, import.meta.url);
+    return readdirSync(folder).filter(name => name.endsWith(".json")).flatMap(file => {
+      const document = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+      return [document, ...(document.items ?? [])].filter(({type}) => type === "action").map(({name, system}) => [`${file}: ${name}`, system.definition]);
+    });
+  });
+  assert.ok(definitions.length > 2500);
   for ( const [file, definition] of definitions ) {
     const result = builderToDefinition(asForm(definitionToBuilder(definition)), definition);
     assert.equal(result.changed, false, file);
@@ -377,33 +385,71 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     "a push out of its area has no distance and is kept");
 });
 
-test("a summon's creature, count, rounds and concentration are Builder fields; one chosen when cast stays Advanced", () => {
+test("a summon's creatures, count, rounds and concentration are Builder fields; a copy of its target stays Advanced", () => {
   const familiar = {schemaVersion: 1, id: "action:find-familiar", label: "Find Familiar", costs: {allOf: [{capability: "action", amount: 1}]},
     summon: {actorRef: "Compendium.wildpath.srd-creatures.Actor.owl", count: 1, rounds: 600, spellLevel: 1}};
   assert.deepEqual(builderGaps(familiar), []);
   assert.equal(submit(familiar, {}).changed, false);
   const changed = submit(familiar, {summon: {count: "3", rounds: "", concentration: true}});
   assert.deepEqual(changed.definition.summon, {actorRef: "Compendium.wildpath.srd-creatures.Actor.owl", count: 3, spellLevel: 1, concentration: true});
-  assert.equal(submit(familiar, {summon: {creature: ""}}).definition.summon, null, "no creature: no summon");
+  assert.equal(submit(familiar, {summon: {creatures: []}}).definition.summon, null, "no creature: no summon");
   // Its rounds may be a formula, one the field can't show kept until something is typed there.
   const rolled = submit(familiar, {summon: {rounds: "1d4 + 1"}}).definition;
   assert.deepEqual([typeof rolled.summon.rounds, definitionToBuilder(rolled).summon.rounds, builderGaps(rolled)], ["object", "1d4 + 1", []]);
   assert.equal("rounds" in submit(rolled, {summon: {rounds: ""}}).definition.summon, false);
   assert.deepEqual(submit(familiar, {summon: {rounds: "1d"}}).errors.map(({field}) => field), ["summon.rounds"]);
-  const byLevel = {...familiar, summon: {...familiar.summon, rounds: {type: "multiply", terms: [10, {type: "context", path: "castLevel"}]}}};
+  const byLevel = {...familiar, summon: {...familiar.summon, rounds: {type: "multiply", terms: [10, {type: "context", path: "targets"}]}}};
   assert.deepEqual(builderGaps(byLevel), ["summon.rounds"]);
   assert.deepEqual(submit(byLevel, {summon: {count: "2", rounds: ""}}).definition.summon.rounds, byLevel.summon.rounds);
-  const chosen = {...familiar, summon: {choiceId: "form", count: 1}, configuration: [{id: "form", type: "option", options: []}]};
-  assert.equal(definitionToBuilder(chosen).summonReadOnly, true);
-  assert.deepEqual(submit(chosen, {summon: {creature: "x"}}).definition.summon, chosen.summon, "a read-only summon is never written");
+  // A search among creatures decides it, or a die: the list is Advanced's, the rest is not.
+  const chosen = {...familiar, summon: {choiceId: "form", count: 1}, configuration: [{id: "form", type: "option", options: [], optionsFrom: {creatures: true}}]};
+  assert.equal(definitionToBuilder(chosen).summonedReadOnly, true);
+  assert.deepEqual(submit(chosen, {summon: {creatures: ["x"], concentration: true}}).definition.summon, {...chosen.summon, concentration: true}, "a read-only list is never written");
   assert.deepEqual(builderGaps(chosen), ["configuration", "summon.choiceId"]);
   // A copy of its target has no creature to type: Advanced only, never given an actorRef beside it.
   const copy = {...familiar, summon: {copyTarget: true}};
   assert.equal(definitionToBuilder(copy).summonReadOnly, true);
-  assert.deepEqual(submit(copy, {summon: {creature: "x"}}).definition.summon, copy.summon);
+  assert.deepEqual(submit(copy, {summon: {creatures: ["x"]}}).definition.summon, copy.summon);
 });
 
-test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options stay Advanced", () => {
+test("a summon chosen when used: several creatures, how many by the spell's level, its turn, its endings and its numbers", () => {
+  const [owl, bat, cat] = ["Compendium.wildpath.srd-creatures.Actor.owl", "Compendium.wildpath.srd-creatures.Actor.bat", "Actor.cat"];
+  const both = built(invented(), {summon: {creatures: [owl, bat], count: "castlevel - 1", rounds: "10 * castlevel"}});
+  assert.deepEqual(both.configuration, [{id: "summon-creature", type: "select-one", label: "WILDPATH.BUILDER.Summon.Choice", required: true, options: [{id: owl, label: owl}, {id: bat, label: bat}]}]);
+  const count = {type: "subtract", terms: [{type: "context", path: "castLevel"}, {type: "constant", value: 1}]};
+  assert.deepEqual([both.summon.choiceId, both.summon.count, both.summon.counts, "actorRef" in both.summon],
+    ["summon-creature", 1, [{actorRef: owl, count}, {actorRef: bat, count}], false]);
+  assert.deepEqual(definitionToBuilder(both).summon.rounds, "10 * castlevel");
+  // One more creature comes in the same number; one less takes its number along; a plain number is everyone's.
+  assert.deepEqual(built(both, {summon: {creatures: [owl, bat, cat]}}).summon.counts.map(({actorRef}) => actorRef), [owl, bat, cat]);
+  assert.deepEqual(built(both, {summon: {creatures: [bat]}}).summon.counts, [{actorRef: bat, count}]);
+  const three = built(both, {summon: {count: "3"}}).summon;
+  assert.deepEqual([three.count, "counts" in three], [3, false]);
+  assert.deepEqual(submit(both, {summon: {count: "1d4"}}).errors.map(({field, key}) => [field, key]), [["summon.count", "DiceNotAllowed"]]);
+  // Each its own number: kept, and Advanced only, while a creature is added.
+  const uneven = {...both, summon: {...both.summon, counts: [{actorRef: owl, count: 4}, {actorRef: bat, count: 1}]}};
+  assert.deepEqual([builderGaps(uneven), submit(uneven, {}).changed, submit(uneven, {summon: {creatures: [owl]}}).definition.summon.counts], [["summon.counts"], false, [{actorRef: owl, count: 4}]]);
+  // No creature is no summon, and no choice of one.
+  const none = built(both, {summon: {creatures: []}});
+  assert.deepEqual([none.summon, none.configuration], [null, []]);
+
+  const full = built(invented(), {summon: {creatures: [owl], initiative: "summoner", commanded: true, uncontrolled: true, leavesAtDeath: true, limit: "1", matchAttacks: true,
+    ends: ["damaged"], far: "120", placeFar: "", fades: "10", hp: "5 * castlevel", attackDamage: "1d4 + spellmod"}});
+  const {bonuses, ...rest} = full.summon;
+  assert.deepEqual(rest, {actorRef: owl, count: 1, initiative: "summoner", controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}, uncontrolled: true, leavesAtDeath: true,
+    limit: 1, fades: 10, match: {attacks: true}, endsWhen: ["damaged", {when: "sourceFar", feet: 120}]});
+  assert.deepEqual(Object.keys(bonuses), ["hp", "attackDamage"]);
+  const bare = built(full, {summon: {initiative: "", commanded: false, uncontrolled: false, leavesAtDeath: false, limit: "", matchAttacks: false, ends: [], far: "", fades: "", hp: "", attackDamage: ""}});
+  assert.deepEqual(bare.summon, {actorRef: owl, count: 1});
+  // What each creature has is rule rows; a stored ending with more to it, and a fixed save DC, are kept.
+  const hardy = built({...full, summon: {...full.summon, rules: addRule([], "bonus")}}, {summon: {rules: {0: {amount: "2"}}}});
+  assert.deepEqual(hardy.summon.rules.map(({type, data}) => [type, data.value]), [["Modifier", 2]]);
+  const odd = {...full, summon: {...full.summon, endsWhen: {when: "sourceFar"}, match: {saves: 15}, controllerCosts: {allOf: [{capability: "action", amount: 1}]}}};
+  assert.deepEqual(builderGaps(odd), ["summon.controllerCosts", "summon.endsWhen", "summon.match.saves"]);
+  assert.deepEqual(submit(odd, {summon: {ends: ["damaged"], far: "5", leavesAtDeath: false}}).definition.summon.endsWhen, odd.summon.endsWhen);
+});
+
+test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options are a choice row", () => {
   const breath = {schemaVersion: 1, id: "action:breath", label: "Breath", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "area"}, area: {shape: "cone", size: {value: 15, unit: "ft"}}, save: {ability: "agility", dc: {value: 13}},
     damage: [{id: "damage-1", expression: {type: "dice", number: 2, faces: 10}, damageType: "acid", provenance: "additional",
@@ -436,7 +482,7 @@ test("the Builder edits a damage row's type chosen when used, and \"apply one of
   const word = {...blindness, configuration: [{...blindness.configuration[0],
     effects: [{type: "keepEffect", effectIds: ["effect-1", "effect-2"], keep: {"effect-option-1": ["effect-1", "effect-2"], "effect-option-2": []}}]}]};
   assert.equal(definitionToBuilder(word).effectChoiceReadOnly, true);
-  assert.deepEqual(builderGaps(word), ["configuration"]);
+  assert.deepEqual([builderGaps(word), definitionToBuilder(word).picks[0].options.map(({parts}) => parts)], [[], [["effect-1", "effect-2"], []]], "a choice row shows it");
   assert.deepEqual(submit(word, {choices: {effectMode: "all"}}).definition.configuration, word.configuration, "read-only: kept");
 
   // One its dice choose (Prismatic Spray's rays) looks simple, one effect an option, but is shown read-only and kept whole.
@@ -831,12 +877,185 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
 });
 
+test("a choice is built on the Builder: each option applies parts of the Action, costs, refills or changes the damage type", () => {
+  const start = invented({damage: [{id: "damage-1", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire"}],
+    healing: [{id: "healing-1", expression: {type: "dice", number: 1, faces: 8}, healingType: "healing"}],
+    effects: [{id: "effect-1", type: "condition", conditionId: "prone"}, {id: "effect-2", type: "condition", conditionId: "blinded"}]});
+  let glow = addBuilderRow(start, "picks");
+  assert.deepEqual([validateActionDefinition(glow).ok, builderGaps(glow), definitionToBuilder(glow).picks[0].options.map(({value}) => value)], [true, [], ["option-1", "option-2"]]);
+  glow = built(glow, {picks: {0: {label: "Glow", options: {0: {value: "option-1", label: "Burn", parts: ["damage-1", "effect-1"], pool: "embers", amount: "2"},
+    1: {value: "option-2", label: "Mend", parts: ["healing-1"], restores: "sparks", restored: "3"}}}}});
+  const [choice] = glow.configuration;
+  assert.deepEqual([choice.label, choice.options, choice.effects], ["Glow", [{id: "option-1", value: "option-1", label: "Burn", effects: [{type: "add-cost", cost: {allOf: [{capability: "embers", amount: 2}]}}]},
+    {id: "option-2", value: "option-2", label: "Mend", effects: [{type: "restore", resourceId: "sparks", amount: 3}]}],
+  [{type: "keepEffect", effectIds: ["damage-1", "effect-1", "healing-1"], keep: {"option-1": ["damage-1", "effect-1"], "option-2": ["healing-1"]}}]]);
+  // As the engine reads it: Burn deals its damage and knocks prone, the blindness no option lists always comes.
+  const use = (definition, choices) => {
+    const {ok, configuration: resolved, errors} = resolveActionConfiguration({definition, choices, actorSystem: {pools: [{id: "action", value: 1, max: 1}, {id: "embers", value: 5, max: 5}, {id: "sparks", value: 0, max: 5}]}});
+    assert.ok(ok, JSON.stringify(errors));
+    return ["damage", "healing", "effects"].flatMap(part => (resolved.effectiveDefinition[part] ?? []).map(({id}) => id));
+  };
+  assert.deepEqual([use(glow, {"choice-1": "option-1"}), use(glow, {"choice-1": "option-2"})], [["damage-1", "effect-1", "effect-2"], ["healing-1", "effect-2"]]);
+  // More than one may be picked: each picked option's parts come.
+  const several = built(glow, {picks: {0: {many: true, max: "2"}}});
+  assert.deepEqual([several.configuration[0].type, several.configuration[0].max, use(several, {"choice-1": ["option-1", "option-2"]})], ["select-many", 2, ["damage-1", "healing-1", "effect-1", "effect-2"]]);
+  // A removed row leaves its options; a removed option frees what only it applied, and the last option takes the choice along.
+  const calm = removeBuilderRow(glow, "effects", 0);
+  assert.deepEqual(calm.configuration[0].effects[0].keep, {"option-1": ["damage-1"], "option-2": ["healing-1"]});
+  const single = removeBuilderRow(glow, "picks", 0, 0);
+  assert.deepEqual([single.configuration[0].options.length, single.configuration[0].effects[0].effectIds], [1, ["healing-1"]]);
+  assert.deepEqual([removeBuilderRow(single, "picks", 0, 0).configuration, removeBuilderRow(glow, "picks", 0).configuration], [[], []]);
+  const third = built(addBuilderRow(glow, "picks", {index: 0}), {picks: {0: {preset: "option-3", options: {2: {value: "option-3", damageType: "Cold"}}}}});
+  assert.deepEqual([third.configuration[0].defaultValue, third.configuration[0].options[2]], ["option-3", {id: "option-3", value: "option-3", label: "3", effects: [{type: "replaceDamageType", damageType: "cold"}]}]);
+  // One effect an option each is still this choice, not "apply one of these".
+  const each = built(addBuilderRow(invented({effects: start.effects}), "picks"), {picks: {0: {options: {0: {value: "option-1", parts: ["effect-1"]}, 1: {value: "option-2", parts: ["effect-2"]}}}}});
+  assert.deepEqual([definitionToBuilder(each).choices.effectMode, definitionToBuilder(each).picks.length, addBuilderRow(each, "effects").configuration], ["all", 1, each.configuration]);
+  assert.deepEqual(builderIssues({...each, configuration: [{...each.configuration[0], label: ""}]}).filter(({section}) => section === "picks").map(({key}) => key), ["NoLabel"]);
+});
+
+test("a choice the rows can't show whole stays Advanced: one another part reads, and an option that does more", () => {
+  const choice = {id: "kind", type: "select-one", label: "Kind", required: true, options: [{id: "a", label: "A"}, {id: "b", label: "B"}]};
+  const read = invented({summon: {actorRef: "Actor.a", count: 1, variantChoiceId: "kind"}, configuration: [choice]});
+  const more = invented({configuration: [{...choice, options: [{id: "a", label: "A", effects: [{type: "scaleDamage", dice: {number: 1, faces: 6}}]}]}]});
+  for ( const definition of [read, more, invented({configuration: [{...choice, effects: [{type: "bindChoice"}]}]})] ) {
+    assert.deepEqual([definitionToBuilder(definition).picks, builderGaps(definition).includes("configuration"), submit(definition, {basics: {magical: true}}).definition.configuration],
+      [[], true, definition.configuration]);
+  }
+  // A language key is shown in words, and stays a key until it is typed over.
+  const localize = text => ((text === "WILDPATH.X") ? "Which" : text);
+  const keyed = invented({configuration: [{...choice, label: "WILDPATH.X"}]});
+  assert.equal(definitionToBuilder(keyed, {localize}).picks[0].label, "Which");
+  assert.equal(builderToDefinition({picks: {0: {id: "kind", label: "Which"}}}, keyed, {localize}).changed, false);
+});
+
+test("a choice that says which enchantment an Item gets is Advanced only: its options are that list's places", () => {
+  const configuration = [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear"}},
+    {id: "kind", type: "option", label: "Kind", required: true, options: [{id: "0", label: "A", value: "0"}, {id: "1", label: "B", value: "1"}]}];
+  const definition = invented({configuration, enchant: {choiceId: "item", optionChoiceId: "kind", key: "edge", effects: [{ruleElements: []}, {ruleElements: []}]}});
+  assert.deepEqual([definitionToBuilder(definition).picks, builderGaps(definition).includes("configuration")], [[], true]);
+});
+
+test("two options written by hand with one value keep their own labels when either is edited", () => {
+  const definition = invented({configuration: [{id: "kind", type: "select-one", label: "Kind", required: true, options: [{id: "a", value: "x", label: "One"}, {id: "b", value: "x", label: "Two"}]}]});
+  const edited = submit(definition, {picks: {0: {options: {0: {value: "x", label: "First"}, 1: {value: "x", label: "Two"}}}}}).definition;
+  assert.deepEqual(edited.configuration[0].options.map(({label}) => label), ["First", "Two"]);
+});
+
+test("a list of creatures emptied takes its choice along: a transformation then has no form, a summon is gone", () => {
+  const configuration = [{id: "creature", type: "select-one", label: "Creature", required: true, options: [{id: "Actor.a", label: "A"}, {id: "Actor.b", label: "B"}]}];
+  const change = submit(invented({configuration, transform: {choiceId: "creature"}}), {transform: {forms: []}}).definition;
+  assert.deepEqual([change.transform, change.configuration, builderIssues(change).filter(({level}) => level === "error").map(({key}) => key)], [{}, [], ["NoForm"]]);
+  const call = submit(invented({configuration, summon: {choiceId: "creature"}}), {summon: {creatures: []}}).definition;
+  assert.deepEqual([call.summon, call.configuration], [null, []]);
+});
+
+test("a transformation is built on the Builder: its forms, whose shape, what is kept and how it ends", () => {
+  const [bat, wolf] = ["Compendium.wildpath.srd-creatures.Actor.mmBat00000000000", "Actor.wolf000000000000"];
+  const start = {schemaVersion: 1, id: "action:change", label: "Change", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"}};
+  const write = (definition, transform) => submit(definition, {transform}, {nameOf: uuid => (uuid === wolf ? "Wolf" : null)}).definition;
+  const blank = write(start, {into: "form"});
+  assert.deepEqual(builderIssues(blank).map(({level, section, key}) => [level, section, key]), [["error", "transform", "NoForm"]], "not saved, and said in plain words");
+  const one = write(start, {into: "form", forms: [bat]});
+  assert.deepEqual([one.transform, validateActionDefinition(one).ok, builderGaps(one)], [{formRef: bat}, true, []]);
+  const two = write(one, {forms: [bat, wolf], hitPoints: "temporaryKept", value: "1", units: "hours", concentration: true, limit: "number", challenge: "0.5"});
+  assert.deepEqual(two.transform, {choiceId: "form", temporaryHealth: "form", untilTemporaryHealthLost: false, duration: {value: 1, units: "hours"}, concentration: true,
+    limits: {challenge: 0.5}});
+  assert.deepEqual(two.configuration, [{id: "form", type: "select-one", label: "WILDPATH.BUILDER.Transform.Choice", required: true,
+    options: [{id: bat, label: bat}, {id: wolf, label: "Wolf"}]}]);
+  assert.deepEqual([validateActionDefinition(two).ok, builderGaps(two), submit(two, {}).changed], [true, [], false]);
+  // A creature's name in the list stays as it is written.
+  two.configuration[0].options[1].label = "Dire Wolf (CR 1)";
+  assert.deepEqual(write(two, {forms: [wolf]}).configuration[0].options, [{id: wolf, label: "Dire Wolf (CR 1)"}]);
+  const kept = write(one, {takes: ["defenses.ac.value"], keepItemTypes: [], copies: ["action"], keepsSpellcasting: true, hitPoints: "fresh", status: "bat-form"});
+  assert.deepEqual(kept.transform, {formRef: bat, keepsSpellcasting: true, takes: ["defenses.ac.value"], keepItemTypes: [], copies: ["action"], status: "bat-form", hitPoints: "fresh"});
+  // Another kind of change takes only what it can have, and its forms' choice goes.
+  const body = write({...two, targeting: {type: "single", required: true, count: 1}}, {into: "target", hitPoints: "form"});
+  assert.deepEqual([body.transform, body.configuration, validateActionDefinition(body).ok, builderGaps(body)],
+    [{duration: {value: 1, units: "hours"}, concentration: true, formFrom: "target", hitPoints: "form"}, [], true, []]);
+  assert.deepEqual(builderIssues(write(start, {into: "target"})).map(({key}) => key), ["NeedsOneTarget"]);
+  assert.deepEqual([write(two, {into: "revert"}).transform, write(two, {into: ""}).transform, write(two, {into: ""}).configuration], [{revert: true}, null, []]);
+});
+
+test("what a transformation's fields can't show is kept: limits by class level, a drawn form, places traded", () => {
+  const limits = {class: "druid", rows: {2: {cr: 0.25}}};
+  const wild = {schemaVersion: 1, id: "action:wild", label: "Wild", costs: {allOf: []}, transform: {choiceId: "form", limits, duration: {class: "druid", perLevel: 0.5, units: "hours"}},
+    configuration: [{id: "form", type: "select-one", label: "Form", required: true, options: [{id: "Actor.a", label: "A", range: [1, 1]}, {id: "Actor.b", label: "B", range: [2, 2]}]}]};
+  assert.deepEqual(builderGaps(wild), ["transform.duration.class", "transform.duration.perLevel", "transform.limits.class", "transform.limits.rows"]);
+  assert.deepEqual(submit(wild, {transform: {value: "3", limit: "self", concentration: true}}).definition.transform, {...wild.transform, concentration: true});
+  const drawn = {...wild, transform: {choiceId: "form"}, draw: {choiceId: "form", formula: "1d2"}};
+  assert.deepEqual([definitionToBuilder(drawn).formsReadOnly, submit(drawn, {transform: {forms: ["Actor.c"], concentration: true}}).definition.configuration], [true, drawn.configuration]);
+  assert.deepEqual(builderGaps(drawn), ["configuration", "draw", "transform.choiceId"]);
+  assert.equal(submit(drawn, {transform: {into: ""}}).definition.draw, null, "the die has nothing left to choose");
+});
+
+test("what it uses right after is a row: a weapon picked at use, another action, at whom and when", () => {
+  const base = {schemaVersion: 1, id: "action:lunge", label: "Lunge", costs: {allOf: [{capability: "action", amount: 1}]}};
+  let definition = addBuilderRow(base, "uses");
+  assert.deepEqual(definition.uses, [{action: "{{weapon}}", target: "pick"}]);
+  assert.deepEqual([definition.configuration.map(({id}) => id), validateActionDefinition(definition).ok, builderGaps(definition), definitionToBuilder(definition).picks], [["weapon"], true, [], []]);
+  // Another action needs no choice of a weapon; naming one again asks for it.
+  const changed = submit(definition, {uses: {0: {action: "common:shove", target: "other", missed: true, anyRange: true}}}).definition;
+  assert.deepEqual([changed.uses, changed.configuration], [[{action: "common:shove", target: "other", when: "missed", anyRange: true}], []]);
+  assert.equal(submit(changed, {uses: {0: {action: "{{weapon}}", missed: false, anyRange: false}}}).definition.configuration.length, 1);
+  const plain = submit(changed, {uses: {0: {missed: false, anyRange: false}}}).definition;
+  assert.deepEqual(plain.uses, [{action: "common:shove", target: "other"}]);
+  assert.equal("uses" in removeBuilderRow(plain, "uses", 0), false);
+  // What a use changes on the action it uses has no field, and stays.
+  definition = {...definition, uses: [{...definition.uses[0], with: {attack: {ability: "spellcasting"}}}]};
+  assert.deepEqual(builderGaps(definition), ["uses.with"]);
+  assert.deepEqual(submit(definition, {uses: {0: {target: "same"}}}).definition.uses[0], {action: "{{weapon}}", target: "same", with: {attack: {ability: "spellcasting"}}});
+  // Another part that reads the picked weapon keeps the choice when the use goes.
+  const shared = {...definition, effects: [{id: "effect-1", type: "effect", name: "Edge", magicWeapon: "{{weapon}}"}]};
+  assert.equal(removeBuilderRow(shared, "uses", 0).configuration.length, 1);
+});
+
+test("a custom effect gives its creature Actions to use later; a spell that goes on keeps its concentration", () => {
+  const breath = {name: "Fire Breath", type: "action", img: "breath.svg", system: {definition: {schemaVersion: 1, id: "action:breath", label: "Fire Breath", costs: {allOf: []}}}};
+  const base = {schemaVersion: 1, id: "action:gift", label: "Gift", costs: {allOf: []}, targeting: {type: "self"},
+    effects: [{id: "effect-1", type: "effect", name: "Gift", duration: {value: 1, units: "minutes"}, ruleElements: []}, {id: "effect-2", type: "condition", conditionId: "prone"}]};
+  const given = giveActions(base, 0, [breath, {...breath, name: "Ice Breath"}]);
+  assert.deepEqual(definitionToBuilder(given).effects[0].actions.map(({name}) => name), ["Fire Breath", "Ice Breath"]);
+  assert.deepEqual([validateActionDefinition(given).ok, builderGaps(given), giveActions(base, 1, [breath])], [true, [], base]);
+  const one = removeBuilderRow(given, "effects", 0, 0);
+  assert.deepEqual(one.effects[0].grantedActions.map(({name}) => name), ["Ice Breath"]);
+  assert.deepEqual(removeBuilderRow(one, "effects", 0, 0), base);
+  // A condition gives none.
+  assert.equal("grantedActions" in submit(given, {effects: {0: {kind: "condition", conditionId: "prone"}}}).definition.effects[0], false);
+  // What a given Action itself could not show is a gap of the one that gives it.
+  assert.deepEqual(builderGaps(giveActions(base, 0, [{...breath, system: {definition: {...breath.system.definition, moveArea: {distance: 30}}}}])), ["effects.grantedActions.moveArea"]);
+
+  const spell = {...base, tags: ["spell"], metadata: {spellLevel: 2}, effects: [{...base.effects[0], concentration: true}]};
+  const goesOn = submit(spell, {basics: {followUp: true}}).definition;
+  assert.deepEqual([startsConcentration(spell), startsConcentration(goesOn), goesOn.metadata], [true, false, {spellLevel: 2, followUp: true}]);
+  assert.deepEqual(submit(goesOn, {basics: {followUp: false}}).definition.metadata, {spellLevel: 2});
+});
+
+test("the small parts: fixed bonuses, what its controller pays, a stable target, a stopped action, one effect at a time, Items by a list", () => {
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", tags: ["spell"], costs: {allOf: []}, attack: {type: "ranged", statistic: "spell"},
+    effects: [{id: "effect-1", type: "effect", name: "Mark", duration: {value: 1, units: "minutes"}, ruleElements: []}]};
+  const made = submit(blast, {roll: {fixedBonus: 7, dcBonus: 0}, sequence: {controllerPool: "bonus-action", controllerAmount: 1}, outcome: {stabilize: true, counters: true},
+    effects: {0: {replaces: true}}, grants: {items: ["Compendium.wildpath.srd-items.Item.a", "Item.b"]}}).definition;
+  assert.deepEqual([made.attack.fixedBonus, made.spellDcBonus, made.controllerCosts, made.stabilize, made.counters, made.effects[0].replacesEarlier, made.grantItems.items],
+    [7, 0, {allOf: [{capability: "bonus-action", amount: 1}]}, true, true, true, ["Compendium.wildpath.srd-items.Item.a", "Item.b"]]);
+  assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
+  const back = submit(made, {roll: {fixedBonus: null, dcBonus: null}, sequence: {controllerPool: ""}, outcome: {stabilize: false, counters: false}, effects: {0: {replaces: false}}, grants: {items: []}}).definition;
+  assert.deepEqual(back, {...blast, replacesAttack: false, attunement: "", controllerCosts: {}, grantItems: null, save: null, check: null});
+  // More than one cost to its controller has no field, and stays.
+  const crew = {...blast, controllerCosts: {allOf: [{capability: "action", amount: 1}, {capability: "fuel", amount: 2}]}};
+  assert.deepEqual([builderGaps(crew), submit(crew, {sequence: {controllerPool: "", replacesAttack: true}}).definition.controllerCosts], [["controllerCosts"], crew.controllerCosts]);
+});
+
 test("every word the Builder tab uses is in the language file", () => {
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
   const template = readFileSync(new URL("../templates/item/builder.hbs", import.meta.url), "utf8");
   const keys = new Set([...template.matchAll(/WILDPATH(?:\.\w+)+/g)].map(([key]) => key));
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
+  for ( const [group, words] of Object.entries({"Transform.Into": ["NotSet", "form", "target", "revert"], "Transform.Limits": ["NotSet", "self", "number"],
+    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], "Uses.Target": ["same", "pick", "other"], Issue: ["NoLabel", "NoForm", "NeedsOneTarget"], Section: ["transform", "picks", "uses"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
+    "Summon.End": SUMMON_ENDINGS, "Summon.Bonus": SUMMON_BONUSES}) ) {
+    for ( const word of words ) keys.add(`WILDPATH.BUILDER.${group}.${word}`);
+  }
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
 });
 

@@ -109,3 +109,40 @@ test("gear leaving a creature takes the Actions it brought, on the client that d
   await settled();
   assert.deepEqual(actor.items.map(({name}) => name), ["Zap"]);
 });
+
+test("an Action dropped on a custom effect of the Builder comes with that effect, not with the Item", async () => {
+  const definition = {schemaVersion: 1, id: "action:gift", label: "Gift", costs: {allOf: []}, effects: [{id: "effect-1", type: "effect", name: "Gift", duration: {value: 1, units: "minutes"}, ruleElements: []}]};
+  const saved = [];
+  const gift = {id: "gift", type: "action", system: {definition, schema: {fields: {definition: {getInitialValue: () => ({})}}}}, flags: {}, toObject: () => structuredClone({system: {definition}}), update: async changes => saved.push(changes)};
+  const sheet = Object.assign(sheetOf(gift), {form: {}, render: async () => {}});
+  const {applications, utils} = globalThis.foundry;
+  applications.ux = {FormDataExtended: class { object = {}; }};
+  utils.expandObject = () => ({wildpath: {builder: {}}});
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, CONDITIONS: {}}};
+  foundry.data ??= {operators: {ForcedReplacement: {create: value => value}}};
+  const event = {target: {closest: () => ({dataset: {gives: "0"}})}};
+  await sheet._onDropDocument(event, action("Breath"));
+  assert.deepEqual(saved[0].system.definition.effects[0].grantedActions.map(({name, system}) => [name, system.definition.id]), [["Breath", "action:Breath"]]);
+  warned.length = 0;
+  await sheet._onDropDocument(event, {documentName: "Item", type: "gear", name: "Rope"});
+  assert.deepEqual([saved.length, warned.length], [1, 1], "gear is no Action");
+  // Picked from a list, which stays open while someone else removes the effect above: still that effect's.
+  const above = {...definition.effects[0], id: "effect-0"};
+  const give = async whileOpen => {
+    gift.system.definition = {...definition, effects: [above, definition.effects[0]]};
+    gift.toObject = () => structuredClone({system: {definition: gift.system.definition}});
+    applications.api.DialogV2 = {input: async () => { whileOpen(); return {uuids: ["Item.breath"]}; }};
+    await WildPathItemSheet.DEFAULT_OPTIONS.actions.builderGive.call(sheet, null, {closest: () => ({dataset: {gives: "1"}})});
+  };
+  Object.assign(utils, {escapeHTML: String});
+  Object.assign(game, {collections: new Map([["Item", []]]), packs: []});
+  globalThis.fromUuid = async () => action("Breath");
+  await give(() => { gift.system.definition = definition; });
+  assert.equal(saved[1].system.definition.effects[0].grantedActions.length, 1);
+  await give(() => { gift.system.definition = {...definition, effects: [above]}; });
+  assert.equal(saved.length, 2, "its own effect gone, nobody else's gets it");
+  saved.length = 1;
+  // Nobody who may not edit it adds one.
+  await Object.assign(sheet, {isEditable: false})._onDropDocument(event, action("Breath"));
+  assert.equal(saved.length, 1);
+});

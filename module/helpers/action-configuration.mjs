@@ -192,7 +192,7 @@ export function resolveActionConfiguration({definition=null, actorSystem=null, r
   // A creature its slot is too low for (Create Undead's Mummy below level 9) is refused before anything is spent.
   const {summon} = effectiveValidation.definition;
   const picked = selections.find(selection => summon?.choiceId && (selection.id === summon.choiceId));
-  if ( summonsNothing(summon, summon?.actorRef ?? picked?.value ?? picked?.optionId, castingLevelOf(selections)) ) {
+  if ( summonsNothing(effectiveValidation.definition, summon?.actorRef ?? picked?.value ?? picked?.optionId, castingLevelOf(selections)) ) {
     return configurationFailure({
       code: ACTION_CONFIGURATION_CODES.SUMMONS_NOTHING,
       discovery,
@@ -315,10 +315,10 @@ export function createResolvedActionPreview(options) {
  * creature (`counts`), worked out as the summons adapter does, is below 1. A count that reads its caster is left to that
  * adapter, which knows its prepared numbers.
  */
-function summonsNothing(summon, creature, level) {
+function summonsNothing({summon, metadata}, creature, level) {
   const count = summon?.counts?.find(entry => entry.actorRef === creature)?.count;
   if ( count == null ) return false;
-  const result = evaluateValueExpression(count, {castLevel: Number(level ?? summon.spellLevel) || 0});
+  const result = evaluateValueExpression(count, {castLevel: Number(level ?? summon.spellLevel ?? metadata?.spellLevel) || 0});
   return result.ok && (Math.floor(result.value) < 1);
 }
 
@@ -458,7 +458,7 @@ function createChoiceRequest({
     const creatures = summonCreatures(actionDefinition);
     const payable = discovery.options.map(option => createPaymentChoiceOption(option, choiceDefinition, resourceById));
     const options = payable.filter(option => !creatures.length
-      || !creatures.every(creature => summonsNothing(actionDefinition.summon, creature, option.metadata.castingLevel)));
+      || !creatures.every(creature => summonsNothing(actionDefinition, creature, option.metadata.castingLevel)));
     // What its creature has that would pay but can't now (a spent slot), once each, with why: shown, never offered.
     const spent = new Map(discovery.failures.filter(({code, resourceId}) => (code !== ECONOMY_AVAILABILITY.NO_ELIGIBLE_RESOURCE) && (resourceById.get(resourceId)?.maximum > 0)
       && !payable.some(option => option.resources.some(resource => resource.resourceId === resourceId))).map(failure => [failure.resourceId, failure]));
@@ -1190,7 +1190,8 @@ function declinedDefinition(definition) {
  */
 export function applyKeepEffectEffect({definition, effect, selection}) {
   const listed = new Set(normalizeArray(effect.effectIds));
-  const kept = new Set(normalizeArray(effect.keep?.[selection.value] ?? String(selection.value ?? "")));
+  // Several options picked at once (`select-many`) keep what each of them lists.
+  const kept = new Set([selection.value ?? ""].flat().flatMap(value => normalizeArray(effect.keep?.[value] ?? String(value))));
   const stays = entry => !listed.has(entry?.id) || kept.has(entry.id);
   definition.effects = normalizeArray(definition.effects).filter(stays);
   // Its ids may name damage components too (a drawn ray's 12d6 fire).
