@@ -1,6 +1,6 @@
 {
-  "_id": "dmgSphereOfAnnih",
-  "_key": "!items!dmgSphereOfAnnih",
+  "_id": "5t7b5g1sshi9i000",
+  "_key": "!items!5t7b5g1sshi9i000",
   "name": "Sphere of Annihilation",
   "type": "gear",
   "img": "icons/magic/unholy/orb-beam-pink.webp",
@@ -30,12 +30,10 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "\"Engulfed\" is passive or triggered: not automated",
-          "\"save\" is passive or triggered: not automated"
-        ]
+        "notes": []
       },
       "grants": [
+        "dmgSphereOfAnnih",
         "1flpzja1h3cfwi00"
       ]
     }

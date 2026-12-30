@@ -196,7 +196,8 @@
                         "id": "compel-nearest",
                         "type": "Compel",
                         "data": {
-                          "attack": "nearest"
+                          "attack": "nearest",
+                          "forced": true
                         }
                       }
                     ]

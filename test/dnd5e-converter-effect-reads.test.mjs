@@ -534,7 +534,7 @@ test("R9: a state rolled for as a Bloodied turn starts (a golem's Berserk) is a 
   assert.deepEqual([marker.slug, marker.ruleElements[0].data.predicate, marker.ruleElements[0].data.action.ends],
     ["berserk", {not: {bloodied: true}}, {statuses: ["berserk"]}]);
   // "attacks the nearest creature it can see": its marker's Compel; without that sentence, nothing more is read.
-  assert.deepEqual(marker.ruleElements.slice(1), [{schemaVersion: 1, id: "compel-nearest", type: "Compel", data: {attack: "nearest"}}]);
+  assert.deepEqual(marker.ruleElements.slice(1), [{schemaVersion: 1, id: "compel-nearest", type: "Compel", data: {attack: "nearest", forced: true}}]);
   assert.deepEqual(result.notes, ["draw: its result attacks only the nearest creature it can see; what else its text says is by hand"]);
   const plain = berserk(BERSERK.replace(" On each of its turns while berserk, the golem attacks the nearest creature it can see.", ""));
   assert.deepEqual([plain.items[0].system.ruleElements[0].data.action.effects[0].ruleElements.length, plain.notes],

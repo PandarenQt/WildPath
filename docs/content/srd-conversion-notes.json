@@ -143,7 +143,7 @@
     "\"Climber's Kit\" is passive or triggered (narrative): not automated"
   ],
   "Cloak of the Bat [dmgCloakOfTheBat]": [
-    "\"Grip Edges\" is passive or triggered: not automated"
+    "transform: what the creature may do in its form is by hand"
   ],
   "Clone [phbsplClone00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -365,8 +365,7 @@
     "area: what else its description says is by hand"
   ],
   "Freezing Sphere [phbsplOtilukesFr]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
-    "\"Freeze Water\" is passive or triggered: not automated"
+    "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Gaseous Form [phbsplGaseousFor]": [
     "effect: \"Gaseous Form\" change img (override) not converted"
@@ -464,9 +463,6 @@
   ],
   "Hezrou [mmHezrou00000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Horn of Blasting [dmgHornOfBlastin]": [
-    "\"Object Damage\" is passive or triggered: not automated"
   ],
   "Hunting Trap [phbagHuntingTrap]": [
     "trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up again (giving back its use), are by hand"
@@ -708,8 +704,7 @@
     "rolled (save, narrative): who failed is all there is; its description says the rest"
   ],
   "Prismatic Wall [phbsplPrismaticW]": [
-    "area: what else its description says is by hand",
-    "\"Blinding Save\" is passive or triggered: not automated"
+    "area: what else its description says is by hand"
   ],
   "Private Sanctum [phbPrivateSanctu]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -861,10 +856,6 @@
   "Spell Scroll, Level 1 [phbagSpellScroll]": [
     "silent: its text names a rule that is not converted (by hand)"
   ],
-  "Sphere of Annihilation [dmgSphereOfAnnih]": [
-    "\"Engulfed\" is passive or triggered: not automated",
-    "\"save\" is passive or triggered: not automated"
-  ],
   "Sphinx of Lore [mmSphinxOfLore00]": [
     "Weight of Years: \"Years Older\" is passive or triggered (narrative): not automated"
   ],
@@ -925,11 +916,6 @@
   ],
   "Throne [dmgDmtThrone0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
-  ],
-  "Thunderous Greatclub [dmgThunderousGre]": [
-    "\"Earthquake: Fissure\" is passive or triggered: not automated",
-    "\"Earthquake: Concentration Save\" is passive or triggered: not automated",
-    "\"Earthquake: Object Damage\" is passive or triggered: not automated"
   ],
   "Time Stop [phbsplTimeStop00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

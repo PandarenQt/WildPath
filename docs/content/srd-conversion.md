@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1155 automated, 157 manual, 232 features. Creatures: 383.
+Items: 1156 automated, 157 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -293,7 +293,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cloak of Elvenkind | equipment24 | Cloak of Elvenkind (gear) | — |
 | Cloak of Invisibility | equipment24 | Cloak of Invisibility (gear), Cloak of Invisibility (automated) | — |
 | Cloak of Protection | equipment24 | Cloak of Protection (gear) | — |
-| Cloak of the Bat | equipment24 | Cloak of the Bat (gear), Cloak of the Bat: Polymorph (automated) | "Grip Edges" is passive or triggered: not automated; transform: a Beast the caster chooses; what the creature may do in its form is by hand |
+| Cloak of the Bat | equipment24 | Cloak of the Bat (gear), Cloak of the Bat: Polymorph (automated) | transform: what the creature may do in its form is by hand |
 | Cloak of the Manta Ray | equipment24 | Cloak of the Manta Ray (gear) | — |
 | Cloaker | actors24 | Cloaker (8 items) | — |
 | Clone | spells24 | Clone (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -635,7 +635,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Foresight | spells24 | Foresight (automated) | — |
 | Forgery Kit | equipment24 | Forgery Kit (gear), Forgery Kit (Mimic Handwriting) (automated), Forgery Kit (Duplicate Wax Seal) (automated) | — |
 | Freedom of Movement | spells24 | Freedom of Movement (automated) | — |
-| Freezing Sphere | spells24 | Freezing Sphere (Cast and Fire) (automated), Freezing Sphere (Cast and Hold) (manual), Freezing Sphere (Throw Held Globe) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Freeze Water" is passive or triggered: not automated |
+| Freezing Sphere | spells24 | Freezing Sphere (Cast and Fire) (automated), Freezing Sphere (Cast and Hold) (manual), Freezing Sphere (Throw Held Globe) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Frenzy | classes24 | Frenzy (feature) | — |
 | Frog | actors24 | Frog (4 items) | — |
 | Frost Brand | equipment24 | Frost Brand (automated) | — |
@@ -800,7 +800,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Holy Water | equipment24 | Holy Water (automated) | — |
 | Homunculus | actors24 | Homunculus (4 items) | — |
 | Horn | equipment24 | Horn (gear), Horn (Play a Known Tune) (automated), Horn (Improvise a Song) (automated) | — |
-| Horn of Blasting | equipment24 | Horn of Blasting (gear), Horn of Blasting (Blow Horn) (automated) | "Object Damage" is passive or triggered: not automated |
+| Horn of Blasting | equipment24 | Horn of Blasting (gear), Horn of Blasting (Blow Horn) (automated) | — |
 | Horn of Valhalla | equipment24 | Horn of Valhalla (gear), Horn of Valhalla (automated) | — |
 | Horned Devil | actors24 | Horned Devil (7 items) | — |
 | Horseshoes of a Zephyr | equipment24 | Horseshoes of a Zephyr (gear), Horseshoes of a Zephyr (automated) | — |
@@ -1188,7 +1188,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Primal Order: Magician | classes24 | Primal Order: Magician (feature) | — |
 | Primal Order: Warden | classes24 | Primal Order: Warden (feature) | — |
 | Prismatic Spray | spells24 | Prismatic Spray (Cast) (automated), Prismatic Spray (Violet Save (Wis)) (automated) | rolled (save, narrative): who failed is all there is; its description says the rest |
-| Prismatic Wall | spells24 | Prismatic Wall (Create Wall) (automated), Prismatic Wall (Create Globe) (automated) | area: what else its description says is by hand; "Blinding Save" is passive or triggered: not automated |
+| Prismatic Wall | spells24 | Prismatic Wall (Create Wall) (automated), Prismatic Wall (Create Globe) (automated) | area: what else its description says is by hand |
 | Private Sanctum | spells24 | Private Sanctum (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Produce Flame | spells24 | Produce Flame (Cast) (automated), Produce Flame (Hurl Fire) (automated) | — |
 | Programmed Illusion | spells24 | Programmed Illusion (automated) | — |
@@ -1425,7 +1425,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Spellcasting | classes24 | Spellcasting (feature) | — |
 | Spellcasting | classes24 | Spellcasting (feature) | — |
 | Spellguard Shield | equipment24 | Spellguard Shield (gear) | — |
-| Sphere of Annihilation | equipment24 | Sphere of Annihilation (gear), Sphere of Annihilation (Control the Sphere) (automated) | "Engulfed" is passive or triggered: not automated; "save" is passive or triggered: not automated |
+| Sphere of Annihilation | equipment24 | Sphere of Annihilation (gear), Sphere of Annihilation (Engulfed) (automated), Sphere of Annihilation (Control the Sphere) (automated) | — |
 | Sphinx of Lore | actors24 | Sphinx of Lore (19 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Weight of Years: "Years Older" is passive or triggered (narrative): not automated |
 | Sphinx of Valor | actors24 | Sphinx of Valor (18 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Weight of Years: "Years Older" is passive or triggered (narrative): not automated |
 | Sphinx of Wonder | actors24 | Sphinx of Wonder (4 items) | — |
@@ -1529,7 +1529,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Three Extra Attacks | classes24 | Three Extra Attacks (feature) | — |
 | Three-dragon ante | equipment24 | Three-dragon ante (gear), Three-dragon ante (Catch Cheating) (automated), Three-dragon ante (Play to Win) (automated) | — |
 | Throne | equipment24 | Throne (gear) | "Card Effect" is passive or triggered (narrative): not automated |
-| Thunderous Greatclub | equipment24 | Thunderous Greatclub (gear), Thunderous Greatclub (attack) (automated), Thunderous Greatclub (Clap of Thunder) (automated), Thunderous Greatclub (Earthquake: Save) (automated) | "Earthquake: Fissure" is passive or triggered: not automated; "Earthquake: Concentration Save" is passive or triggered: not automated; "Earthquake: Object Damage" is passive or triggered: not automated |
+| Thunderous Greatclub | equipment24 | Thunderous Greatclub (gear), Thunderous Greatclub (attack) (automated), Thunderous Greatclub (Clap of Thunder) (automated), Thunderous Greatclub (Earthquake: Save) (automated) | — |
 | Thunderwave | spells24 | Thunderwave (automated) | — |
 | Tiefling, Abyssal | origins24 | Tiefling, Abyssal (species) | — |
 | Tiefling, Chthonic | origins24 | Tiefling, Chthonic (species) | — |

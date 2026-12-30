@@ -5378,6 +5378,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const cast = castSpell({document, activity: copied ?? activity, system, notes, pool, options: {scales, pack, saveDC, names, creature, book,
         images, spells, creatures, forms, beasts, tables, rollTables, castNotes, restRules: initiativeRules}});
       if ( cast ) {
+        const byHand = ACTIONS_BY_HAND[`${identifierOf(document)}/${cast[0]?.name}`];
+        if ( byHand ) {
+          cast[0].system.definition = byHand.definition(cast[0].system.definition);
+          for ( const list of [notes, cast[0].flags.wildpath.conversion.notes] ) list.splice(0, list.length, ...list.filter(note => !byHand.dropNotes?.test(note)), ...(byHand.notes ?? []));
+        }
         items.push(...cast);
         if ( cast[0] ) made.set(listed._id, cast[0]);
         allNotes.push(...notes);
@@ -9208,6 +9213,10 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
       action: {schemaVersion: 1, id: "action:srd-cloak-of-displacement-suppressed", label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: "Displacement Suppressed", slug: "displacement-suppressed",
           img: "icons/svg/eye.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, ruleElements: []}]}}}], notes: []}),
+  // Its form is its cast (ACTIONS_BY_HAND). Gripping the edges is free, so the Speed counts wherever its text allows it.
+  "cloak-of-the-bat": (document, {activities}) => ({rules: [{schemaVersion: 1, id: "cloak-of-the-bat", type: "GrantMovement",
+    predicate: structuredClone(NOT_IN_BRIGHT_LIGHT), data: {mode: "fly", distance: 40}}],
+  consumes: activities.filter(entry => entry.name === "Grip Edges"), notes: []}),
   "slippers-of-spider-climbing": () => ({rules: [{schemaVersion: 1, id: "slippers-of-spider-climbing", type: "GrantMovement",
     data: {mode: "climb", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}],
   notes: ["text: it can't climb a slippery surface this way (by hand)"]}),
@@ -10246,15 +10255,33 @@ function layeredArea({document, system, activity, definition, rollTables, conver
     const {options, parts, keep, unread, effects} = tableOptions(table, crossed ?? {});
     if ( !crossed || unread.length || !options.length || options.some(option => !keep[option.id].length) ) continue;
     const kept = (list, option) => list.filter(part => keep[option.id].includes(part.id));
+    const near = marginSave({document, system, definition, convert});
     const triggers = options.map(option => ({on: ["area.entered"], action: {...repeatAction(definition, document, {save: crossed.save,
       damage: kept(parts, option), effects: kept(effects, option)}), id: `${definition.id}:${option.id}`, label: option.label}}));
-    return {folded: [entry], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
+    return {folded: [entry, ...(near ? [near.entry] : [])], definition: {...definition, targeting, range: definition.range ?? rangeOf({activity, system, document, attack: null}),
       area: {...area, persistence: {...(rounds ? {duration: {unit: "round", value: rounds}} : {}),
         concentration: (system.properties ?? []).includes("concentration"),
         ...(/\bYou and creatures you designate\b/iu.test(text) ? {affects: "enemies"} : {}),
-        ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers}}}};
+        ...(light ? {light: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}} : {}), oncePerTurn: false, triggers,
+        ...(near ? {margin: near.margin} : {})}}}};
   }
   return null;
+}
+
+/** "If another creature that can see the wall moves within 20 feet of it or starts its turn there" (Prismatic Wall). */
+const NEAR_AREA = /\bIf another creature that can see the \w+ moves within (\d+) feet of it or starts its turn there\b/iu;
+/**
+ * What an area asks of whoever comes near it (NEAR_AREA) as its margin: the passive save at that range, on entering it or
+ * starting a turn there, once a turn; `{entry, margin}` or null. A creature already Blinded can't see it.
+ */
+function marginSave({document, system, definition, convert}) {
+  const feet = Number(NEAR_AREA.exec(plainText(document))?.[1]);
+  const entry = feet ? Object.values(system.activities ?? {}).find(each => (each.type === "save") && !each.activation?.type && (Number(each.range?.value) === feet)) : null;
+  const near = entry ? convert(entry) : null;
+  if ( !near?.save ) return null;
+  return {entry, margin: {distance: feet, persistence: {affects: "enemies", triggers: [{on: ["area.entered", "turn.started"],
+    action: {...repeatAction(definition, document, {save: near.save, effects: near.effects}), id: `${definition.id}:near`, label: entry.name,
+      targeting: {type: "single", eligible: {not: {hasCondition: "blinded"}}}}}]}}};
 }
 
 /** "For each creature you can see in the Cylinder, choose which of these lights shines on it" (Conjure Celestial). */
@@ -12670,6 +12697,12 @@ const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
 // A repeated save asked only more than 120 feet from what gave its effect (Antipathy/Sympathy; the same shortcut).
 const FAR_FROM_GIVER = Object.freeze({atLeast: {path: "giverDistance", value: 121}});
 
+/** An Action's button on the GM's card (`gmPrompt`) for the creatures or objects its GM targets. */
+const gmPick = (definition, label, does) => ({for: "picked", action: {schemaVersion: 1, id: `${definition.id}:${slugify(label)}`, label, costs: {allOf: []},
+  ...(definition.tags ? {tags: definition.tags} : {}), ...does}});
+const frozenWater = definition => gmPick(definition, "Freeze Water", {effects: [{id: "frozen", type: "condition", conditionId: "restrained",
+  duration: {value: 1, units: "minutes"}, metadata: {escapeDC: structuredClone(definition.save.dc), escapeSkills: ["athletics"]}}]});
+
 /** 2024 Nature's Ward's Resistance by the land a druid's Circle Spells were chosen for (the grant choice's values). */
 const LAND_RESISTANCES = Object.freeze({"arid-land": "fire", "polar-land": "cold", "temperate-land": "lightning", "tropical-land": "poison"});
 
@@ -12678,8 +12711,41 @@ const LAND_RESISTANCES = Object.freeze({"arid-land": "fire", "polar-land": "cold
  * leaves out, and the activities of the same item it folds in (`folds`, by name, else type), which are then no passive
  * abilities of their own. What of its text stays by hand is its `notes`; the notes its definition answers, `dropNotes`;
  * the rules its Action's Item carries besides its own pool (a folded activity's uses), `rules({document, activities, scales})`.
+ * An item's cast goes by its Action's whole name (`cloak-of-the-bat/Cloak of the Bat: Polymorph`).
  */
 const ACTIONS_BY_HAND = Object.freeze({
+  // 2024 Sphere of Annihilation: a DC 25 Intelligence (Arcana) check controls it "until the start of your next turn", and
+  // "while in control of the sphere, you can take a Bonus Action to cause it to move": a creature it enters saves or takes
+  // its 8d10 (dnd5e's own save), and one it reduces to 0 is obliterated. shortcut: the sphere's Token is moved by hand.
+  "sphere-of-annihilation/Control the Sphere": {folds: [], definition: definition => ({...definition, check: {...definition.check, skill: "arcana"},
+    effects: [{id: "effect-1", type: "effect", name: "Controls the Sphere", slug: "sphere-control", img: "icons/svg/downgrade.svg", ruleElements: [],
+      duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}}]})},
+  "sphere-of-annihilation/Engulfed": {folds: ["save"], definition: definition => ({...definition, range: {type: "special"},
+    targeting: {type: "single", required: true, count: 1}, requires: {hasCondition: "sphere-control"}, save: {ability: "agility", dc: {value: 19}}, killsAtZero: true,
+    damage: definition.damage.map(part => ({...part, saveOutcomePolicy: {success: "none", failure: "full"}}))})},
+  // 2024 Cloak of the Bat: "While wearing the cloak in an area of Dim Light or Darkness, you can cast Polymorph on yourself,
+  // shape-shifting into a Bat ... you retain your Intelligence, Wisdom, and Charisma scores". No save against oneself.
+  "cloak-of-the-bat/Cloak of the Bat: Polymorph": {dropNotes: /^transform: /u, notes: ["transform: what the creature may do in its form is by hand"],
+    definition: ({save: _save, ...definition}) => ({...definition, requires: structuredClone(NOT_IN_BRIGHT_LIGHT),
+      configuration: definition.configuration.map(choice => ((choice.id !== "form") ? choice
+        : {...choice, options: choice.options.filter(option => /^Bat \(/u.test(option.label))})),
+      transform: {...definition.transform, takes: definition.transform.takes.filter(path => !/\.(?:intellect|wits|presence)\./u.test(path))}})},
+  // 2024 Thunderous Greatclub's Earthquake, "centered on the point of impact". What its GM judges is on the GM's card: the
+  // structures touching the ground, who concentrates, and where the 30-foot fissure opens.
+  "thunderous-greatclub/Earthquake: Save": {folds: ["Earthquake: Object Damage", "Earthquake: Concentration Save", "Earthquake: Fissure"],
+    definition: definition => ({...definition, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, gmPrompt: [
+      gmPick(definition, "Object Damage", {tags: [...(definition.tags ?? []), "affects:objects"],
+        damage: [{id: "structures", expression: {type: "constant", value: 50}, damageType: "bludgeoning"}]}),
+      gmPick(definition, "Concentration Save", {save: {ability: "fortitude", dc: {value: 20}}, ends: {concentration: true, on: "failure"}}),
+      gmPick(definition, "Fissure", {save: {ability: "agility", dc: {value: 20}}, fall: {feet: 30}})]})},
+  // 2024 Horn of Blasting: "Glass or crystal objects in the Cone that aren't being worn or carried take 10d8 Thunder damage".
+  "horn-of-blasting/Blow Horn": {folds: ["Object Damage"], definition: definition => ({...definition, gmPrompt: [
+    gmPick(definition, "Object Damage", {tags: [...(definition.tags ?? []), "affects:objects"],
+      damage: [{id: "objects", expression: {type: "dice", number: 10, faces: 8}, damageType: "thunder"}]})]})},
+  // 2024 Freezing Sphere striking water: whoever swam on its surface is Restrained in the ice for a minute, until a Strength
+  // (Athletics) check against the spell's DC. Whether there is water, and who swims in it, is on the GM's card.
+  "freezing-sphere/Cast and Fire": {folds: ["Freeze Water"], definition: definition => ({...definition, gmPrompt: [frozenWater(definition)]})},
+  "freezing-sphere/Throw Held Globe": {folds: ["Freeze Water"], definition: definition => ({...definition, gmPrompt: [frozenWater(definition)]})},
   // 2024 Arcane Hand's Interposing Hand: "its space counts as Difficult Terrain for your enemies" (the hand's side). The Half
   // Cover it grants "against attacks ... that pass through it" is what any Token in the way gives (coverBetween).
   // shortcut: "The hand doesn't occupy its space" only while interposed, as nothing else needs it entered.
@@ -12962,7 +13028,9 @@ const ACTIVATIONS_BY_HAND = Object.freeze({"bag-of-beans/Dump Beans": "action", 
   "sword-of-life-stealing/Sword of Life Stealing": "free", "sword-of-sharpness/Sword of Sharpness": "free",
   // Pipes of the Sewers' swaying, the separate Action its piper takes while playing (Q18 6; ACTIONS_BY_HAND).
   "pipes-of-the-sewers/Sway Rats": "free",
-  "helm-of-brilliance/Explosive Emanation": "free"});
+  "helm-of-brilliance/Explosive Emanation": "free",
+  // The sphere sent into a creature's space by its controller (ACTIONS_BY_HAND).
+  "sphere-of-annihilation/Engulfed": "bonus"});
 
 /**
  * Pools a magic item's text keeps that its dnd5e data does not, by identifier: each `{key: [label, dice]}` a pool of that
@@ -16623,7 +16691,8 @@ function bloodiedRoll(document, activity) {
   const slug = slugify(said[4]);
   const self = {costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}};
   // "On each of its turns while berserk, the golem attacks the nearest creature it can see": its marker's Compel.
-  const compelled = compelRules(plainText(document));
+  // Carried out as each of those turns starts (`forced`).
+  const compelled = compelRules(plainText(document)).map(rule => ({...rule, data: {...rule.data, forced: true}}));
   return {notes: [compelled.length ? "draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
     : "draw: what else its result's text says is by hand"], rule: {schemaVersion: 1, id: `${slug}-roll`, type: "Trigger",
     data: {kind: "automation", event: "turn.started", predicate: {all: [{bloodied: true}, {not: {hasCondition: slug}}]},

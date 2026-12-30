@@ -13,6 +13,23 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "cloak-of-the-bat",
+        "type": "GrantMovement",
+        "predicate": {
+          "not": {
+            "equals": {
+              "path": "inBrightLight",
+              "value": true
+            }
+          }
+        },
+        "data": {
+          "mode": "fly",
+          "distance": 40
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "cloak-of-the-bat-roll-modes",
         "type": "RollMode",
         "data": {
@@ -43,8 +60,7 @@
       },
       "conversion": {
         "notes": [
-          "\"Grip Edges\" is passive or triggered: not automated",
-          "transform: a Beast the caster chooses; what the creature may do in its form is by hand"
+          "transform: what the creature may do in its form is by hand"
         ]
       },
       "grants": [

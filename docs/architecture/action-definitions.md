@@ -1425,6 +1425,8 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     Chain slipped by Acrobatics DC 18 or burst by Athletics DC 20). Escape and Free roll the skill with the best chance.
   - `escapeDC: "save"`: the DC of the save that applied it ("against your spell save DC"). The pipeline's effect
     stage writes the number that save resolved to (`landedEffects`). One never resolved is no escape.
+  - `escapeDC: {valueExpression}` (2026-12-30): a DC of its user's where the Action has no save (a Freezing Sphere's water
+    freezing around its swimmers), a number once it lands, as a `repeatSave.dc` is.
   - `escapeEndsAll: true` ("On a success, the spell ends": Ensnaring Strike): a successful Escape also ends the
     creature's other effects from the same Action and source (`effectGroupKey`, as repeatSaveGroups). Escape names their ids in
     `check.endsEffects`, and the runtime deletes them once its check succeeds (`endEffectsWhenEscaped`).

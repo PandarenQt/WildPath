@@ -1635,9 +1635,13 @@ function repeatSaveMetadata(effect, evaluationContext, dcBonus=0) {
   const repeat = (effect.repeatSave || effect.repeatOnDamage) ? {...(own ?? {}), ...(effect.repeatSave ? {timing: effect.repeatSave} : {}),
     ...(effect.repeatOnDamage ? {onDamage: true} : {}), ...(effect.repeatDamage?.length ? {damage: clonePlain(effect.repeatDamage)} : {})} : own;
   if ( !repeat ) return {};
-  if ( !isPlainObject(repeat.dc) ) return {repeatSave: repeat};
-  const dc = resolveSaveDCDefinition(repeat.dc, evaluationContext).value;
-  return {repeatSave: {...repeat, dc: Number.isFinite(dc) ? dc + (Number(dcBonus) || 0) : dc}};
+  return {repeatSave: isPlainObject(repeat.dc) ? {...repeat, dc: landedDC(repeat.dc, evaluationContext, dcBonus)} : repeat};
+}
+
+/** A `{valueExpression}` DC an effect row carries, a number from here on, its creature's spell save DC bonus and all. */
+function landedDC(definition, evaluationContext, dcBonus=0) {
+  const dc = resolveSaveDCDefinition(definition, evaluationContext).value;
+  return Number.isFinite(dc) ? dc + (Number(dcBonus) || 0) : dc;
 }
 
 /**
@@ -1706,7 +1710,8 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         ...(effect.metadata ?? {}),
         actionDefinitionId: definition.id,
         effectDefinitionId: effect.id,
-        ...repeatSaveMetadata(effect, evaluationContext, runtimeEffects?.dcBonus)
+        ...repeatSaveMetadata(effect, evaluationContext, runtimeEffects?.dcBonus),
+        ...(isPlainObject(effect.metadata?.escapeDC) ? {escapeDC: landedDC(effect.metadata.escapeDC, evaluationContext, runtimeEffects?.dcBonus)} : {})
       }
     }));
   // Item rows (an Item destroyed or dropped) are records, not conditions: the same gates, applied once the Action is
@@ -3411,7 +3416,7 @@ function validateItemRow(effect, path, errors) {
 
 /**
  * A hold's own keys in an effect row's metadata (action-definitions.md "Escape"), each optional:
- * - `escapeDC`: a number, "save" (its Action's own DC), or "none", an escape that takes the Action and no check;
+ * - `escapeDC`: a number, `{valueExpression}` (worked out as it lands), "save" (its Action's own DC), or "none", an escape that takes the Action and no check;
  * - `escapeSkills`: the skills an escape may roll, or abilities, each a plain ability check;
  * - `escapeByOthers`: true, another creature may free it too, or "only", its own creature may not;
  * - `escapeAdds: {escape?, free?, slip?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
@@ -3431,8 +3436,9 @@ function validateItemRow(effect, path, errors) {
 function validateHoldMetadata(metadata, path, errors, options) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   const dc = metadata?.escapeDC;
-  if ( (dc != null) && !Number.isFinite(dc) && !((typeof dc === "string") && (["save", "none"].includes(dc) || dc.includes("{{"))) ) {
-    fail("escapeDC", "An escape DC is a number, \"save\" (its Action's DC) or \"none\" (no check).");
+  if ( isPlainObject(dc) && dc.valueExpression ) validateValueExpressionShape(dc.valueExpression, `${path}.escapeDC.valueExpression`, errors);
+  else if ( (dc != null) && !Number.isFinite(dc) && !((typeof dc === "string") && (["save", "none"].includes(dc) || dc.includes("{{"))) ) {
+    fail("escapeDC", "An escape DC is a number, {valueExpression}, \"save\" (its Action's DC) or \"none\" (no check).");
   }
   const skills = metadata?.escapeSkills;
   if ( (skills != null) && !(Array.isArray(skills) && skills.every(id => Object.hasOwn(WILDPATH.SKILLS, id) || Object.hasOwn(WILDPATH.ABILITIES, id))) ) {

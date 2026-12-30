@@ -462,7 +462,75 @@
                 ]
               }
             }
-          ]
+          ],
+          "margin": {
+            "distance": 20,
+            "persistence": {
+              "affects": "enemies",
+              "triggers": [
+                {
+                  "on": [
+                    "area.entered",
+                    "turn.started"
+                  ],
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-prismatic-wall-create-globe:near",
+                    "label": "Blinding Save",
+                    "costs": {
+                      "allOf": []
+                    },
+                    "tags": [
+                      "spell",
+                      "school:abjuration",
+                      "spell:prismatic-wall"
+                    ],
+                    "save": {
+                      "ability": "fortitude",
+                      "dc": {
+                        "valueExpression": {
+                          "type": "add",
+                          "terms": [
+                            {
+                              "type": "constant",
+                              "value": 8
+                            },
+                            {
+                              "type": "proficiency-bonus"
+                            },
+                            {
+                              "type": "spellcasting-modifier"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "condition",
+                        "conditionId": "blinded",
+                        "saveOutcomePolicy": "failure",
+                        "duration": {
+                          "value": 60,
+                          "units": "seconds",
+                          "expiry": "turnStart"
+                        }
+                      }
+                    ],
+                    "targeting": {
+                      "type": "single",
+                      "eligible": {
+                        "not": {
+                          "hasCondition": "blinded"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
         }
       },
       "metadata": {
