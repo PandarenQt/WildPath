@@ -12,7 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
-import {damageDetails, plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
+import {damageDetails, loweredDetails, plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
 import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
@@ -471,7 +471,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       choices: current.configuration.choices ?? current.configuration.responses ?? null,
       selectedPaymentOptionId: current.configuration.selectedPaymentOptionId ?? null
     } : null,
-    rolls: withFixedAmounts(withFixedAmounts((current.rollResults ?? []).reduce((rolls, entry, index, entries) => {
+    rolls: withFixedAmounts(withFixedAmounts(withPenalties((current.rollResults ?? []).reduce((rolls, entry, index, entries) => {
       const requestId = entry.requestId ?? entry.rollRequest?.id ?? null;
       const request = entry.rollRequest ?? (current.rollRequests ?? []).find(candidate => candidate?.id === requestId) ?? null;
       // What an offer changed follows its own creature's roll (`targetKey`): a contest's other side may roll it hidden.
@@ -518,7 +518,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         ...((request?.metadata?.rollKind === "damage-empowered") ? {rolledAgain: true} : {}),
         ...detailsOf(rollDetails(request, entry.rollResult) ?? damageDetails(request, entry.rollResult, dealt.get(requestId)))
       }];
-    }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
+    }, []), current), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
       attack: current.results?.attackResolution ?? null,
       save: checkedInstead(current),
@@ -616,6 +616,24 @@ function replacedD20(rolls, entries, index, entry) {
   const total = entries.slice(at, index).findLast(other => same(other) && Number.isFinite(other.roll?.total))?.roll ?? before.rollResult;
   return {before, rolls: rolls.with(at, {...before, replacedBy: index}),
     row: {replaces: {by: index, visibility: before.visibility, rollerKind: before.rollerKind, total: countedRollTotal(total)}}};
+}
+
+/**
+ * `rolls` with the attack's and the check's own marked where a reaction took something off after the roll (Cutting Words:
+ * `attack-penalty`, `check-penalty`), so its card's total agrees with its outcome. `rolls` stand in the order of
+ * `rollResults`. shortcut: a contest's lowered roll is not marked; upgrade with the side each row belongs to.
+ */
+function withPenalties(rolls, {input, rollResults=[]}) {
+  const marked = [...rolls];
+  const mark = (kind, roll, instance=0) => {
+    const taken = -normalizeArray(roll?.modifiers).reduce((sum, {id, value}) => sum + ((id === `${kind}-penalty`) ? value : 0), 0);
+    const at = taken ? rollResults.findLastIndex(entry => ((entry.instance ?? 0) === instance)
+      && ((entry.type === `${kind}-set-natural`) || (entry.rollRequest?.metadata?.d20 && (entry.rollRequest.metadata.rollKind === kind)))) : -1;
+    if ( marked[at] ) marked[at] = {...marked[at], details: loweredDetails(marked[at].details, taken, countedRollTotal(roll))};
+  };
+  (input?.attack?.rolls ?? [input?.attack?.roll]).forEach((roll, instance) => mark("attack", roll, instance));
+  if ( !input?.check?.opponent ) mark("check", input?.check?.roll);
+  return marked;
 }
 
 /**

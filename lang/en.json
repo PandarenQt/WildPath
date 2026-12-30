@@ -239,6 +239,8 @@
         "Dropped": "(dropped {rolled})",
         "CountsAs": "{rolled} counts as {counted}",
         "Dice": "Dice",
+        "Lowered": "Lowered to {total}",
+        "TakenOff": "Taken off by a reaction",
         "Highest": "Dice at their highest",
         "Half": "Halved on a save: {total}",
         "ToHit": "To hit",

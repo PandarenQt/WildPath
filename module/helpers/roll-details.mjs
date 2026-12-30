@@ -1,4 +1,4 @@
-import { withRest } from "./breakdowns.mjs";
+import { signed, withRest } from "./breakdowns.mjs";
 import { combineRollModes, countedRollTotal } from "./rolls.mjs";
 /** A d20 request's bonus and roll-mode reasons as it is rolled: the parts add up to its modifier, the reasons to its mode. */
 export function requestBreakdown(request) {
@@ -24,6 +24,10 @@ export function plainDetails({ d20: _d20, parts, reasons: _reasons, floor: _floo
 export function replacedDetails(details, natural, total) {
     const { mode: _mode, natural: _natural, was: _was, d20, floor: _floor, ...rest } = details ?? {};
     return { ...rest, ...naturalMark(natural), ...(d20 ? { d20: { natural }, total } : {}) };
+}
+/** `details` of a d20 a reaction took `by` off after it was rolled, for the `total` left. */
+export function loweredDetails(details, by, total) {
+    return { ...details, lowered: total, ...(details?.parts ? { parts: [...details.parts, { name: "WILDPATH.CHAT.Breakdown.TakenOff", value: signed(-by) }], total } : {}) };
 }
 /** What a card may tell of a rolled `request`; null without a d20. */
 export function rollDetails(request, result) {
@@ -91,7 +95,7 @@ const MODE_KEYS = { advantage: "WILDPATH.CHAT.Breakdown.AdvantageFrom", disadvan
 /** One reason in words: "Advantage: Prone". */
 export const rollReasonText = ({ mode, name }, { localize, format }) => format(MODE_KEYS[mode] ?? MODE_KEYS.normal, { name: localize(name) });
 /** What a roll was, in words with an icon: read without colour, and by a screen reader. */
-function marksHtml({ mode, natural, was, total, highest, half }, shownTotal, { localize, format, escape }) {
+function marksHtml({ mode, natural, was, lowered, total, highest, half }, shownTotal, { localize, format, escape }) {
     const mark = (css, words, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
     const now = total ?? shownTotal;
     return [
@@ -99,6 +103,7 @@ function marksHtml({ mode, natural, was, total, highest, half }, shownTotal, { l
             : (mode === "disadvantage") ? mark("disadvantage", escape(localize("WILDPATH.INSPECTOR.Mode.disadvantage")), "fa-angles-down") : "",
         natural ? mark(escape(`natural-${natural}`), escape(format("WILDPATH.CHAT.Breakdown.Natural", { natural: `${natural}` }))) : "",
         was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${escape(`${was.total}`)}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", { total: `${now}` }))}`}${was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : "",
+        (lowered === undefined) ? "" : mark("lowered", escape(format("WILDPATH.CHAT.Breakdown.Lowered", { total: `${lowered}` })), "fa-arrow-down"),
         highest ? mark("highest", escape(localize("WILDPATH.CHAT.Breakdown.Highest"))) : "",
         (half === undefined) ? "" : mark("half", escape(format("WILDPATH.CHAT.Breakdown.Half", { total: `${half}` })))
     ].filter(Boolean).join(" ");

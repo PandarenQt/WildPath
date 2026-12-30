@@ -1722,7 +1722,7 @@ export default class WildPathActor extends Actor {
    * recovers comes back (Hit Points, a lowered Hit Point maximum, resources and pools), as no rest was finished. Its
    * Exhaustion, Temporary Hit Points and effects lasting until a rest stay, and no Trigger on a rest runs.
    * `partial`: a Long Rest without enough camp supplies (Baldur's Gate 3's): Hit Points, resources and pools come back up to
-   * half their maximum, rounded down; no Short Rest, no Exhaustion level and none of the Long Rests an effect lasts.
+   * half their maximum, rounded down (Hit Points at least 1); no Short Rest, no Exhaustion level and none of the Long Rests an effect lasts.
    */
   async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null, granted=null, partial=false}={}) {
     if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
@@ -1766,7 +1766,7 @@ export default class WildPathActor extends Actor {
     const contagions = long ? startedContagions(this) : [];
     const exhausted = this.statuses?.has?.("exhaustion");
     const restless = contagions.some(contagion => contagion.noRestHealing) && exhausted;
-    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = restored(health.value, health.max);
+    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = Math.max(restored(health.value, health.max), Math.min(health.max, 1));
     // One that dropped to 0 since its rest began (`before`) wakes.
     const wakes = Boolean(before) && (health?.value === 0) && !restless && this.statuses?.has?.("unconscious");
     // 2024: Temporary Hit Points last until a Long Rest.

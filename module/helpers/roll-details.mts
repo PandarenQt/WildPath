@@ -1,4 +1,4 @@
-import {withRest, type Part} from "./breakdowns.mjs";
+import {signed, withRest, type Part} from "./breakdowns.mjs";
 import {combineRollModes, countedRollTotal} from "./rolls.mjs";
 
 /**
@@ -32,6 +32,8 @@ export interface RollDetails {
   readonly natural?: 1 | 20;
   /** The total it took the place of, and by what (a name or lang key; none where its label names it). */
   readonly was?: {readonly total: number; readonly by?: string};
+  /** The total it counted at once a reaction took something off it (Cutting Words). */
+  readonly lowered?: number;
   /** The d20 as it counted, with the one its Advantage or Disadvantage left out. */
   readonly d20?: {readonly natural: number; readonly counted?: number; readonly dropped?: number};
   /** Damage or healing dice: each as `rolled`, what it `counts` as when that is another number, or left `out`. */
@@ -80,6 +82,11 @@ export function plainDetails({d20: _d20, parts, reasons: _reasons, floor: _floor
 export function replacedDetails(details: RollDetails | null | undefined, natural: number, total: number): RollDetails {
   const {mode: _mode, natural: _natural, was: _was, d20, floor: _floor, ...rest} = details ?? {};
   return {...rest, ...naturalMark(natural), ...(d20 ? {d20: {natural}, total} : {})};
+}
+
+/** `details` of a d20 a reaction took `by` off after it was rolled, for the `total` left. */
+export function loweredDetails(details: RollDetails | null | undefined, by: number, total: number): RollDetails {
+  return {...details, lowered: total, ...(details?.parts ? {parts: [...details.parts, {name: "WILDPATH.CHAT.Breakdown.TakenOff", value: signed(-by)}], total} : {})};
 }
 
 /** What a card may tell of a rolled `request`; null without a d20. */
@@ -150,7 +157,7 @@ export const rollReasonText = ({mode, name}: RollReason, {localize, format}: Pic
   format(MODE_KEYS[mode] ?? MODE_KEYS.normal!, {name: localize(name)});
 
 /** What a roll was, in words with an icon: read without colour, and by a screen reader. */
-function marksHtml({mode, natural, was, total, highest, half}: RollDetails, shownTotal: number | null, {localize, format, escape}: RollWords): string {
+function marksHtml({mode, natural, was, lowered, total, highest, half}: RollDetails, shownTotal: number | null, {localize, format, escape}: RollWords): string {
   const mark = (css: string, words: string, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
   const now = total ?? shownTotal;
   return [
@@ -159,6 +166,7 @@ function marksHtml({mode, natural, was, total, highest, half}: RollDetails, show
     natural ? mark(escape(`natural-${natural}`), escape(format("WILDPATH.CHAT.Breakdown.Natural", {natural: `${natural}`}))) : "",
     was ? mark("was", `${escape(localize("WILDPATH.CHAT.Breakdown.Was"))} <s>${escape(`${was.total}`)}</s>${(now === null) ? "" : `, ${escape(format("WILDPATH.CHAT.Breakdown.Now", {total: `${now}`}))}`}${
       was.by ? ` (${escape(localize(was.by))})` : ""}`, "fa-rotate-left") : "",
+    (lowered === undefined) ? "" : mark("lowered", escape(format("WILDPATH.CHAT.Breakdown.Lowered", {total: `${lowered}`})), "fa-arrow-down"),
     highest ? mark("highest", escape(localize("WILDPATH.CHAT.Breakdown.Highest"))) : "",
     (half === undefined) ? "" : mark("half", escape(format("WILDPATH.CHAT.Breakdown.Half", {total: `${half}`})))
   ].filter(Boolean).join(" ");

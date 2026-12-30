@@ -709,7 +709,7 @@ function damageComingReactionEvent(state, services={}) {
 /**
  * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
  * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
- * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted), and `saveSuccess` when it saved
+ * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted, without what nothing lowers: a drop to 0), and `saveSuccess` when it saved
  * against the Action.
  */
 function comingOutcomes(state, input, services, damageResolution) {
@@ -729,7 +729,7 @@ function comingOutcomes(state, input, services, damageResolution) {
     const takes = {};
     for ( const {plan} of plans.filter(entry => (entry?.type === "durabilityDamage") && sameTargetRefs(targetLookupRefs(entry.target), refs)) ) {
       // With what a ward or pool of its takes for it, which less damage would spare.
-      for ( const {damageType, amount, metadata} of plan?.metadata?.damageResult?.components ?? [] ) takes[damageType] = (takes[damageType] ?? 0)
+      for ( const {damageType, amount, metadata, unreducible} of plan?.metadata?.damageResult?.components ?? [] ) if ( !unreducible ) takes[damageType] = (takes[damageType] ?? 0)
         + (Number(amount) || 0) + normalizeArray(metadata?.damageAdjustments).reduce((sum, entry) => sum + (Number(entry.absorbedAmount) || 0), 0);
     }
     return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0), takes} : {}),

@@ -200,3 +200,18 @@ test("worst-case details: nothing in them becomes HTML, whatever a message's fla
     ["Was -3, now 0 Breakdown d20 1", "Bane -1d4 (4)", "Total 0"]);
   assert.match(rollDetailsHtml({parts: [], total: 1e9, half: 0, open: true}, words), /Halved on a save: 0.*1000000000/u);
 });
+
+test("an attack or a check lowered after its roll shows what it counted at; only the ray that was lowered does", () => {
+  const row = (id, extra = {}, metadata = {}) => { const {request, result} = attack({id, rollMode: "normal", metadata});
+    return {requestId: id, type: "attack-roll", rollRequest: request, rollResult: result, ...extra}; };
+  const card = (rollResults, input) => projectResolutionResultForCard(sanitizeResolutionResultForTransport({state: {id: "r", status: "completed", rollResults, input}}),
+    {messageMode: "public", initiatorUserId: "gm-a", gmUserIds: ["gm-a"]}).rolls;
+  const lowered = (kind, total) => ({total, modifiers: [{id: `${kind}-penalty`, value: total - 22}]});
+  const [only] = card([row("first")], {attack: {roll: lowered("attack", 17)}});
+  assert.deepEqual(text(rollDetailsHtml(only.details, words)), ["Lowered to 17 Breakdown d20 14", "Might +3", "Bless +1d4 (3)", "Other rules +2", "Taken off by a reaction -5", "To hit 17"]);
+  const rays = card([row("first", {instance: 0}), row("second", {instance: 1})], {attack: {rolls: [{total: 22}, lowered("attack", 15)], roll: {total: 22}}});
+  assert.deepEqual(rays.map(ray => ray.details.lowered), [undefined, 15]);
+  assert.equal(card([row("check", {}, {rollKind: "check"})], {check: {roll: lowered("check", 12)}})[0].details.lowered, 12);
+  const [foe] = card([{...row("foe"), rollRequest: attack({id: "foe", rollMode: "normal", breakdown: {parts: [], reasons: []}}).request}], {attack: {roll: lowered("attack", 17)}});
+  assert.deepEqual(foe.details, {lowered: 17}, "a foe's says no more than that");
+});

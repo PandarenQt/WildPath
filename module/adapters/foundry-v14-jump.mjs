@@ -86,7 +86,7 @@ export function jumpCheck(token, { origin, waypoints, chain = [], leap: granted 
     const paid = leap?.mine ? Math.max(LEAP_COST - (leap.feet - leap.own), 0) : 0;
     const freeFrom = leap?.mine ? leap.start + Math.ceil(paid / (grid.distance || 5)) : Infinity;
     const end = leap ? leap.start + leap.spaces : 0;
-    return { tooFar: far ? { feet: far.feet, limit: limitOf(far) } : null,
+    return { leapt: Boolean(leap && !leap.mine), tooFar: far ? { feet: far.feet, limit: limitOf(far) } : null,
         jumping: index => jumps.some(({ mine, start: from, spaces }) => mine && (index >= from) && (index < from + spaces)),
         free: index => (index >= freeFrom) && (index < end),
         saved: leap?.mine ? Math.max(leap.own - paid, 0) : 0 };

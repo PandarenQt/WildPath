@@ -177,6 +177,18 @@ test("in play, a pack Item's reduction is asked about only when its creature tak
   assert.equal(await asks({type: "DamageAbsorption", data: {pool: "ward"}}), 1, "a ward takes all of it, and would keep what is reduced");
 });
 
+test("in play, a die off a damage roll is asked about only for damage it lowers, not for a drop to 0 Hit Points", async t => {
+  const words = srdItem("cutting-words-damage");
+  const asks = async damage => (await shielded(t, 0, {reactor: "bystander", decision: "decline",
+    holderItems: [{...words, id: "words", system: {...words.system, active: true}}],
+    prepare: ({targetActor, holder, sourceActor}) => {
+      targetActor.items = [];
+      if ( damage ) [...sourceActor.items.values()][0].system.definition.damage = [damage];
+      Object.assign(holder.system, {classes: [{id: "bard", name: "Bard", level: 5}], pools: [{id: "bardic-inspiration", label: "Dice", value: 3, max: 3}]});
+    }})).count;
+  assert.deepEqual([await asks(), await asks({id: "all", expression: {type: "constant", value: 10}, damageType: "necrotic", unreducible: true})], [1, 0]);
+});
+
 test("a reaction held back is offered once another creature's reaction brings the roll within its reach", async t => {
   const words = {id: "words", type: "action", name: "Words", system: {active: true, definition: {schemaVersion: 1, id: "action:words", label: "Words",
     costs: {allOf: [{capability: "reaction", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"}, rider: {attackPenalty: {dice: constant(3)}}},

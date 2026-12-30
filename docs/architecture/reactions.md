@@ -142,7 +142,8 @@ is offered again (`siblingReoffer`). Its rules:
 - **`check.succeeded`.** The penalty must bring the total under the DC, or to a tie in a contest (`contest`). A total that is
   kept (`keepsTotal`: Hide's) always counts; a success that isn't the roll's (`settled`) never does.
 - **`damage.applied`, before.** Damage of a type it lowers must be coming to the creature, after its defenses
-  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked. Damage not told counts as
+  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked, nor one
+  dropped to 0 or dealt other damage nothing lowers (`unreducible`). Damage not told counts as
   coming.
 - **Dice and tables** count at their highest (`largestValue`), at the most any payable slot gives. An amount that can't be
   worked out here, or that this may read as less than it is (a table whose key can't be read, an ability its gear raises), is asked

@@ -342,7 +342,8 @@ of its modifier are its attack's `damageStatistic` (`actionCombatStatistics`).
 A public sheet roll of a Token the GM hid is spoken by "A creature" (`hiddenSpeaker`), as its Actions are.
 Damage worked out by an effect or a feature is named by it (`WILDPATH.CHAT.Roll.Effect`), damage that brings a creature to 0 is
 "Damage down to 0 Hit Points", and a fixed amount a save spared everyone is left off. Beside a creature some of several attacks
-hit stands how many did (`hits`); a check that stops an Action (`check.counters`) says whether it did. An effect whose Action
+hit stands how many did (`hits`); an attack or a check a reaction took something off after its roll (Cutting Words) says
+"Lowered to 13" (`lowered`, `withPenalties`), and its rows count what was taken off, so its total agrees with its outcome; a check that stops an Action (`check.counters`) says whether it did. An effect whose Action
 only repeats its save (`ends.instead.repeatSave`) posts no card without a roll, as the save posts its own.
 Messages from before have no details and look as they did.
 

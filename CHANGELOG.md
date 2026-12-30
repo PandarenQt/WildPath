@@ -16,6 +16,9 @@
 - Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
 - A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
+- Fixed: an attack or a check that a reaction lowered after its roll, such as with Cutting Words, says on its own card what it was lowered to.
+- Fixed: a reaction that lowers damage, such as Cutting Words, is no longer offered against damage that nothing lowers, such as a drop to 0 Hit Points.
+- Fixed: a question asked before someone else's roll closes once its 2 minutes are over.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
 - An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.

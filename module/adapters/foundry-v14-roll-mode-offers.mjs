@@ -18,7 +18,7 @@ const ANSWER_MS = 120000;
 const WAIT_NOTE_MS = 2000;
 // Typed loosely: its JavaScript defaults would otherwise narrow what it takes.
 const decideOffer = decideRollModeOffer;
-export function createRollModeOffers({ game, logger = console, fromUuid, optionsFor, prompt, paid = () => { }, notify = () => { } }) {
+export function createRollModeOffers({ game, logger = console, fromUuid, optionsFor, prompt, close = () => { }, paid = () => { }, notify = () => { } }) {
     let prompting = false;
     async function answerHere(request) {
         prompting = true;
@@ -27,6 +27,16 @@ export function createRollModeOffers({ game, logger = console, fromUuid, options
         }
         finally {
             prompting = false;
+        }
+    }
+    /** Asked here for a roll made elsewhere, which waits no longer than this. */
+    async function answerInTime(request) {
+        let late;
+        try {
+            return await Promise.race([answerHere(request), new Promise(resolve => { late = setTimeout(() => { close(request); resolve(null); }, ANSWER_MS); })]);
+        }
+        finally {
+            clearTimeout(late);
         }
     }
     /** The request's answer from whoever decides it: the roller's user, a bearer's player who is here, else this GM. */
@@ -38,15 +48,8 @@ export function createRollModeOffers({ game, logger = console, fromUuid, options
             if (!decider || (decider.id === roller.id))
                 return answerHere(request);
         }
-        else if (!decider || (decider.id === game.user.id)) {
-            let late;
-            try {
-                return await Promise.race([answerHere(request), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); })]);
-            }
-            finally {
-                clearTimeout(late);
-            }
-        }
+        else if (!decider || (decider.id === game.user.id))
+            return answerInTime(request);
         return decider.query(ROLL_MODE_QUERY, { request }, { timeout: ANSWER_MS }).catch(() => null);
     }
     /** Pay the option, planned again from what its payer holds now; false when it can no longer be used. */
@@ -123,7 +126,7 @@ export function createRollModeOffers({ game, logger = console, fromUuid, options
         /** The query, on either end: the active GM's client decides a roll, a decider's client asks what a GM's sends. */
         async handleQuery(data, { user }) {
             if (data?.request)
-                return user?.isGM ? answerHere(data.request) : null;
+                return user?.isGM ? answerInTime(data.request) : null;
             return (game.users?.activeGM?.id === game.user.id) ? decide(data, user) : null;
         }
     };

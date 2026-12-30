@@ -37,6 +37,8 @@ export interface JumpCheck {
   free(index: number): boolean;
   /** The feet leaps save this move. */
   readonly saved: number;
+  /** This turn's leap was an earlier move's. */
+  readonly leapt: boolean;
   /** Whether the move's step `index` is part of a jump. */
   jumping(index: number): boolean;
 }
@@ -117,7 +119,7 @@ export function jumpCheck(token: JumpToken, {origin, waypoints, chain=[], leap: 
   const paid = leap?.mine ? Math.max(LEAP_COST - (leap.feet - leap.own), 0) : 0;
   const freeFrom = leap?.mine ? leap.start + Math.ceil(paid / (grid.distance || 5)) : Infinity;
   const end = leap ? leap.start + leap.spaces : 0;
-  return {tooFar: far ? {feet: far.feet, limit: limitOf(far)} : null,
+  return {leapt: Boolean(leap && !leap.mine), tooFar: far ? {feet: far.feet, limit: limitOf(far)} : null,
     jumping: index => jumps.some(({mine, start: from, spaces}) => mine && (index >= from) && (index < from + spaces)),
     free: index => (index >= freeFrom) && (index < end),
     saved: leap?.mine ? Math.max(leap.own - paid, 0) : 0};

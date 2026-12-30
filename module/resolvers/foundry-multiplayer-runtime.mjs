@@ -445,6 +445,7 @@ export function registerFoundryV14MultiplayerResolution({
       context: sheetRollContext(token.actor, token, roll, game), idle: !roll.asked && !token.combatant?.combat?.started}),
     // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
     prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
+    close: ({resolutionId, id}) => void closeFoundryPrompt({resolutionId, requestId: id}),
     paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
       .catch(error => logger.warn("Wild Path | A pool trigger failed", error)),
     notify: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.ROLLMODEOFFER.Waiting"))});
