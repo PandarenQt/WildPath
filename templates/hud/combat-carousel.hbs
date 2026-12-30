@@ -3,10 +3,11 @@
     <span class="carousel-round">{{localize "WILDPATH.CAROUSEL.Round" round=round}}</span>
     <ol class="carousel-turns">
       {{#each turns as |turn|}}
-        <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}}"
+        <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}} {{#if turn.frame}}shared shared-{{turn.frame}}{{/if}}"
             data-combatant-id="{{turn.id}}">
           <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tooltip-text="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
           {{#if turn.img}}<img src="{{turn.img}}" alt="" width="48" height="48">{{/if}}
+          {{#if turn.waiting}}<span class="turn-waiting" role="img" aria-label="{{localize "WILDPATH.CAROUSEL.Waiting"}}" data-tooltip="{{localize "WILDPATH.CAROUSEL.WaitingHint"}}"><i class="fa-solid fa-hourglass-half" inert></i></span>{{/if}}
           <span class="turn-name">{{#if turn.lead}}<span>{{turn.lead}}</span> {{/if}}<span class="turn-tail"><span class="turn-stem">{{turn.stem}}</span>{{#if turn.mark}} <span>{{turn.mark}}</span>{{/if}}</span></span>
           {{#if turn.health}}
             <span class="turn-health" role="meter" aria-valuemin="0" aria-valuemax="{{turn.health.max}}" aria-valuenow="{{turn.health.value}}"
@@ -22,13 +23,21 @@
             </span>
           {{/if}}
           </button>
+          {{!-- One name for both, so the focus stays on it when one becomes the other. --}}
+          {{#if turn.canGoNow}}
+            <button type="button" name="next:{{turn.id}}" class="turn-next" data-action="takeTurn" data-tooltip="{{localize "WILDPATH.CAROUSEL.GoNowHint"}}"
+                    aria-label="{{localize "WILDPATH.CAROUSEL.GoNowFor" name=turn.name}}">{{localize "WILDPATH.CAROUSEL.GoNow"}}</button>
+          {{else if turn.canGoNext}}
+            <button type="button" name="next:{{turn.id}}" class="turn-next" data-action="goNext"
+                    aria-label="{{localize "WILDPATH.CAROUSEL.GoNextFor" name=turn.name}}">{{localize "WILDPATH.CAROUSEL.GoNext"}}</button>
+          {{/if}}
         </li>
       {{/each}}
     </ol>
     {{#if canAdvance}}
       {{!-- Its id keeps the focus on it when it is drawn again with its question. --}}
       <button type="button" id="wildpath-end-turn" class="carousel-next {{#if asking}}asking{{/if}}" data-action="next"
-              {{#if unspentText}}data-tooltip="{{unspentText}}"{{/if}}>{{#if asking}}{{localize "WILDPATH.CAROUSEL.EndTurnAsk"}}{{else}}{{localize "WILDPATH.CAROUSEL.EndTurn"}}{{/if}}</button>
+              {{#if endTurnText}}data-tooltip="{{endTurnText}}"{{/if}}>{{#if asking}}{{localize "WILDPATH.CAROUSEL.EndTurnAsk"}}{{else}}{{localize "WILDPATH.CAROUSEL.EndTurn"}}{{/if}}</button>
     {{/if}}
   {{/if}}
 </div>

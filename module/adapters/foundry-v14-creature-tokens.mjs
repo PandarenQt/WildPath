@@ -34,6 +34,19 @@ export function combatOf(token, game = globalThis.game) {
     return holding.find(combat => combat.started) ?? holding[0] ?? null;
 }
 /**
+ * What a Combatant is sorted by: its initiative and id, or those of the place it chose, until its own initiative changes.
+ * Not written to `initiative`: tied creatures could not trade, and its mount, its summons and its kind go by that number.
+ */
+export function turnPlace({ id, initiative = null, flags }) {
+    const place = flags?.wildpath?.turnPlace;
+    return (place && (place.own === initiative)) ? { initiative: place.initiative, id: place.id ?? id } : { initiative, id };
+}
+/** Whether a Combatant stands in a place other than its own initiative's. */
+export function movedPlace(combatant) {
+    const { id, initiative } = turnPlace(combatant);
+    return (id !== combatant.id) || (initiative !== (combatant.initiative ?? null));
+}
+/**
  * The fight in which two Tokens may trade Initiative (an Action's `swapInitiative`) and the update that does it, or null:
  * both have rolled in it. V14 keeps the turn with the creature on it, so once the fight has begun neither may be on its turn,
  * and both turns of this round are still to come or both are over: else one would act twice and the other not at all.
@@ -49,7 +62,11 @@ export function initiativeSwap(token, other, game) {
         if (!mine || (mine !== others))
             return null;
     }
-    return { combat, updates: [{ _id: own.id, initiative: theirs.initiative }, { _id: theirs.id, initiative: own.initiative }] };
+    // A place either took goes with its number, else one would come out on the other side of the running turn.
+    const placed = [own, theirs].some(movedPlace);
+    const takes = (entry, from) => ({ _id: entry.id, initiative: from.initiative,
+        ...(placed ? { flags: { wildpath: { turnPlace: { own: from.initiative, ...turnPlace(from) } } } } : {}) });
+    return { combat, updates: [takes(own, theirs), takes(theirs, own)] };
 }
 /**
  * Whether `actor` is dead (Foundry's Defeated status, `CONFIG.specialStatusEffects.DEFEATED`): an object, no longer a

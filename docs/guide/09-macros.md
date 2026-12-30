@@ -47,6 +47,20 @@ await game.wildpath.dealDamage({
 
 It answers `{ok: true}` once the damage has been started, and `{ok: false}` when something in it is wrong. Resistances, temporary Hit Points and concentration count, as from any Action.
 
+## Have a creature go next
+
+With the setting **Allies next to each other choose who goes next** on, this is the **Go next** button of the turn order:
+
+```
+await game.combat.goNext(combatant.id);
+```
+
+It gives `true` when the order has changed. For **Go now**, which takes over from a creature that has done nothing on its turn yet:
+
+```
+await game.combat.takeTurn(combatant.id);
+```
+
 ## React to movement
 
 ```

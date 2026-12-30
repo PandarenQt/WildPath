@@ -59,7 +59,7 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   const carousel = new WildPathCombatCarousel();
   const click = () => WildPathCombatCarousel.DEFAULT_OPTIONS.actions.next.call(carousel);
   const asking = async () => (await carousel._prepareContext()).asking;
-  assert.equal((await carousel._prepareContext()).unspentText, "Unspent(Action, MovementLeft(15))", "a spent Bonus Action is not listed");
+  assert.equal((await carousel._prepareContext()).endTurnText, "Unspent(Action, MovementLeft(15))", "a spent Bonus Action is not listed");
   await click();
   assert.deepEqual([ended, await asking()], [0, true]);
   await click();
@@ -74,6 +74,11 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   t.mock.timers.tick(500);
   await click();
   assert.equal(ended, 1, "the new turn asks again");
+  // The next creature slid into the place of one that left: its own turn, asked about again.
+  await click();
+  fight.combatant = {...hero, id: "heroine"};
+  assert.equal(await asking(), false);
+  fight.combatant = hero;
   // Nothing to ask: no Action left (whatever else is), a GM, the setting off.
   fight.round = 3;
   resources.action.value = 0;
@@ -92,7 +97,7 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
 
 test("an Item that gives its creature a sense, or a Token come or gone, draws both turn orders again", async t => {
   restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks", "ui");
-  t.mock.timers.enable({apis: ["setTimeout"]});
+  t.mock.timers.enable({apis: ["setTimeout", "Date"], now: 10_000});
   let [drawn, tracker] = [0, 0];
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async render() { drawn += 1; } }}}};
   const hooks = {};
@@ -100,16 +105,28 @@ test("an Item that gives its creature a sense, or a Token come or gone, draws bo
   globalThis.ui = {combat: {render: () => { tracker += 1; }}};
   const foe = {id: "foe", visible: false};
   globalThis.game = {combat: {id: "c", started: true, turns: [{id: "hero"}, foe]}};
-  const {registerCombatCarousel} = await import("../module/applications/combat-carousel.mjs?items");
+  const {registerCombatCarousel, WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?items");
   registerCombatCarousel();
   t.mock.timers.tick(50);
   assert.deepEqual([drawn, tracker], [1, 0]);
-  for ( const [index, hook] of ["createItem", "deleteItem", "updateItem", "createToken", "deleteToken"].entries() ) {
+  for ( const [index, hook] of ["createItem", "deleteItem", "updateItem", "createToken", "deleteToken", "updateSetting"].entries() ) {
     foe.visible = !foe.visible;
     hooks[hook]();
     t.mock.timers.tick(50);
     assert.deepEqual([drawn, tracker], [index + 2, index + 1], hook);
   }
+  const carousel = new WildPathCombatCarousel();
+  let asked = null;
+  globalThis.game.combat.goNext = async id => { asked = id; };
+  await WildPathCombatCarousel.DEFAULT_OPTIONS.actions.goNext.call(carousel, {}, {closest: () => ({dataset: {combatantId: "hero"}})});
+  assert.equal(asked, "hero", "Go next asks for its tile's creature");
+  globalThis.game.combat.takeTurn = async id => { asked = `now ${id}`; };
+  const now = () => WildPathCombatCarousel.DEFAULT_OPTIONS.actions.takeTurn.call(carousel, {}, {closest: () => ({dataset: {combatantId: "hero"}})});
+  await now();
+  assert.equal(asked, "hero", "a double click's second click asks nothing: the tiles have traded places");
+  t.mock.timers.tick(400);
+  await now();
+  assert.equal(asked, "now hero");
 });
 
 test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {

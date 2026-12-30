@@ -35,8 +35,17 @@ const encountersOf = (actor, game) => !actor ? [] : [...(game?.combats ?? [])].f
 
 /** Whose turn it is in the encounters a creature moves in, to tell whether a turn has passed there; "" outside one. */
 export function encounterTurnKey(actor, {game=globalThis.game}={}) {
-  return encountersOf(actor, game).map(({id, round, turn}) => `${id}.${round}.${turn}`).join();
+  return encountersOf(actor, game).map(turnKeyOf).join();
 }
+
+/**
+ * One turn of a combat as a key (combat, round, whose turn). By the Combatant, not its place: one joining or leaving ahead of
+ * it (a mount) moves its place within the same turn, and another creature in the same place has a turn of its own.
+ */
+export const turnKeyOf = combat => `${combat.id}:${combat.round}:${combat.combatant?.id ?? combat.turn ?? 0}`;
+
+/** Whether a Combatant's turn began in `round` and waits, an ally having taken over (Combat#takeTurn): it goes on with no second start. */
+export const heldTurn = (combatant, round) => Boolean(round) && (combatant?.flags?.wildpath?.turnHeld === round);
 
 /**
  * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
@@ -122,12 +131,11 @@ export function fightOf(actor, game=globalThis.game) {
 }
 
 /**
- * The turn of the fight `actor` goes by (fightOf), as a key (combat, round, whose turn); null outside a started combat. By
- * the Combatant, not its place: one joining or leaving ahead of it (a mount) moves its place within the same turn.
+ * The turn of the fight `actor` goes by (fightOf), as a key (turnKeyOf); null outside a started combat.
  */
 export function combatTurnKey(actor, game=globalThis.game) {
   const combat = fightOf(actor, game);
-  return combat ? `${combat.id}:${combat.round}:${combat.combatant?.id ?? combat.turn ?? 0}` : null;
+  return combat ? turnKeyOf(combat) : null;
 }
 
 /**
@@ -169,7 +177,8 @@ export function tooFarGone(definition, actor) {
  * outside combat, where no turn exists (Q104's default: usable right after the cast). `at` (`{round, turn, combatantId}`) is a
  * turn that has ended, which the combat has already passed on from.
  * shortcut: V14's effect `start` tells a turn's place only, so an effect given before a Combatant joins or leaves ahead of the
- * running one no longer counts as begun in that turn; record the running Combatant on the effect if that shows in play.
+ * running one no longer counts as begun in that turn, and one given in a turn an ally then took over (Combat#takeTurn) counts as
+ * begun in the ally's; record the running Combatant on the effect if that shows in play.
  */
 export function turnFacts(actor, {game=globalThis.game, at=null}={}) {
   const fight = fightOf(actor, game);

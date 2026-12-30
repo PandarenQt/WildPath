@@ -144,17 +144,20 @@ function planeHidesToken(token: CanvasToken) {
   });
 }
 
-interface SceneToken {id?: string; isOwner?: boolean; actor?: (Creature & {hasPlayerOwner?: boolean; isOwner?: boolean}) | null; parent?: {tokens?: Iterable<SceneToken>} | null}
+interface SceneToken {id?: string; isOwner?: boolean; parent?: {tokens?: Iterable<SceneToken>} | null;
+  actor?: (Creature & {hasPlayerOwner?: boolean; isOwner?: boolean; testUserPermission?(user: object, level: string): boolean}) | null}
 
 /** Whether the plane a Token is on hides it from every player's creature on its Scene, so nothing public names it (isUnnamed). */
 export function planeHidesFromPlayers(token: SceneToken) {
   return !token.actor?.hasPlayerOwner && planeHidesFrom(token, viewer => Boolean(viewer.actor?.hasPlayerOwner));
 }
 
-/** Whether the plane a Token is on hides it from this user's own creatures on its Scene (the turn order); never from the GM or its owners. */
-export function planeHidesFromUser(token: SceneToken | null | undefined) {
-  const {game} = globalThis as unknown as {game?: {user?: {isGM?: boolean} | null}};
-  return Boolean(token) && !game?.user?.isGM && !token!.actor?.isOwner && planeHidesFrom(token!, viewer => Boolean(viewer.actor?.isOwner));
+/** Whether the plane a Token is on hides it from `user`'s own creatures (this client's, by default) on its Scene (the turn order); never from the GM or its owners. */
+export function planeHidesFromUser(token: SceneToken | null | undefined,
+  user = (globalThis as unknown as {game?: {user?: {isGM?: boolean} | null}}).game?.user) {
+  const own = user === (globalThis as unknown as {game?: {user?: unknown}}).game?.user;
+  const owned = ({actor}: SceneToken) => Boolean(own ? actor?.isOwner : actor?.testUserPermission?.(user!, "OWNER"));
+  return Boolean(token) && !user?.isGM && !owned(token!) && planeHidesFrom(token!, owned);
 }
 
 /** Whether no creature on its Scene that `counts` sees into the plane a Token is on. */

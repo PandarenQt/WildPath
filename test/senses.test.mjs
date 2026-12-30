@@ -145,6 +145,15 @@ test("the turn order leaves out a creature on a plane none of the user's own cre
     "another player's creature seeing it is not this one's");
   assert.equal(hidden([], {isGM: true}), false);
   assert.equal(hidden([], {of: token("goblin")}), false, "a creature here");
+  // Judged for another user, on the GM's client.
+  const other = {id: "ann"};
+  const theirs = {...token("seer", {senses: {etherealSight: 60}}), id: "theirs"};
+  theirs.actor.testUserPermission = user => user === other;
+  globalThis.game = {user: {isGM: true}};
+  for ( const [tokens, expected] of [[[ghost], true], [[ghost, theirs], false]] ) {
+    for ( const entry of tokens ) entry.parent = {grid: {distance: 5, size: 100, type: 1}, tokens};
+    assert.equal(planeHidesFromUser(ghost, other), expected);
+  }
   assert.equal(planeHidesFromUser(null), false, "a combatant with no Token");
   assert.equal(hidden([], {of: Object.assign(token("own", {statuses: ["ethereal"], isOwner: true}), {parent: {tokens: []}})}), false, "its owner");
 });

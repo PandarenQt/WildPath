@@ -4,7 +4,7 @@ import {
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {clampLevel, conditionEffectSourceKey, conditionSourceKey, normalizeExistingLevel} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
-import {startedCombats} from "../helpers/combat.mjs";
+import {heldTurn, startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor, needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 import {withOwed} from "../helpers/owed-levels.mjs";
@@ -359,7 +359,8 @@ const NAMED_EXPIRY = /^(source|target)Turn(Start|End)$/;
  * own for "this turn" (0 turns: a reaction's, on another's turn); else, for a custom effect, its source's; else the
  * running turn's own in its bearer's fight.
  * V14 counts whole rounds from `start.round`, so a creature named while its turn is still to come this round starts the
- * round before: its next turn is this round's, not the next round's.
+ * round before: its next turn is this round's, not the next round's. One waiting while an ally took over (heldTurn) has had
+ * this round's turn start, but its turn end is still to come.
  */
 function effectStart(plan, actor) {
   const duration = durationOf(plan);
@@ -371,7 +372,8 @@ function effectStart(plan, actor) {
   const place = ((named?.[1] === "target") ? bearer : ((thisTurn ? running(source) : null) ?? source)) ?? running(bearer);
   if ( !place ) return null;
   const {combat, combatant} = place;
-  const pending = named && ((combat.turns ?? []).findIndex(entry => entry.id === combatant.id) > (combat.turn ?? 0));
+  const pending = named && ((combat.turns ?? []).findIndex(entry => entry.id === combatant.id) > (combat.turn ?? 0))
+    && !((named[2] === "Start") && heldTurn(combatant, combat.round));
   return startOn(place, pending ? Math.max((combat.round ?? 0) - 1, 0) : (combat.round ?? null));
 }
 

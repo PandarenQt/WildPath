@@ -79,6 +79,48 @@ repeated save, an area's save) holds the turn until it is answered, or the GM an
 Inspector (Shift+I). Previous Turn does not wait, but it is no way out: an advance after it still waits for the older work.
 An advance that uses neither (a Combatant deleted on its turn, a macro updating the Combat) does not wait.
 
+**Shared turns (2026-12-30).** A house rule after Baldur's Gate 3, the `sharedTurns` world setting (off by default): creatures of
+one side next to each other in the turn order choose who of them goes next (`foundry-v14-turn-groups.mts`). One Combatant is
+current at a time and each has one whole turn a round, so every rule that asks whose turn it is stays as it is.
+- **The group** (`turnGroup`) is worked out when asked and never stored: the neighbours of one side (`sideOf`, as a place's
+  rules), whatever their distance. A creature of no side (neutral, secret) parts it; the defeated do not. One with no initiative yet trades no place.
+- **Hidden creatures.** The group is that of the user asking: one hidden from them, by the GM or by its plane, is passed over and
+  keeps its own place, so no frame, button or refusal tells of it. The GM's groups pass over a hidden creature of the other side and
+  take in one of the same side.
+- **The place** is a sort key on the Combatant, `flags.wildpath.turnPlace: {own, initiative, id}` (optional), read by
+  `WildPathCombat#_sortCombatants` (`turnPlace`): another's initiative and id, void once `own` is no longer its initiative, and removed by a new
+  number (`Combatant#_preUpdate`) or a roll, the same number too. `initiative` itself is
+  not written: ties could not trade, and mounts, summons and shared rolls go by it. Members trade the places they have among
+  themselves, only those still to come this round, so nobody passes the running turn and nobody else moves. It lasts into the
+  next rounds; a fight begun again clears it. Trading Initiative (`swapInitiative`) trades the places too, and a summon
+  that stands behind its caster takes a place behind the caster's.
+- **Mounts.** A controlled mount goes by its rider's place (`leadOf`), so they move as one, and not once the mount's turn has begun.
+- **Asking.** `Combat#goNext(id)` has the active GM's client judge and write it (the `wildpath.goNext` query; Foundry vouches for the
+  user): a GM, the creature's owner, or the owner of the group's running creature may. No turn event runs, and an advance waits for the write.
+- **Taking over.** `Combat#takeTurn(id)` (the same query, with the turn it was asked in) puts a member still to come in the running
+  turn's place, while the creature on its turn has done nothing (`untouched`): its start has run, no Action was used (`flags.wildpath.actedTurn`,
+  written by `recordActed` with the setting on, a free Action included, a Trigger's not), no Action, Bonus Action or movement is spent, none
+  is under way, and the same for what acts on its turn without a Combatant. Nor has either a once-a-turn record of this turn (a
+  Trigger's as it starts), which a later turn could replace. Free passing back and forth after that would need those records to hold more than the last turn.
+  - The write is one Combatant update with `combatTurn` (the place the turn stays at) and `turnEvents: false`; V14's client and server
+    then leave the turn at that place, where the other creature now stands. Foundry's own change of Combatant would run a turn end
+    for the one that waits, with the effects that end then.
+  - The new creature's start is run by `#beginTurn`, as for a missed start. `_onUpdateDescendantDocuments` tells every client
+    (`updateCombat`, `combatTurnChange`, the turn sound), as Foundry does so only for a write of the Combat. Region behaviours that
+    answer a Token's turn start in Foundry itself do not run then; WildPath's lasting areas do.
+  - The one that waits has `flags.wildpath.turnHeld: <round>` (`heldTurn`). Foundry's advance starts it again, and `_onStartTurn`
+    then only goes on: no refill, start damage, Recharge or death save, but a forced turn is asked again. An effect "until the start of its next turn" given
+    meanwhile lasts to the next round (`effectStart`).
+  - Changes of the order are judged one after another, a takeover after the running turn's start is over. A rider whose mount has gone is
+    not taken over from. A creature whose own turn is over can't take over.
+  - **End Turn at the same moment.** V14 writes an advance as a place in the order. An advance names the Combatant it takes the turn
+    from (`options.wildpath.turnOf`, `_preUpdate`); where that one waits by then, every client keeps the turn on the one that took over
+    and the active GM's writes it back (`_onUpdate`). The active GM's own advances and changes of the order go one after another
+    (`#advance`). A player's advance the server has just before the takeover is taken back: that creature has the turn again after.
+  - Quench (`wildpath.combat`) has cases for V14's own part of it: the place the turn stays at, the events that run, and when effects end.
+  - shortcut: a free thing that is no Action (putting a weapon away) is not seen as done. A lasting area keeps one turn a creature, so
+    one that hurt the waiting creature as its turn began, and again as it was moved in on the ally's turn, can hurt it once more when it goes on.
+
 **Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
 nothing there can come before the turn ends. An Action Item with `flags.wildpath.turnEndOffer: true` is instead offered
 by the `WildPathCombat#nextTurn` override, on the client ending the turn (the carousel and Foundry's tracker both call
@@ -146,8 +188,9 @@ A lasting area's rounds, and a summoned creature's, pass by world time outside a
 `game.combat` is the combat a client's tracker shows, so it differs between clients and may be another fight or none.
 `fightOf(actor)` (helpers/combat.mjs) gives the started combat a creature's turns are read from: the one it is a Combatant
 of (the viewed one first, when it is in several), else its controller's, else the viewed one for a creature in no fight.
-`combatTurnKey(actor)` is that fight's turn as a key (combat, round, the running Combatant's id, so a mount joining ahead of
-its rider starts no new turn); every once-a-turn record (`flags.wildpath.onceUsed`, `attackTurn`,
+`combatTurnKey(actor)` is that fight's turn as a key (`turnKeyOf`: combat, round, the running Combatant's id, so a mount joining
+ahead of its rider starts no new turn, and another creature in the same place has its own). A move's undo, an area's once a turn,
+the carousel and the advance itself compare `turnKeyOf` too; every once-a-turn record (`flags.wildpath.onceUsed`, `actedTurn`, `attackTurn`,
 `slotSpellTurn`, `quickenedTurn`, `magicTurn`, `drawnTurn`, `portentTurn`) is written and read with it, and `requiresContext`,
 long uses, spent ammunition and a Trigger's `ownTurn` read the same fight. An effect's `start`
 (condition-effect-commit-resolver.mjs) is on the combat its source or bearer fights in. New rules code asks these, not

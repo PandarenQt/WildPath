@@ -164,6 +164,14 @@ test("a declined or failed turn-end offer still advances once; a second click wh
   const moved = combatOf(sidekick());
   await moved.nextTurn();
   assert.deepEqual([moved.advanced, moved.turn], [0, 1]);
+  // By its Combatant: a mount joining ahead meanwhile leaves it the same turn, another creature in its place does not.
+  for ( const [change, advanced] of [[{turn: 1}, 1], [{combatant: {id: "foe"}}, 0]] ) {
+    const fight = combatOf(sidekick());
+    fight.combatant.id = "aide";
+    answer = () => { Object.assign(fight, change); return false; };
+    await fight.nextTurn();
+    assert.equal(fight.advanced, advanced);
+  }
 });
 
 test("Next pressed while the last turn change still runs waits for it, and passes one turn", async () => {

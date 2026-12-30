@@ -15,7 +15,7 @@ export const PLACE_SIDES = ["friendly", "hostile"];
 /** Whether a Scene, Region or combat carries rules. */
 export const carriesRules = (document) => Boolean(document?.flags?.wildpath?.rules?.ruleElements?.length);
 /** The side a creature is on: a player's is friendly, any other as its Token's disposition says (its prototype's without one); null for neither. */
-function sideOf(actor, token) {
+export function sideOf(actor, token) {
     const disposition = (token ?? actor.prototypeToken)?.disposition;
     return (actor.hasPlayerOwner || (disposition === 1)) ? "friendly" : (disposition === -1) ? "hostile" : null;
 }

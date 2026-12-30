@@ -2391,7 +2391,7 @@ export async function swapInitiative({state}={}, {game=globalThis.game}={}) {
 export const COMPLETION_STEPS = Object.freeze({
   endEarlierConcentration, endReplacedEffects, applyActionTransformation, swapInitiative, grantChosenItems, spendAmmunition,
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
-  endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordAttackTurn,
+  endEffectsWhenChecked, endEffectsWhenEscaped, openLock, recordSlotSpell, recordCastLevel, recordActed, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
   markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, grantRests, reportDropped,
   reportTests, reportHealed, reportReached, actionCompletedFollowUps, raiseActionPoolChanges
@@ -2500,6 +2500,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await steps.openLock(event, {game});
   await steps.recordSlotSpell(event, {game});
   await steps.recordCastLevel(event);
+  await steps.recordActed(event, {game});
   await steps.recordAttackTurn(event, {game});
   await steps.recordAttackHostility(event, {game, fromUuid});
   await steps.recordDrawnTurn(event, {game});
@@ -2977,6 +2978,17 @@ export async function recordMagicTurn({options, state}={}, {game=globalThis.game
 /** Whether it rolled its attack with no confirmed target (Q167 (c)): nothing judged it, but it was an attack. */
 function attackedNobody(state) {
   return Boolean(state?.input?.context?.untargeted && state.input.attack?.roll);
+}
+
+/**
+ * With shared turns on, a creature that used an Action, even a free one, this combat turn: `flags.wildpath.actedTurn` becomes that
+ * turn, so nobody takes it over any more (goNext's `now`). Not one the authority runs by itself (a Trigger's as the turn starts).
+ */
+export async function recordActed({options, used=false}={}, {game=globalThis.game}={}) {
+  const actor = options?.actor ?? null;
+  if ( !used || (typeof actor?.setFlag !== "function") || (game?.settings?.get?.("wildpath", "sharedTurns") !== true) ) return;
+  const turn = combatTurnKey(actor, game);
+  if ( turn && (actor.flags?.wildpath?.actedTurn !== turn) ) await actor.setFlag("wildpath", "actedTurn", turn);
 }
 
 /**

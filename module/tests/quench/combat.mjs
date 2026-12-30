@@ -393,6 +393,84 @@ export function registerCombatTests(quench) {
         assert.equal(health(far), 10, "the far creature's turn starts outside it");
       });
 
+      /** Three monsters in the order a, b, c with shared turns on, the fight begun; `run` gets it and the setting is put back after. */
+      async function sharedTurns(run) {
+        const saved = game.settings.get("wildpath","sharedTurns");
+        await game.settings.set("wildpath","sharedTurns",true);
+        try {
+          const scene = await fixtures.createScene({name:"shared turns"});
+          const tokens = {};
+          for (const [index,name] of ["a","b","c"].entries()) {
+            tokens[name] = await fixtures.createToken(scene,await fixtures.createActor({name,type:"npc"}),{name,x:100 + (index * 200),y:100});
+            await tokens[name].update({disposition:CONST.TOKEN_DISPOSITIONS.HOSTILE});
+          }
+          const combat = await fixtures.createCombat(scene,Object.values(tokens));
+          const member = name => combat.combatants.find(entry => entry.tokenId === tokens[name].id);
+          for (const [name,initiative] of [["a",20],["b",15],["c",10]]) await combat.setInitiative(member(name).id,initiative);
+          await transition(combat,() => combat.startCombat({askInitiative:false}));
+          await run({combat,member,live:name => game.scenes.get(scene.id).tokens.get(tokens[name].id).actor,
+            order:() => combat.turns.map(entry => ["a","b","c"].find(name => member(name) === entry)).join(" "),
+            stored:() => [combat._source.turn,combat.turn,combat.round],
+            begun:name => until(() => (member(name).flags.wildpath.turnStarted === combat.round) && !member(name).flags.wildpath.turnStartedOpen,`${name}'s start must run`)});
+        } finally {
+          await game.settings.set("wildpath","sharedTurns",saved);
+        }
+      }
+
+      it("Combat#takeTurn: V14 leaves the turn at its place under the creature taking over, ends nothing of the one that waits, and starts it no second time", async function () {
+        const {commitConditionEffectMutationPlan} = await import("../../resolvers/condition-effect-commit-resolver.mjs");
+        await sharedTurns(async ({combat,member,live,order,stored,begun}) => {
+          const effect = (name,expiry) => commitConditionEffectMutationPlan(live("a"),{type:"conditionEffect",conditionId:name,levels:1,action:"create",
+            definition:{name,custom:true,duration:{value:1,units:"rounds",expiry}},duration:null,source:{actorId:live("a").id,tokenId:live("a").token.id,uuid:live("a").uuid},
+            concentration:null,sourceRef:null,originRef:null,metadata:{}});
+          const has = name => live("a").effects.some(entry => entry.flags?.wildpath?.conditionEffect?.conditionId === name);
+          const settled = turnEventsSettled(combat); // the hook every client gets
+          assert.isTrue(await combat.takeTurn(member("c").id));
+          const {prior,current} = await settled;
+          assert.deepEqual([prior.combatantId,current.combatantId],[member("a").id,member("c").id]);
+          assert.equal(order(),"c a b");
+          assert.deepEqual(stored(),[0,0,1],"the place of the turn, stored and shown, is unchanged");
+          assert.strictEqual(combat.combatant,member("c"));
+          await begun("c");
+          assert.equal(member("a").flags.wildpath.turnHeld,1);
+          assert.notEqual(member("a").flags.wildpath.turnEnded,1,"no turn end for the one that waits");
+          // Given while it waits: one to the start of its next turn, one to the end of its turn.
+          assert.isTrue((await effect("qa-next-start","targetTurnStart")).ok);
+          assert.isTrue((await effect("qa-own-end","targetTurnEnd")).ok);
+          await live("a").update({"system.resources.reaction.spent":1});
+          await transition(combat,() => combat.nextTurn());
+          assert.strictEqual(combat.combatant,member("a"));
+          assert.equal(member("c").flags.wildpath.turnEnded,1,"Foundry ended the turn of the one that took over");
+          assert.equal(live("a").getResource("reaction").spent,1,"the Reaction spent meanwhile is not given back");
+          assert.deepEqual([has("qa-next-start"),has("qa-own-end")],[true,true],"going on is no turn start");
+          await transition(combat,() => combat.nextTurn());
+          assert.strictEqual(combat.combatant,member("b"));
+          assert.deepEqual([has("qa-next-start"),has("qa-own-end")],[true,false],"its turn end");
+          await transition(combat,() => combat.nextTurn());
+          await transition(combat,() => combat.nextTurn());
+          assert.deepEqual([combat.round,combat.combatant.id],[2,member("a").id],"the order chosen lasts");
+          assert.isFalse(has("qa-next-start"),"its next turn start");
+          assert.equal(live("a").getResource("reaction").spent,0);
+        });
+      });
+
+      it("Combat#goNext changes the order and no turn; a creature that has moved is not taken over from", async function () {
+        await sharedTurns(async ({combat,member,live,order,stored}) => {
+          let turns = 0;
+          const id = Hooks.on("combatTurnChange",changed => { if (changed.id === combat.id) turns += 1; });
+          try {
+            assert.isTrue(await combat.goNext(member("c").id));
+            assert.equal(order(),"a c b");
+            await live("a").update({"system.resources.movement.spent":5});
+            assert.isFalse(await combat.takeTurn(member("c").id));
+            assert.deepEqual([order(),...stored(),turns],["a c b",0,0,1,0]);
+            assert.deepEqual(["a","b","c"].map(name => member(name).initiative),[20,15,10],"nobody's initiative changes");
+          } finally {
+            Hooks.off("combatTurnChange",id);
+          }
+        });
+      });
+
       it("a death Trigger reaches the creatures around its creature as it dies (Death Burst)", async function () {
         const scene = await fixtures.createScene({name:"death burst"});
         const make = async (name, x) => fixtures.createToken(scene, await fixtures.createActor({name, type:"npc"}), {name, x, y:100});

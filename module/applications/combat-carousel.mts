@@ -1,9 +1,10 @@
+import {turnKeyOf} from "../helpers/combat.mjs";
 import {combatCarouselContext, unspentOnTurn} from "../helpers/combat-carousel-context.mjs";
 import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
-  started?: boolean; nextTurn(): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
+  started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; takeTurn(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
@@ -24,9 +25,6 @@ const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications
 /** A second click this soon after the question is a double click (or a held Enter), not an answer. */
 const DOUBLE_CLICK_MS = 400;
 
-/** One turn of one combat. */
-const turnOf = (combat: CarouselCombat) => `${combat.id}|${combat.round}|${combat.turn}`;
-
 /**
  * The in-play combat carousel (M6): the viewed combat's turn order across the top of the screen while it runs.
  * A portrait pans to its Token; the GM, or the owner of the creature whose turn it is, can end the turn through
@@ -38,7 +36,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     classes: ["wildpath", "combat-carousel"],
     tag: "aside",
     window: {frame: false, positioned: false},
-    actions: {next: WildPathCombatCarousel.#onNext, pan: WildPathCombatCarousel.#onPan}
+    actions: {next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, takeTurn: WildPathCombatCarousel.#onTakeTurn,
+      pan: WildPathCombatCarousel.#onPan}
   };
 
   static PARTS = {carousel: {template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"]}};
@@ -47,16 +46,22 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const combat = globals.game.combat;
     if ( !combat?.started ) return {shown: false};
     const {i18n, user} = globals.game;
-    const context = combatCarouselContext({combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS)});
+    const context = combatCarouselContext({combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
+      sharedFor: (globals.game.settings.get("wildpath", "sharedTurns") === true) ? user ?? null : null});
     // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
     for ( const condition of context.turns.flatMap(turn => turn.conditions) ) {
       Object.assign(condition, {tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name))});
     }
-    const {action, bonus, movement} = context.unspent;
+    const {unspent: {action, bonus, movement}, recap} = context;
+    const listed = (names: string[]) => new Intl.ListFormat(i18n.lang, {type: "unit"}).format(names);
     const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
       movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", {feet: movement}) : ""].filter(Boolean);
-    return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnOf(combat)),
-      unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: new Intl.ListFormat(i18n.lang, {type: "unit"}).format(left)}) : ""};
+    return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnKeyOf(combat)),
+      // One line each; HTML, as Foundry reads the tooltip.
+      endTurnText: [left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: listed(left)}) : "",
+        ...[recap?.still.length ? i18n.format("WILDPATH.CAROUSEL.StillToAct", {list: listed(recap.still)}) : "",
+          recap?.next ? i18n.format("WILDPATH.CAROUSEL.NextTurn", {name: recap.next}) : ""].map(line => line && globals.foundry.utils.escapeHTML(line))]
+        .filter(Boolean).join("<br>")};
   }
 
   /** @inheritDoc */
@@ -75,7 +80,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
     const combat = globals.game.combat;
-    const turn = combat?.started ? turnOf(combat) : null;
+    const turn = combat?.started ? turnKeyOf(combat) : null;
     if ( turn === this.#scrolledTo ) return;
     this.#scrolledTo = turn;
     const strip = this.element.querySelector<HTMLElement>(".carousel-turns");
@@ -90,6 +95,9 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   /** The turn End Turn has asked about, and when: the next click on that turn ends it. */
   #asked: {turn: string; at: number} | null = null;
 
+  /** When a creature was last asked to go next or now. */
+  #ordered = 0;
+
   /** Whether End Turn asks first: a player's creature still has its Action, unless that user turned the question off. */
   #asks(combat: CarouselCombat) {
     return (globals.game.user?.isGM !== true) && (unspentOnTurn(combat.combatant?.actor).action > 0)
@@ -100,7 +108,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const combat = globals.game.combat;
     if ( !combat ) return;
     if ( this.#asks(combat) ) {
-      const turn = turnOf(combat);
+      const turn = turnKeyOf(combat);
       if ( this.#asked?.turn !== turn ) {
         this.#asked = {turn, at: Date.now()};
         return void await this.render();
@@ -109,6 +117,22 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     }
     this.#asked = null;
     await combat.nextTurn();
+  }
+
+  static async #onGoNext(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
+    await this.#order("goNext", target);
+  }
+
+  static async #onTakeTurn(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
+    await this.#order("takeTurn", target);
+  }
+
+  /** A double click asks once: the tiles trade places in between, so its second click would land on the other creature's button. */
+  async #order(how: "goNext" | "takeTurn", target: HTMLElement) {
+    const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
+    if ( !id || ((Date.now() - this.#ordered) < DOUBLE_CLICK_MS) ) return;
+    this.#ordered = Date.now();
+    await globals.game.combat?.[how](id);
   }
 
   static async #onPan(this: WildPathCombatCarousel, event: Event, target: HTMLElement) {
@@ -144,7 +168,9 @@ export function registerCombatCarousel() {
   for ( const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant",
     "canvasReady", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken",
     // A sense an Item gives, or a Token that sees for its user, changes who is shown.
-    "createToken", "deleteToken", "createItem", "updateItem", "deleteItem"] ) {
+    "createToken", "deleteToken", "createItem", "updateItem", "deleteItem",
+    // Shared turns turned on or off.
+    "createSetting", "updateSetting"] ) {
     globals.Hooks.on(hook, () => { if ( globals.game.combat || carousel?.rendered ) refreshCombatCarousel(); });
   }
   refreshCombatCarousel();

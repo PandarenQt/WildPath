@@ -16,6 +16,7 @@ Under Game Settings → Configure Settings → Wild Path. The GM sets them, exce
 | Roll hit points on level up | Roll each new level's Hit Die, or take its average (the 2024 default). |
 | Shove as a Bonus Action | Baldur's Gate 3's rule: Shove costs a Bonus Action instead of an Action. |
 | One spell slot per turn | Off by default: the 2024 rule that a creature can cast only one spell with a spell slot on each turn, in combat. Divine Smite counts; cantrips and spells cast without a slot don't. |
+| Allies next to each other choose who goes next | House rule, off by default, as in Baldur's Gate 3: creatures of one side next to each other in the turn order, players' or monsters', have a joined frame and a **Go next** button, or **Go now** while the current creature has done nothing on its turn. Each still takes one whole turn a round. Turned off during a fight, the order chosen so far stays. |
 | Exhaustion at 0 Hit Points | House rule, on by default: a creature that drops to 0 Hit Points and doesn't die gains 1 level of Exhaustion. |
 | Death save DC | What a death save must reach to succeed: 10 by default. |
 | Short Rests between Long Rests | House rule: how many Short Rests a creature can benefit from before it needs a Long Rest. 0, the default, is no limit. |

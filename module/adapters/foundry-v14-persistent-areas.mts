@@ -26,6 +26,7 @@ import {attunementLets, endsOn, hostedRules, itemCounts, itemEndings} from "../h
 import {withRecordedChoices} from "../helpers/level-up.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
+import {turnKeyOf} from "../helpers/combat.mjs";
 import {evaluateValueExpression, fillContextPaths, selectTableRows} from "../helpers/value-expressions.mjs";
 
 type Data = Record<string, unknown>;
@@ -896,8 +897,8 @@ export function parentAreaOf(scene: AreaScene | null | undefined, regionId: stri
 }
 
 /** A once-per-turn key: the current combat turn, or null outside combat (no limit). */
-export function turnKey(combat: Combat | null | undefined) {
-  return combat ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
+export function turnKey(combat: Pick<Combat, "id" | "round" | "turn" | "combatant"> | null | undefined) {
+  return combat ? turnKeyOf(combat) : null;
 }
 
 /**
@@ -2381,12 +2382,12 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * and then every area it is the caster of answers with its `turnOf: "source"` triggers (runSourceTriggers).
    * Foundry runs `_onEndTurn` after the Combat has advanced, so the ended turn is its `context`'s ({round, turn}).
    */
-  async function onTurn(event: string, {combatant, context=null}: {combatant: {token?: AreaToken | null; combat?: Combat | null} | null;
+  async function onTurn(event: string, {combatant, context=null}: {combatant: {id?: string; token?: AreaToken | null; combat?: Combat | null} | null;
     context?: {round: number; turn: number | null} | null}) {
     const token = combatant?.token ?? null;
     if ( !token?.parent?.regions ) return [];
     const combat = combatant?.combat;
-    const key = (combat && (context?.round != null)) ? turnKey({id: combat.id, round: context.round, turn: context.turn})
+    const key = (combat && (context?.round != null)) ? turnKey({id: combat.id, round: context.round, turn: context.turn, combatant})
       : turnKey(combat ?? game.combat);
     const applied = [];
     const closing: AreaRegion[] = [];

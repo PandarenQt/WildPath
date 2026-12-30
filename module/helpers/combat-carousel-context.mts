@@ -1,3 +1,5 @@
+import {goNext, turnFrames, turnGroup} from "../adapters/foundry-v14-turn-groups.mjs";
+import {heldTurn} from "./combat.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 
 /**
@@ -14,9 +16,10 @@ interface CarouselActor {
 }
 interface CarouselCombatant {
   id: string; name?: string; img?: string | null; actorId?: string | null; tokenId?: string | null; sceneId?: string | null;
-  initiative?: number | null; defeated?: boolean; hidden?: boolean; visible?: boolean; isOwner?: boolean; actor?: CarouselActor | null;
+  initiative?: number | null; defeated?: boolean; isDefeated?: boolean; hidden?: boolean; visible?: boolean; isOwner?: boolean; actor?: CarouselActor | null;
 }
-interface CarouselCombat {id: string; round: number; turn: number | null; turns: readonly CarouselCombatant[]; combatant?: CarouselCombatant | null}
+interface CarouselCombat {id: string; round: number; turn: number | null; turns: readonly CarouselCombatant[]; combatant?: CarouselCombatant | null;
+  settings?: {skipDefeated?: boolean}}
 
 /** What the creature whose turn it is has not spent, for the End Turn button: its Action, Bonus Action and movement (feet). */
 export function unspentOnTurn(actor: CarouselActor | null | undefined) {
@@ -52,12 +55,30 @@ export function sharedLeads(stems: readonly string[]): string[] {
   });
 }
 
-export function combatCarouselContext({combat, isGM=false, conditions=[]}: {combat: CarouselCombat; isGM?: boolean;
-  conditions?: readonly ConditionDefinition[]}) {
+/**
+ * What End Turn's tooltip adds in a group (shared turns): the names of this user's creatures in it whose turns are still to
+ * come or waiting (`still`), and of the creature after the running one (`next`), as this user sees the order. Null outside a group.
+ */
+function groupRecap(combat: CarouselCombat, seen: readonly CarouselCombatant[], sharedFor: Parameters<typeof turnFrames>[1]) {
+  const {combatant} = combat;
+  const group = (combatant ? turnGroup(combat.turns as never, combatant as never, sharedFor) : []) as unknown as CarouselCombatant[];
+  if ( group.length < 2 ) return null;
+  const nameOf = ({id, name}: CarouselCombatant) => name ?? id;
+  const at = seen.indexOf(combatant!);
+  const next = [...seen.slice(at + 1), ...seen.slice(0, at)].find(entry => !(combat.settings?.skipDefeated && entry.isDefeated));
+  return {still: group.slice(group.indexOf(combatant!) + 1).filter(entry => sharedFor.isGM || (entry.actor?.isOwner === true)).map(nameOf),
+    next: next ? nameOf(next) : null};
+}
+
+export function combatCarouselContext({combat, isGM=false, conditions=[], sharedFor=null}: {combat: CarouselCombat; isGM?: boolean;
+  sharedFor?: Parameters<typeof turnFrames>[1] | null; conditions?: readonly ConditionDefinition[]}) {
   // A combat not begun (round 0, no turn) shows its first round and creature.
   const current = Math.min(combat.turn ?? 0, combat.turns.length - 1);
+  // With shared turns on, for the user they are drawn for: each group's frame, over the turns this user sees, and who may go next.
+  const seen = combat.turns.filter(combatant => isGM || !(combatant.hidden || (combatant.visible === false)));
+  const frames = sharedFor ? turnFrames(seen as never, sharedFor) : null;
   const turns = combat.turns.flatMap((combatant, index) => {
-    if ( !isGM && (combatant.hidden || (combatant.visible === false)) ) return [];
+    if ( !seen.includes(combatant) ) return [];
     const actor = combatant.actor ?? null;
     const health = actor?.system?.resources?.health;
     const owned = isGM || (actor?.isOwner === true);
@@ -69,6 +90,11 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
       active: index === current,
       defeated: !!combatant.defeated,
       hidden: !!combatant.hidden,
+      frame: frames?.get(combatant.id) ?? null,
+      canGoNext: sharedFor ? (goNext(combat as never, combatant.id, sharedFor) !== null) : false,
+      canGoNow: sharedFor ? (goNext(combat as never, combatant.id, sharedFor, {now: true}) !== null) : false,
+      // Its turn began, and an ally took over: it goes on after.
+      waiting: (index !== current) && heldTurn(combatant, combat.round),
       health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
         percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
       conditions: activeEffectViews(actor?.effects ?? [], conditions)
@@ -81,6 +107,7 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
     // The GM, or whoever owns the creature whose turn it is, may end the turn (Foundry's own rule for nextTurn).
     canAdvance: isGM || (combat.combatant?.isOwner === true),
     unspent: unspentOnTurn(combat.combatant?.actor),
+    recap: sharedFor ? groupRecap(combat, seen, sharedFor) : null,
     turns: turns.map((turn, index) => ({...turn, lead: leads[index]!, stem: turn.stem.slice(leads[index]!.length).trimStart()}))
   };
 }
