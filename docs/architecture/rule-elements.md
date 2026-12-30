@@ -474,7 +474,8 @@ included, also has:
 - Lane "economy" (2026-12-25) adds, all optional to read:
   - `attackedThisTurn` and `startedThisTurn.<status>` (root facts of an automatic Trigger's predicate, as of an Action's
     `requires`: `turnFacts`): its creature made an attack roll, or got an effect with that status, this combat turn. A
-    `turn.ended` Trigger reads the turn that ended ("it ends if you didn't attack on your turn").
+    `turn.ended` Trigger reads the turn that ended ("it ends if you didn't attack on your turn"). With `around.on: "others"`
+    they are the Trigger's own creature's, as its `conditions` are, not those of the creature whose turn it is.
   - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
     2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
     `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact

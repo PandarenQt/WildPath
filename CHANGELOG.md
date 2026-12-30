@@ -7,6 +7,8 @@
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.
 - The action bar names the pool an Action's damage comes from.
 - Gear whose effect counts only the first time you put it on or attune to it works that first time.
+- An effect that ends when its creature is hit no longer ends when the same attack hit only somebody else.
+- Mounting a creature on your turn no longer gives you your once-a-turn features again that turn.
 - Regions have a Teleport Destination field in their settings, under Appearance.
 - Place an Object can lock a door or chest: a DC to pick it, a DC to force it, a key, and a magical seal.
 - Next to a locked object, Pick the Lock, Force the Lock or Open the Lock appears among the common actions. Success also opens the door drawn under the object.

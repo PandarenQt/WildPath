@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {drawnThisTurn, recordAttackTurn, recordDrawnTurn, recordMagicTurn} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {combatTurnKey, requiresContext, tooLongForCombat} from "../module/helpers/combat.mjs";
+import {combatTurnKey, requiresContext, tooLongForCombat, turnFacts} from "../module/helpers/combat.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const game = {combat: {id: "combat-1", started: true, round: 2, turn: 0}};
@@ -104,6 +104,20 @@ test("two fights at once: a creature's turn is its own fight's, whichever one th
   // Left started on an old Scene, it does not hide the fight the table plays.
   own.combatants.push(entry(goblin));
   assert.equal(combatTurnKey(goblin, {combat: own, combats}), "own:1:1");
+});
+
+test("a mount joining ahead of its rider moves the turn's place, not the turn: the rider has still attacked in it", async () => {
+  const rider = Object.assign(creature(), {uuid: "Actor.rider"});
+  const [own, mount] = [{id: "r", actor: rider}, {id: "m", actor: {uuid: "Actor.mount"}}];
+  const combat = {id: "c", started: true, round: 1, turn: 0, combatant: own, combatants: [own]};
+  const world = {combat, combats: [combat]};
+  await recordAttackTurn({options: {actor: rider}, state: {results: {attackResolution: {ok: true}}}}, {game: world});
+  Object.assign(combat, {turn: 1, combatants: [mount, own]});
+  assert.equal(requiresContext(rider, {game: world}).attackedThisTurn, true, "still its turn");
+  Object.assign(combat, {round: 2, turn: 0, combatant: mount});
+  const ended = round => turnFacts(rider, {game: world, at: {round, turn: 1, combatantId: "r"}}).attackedThisTurn;
+  assert.deepEqual([ended(1), ended(2)], [true, false], "as it ends, the combat gone on");
+  assert.equal(requiresContext(rider, {game: world}).attackedThisTurn, false, "the next turn");
 });
 
 test("a spell's marker begun this combat turn (startedThisTurn): Telekinesis (Again) only on later turns (Q38)", () => {

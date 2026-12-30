@@ -852,7 +852,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const turn = TURN_EVENTS.includes(type);
         // It lies dead, or a monster that dropped does: that is what is answered.
         const dead = [CREATURE_DIED, CREATURE_DOWNED].includes(type);
-        const theirs = { ...sunlightContext(bearer), ...environmentContext(bearer), conditions: [...(own.statuses ?? [])] };
+        const theirs = { ...sunlightContext(bearer), ...environmentContext(bearer), conditions: [...(own.statuses ?? [])],
+            ...turnFacts(own, { game: game, at: turn ? event.data : null }) };
         return automationTriggers(own, event, theirs, null, bearer).flatMap(({ id, definition, label, policy, around, runsFor }) => {
             // Its "can" (Stony Lethargy: "the spirit can target it") as its own triggers' "you can": Never, Always or Ask.
             const optional = (definition.configuration ?? []).some(choice => choice.id === "use");

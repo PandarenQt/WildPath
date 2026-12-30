@@ -2144,6 +2144,18 @@ test("a dead creature is an object: a lasting area and an aura pass it by", asyn
   assert.equal(targetActor.system.resources.health.value, cast - 4, "alive, the area reaches it");
 });
 
+test("an aura answering another's turn reads what its own creature did in that turn (attackedThisTurn)", async t => {
+  const {targetActor, targetToken, sourceActor, automation, game} = lastingAreaFixture(t);
+  game.combat.started = true;
+  sourceActor.items = [triggerFeature("idle-aura", {event: "turn.ended", around: {radius: 5, affects: "others", on: "others"},
+    triggerPredicate: {not: {equals: {path: "attackedThisTurn", value: true}}}})];
+  const endTurn = async () => (await automation.dispatch("turn.ended", {actor: targetActor, token: targetToken, data: {round: 1, turn: 0}})).length;
+  sourceActor.flags = {wildpath: {attackTurn: `${game.combat.id}:1:0`}};
+  assert.equal(await endTurn(), 0, "it attacked");
+  sourceActor.flags = {};
+  assert.equal(await endTurn(), 1, "it did not");
+});
+
 test("a lasting area that sheds light (Daylight) places it at its center, as sunlight, and takes it away when it ends", async t => {
   const {scene, player, areas, intent} = lastingAreaFixture(t, {light: {bright: 10, dim: 20, sunlight: true}});
   const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});

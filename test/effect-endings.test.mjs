@@ -78,6 +78,17 @@ test("each ending reader finds its ending in a list, in either place", async () 
   assert.deepEqual([target.deleted, attacker.deleted], [["distracted"], ["sap"]], "a miss spends attacks, not hits");
 });
 
+test("one Action's attacks at two creatures: only the one it hit loses what a hit, or a Critical Hit, ends", async () => {
+  const when = tag => applied(tag, {definition: {endsWhen: {when: "attacked", actions: {tagsAll: [tag]}}}});
+  const [struck, missed] = [holder([when("hit"), when("critical")]), holder([when("hit"), when("critical")])];
+  const attacker = holder([applied("coat", {definition: {endsWhen: {when: "attacks", actions: {tagsAll: ["critical"]}}}})]);
+  const actors = {a: struck.actor, b: missed.actor};
+  const results = [{ok: true, hit: true, outcome: "criticalHit", target: {tokenId: "a"}}, {ok: true, hit: false, outcome: "miss", target: {tokenId: "b"}}];
+  const state = {source: {tokenRef: "Scene.s.Token.c"}, results: {attackResolution: {results, hits: [results[0]], misses: [results[1]]}}};
+  await endEffectsWhenAttacked({state}, {fromUuid: async () => ({parent: {tokens: {get: id => ({actor: actors[id]})}}, actor: attacker.actor})});
+  assert.deepEqual([struck.deleted, missed.deleted, attacker.deleted], [["hit", "critical"], [], ["coat"]]);
+});
+
 test("a condition with any ending in its metadata remembers the resolution that applied it, so that Action never ends it", () => {
   const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     save: {ability: "fortitude", dc: {value: 12}}, effects: [

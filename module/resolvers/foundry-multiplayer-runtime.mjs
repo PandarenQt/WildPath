@@ -5167,7 +5167,7 @@ export async function endEffectsAtTurnEnd({combatant, context}, {game=globalThis
   if ( !actor?.uuid ) return [];
   // The combat has already passed on, so the turn is the one that ended.
   const record = actor.flags?.wildpath?.attackedTurn;
-  const attacked = (record?.turn === `${combat?.id}:${context?.round}:${context?.turn ?? 0}`) ? normalizeArray(record.actors) : [];
+  const attacked = (record?.turn === `${combat?.id}:${context?.round}:${combatant.id ?? context?.turn ?? 0}`) ? normalizeArray(record.actors) : [];
   const ended = [];
   for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
     if ( attacked.includes(holder.uuid) ) continue;
@@ -5204,7 +5204,11 @@ export async function endEffectsWhenAttacked({state, options}, {fromUuid, game=g
   // creature is not spent by it. The creature's own answer to it (Parry, Uncanny Dodge) is.
   const appliedNow = effect => (effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
   const {tags} = actionCompletedEvent({state});
-  const ends = (effect, when, spared=false) => !spared && endsOn(effect, when, tags);
+  // An attacked creature is told its own hits alone (`hit`, `critical`), as reportReached tells it.
+  const {attackResolution} = state?.results ?? {};
+  const tagsAt = id => actionCompletedEvent({state: {...state, results: {...state.results, attackResolution: {...attackResolution,
+    hits: normalizeArray(attackResolution.hits).filter(entry => entry?.target?.tokenId === id)}}}}).tags;
+  const ends = (effect, when, spared=false, told=tags) => !spared && endsOn(effect, when, told);
   const ended = [];
   // Each effect with the ending that ends it (`{effect, when}`), or none.
   const end = async (actor, ending) => ended.push(...await endEffects(actor, [...actor.effects]
@@ -5213,7 +5217,8 @@ export async function endEffectsWhenAttacked({state, options}, {fromUuid, game=g
     const actor = scene?.tokens?.get(tokenId)?.actor;
     if ( !actor ) continue;
     const fromAttacker = new Set(attacker ? effectsFrom(actor, attacker).map(effect => effect.id) : []);
-    const attackedEnds = (effect, when) => ends(effect, when, appliedNow(effect) && fromAttacker.has(effect.id));
+    const told = tagsAt(tokenId);
+    const attackedEnds = (effect, when) => ends(effect, when, appliedNow(effect) && fromAttacker.has(effect.id), told);
     const fits = {attacked: () => true, attackedBySource: effect => fromAttacker.has(effect.id),
       attackedByOther: effect => !fromAttacker.has(effect.id),
       // Help's: only its helper's ally's attack uses it up.

@@ -37,10 +37,10 @@ test("an attack tells both sizes, the target's concentration, and whether its at
   assert.deepEqual([attack.attackerSize, attack.targetSize, attack.targetLargerBy, attack.targetConcentrating, attack.attackedThisTurn], ["medium", "large", 1, false, false]);
   assert.equal(facts(ogre, knight).attack.targetLargerBy, -1);
   knight.actor.effects = [given("hold", "Actor.ogre", ["restrained"], {concentration: {sourceRef: "Actor.ogre"}})];
-  knight.actor.flags = {wildpath: {attackTurn: "fight:1:1"}};
+  knight.actor.flags = {wildpath: {attackTurn: "fight:1:knight"}};
   const later = facts(knight, ogre).attack;
   assert.deepEqual([later.targetConcentrating, later.attackedThisTurn], [true, true]);
-  knight.actor.flags = {wildpath: {attackTurn: "fight:0:1"}};
+  knight.actor.flags = {wildpath: {attackTurn: "fight:0:knight"}};
   assert.equal(facts(knight, ogre).attack.attackedThisTurn, false, "an earlier turn's");
   assert.deepEqual([[knight, ogre], [ogre, knight]].map(pair => combatTurnContext(...pair, game).firstInOrder), [false, true], "first in the Initiative order");
   assert.deepEqual([knight, ogre].map(token => requiresContext(token.actor, {game}).firstInOrder), [false, true]);
