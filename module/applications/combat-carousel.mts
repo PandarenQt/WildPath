@@ -95,6 +95,9 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   /** The turn End Turn has asked about, and when: the next click on that turn ends it. */
   #asked: {turn: string; at: number} | null = null;
 
+  /** When a creature was last asked to go next or now. */
+  #ordered = 0;
+
   /** Whether End Turn asks first: a player's creature still has its Action, unless that user turned the question off. */
   #asks(combat: CarouselCombat) {
     return (globals.game.user?.isGM !== true) && (unspentOnTurn(combat.combatant?.actor).action > 0)
@@ -117,13 +120,19 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   }
 
   static async #onGoNext(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
-    const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
-    if ( id ) await globals.game.combat?.goNext(id);
+    await this.#order("goNext", target);
   }
 
   static async #onTakeTurn(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
+    await this.#order("takeTurn", target);
+  }
+
+  /** A double click asks once: the tiles trade places in between, so its second click would land on the other creature's button. */
+  async #order(how: "goNext" | "takeTurn", target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
-    if ( id ) await globals.game.combat?.takeTurn(id);
+    if ( !id || ((Date.now() - this.#ordered) < DOUBLE_CLICK_MS) ) return;
+    this.#ordered = Date.now();
+    await globals.game.combat?.[how](id);
   }
 
   static async #onPan(this: WildPathCombatCarousel, event: Event, target: HTMLElement) {

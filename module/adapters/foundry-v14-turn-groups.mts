@@ -12,7 +12,7 @@ import {planeHidesFromUser} from "./foundry-v14-senses.mjs";
  */
 
 interface TurnUser {isGM?: boolean}
-interface TurnActor {uuid?: string; flags?: {wildpath?: {actedTurn?: string}};
+interface TurnActor {uuid?: string; flags?: {wildpath?: Record<string, unknown>};
   system?: {resources?: Partial<Record<"action" | "bonus" | "movement", {spent?: number}>>}}
 interface TurnToken {id?: string; actor?: TurnActor | null; movement?: {state?: string}; parent?: {tokens?: Iterable<TurnToken>} | null}
 interface TurnCombatant {id: string; initiative?: number | null; hidden?: boolean; isDefeated?: boolean;
@@ -35,12 +35,13 @@ const combatantSide = ({actor, token}: TurnCombatant) => (actor ? sideOf(actor, 
 /**
  * The creatures of `combatant`'s side next to each other around it, in order, as `user` may know them. The dead part nobody,
  * nor does a creature hidden from that user: a refusal or a gap there would tell of it. Hidden ones are the GM's to order
- * with their side. Empty for a creature of no side (neutral, secret), which parts the others.
+ * with their side. One with no initiative yet stands last and has no place to trade. Empty for a creature of no side
+ * (neutral, secret), which parts the others.
  */
 export function turnGroup(turns: readonly TurnCombatant[], combatant: TurnCombatant, user: TurnUser): TurnCombatant[] {
   const side = combatantSide(leadOf(combatant));
   const mine = (entry: TurnCombatant) => combatantSide(leadOf(entry)) === side;
-  const passed = (entry: TurnCombatant) => entry.isDefeated
+  const passed = (entry: TurnCombatant) => entry.isDefeated || !Number.isFinite(entry.initiative)
     || (user.isGM ? (entry.hidden && !mine(entry)) : (entry.hidden || planeHidesFromUser(entry.token, user as never)));
   if ( !side || passed(combatant) ) return [];
   const at = turns.indexOf(combatant);
@@ -56,23 +57,42 @@ export function turnGroup(turns: readonly TurnCombatant[], combatant: TurnCombat
   return [...reach(-1).reverse(), combatant, ...reach(1)];
 }
 
+/** The Tokens that act on the running turn: its creature's, and those it controls that have no turn of their own. */
+function turnTokens({combatant, turns}: TurnCombat): (TurnToken | null)[] {
+  const token = (combatant?.token ?? null) as TurnToken | null;
+  const listed = new Set(turns.map(entry => entry.tokenId));
+  return [token, ...[...(token?.parent?.tokens ?? [])].filter(other => !listed.has(other.id) && controllersOfToken(other).includes((combatant?.actor as TurnActor | null | undefined)?.uuid))];
+}
+
+/** The creatures that act on the running turn (turnTokens). */
+export const turnActors = (combat: TurnCombat) => [combat.combatant?.actor as TurnActor | null | undefined, ...turnTokens(combat).slice(1).map(token => token?.actor)]
+  .filter(actor => Boolean(actor));
+
+/** What a creature has done once a turn, as `flags.wildpath` notes each: `onceUsed.<key>` the same. */
+const TURN_NOTES = ["actedTurn", "attackTurn", "attackedTurn", "drawnTurn", "magicTurn", "quickenedTurn", "slotSpellTurn"];
+
+/** Whether one of its once-a-turn records is of `turn`: a turn key, one followed by names, or `{turn}`. */
+const notedOn = (actor: TurnActor, turn: string) => {
+  const {onceUsed, ...notes} = actor.flags?.wildpath ?? {};
+  return [...TURN_NOTES.map(key => notes[key]), ...Object.values(onceUsed ?? {})]
+    .some(note => String((note as {turn?: string} | null | undefined)?.turn ?? note).split(" ")[0] === turn);
+};
+
 /**
  * Whether the creature on its turn has done nothing on it, once the turn's start has run: no Action used (`actedTurn`:
  * recordActed), no Action, Bonus Action or movement spent and no move under way, nor by what acts on its turn without one of its own.
- * Then it has no once-a-turn record that a later turn could replace, and its own can go on after another's.
+ * Nor has it a once-a-turn record of this turn, as from a Trigger of its start: each holds one turn, so one made on another's
+ * turn meanwhile would replace it, and its own would allow it again after.
  */
 function untouched(combat: TurnCombat): boolean {
-  const {combatant, round, turns} = combat;
+  const {combatant, round} = combat;
   const {turnStarted, turnStartedOpen} = combatant?.flags?.wildpath ?? {};
   const actor = combatant?.actor as TurnActor | null | undefined;
   if ( !actor || (turnStarted !== round) || turnStartedOpen ) return false;
-  const token = (combatant!.token ?? null) as TurnToken | null;
-  const listed = new Set(turns.map(entry => entry.tokenId));
-  const led = [...(token?.parent?.tokens ?? [])].filter(other => !listed.has(other.id) && controllersOfToken(other).includes(actor.uuid));
   const turn = turnKeyOf(combat);
   return !actor.system?.resources?.action?.spent && !actor.system?.resources?.bonus?.spent
-    && [token, ...led].every(each => !["pending", "paused"].includes(each?.movement?.state ?? ""))
-    && [actor, ...led.map(each => each.actor)].every(each => !each?.system?.resources?.movement?.spent && (each?.flags?.wildpath?.actedTurn !== turn));
+    && turnTokens(combat).every(each => !["pending", "paused"].includes(each?.movement?.state ?? ""))
+    && turnActors(combat).every(each => !each!.system?.resources?.movement?.spent && !notedOn(each!, turn));
 }
 
 /**
@@ -91,8 +111,15 @@ export function goNext(combat: TurnCombat, id: string, user: TurnUser, {now=fals
   const coming = [...new Set(group.map(leadOf))].filter(entry => !begun.has(entry));
   const lead = leadOf(target);
   if ( coming.indexOf(lead) < 1 ) return null;
+  // Two in one place (one took it, and its own creature has rolled that number again) could not trade: the later stands just behind.
+  const places: ReturnType<typeof turnPlace>[] = [];
+  for ( const entry of coming ) {
+    const place = turnPlace(entry);
+    while ( places.some(({id, initiative}) => (id === place.id) && (initiative === place.initiative)) ) place.id += "+";
+    places.push(place);
+  }
   const updates: Array<{_id: string; flags: {wildpath: {turnPlace?: object; turnHeld?: number}}}> = [lead, ...coming.filter(entry => entry !== lead)]
-    .map((entry, index) => ({_id: entry.id, flags: {wildpath: {turnPlace: {own: entry.initiative ?? null, ...turnPlace(coming[index]!)}}}}));
+    .map((entry, index) => ({_id: entry.id, flags: {wildpath: {turnPlace: {own: entry.initiative ?? null, ...places[index]!}}}}));
   if ( !now ) return updates;
   const running = combat.combatant!;
   const over = (entry: TurnCombatant) => ((entry.flags?.wildpath?.turnStarted ?? 0) >= combat.round!) && !heldTurn(entry, combat.round);

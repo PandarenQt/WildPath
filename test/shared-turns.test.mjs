@@ -43,13 +43,26 @@ class FakeFoundryCombat {
     this.turn = combatTurn;
     this.setupTurns(); // `previous` stays as it is without turn events
   }
-  async #advance(round, turn) {
-    const previous = this.previous = this.current;
-    Object.assign(this, {round, turn});
-    this.setupTurns();
-    this.events = this._manageTurnEvents(previous); // Foundry does not wait for it
+  updateSource(changes) { Object.assign(this, changes); }
+  async update(changes, options={}) {
+    await this._preUpdate(changes, options, GM);
+    await this.server;
+    this.receive(changes, options);
     return this;
   }
+  /** Every client, as the server has written an update. */
+  receive(changes, options) {
+    this.updateSource(changes);
+    this._onUpdate(changes, options, "gm");
+  }
+  _onUpdate(_changes, options) {
+    const prior = this.current;
+    this.setupTurns();
+    if ( (options.turnEvents === false) || (JSON.stringify(prior) === JSON.stringify(this.current)) ) return;
+    this.previous = prior;
+    this.events = this._manageTurnEvents(); // Foundry does not wait for it
+  }
+  async #advance(round, turn) { return this.update({round, turn}); }
   async nextTurn() {
     let turn = this.turn + 1;
     while ( this.turns[turn]?.isDefeated ) turn++;
@@ -358,6 +371,57 @@ test("End Turn's tooltip in a group: what is unspent, who of this user's still a
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs");
   assert.equal((await new WildPathCombatCarousel()._prepareContext()).endTurnText,
     "Unspent: BonusAction, MovementLeft: 30<br>StillToAct: &lt;i>Bo&lt;/i><br>NextTurn: &lt;i>Bo&lt;/i>");
+});
+
+test("End Turn pressed at the same moment: no turn is passed over, whichever the server has first", async t => {
+  const entries = [["a", 20, ann], ["b", 15, bo], ["foe", 5, foe]];
+  // From a player's client that has not heard of the takeover yet: written after it, it would end the turn of the one that took over.
+  const late = await fight(t, entries);
+  const options = {};
+  await late.combat._preUpdate({round: 1, turn: 1}, options, null);
+  await late.combat.takeTurn("b");
+  late.combat.receive({round: 1, turn: 1}, options);
+  await new Promise(resolve => setTimeout(resolve));
+  assert.deepEqual([late.combat.combatant.id, late.combat.turn, late.log], ["b", 0, ["start b", "save b", "forced b"]]);
+  assert.deepEqual([await late.advance(), await late.advance()], ["a", "foe"]);
+  assert.deepEqual(late.log.filter(line => /^(start|again|end)/u.test(line)), ["start b", "end b", "end a", "start foe"]);
+  // The GM's own, on its way as the takeover is asked: the turn asked for has passed.
+  const own = await fight(t, entries);
+  let written;
+  own.combat.server = new Promise(resolve => { written = resolve; });
+  const passing = own.combat.nextTurn();
+  await new Promise(resolve => setTimeout(resolve));
+  const taken = own.combat.takeTurn("b");
+  await new Promise(resolve => setTimeout(resolve));
+  written();
+  assert.equal(await taken, false);
+  await passing;
+  await own.combat.events;
+  assert.deepEqual([own.combat.combatant.id, own.order(), own.wildpath("a").turnHeld], ["b", "a b foe", undefined]);
+  // With the setting off an advance names nothing.
+  own.settings.sharedTurns = false;
+  const plain = {};
+  await own.combat._preUpdate({round: 1, turn: 2}, plain, null);
+  assert.deepEqual(plain, {});
+});
+
+test("nothing is taken over from a creature with a once-a-turn record of this turn, or whose familiar is using an Action", async t => {
+  const {combat, actor, scene} = await fight(t, [["a", 20, ann], ["b", 15, bo]]);
+  const may = () => goNext(combat, "b", {id: "bo"}, {now: true}) !== null;
+  const turn = "fight:1:a";
+  for ( const notes of [{attackTurn: turn}, {drawnTurn: {turn, drawn: ["x"]}}, {onceUsed: {sneak: turn}}, {onceUsed: {opens: `${turn} t1 t2`}}] ) {
+    actor("a").flags.wildpath = notes;
+    assert.equal(may(), false, JSON.stringify(notes));
+  }
+  actor("a").flags.wildpath = {attackTurn: "fight:1:foe", drawnTurn: null, onceUsed: {sneak: null, other: "fight:0:a"}};
+  assert.equal(may(), true, "of other turns");
+  const cat = {uuid: "Actor.cat", flags: {}, system: {companion: {controllers: ["Actor.a"]}, resources: {movement: {spent: 0}}}};
+  scene.tokens.push({id: "cat", actor: cat});
+  let acting = cat;
+  globalThis.game.wildpath.multiplayer = {coordinator: {isActing: who => who === acting}};
+  assert.equal(await combat.takeTurn("b"), false);
+  acting = null;
+  assert.equal(await combat.takeTurn("b"), true);
 });
 
 test("a fight begun again leaves nobody waiting", async t => {

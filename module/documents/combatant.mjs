@@ -85,6 +85,7 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
    * An initiative set where there was none counts as rolled (`initiative.rolled`, foundry-multiplayer-runtime): every
    * client's update hook sees the operation's `wildpath.initiativeRolled[id]`, so a later edit, re-sort or Portent's
    * replacement is not taken for a roll. Keyed by id: one operation's options are shared by every Combatant it updates.
+   * A new number ends the place it chose in the order (turnPlace), else that would come back with the old number.
    * @override
    */
   async _preUpdate(changes, options, user) {
@@ -92,6 +93,8 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
     if ( (allowed !== false) && !Number.isFinite(this.initiative) && Number.isFinite(changes?.initiative) ) {
       ((options.wildpath ??= {}).initiativeRolled ??= {})[this.id] = true;
     }
+    if ( this.flags?.wildpath?.turnPlace && ("initiative" in changes) && (changes.initiative !== this.initiative)
+      && !("turnPlace" in (changes.flags?.wildpath ?? {})) ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, turnPlace: null}};
     return allowed;
   }
 

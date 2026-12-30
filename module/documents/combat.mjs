@@ -1,7 +1,7 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {turnPlace} from "../adapters/foundry-v14-creature-tokens.mjs";
-import {goNext, leadOf} from "../adapters/foundry-v14-turn-groups.mjs";
+import {goNext, leadOf, turnActors} from "../adapters/foundry-v14-turn-groups.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {isUnnamed} from "../helpers/entity-refs.mjs";
@@ -20,6 +20,8 @@ const TURN_WORK_NOTICE_MS = 1000;
 /** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
 const TURN_WORK_TIMEOUT_MS = 60_000;
 
+const sharedTurns = () => globalThis.game?.settings?.get?.("wildpath", "sharedTurns") === true;
+
 /**
  * Combat document subclass for WildPath's managed turn-start automation.
  */
@@ -31,7 +33,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /** The turn ends and starts still running on this client (only the active GM's has any). */
   #turnWork = null;
 
-  /** The last change of the order asked of this client (only the active GM's has any), written or refused: each is judged on what the one before left. */
+  /** The last change of the order asked of this client (only the active GM's has any) or advance it made, written or refused: each change is judged on what the one before left. */
   #ordered = Promise.resolve();
 
   /** Set while a press waits for that work, so a second one meanwhile does not advance twice. */
@@ -94,18 +96,15 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * `turn`: the turn to take over (turnKeyOf), null to go next. That turn's start runs first; whoever asked is told no after
    * the timeout, so nothing is taken over later than that. An advance waits for the write, and for the start of the turn taken
    * (`#turnSettled`), as Foundry writes the running turn's place with it.
-   * shortcut: an advance already on its way from a player's client as this is written is taken back, and pressed again;
-   * upgrade by a write that leaves the turn alone, if a table meets it.
+   * shortcut: an advance from a player's client that the server has just before this is taken back, and pressed again (one it has
+   * just after passes over nobody: `_onUpdate`); upgrade by a write that leaves the turn alone, if a table meets it.
    */
   async #changeOrder(id, user, turn) {
     const asked = Date.now();
     if ( turn ) await this.#turnWork;
-    const acting = () => {
-      const actor = this.combatant?.actor;
-      return Boolean(actor) && (isUsingAction(actor) || globalThis.game.wildpath?.multiplayer?.coordinator?.isActing?.(actor));
-    };
+    const acting = () => turnActors(this).some(actor => isUsingAction(actor) || globalThis.game.wildpath?.multiplayer?.coordinator?.isActing?.(actor));
     const written = this.#ordered.then(async () => {
-      if ( globalThis.game.settings.get("wildpath", "sharedTurns") !== true ) return false;
+      if ( !sharedTurns() ) return false;
       if ( turn && ((turnKeyOf(this) !== turn) || ((Date.now() - asked) >= TURN_WORK_TIMEOUT_MS) || acting()) ) return false;
       const updates = goNext(this, id, user, {now: Boolean(turn)});
       if ( !updates ) return false;
@@ -144,6 +143,21 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const plays = combatant => combatant && (game.user.isGM ? !combatant.hasPlayerOwner : combatant.isOwner);
     if ( plays(this.combatant) ) this._playCombatSound("yourTurn");
     else if ( plays(this.nextCombatant) ) this._playCombatSound("nextUp");
+  }
+
+  /**
+   * An advance made while its client did not know yet that an ally had taken over (`turnOf`, `_preUpdate`) would end that ally's
+   * turn as it begins: every client keeps the turn where it was, and the active GM's writes it back.
+   * @override
+   */
+  _onUpdate(changed, options, userId) {
+    const {round, turn, combatantId} = this.current ?? {};
+    const ended = this.combatants?.get(options?.wildpath?.turnOf);
+    const late = Boolean(ended) && (ended.id !== combatantId) && heldTurn(ended, round);
+    if ( late ) this.updateSource({round, turn});
+    super._onUpdate(changed, options, userId);
+    if ( late && globalThis.game.users?.activeGM?.isSelf ) void this.update({round, turn}, {diff: false, turnEvents: false})
+      .catch(error => console.warn("Wild Path | The turn could not be kept", error));
   }
 
   /** Lets another user's client ask the active GM's for a creature to go next or now (`goNext`, `takeTurn`); Foundry vouches for `user`. */
@@ -241,24 +255,33 @@ export default class WildPathCombat extends FoundryCombatDocument {
       } finally {
         this.#offering = false;
       }
+      await this.#ordered; // one taking over while it was offered
       if ( used || (turnKeyOf(this) !== now) ) return this;
     }
-    return super.nextTurn(...args);
+    return this.#advance(super.nextTurn(...args));
+  }
+
+  /** An advance being written: a change of the order asked meanwhile is judged after it (`#changeOrder`). */
+  #advance(passing) {
+    this.#ordered = Promise.allSettled([this.#ordered, passing]);
+    return passing;
   }
 
   /** @override */
   async nextRound(...args) {
-    return (await this.#turnSettled()) ? super.nextRound(...args) : this;
+    return (await this.#turnSettled()) ? this.#advance(super.nextRound(...args)) : this;
   }
 
   /* -------------------------------------------- */
 
   /**
    * A fight begun again (from round 0) runs its first round's turns anew, in the order rolled, and gives Lair Actions back in it.
+   * With shared turns on, a change of turn names whose turn its client takes it from (`_onUpdate`).
    * @override
    */
   async _preUpdate(changes, options, user) {
     if ( (await super._preUpdate(changes, options, user)) === false ) return false;
+    if ( ("turn" in changes) && this.combatant && sharedTurns() ) (options.wildpath ??= {}).turnOf = this.combatant.id;
     if ( this.round || !(changes.round > 0) ) return undefined;
     const counted = ["lairRound", "roundStarted", "roundEnded"].filter(key => this.flags?.wildpath?.[key]);
     if ( counted.length ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, ...Object.fromEntries(counted.map(key => [key, 0]))}};
@@ -590,6 +613,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
       messages.push(chatData);
     }
     if ( !updates.length ) return this;
+    // A place chosen in the order (turnPlace) goes, by the same number too.
+    for ( const update of updates ) if ( this.combatants.get(update._id)?.flags?.wildpath?.turnPlace ) update["flags.wildpath.turnPlace"] = null;
     await this.updateEmbeddedDocuments("Combatant", updates, {turnEvents: false,
       ...(Object.keys(naturals).length ? {wildpath: {initiativeNaturals: naturals}} : {}), ...(updateTurn ? {} : {combatTurn: this.turn})});
     if ( messages.length ) await ChatMessage.create(messages);

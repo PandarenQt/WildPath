@@ -21,8 +21,9 @@ class FakeFoundryCombat {
     }
   }
 }
-globalThis.foundry = {documents: {Combat: FakeFoundryCombat}};
+globalThis.foundry = {documents: {Combat: FakeFoundryCombat, Combatant: class { async _preUpdate() {} }}};
 const {default: WildPathCombat} = await import("../module/documents/combat.mjs");
+const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
 const {goNext, turnFrames, turnGroup} = await import("../module/adapters/foundry-v14-turn-groups.mjs");
 const {initiativeSwap} = await import("../module/adapters/foundry-v14-creature-tokens.mjs");
 const {combatCarouselContext} = await import("../module/helpers/combat-carousel-context.mjs");
@@ -59,6 +60,42 @@ test("creatures of one side next to each other are a group: a foe or a neutral c
   const group = id => turnGroup(combat.turns, combat.combatants.get(id), GM).map(entry => entry.id).join(" ");
   assert.deepEqual(["ann", "friend", "foe", "bo", "stray", "corpse"].map(group), ["ann friend", "ann friend", "foe", "bo", "", ""]);
   assert.deepEqual([...turnFrames(combat.turns, GM)], [["ann", "first"], ["corpse", "within"], ["friend", "last"]]);
+});
+
+test("a creature with no initiative yet trades no place, so nobody is left last by it", async () => {
+  const combat = fight([["a", 20, ann], ["b", 15, bo], ["late", null, bo]]);
+  assert.equal(await move(combat, "late"), null);
+  assert.equal(await move(combat, "b"), "b a late");
+  assert.deepEqual([...turnFrames(combat.turns, GM).keys()], ["b", "a"]);
+});
+
+test("a new roll ends the place chosen, by the same number too; two in one place can still trade", async t => {
+  restoreGlobals(t, "game", "ChatMessage");
+  const combat = fight([["a", 20, ann], ["b", 15, bo], ["c", 10, bo], ["foe", 10, foe]]);
+  await move(combat, "b");
+  assert.equal(order(combat), "b a c foe");
+  // Reset, then rolled by hand to what it was: V14 gives the Combatant that number alone.
+  const b = Object.assign(Object.create(WildPathCombatant.prototype), {id: "b", initiative: null, flags: combat.combatants.get("b").flags});
+  const changes = {initiative: 15, flags: {other: {x: 1}}};
+  await b._preUpdate(changes, {}, null);
+  assert.deepEqual(changes.flags, {other: {x: 1}, wildpath: {turnPlace: null}});
+  const [same, traded] = [{initiative: 15}, {initiative: 12, flags: {wildpath: {turnPlace: {own: 12, initiative: 3}}}}];
+  b.initiative = 15;
+  await b._preUpdate(same, {}, null);
+  await b._preUpdate(traded, {}, null);
+  assert.deepEqual([same, traded.flags.wildpath.turnPlace.initiative], [{initiative: 15}, 3], "unchanged, and one written with its place");
+  // Rolled again to the same number.
+  Object.assign(globalThis.foundry, {utils: {mergeObject: (one, other) => ({...one, ...other}), escapeHTML: text => text}});
+  globalThis.game = {settings: {get: () => false}, i18n: {format: key => key}};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}};
+  Object.assign(combat.combatants.get("b"), {isOwner: true, rollInitiativeDice: async () => ({result: {total: 15}, roll: {toMessage: async () => ({})}})});
+  await combat.rollInitiative(["b"]);
+  assert.equal(combat.combatants.get("b").flags.wildpath.turnPlace, null);
+  // a holds b's old place, and b stands there again: each can go before the other, and the foe tied below stays last.
+  assert.equal(order(combat), "a b c foe");
+  assert.equal(await move(combat, "b"), "b a c foe");
+  assert.equal(await move(combat, "a"), "a b c foe");
+  assert.equal(await move(combat, "c"), "c a b foe");
 });
 
 test("the one who goes next trades places with its group alone, never past the running turn, and this holds in the next round", async () => {
