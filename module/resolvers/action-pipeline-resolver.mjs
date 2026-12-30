@@ -89,6 +89,7 @@ import {
   dealsDamageOnMiss,
   finalTargetRefs,
   gateShown,
+  effectEntrySkip,
   resolveActionDamage,
   raisedMaximum,
   resolveActionEffects,
@@ -3131,7 +3132,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
         if ( own?.stop ) return own.stop;
         return continueResolutionStage({state: updateResolutionState(own?.state ?? state, {input: {...input, ...own?.patch}})});
       }
-      const fixed = withFixedModifier(input[kind]);
+      const fixed = (kind === "damage") ? onlyForSomebody(state, services, withFixedModifier(input.damage)) : withFixedModifier(input[kind]);
       const rolled = rollEachComponent(state, input, {id, kind, rollType, request,
         values: (kind === "damage") ? withCriticalDice(state, input, onlyForHit(fixed, damagedInstances(state, input)[0])) : fixed});
       if ( rolled.stop ) return rolled.stop;
@@ -3298,6 +3299,18 @@ function damagedInstances(state, input) {
   const missed = dealsDamageOnMiss(input.damage) ? normalizeArray(state.results?.attackResolution?.misses)
     .filter(miss => Number.isInteger(miss?.targetContext?.instance)) : [];
   return [...instanceHits(state), ...missed];
+}
+
+/** Its damage with a part whose `predicate` leaves out every target 0 and unrolled (Power Word Kill's 12d12 on one it kills). */
+function onlyForSomebody(state, services, damage) {
+  const entries = state.results?.targetResolution?.targetContexts ?? [];
+  if ( !entries.length || !damage?.components?.some(component => component?.predicate) ) return damage;
+  const stateOf = targetStateOf(services);
+  const nobodys = ({id, predicate}) => predicate && entries.every(entry => {
+    const skip = effectEntrySkip({id, predicate}, {target: entry.target ?? entry, targetContext: entry}, null, stateOf, null, state.results?.attackResolution ?? null);
+    return skip && !skip.code;
+  });
+  return {...damage, components: damage.components.map(component => (((component?.amount == null) && nobodys(component)) ? {...component, amount: 0} : component))};
 }
 
 /**

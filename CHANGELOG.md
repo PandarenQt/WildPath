@@ -19,6 +19,7 @@
 - The action bar has a button, top right, that folds it to its name and this turn's counters, so you can see the map on a small screen. Click a counter to see the Actions that spend it. Your browser remembers it.
 - Fixed: the action bar and the turn order no longer stay a second after their creature or fight is gone.
 - A magic weapon that names its kind, such as Flame Tongue (melee) or Frost Brand (swords and glaives), offers only your weapons of that kind, and its tooltip says what it goes on.
+- Damage that only creatures above some Hit Points take, such as Power Word Kill's or Death Glare's, is no longer rolled or shown for a creature at or below them.
 - Another creature's damage after a successful save is also marked "before its defenses" for players.
 - Everything with a when-to-ask setting now has its toggle on the action bar: Portent and other features among your Reactions, and an Action such as Divine Smite beside its button.
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.

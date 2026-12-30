@@ -376,6 +376,8 @@ debuff with its own rules.
   Point drain gated on Poisoned is "Subsequent Failures" (restSaveEffects in the converter, on any save its creature
   repeats every so often while it has the condition). shortcut: `hasCondition`
   reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
+- **A part for none of its targets is not rolled (2026-12-30).** A damage part whose `predicate` leaves out every target (Power Word
+  Kill's dice on one it kills) is 0 and unrolled (`onlyForSomebody`), so nobody rolls or types dice that go to nobody.
 - **By how many attacks hit (2026-12-29).** A row's or a damage part's `predicate` also reads, of an Action with attacks
   (`attackCounts`), `hitsOnTarget` and `missesOnTarget`: how many of them hit and missed that creature (a row on its user:
   all of them). "If at least two hit the same creature" is `{atLeast: {path: "hitsOnTarget", value: 2}}`, "if all hit it" is

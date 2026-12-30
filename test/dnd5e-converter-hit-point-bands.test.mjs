@@ -61,6 +61,8 @@ test("Power Word Kill's wording kills at 100 Hit Points and only damages at 101"
     return [actor.system.resources.health.value, actor.effects.map(entry => entry.system.type)];
   };
   assert.deepEqual([await used(100), await used(101)], [[100, ["dead"]], [96, []]], "either, never both");
+  // Its damage is for one above 100 only, so its dice are not asked for one it kills (no roll is answered here).
+  assert.deepEqual(await used(100, {own: {damage: definition.damage}}), [100, ["dead"]]);
   // Death Ward: the death is negated, no damage is dealt, and the ward ends with its line on the card.
   const wards = {durability: {deathWardsByTarget: {orc: ward}, zeroHpByTarget: {orc: ward}}, dealt: 78};
   assert.deepEqual(await used(60, wards), [60, []]);

@@ -761,7 +761,7 @@
 }
 #wildpath-action-bar .wildpath-action-bar > :not(.bar-groups) { flex: none; }
 /* While a place or a creature is picked on the canvas, only its header stays (area-placement.mts). */
-body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-header) { display: none; }
+body.wildpath-picking #wildpath-action-bar :is(.wildpath-action-bar > :not(.bar-header), .bar-fold) { display: none; }
 /* Folded: its name and the turn's counters; a counter clicked still shows what spends it. */
 #wildpath-action-bar .folded > :is(.bar-pools, .bar-groups:not(.only)) { display: none; }
 /* Above them, so the counter clicked stays under the pointer. */
