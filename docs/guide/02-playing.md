@@ -59,6 +59,12 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
 
+**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. Point at an icon for its name.
+
+- Click a creature to move the view to its Token. If it is yours, that selects it too. Double-click to open its sheet, if you may read it.
+- While you choose a target, a click in the frame counts as a click on that creature's Token. It has to be on this Scene, in your sight and in range.
+- Click **Party** to fold the frame. Shift+P hides it or shows it again, as does **Show the party frame** in the settings.
+
 **Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies in one frame choose their order. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
 
 - You can press it for your own creature at any time, and for an ally in your frame while it is your turn.
@@ -77,7 +83,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **Scenes without a grid.** Outside combat you move your Token freely. In combat a move costs its distance in feet, rounded down. Ctrl+Z takes back a route with waypoints one waypoint at a time. Your reach and range run from the edge of your Token to the edge of your target's. Areas such as Fireball need a square or hex grid. Creatures don't block your way there and get no Opportunity Attacks: the GM decides.
 
-**From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Change these keys in Foundry's Configure Controls.
+**From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+O goes to the turn order, to the creature whose turn it is; there Enter moves the view to a creature. Shift+N presses End Turn. Shift+G goes to the party frame; while you choose a target there, Enter takes the creature. Change these keys in Foundry's Configure Controls.
 
 **Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Ready a Spell, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Improvised Weapon, Search, Study, Influence, Escape, Jump and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can. While you are Burning, Extinguish appears: it takes your Action, puts the fire out and leaves you Prone. Next to a trap you have found, Disarm Trap appears: a Sleight of Hand check. Next to a locked door or chest, the ways you can open it appear: pick the lock, force it, or use its key if you carry it.
 

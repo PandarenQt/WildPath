@@ -1,0 +1,94 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {partyFrameContext, partyRoster} from "../module/helpers/party-frame-context.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
+
+const conditions = [{id: "prone", name: "Prone", img: "prone.svg"}, {id: "exhaustion", name: "Exhaustion", img: "ex.svg", stacking: true}];
+const creature = (uuid, {owner=false, health={value: 15, max: 20}, saves={}, effects=[], ...more}={}) => ({uuid, name: uuid, type: "character", hasPlayerOwner: true,
+  isOwner: owner, effects, testUserPermission: (_user, level) => owner || (level === "LIMITED"), system: {resources: {health}, deathSaves: saves}, ...more});
+const rowsOf = (actors, options={}) => partyFrameContext({roster: partyRoster(actors, () => []), user: {}, conditions, ...options});
+
+test("a player sees an ally's name and conditions, and Hit Points, death saves and concentration only of their own", () => {
+  const down = {health: {value: 0, max: 20}, saves: {successes: 1, failures: 2}, effects: [{system: {type: "exhaustion", level: 2}}]};
+  const actors = [creature("own", {...down, owner: true}), creature("ally", down)];
+  const concentrationsOf = () => [{name: "Bless", img: null, markers: []}];
+  const [own, ally] = rowsOf(actors, {concentrationsOf});
+  assert.deepEqual([own.deathSaves.successes, own.deathSaves.failures, own.concentrations.length], [1, 2, 1]);
+  assert.deepEqual([ally.health, ally.deathSaves, ally.concentrations], [null, null, []]);
+  assert.deepEqual(ally.conditions.map(({id, level}) => [id, level]), [["exhaustion", 2]], "as on its Token");
+  assert.ok(rowsOf(actors, {user: {isGM: true}}).every(row => row.health && row.deathSaves), "the GM sees all");
+});
+
+test("the bar holds the temporary Hit Points too, whole when they go over the maximum", () => {
+  const bar = health => { const [{health: {percent, tempPercent}}] = rowsOf([creature("own", {owner: true, health})]); return [percent, tempPercent]; };
+  assert.deepEqual(bar({value: 10, max: 20, temp: 5}), [50, 25]);
+  assert.deepEqual(bar({value: 20, max: 20, temp: 5}), [80, 20]);
+  assert.deepEqual(rowsOf([creature("standing", {owner: true, saves: {successes: 2, failures: 0}})])[0].deathSaves, null, "death saves only at 0");
+});
+
+test("the party stands in the GM's order, each creature a member controls once, below it", () => {
+  const [a, b] = [creature("a", {sort: 2}), creature("b", {sort: 1})];
+  const wolf = creature("wolf");
+  const roster = partyRoster([a, b], () => [wolf, a]);
+  assert.deepEqual(roster.map(({actor, follower}) => [actor.uuid, follower]), [["b", false], ["wolf", true], ["a", false]]);
+});
+
+/** The frame over a table of `actors`; `heard`: its hooks, `drawn`: how often it was drawn. */
+async function table(t, actors, tokens=[]) {
+  const heard = {};
+  const seen = {drawn: 0, asked: 0, warned: [], panned: [], hidden: 0, wanted: true};
+  class ApplicationV2 { rendered = false; async render() { this.rendered = true; seen.drawn++; } async close() { this.rendered = false; seen.hidden++; } }
+  setGlobals(t, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: Base => Base}}, utils: {escapeHTML: text => text}},
+    canvas: {scene: {}, tokens: {placeables: tokens}, animatePan: async at => { seen.panned.push(at); }},
+    game: {actors: {*[Symbol.iterator]() { seen.asked++; yield* actors; }}, user: {isGM: false}, i18n: {localize: key => key, format: (key, data) => `${key} ${data.name}`},
+      settings: {get: (_scope, key) => ((key === "partyFrame") ? seen.wanted : [])}},
+    CONFIG: {WILDPATH: {CONDITIONS: {}}}, ui: {notifications: {warn: text => seen.warned.push(text)}},
+    Hooks: {on: (name, run) => { (heard[name] ??= []).push(run); }}});
+  const module = await import("../module/applications/party-frame.mjs");
+  const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+  module.registerPartyFrame();
+  for ( const run of heard.canvasReady ) run();
+  await settle();
+  return {seen, settle, module, tell: async (name, ...args) => { for ( const run of heard[name] ) run(...args); await settle(); }};
+}
+
+test("it is drawn when a creature of the party changes, never for another, and looks for the party again only when who is in it may have changed", async t => {
+  const hero = creature("hero", {owner: true});
+  const {seen, tell} = await table(t, [hero, {...creature("goblin"), hasPlayerOwner: false}]);
+  assert.deepEqual([seen.drawn, seen.asked], [1, 1]);
+  await tell("updateActor", {uuid: "goblin"}, {system: {}});
+  await tell("createActiveEffect", {parent: {uuid: "goblin"}});
+  assert.equal(seen.drawn, 1);
+  await tell("updateActor", hero, {system: {resources: {}}});
+  await tell("createActiveEffect", {parent: {uuid: "sword", parent: hero}});
+  assert.deepEqual([seen.drawn, seen.asked], [3, 1]);
+  await tell("updateActor", {uuid: "goblin"}, {ownership: {}});
+  assert.deepEqual([seen.drawn, seen.asked], [4, 2]);
+  seen.wanted = false;
+  await tell("updateActor", hero, {system: {}});
+  assert.deepEqual([seen.drawn, seen.hidden], [4, 1], "the user turned it off");
+});
+
+test("a click goes to a creature's Token in sight, and one that is not says so", async t => {
+  let selected = 0;
+  const token = {visible: true, isOwner: true, center: {x: 5, y: 6}, control: () => { selected++; }};
+  const hero = creature("hero", {owner: true, getActiveTokens: () => [token]});
+  const {seen, module: {WildPathPartyFrame}} = await table(t, [hero]);
+  const frame = new WildPathPartyFrame();
+  const click = () => WildPathPartyFrame.DEFAULT_OPTIONS.actions.member.call(frame, {}, {closest: () => ({dataset: {uuid: "hero"}})});
+  await click();
+  assert.deepEqual([seen.panned, selected, seen.warned], [[{x: 5, y: 6}], 1, []]);
+  token.visible = false;
+  await click();
+  assert.deepEqual([seen.panned.length, seen.warned], [1, ["WILDPATH.PARTY.NotInSight hero"]]);
+});
+
+test("what it concentrates on is read from its own markers, no other creature asked", async t => {
+  setGlobals(t, {game: undefined});
+  const {ownConcentrationViews} = await import("../module/adapters/foundry-v14-concentration.mjs");
+  const i18n = {localize: () => "Concentrating: {area}"};
+  const marker = {id: "m", name: "Concentrating: Bless", img: null, flags: {wildpath: {concentrationMarker: true, conditionEffect: {concentration: {sourceRef: "token:x"}}}}};
+  const area = {id: "a", name: "Fog", flags: {wildpath: {areaRegion: "r", conditionEffect: {}}}};
+  assert.deepEqual(ownConcentrationViews({effects: [marker, area]}, i18n).map(({name, markers}) => [name, markers]), [["Bless", ["m"]]]);
+  assert.deepEqual(ownConcentrationViews({effects: [area]}, i18n), []);
+});

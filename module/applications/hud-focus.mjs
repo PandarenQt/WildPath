@@ -45,6 +45,16 @@ export function showTooltipOnFocus(element) {
         byKeyboard = false;
     });
 }
+/** Pan to a creature's Token this user can see, and select it for its owner. False for one not in sight. */
+export async function goToToken(token) {
+    if (!token?.visible)
+        return false;
+    const { canvas } = globalThis;
+    await canvas?.animatePan?.(token.center);
+    if (token.isOwner)
+        token.control?.({ releaseOthers: true });
+    return true;
+}
 /** Focus a HUD button as the keyboard does: a browser need not take a shortcut with Ctrl or Alt for the keyboard's focus. */
 function focusByKeyboard(button) {
     if (!button)
@@ -66,6 +76,10 @@ export function focusActionBar(root = document) {
 export function focusTurnOrder(root = document) {
     return focusByKeyboard(root.querySelector("#wildpath-combat-carousel .carousel-turn.active button")
         ?? root.querySelector("#wildpath-combat-carousel button"));
+}
+/** Give the party frame's first creature the focus, or its fold button when it is folded. False when no frame is shown. */
+export function focusPartyFrame(root = document) {
+    return focusByKeyboard(root.querySelector("#wildpath-party-frame .party-member") ?? root.querySelector("#wildpath-party-frame button"));
 }
 let hotbar = null;
 /** Keep the bar and the landing page above Foundry's hotbar, which has one row or two: 36px is its margin and a gap. */

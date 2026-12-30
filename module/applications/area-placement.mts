@@ -12,6 +12,8 @@ import {noticeText} from "../helpers/gm-notice.mjs";
 import {cardOver, hideTokenCard, showTokenCard, type CardLine} from "./token-card.mjs";
 
 interface Point {x: number; y: number}
+/** A click, at `token` itself when it was made on that creature elsewhere (the party frame): others may lie over it. */
+interface Click extends Point {token?: unknown}
 /** A field to highlight (its top-left point), in `color` when it is a creature the area would hit. */
 interface Highlight extends Point {color?: number}
 interface CoveredToken {disposition?: number; hidden?: boolean; getOccupiedGridSpaceOffsets(): unknown[]}
@@ -118,7 +120,8 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
   card?: ((token: Aimed, count: number) => readonly CardLine[]) | null}): Promise<Map<Aimed, number> | null> {
   const {canvas, game, ui} = globalThis as unknown as Globals;
   // The last drawn lies on top.
-  const under = (point: Point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
+  const under = (point: Click) => [...tokens()].filter(token => token.actor && token.visible
+    && (point.token ? (token === point.token) : token.bounds.contains(point.x, point.y))).at(-1) ?? null;
   const fieldsOf = (token: Aimed | null) => (token?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => canvas.grid.getTopLeftPoint(offset));
   const picked = new Map<Aimed, number>();
   const refused = (token: Aimed) => {
@@ -285,15 +288,18 @@ export function placeLanding({token, hint, landingAt}: {token: TeleportToken; hi
  */
 const PICKING = "wildpath-picking";
 let cancelPick: (() => void) | null = null;
+let pressPick: ((point: Click) => void) | null = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
 /** End the aim or placement under way, if any, as Escape does: what it targeted is let go before this returns. */
 export const cancelPicking = () => cancelPick?.();
+/** Make the aim's or placement's next click on `token`, checked as one on the board is. */
+export const pickAt = (token: {center: {x: number; y: number}}) => pressPick?.({x: token.center.x, y: token.center.y, token});
 
 function pickPoints({needed, hint, highlight, accept, take, enough, release}: {needed: number; hint: string | null;
-  highlight(points: Point[], cursor: Point): Highlight[]; accept(points: Point[], point: Point): string | null;
+  highlight(points: Point[], cursor: Click): Highlight[]; accept(points: Point[], point: Click): string | null;
   /** What an accepted click does, and how many are chosen after it (default: one more). */
-  take?(point: Point): number;
+  take?(point: Click): number;
   /** Whether Enter may finish before `needed` are chosen; without it, Enter does nothing here. */
   enough?(): boolean;
   /** Undo what `take` did, when cancelled. */
@@ -314,7 +320,7 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
   return new Promise<{points: Point[]} | null>(resolve => {
     const toCanvas = (event: PointerEvent) => canvas.canvasCoordinatesFromClient({x: event.clientX, y: event.clientY});
     let drawn: Highlight[] | null = null;
-    const draw = (cursor: Point) => {
+    const draw = (cursor: Click) => {
       const cells = highlight(points, cursor);
       if ( cells === drawn ) return;
       drawn = cells;
@@ -331,6 +337,7 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
       globalThis.removeEventListener("keydown", onKey, true);
       grid.destroyHighlightLayer(LAYER);
       cancelPick = null;
+      pressPick = null;
       page?.body.classList.remove(PICKING);
       // The bar's button, which its folding took the focus from: the new one, once a target redrew the bar.
       const name = (focused as HTMLButtonElement | null | undefined)?.name;
@@ -340,6 +347,14 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
       resolve(value);
     };
     cancelPick = () => finish(null);
+    const press = (point: Click) => {
+      const refused = accept(points, point);
+      if ( refused ) return void ui.notifications.warn(game.i18n.localize(refused));
+      points.push({x: point.x, y: point.y});
+      if ( (take?.(point) ?? points.length) >= needed ) return finish({points});
+      draw(point);
+    };
+    pressPick = press;
     const onMove = (event: PointerEvent) => draw(toCanvas(event));
     const onDown = (event: PointerEvent) => {
       if ( event.target !== (board as unknown) ) return;
@@ -347,18 +362,15 @@ function pickPoints({needed, hint, highlight, accept, take, enough, release}: {n
       event.preventDefault();
       if ( event.button === 2 ) return finish(null);
       if ( event.button !== 0 ) return;
-      const point = toCanvas(event);
-      const refused = accept(points, point);
-      if ( refused ) return void ui.notifications.warn(game.i18n.localize(refused));
-      points.push(point);
-      if ( (take?.(point) ?? points.length) >= needed ) return finish({points});
-      draw(point);
+      press(toCanvas(event));
     };
     const onContextMenu = (event: Event) => {
       event.stopImmediatePropagation();
       event.preventDefault();
     };
     const onKey = (event: KeyboardEvent) => {
+      // On a creature in the party frame Enter chooses it, until enough are.
+      if ( enough && !enough() && (event.key === "Enter") && (event.target as HTMLElement | null)?.closest?.(".party-member") ) return;
       if ( enough && (event.key === "Enter") && !event.repeat && !(event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog") ) {
         // Kept from whatever has the focus.
         event.stopImmediatePropagation();

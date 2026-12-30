@@ -428,6 +428,14 @@ Tactile and confident: a control you press.
   First words shared with another creature's name give way to the rest: Goblin Warrior and Goblin Archer read "Warrior" and "Archer".
 - The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.
 
+### Party Frame
+- A 160px HUD Ink column under Foundry's Scene navigation. Each creature is one flat button: a 32px portrait, its bold name, a 6px health bar with its
+  numbers beside it, then death saves, then 16px icons. It scrolls above the action bar's greatest height.
+- **Temporary Hit Points** follow the green in the same bar, in HUD Parchment, and as "+5" in the numbers.
+- **Death saves:** a check and a cross, three pips and the count for each.
+- **Concentration** is the spell's icon in a Lantern Gold border; a condition has none.
+- A creature its owner controls is set in below them. **Party**, in HUD Faded, folds the frame.
+
 ## Do's and Don'ts
 
 ### Do:

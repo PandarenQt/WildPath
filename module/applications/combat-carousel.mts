@@ -1,6 +1,6 @@
 import {turnKeyOf} from "../helpers/combat.mjs";
 import {combatCarouselContext, unspentOnTurn} from "../helpers/combat-carousel-context.mjs";
-import {followKeyboardFocus} from "./hud-focus.mjs";
+import {followKeyboardFocus, goToToken} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
@@ -15,7 +15,6 @@ interface PartState {focus?: string}
 type AppClass = new (options?: Data) => AppInstance;
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}}; utils: {escapeHTML(text: string): string}};
-  canvas?: {animatePan?(view: {x: number; y: number}): unknown};
   game: {combat?: CarouselCombat | null; user?: {isGM?: boolean}; settings: {get(scope: string, key: string): unknown};
     i18n: {lang: string; localize(key: string): string; format(key: string, data: Data): string}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>}};
@@ -174,10 +173,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
 
   static async #onPan(this: WildPathCombatCarousel, event: Event, target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
-    const token = id ? globals.game.combat?.combatants.get(id)?.token?.object ?? null : null;
-    if ( !token?.visible ) return;
-    await globals.canvas?.animatePan?.(token.center);
-    if ( token.isOwner ) token.control?.({releaseOthers: true});
+    await goToToken(id ? globals.game.combat?.combatants.get(id)?.token?.object : null);
   }
 }
 

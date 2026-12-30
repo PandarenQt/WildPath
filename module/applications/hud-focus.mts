@@ -42,6 +42,17 @@ export function showTooltipOnFocus(element: HTMLElement) {
   });
 }
 
+interface PlacedToken {visible?: boolean; isOwner?: boolean; center: {x: number; y: number}; control?(options: {releaseOthers: boolean}): unknown}
+
+/** Pan to a creature's Token this user can see, and select it for its owner. False for one not in sight. */
+export async function goToToken(token: PlacedToken | null | undefined) {
+  if ( !token?.visible ) return false;
+  const {canvas} = globalThis as unknown as {canvas?: {animatePan?(view: {x: number; y: number}): unknown}};
+  await canvas?.animatePan?.(token.center);
+  if ( token.isOwner ) token.control?.({releaseOthers: true});
+  return true;
+}
+
 /** Focus a HUD button as the keyboard does: a browser need not take a shortcut with Ctrl or Alt for the keyboard's focus. */
 function focusByKeyboard(button: HTMLElement | null) {
   if ( !button ) return false;
@@ -63,6 +74,11 @@ export function focusActionBar(root: ParentNode = document) {
 export function focusTurnOrder(root: ParentNode = document) {
   return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-combat-carousel .carousel-turn.active button")
     ?? root.querySelector<HTMLElement>("#wildpath-combat-carousel button"));
+}
+
+/** Give the party frame's first creature the focus, or its fold button when it is folded. False when no frame is shown. */
+export function focusPartyFrame(root: ParentNode = document) {
+  return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-party-frame .party-member") ?? root.querySelector<HTMLElement>("#wildpath-party-frame button"));
 }
 
 let hotbar: ResizeObserver | null = null;
