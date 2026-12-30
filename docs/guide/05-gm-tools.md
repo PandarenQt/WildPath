@@ -231,6 +231,8 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 **Starting a combat.** If a creature has no initiative yet, **Start Combat** names it and asks: **Roll and start**, **Start anyway**, or **Cancel**.
 
+**Who is surprised.** When the first Initiative of a fight is rolled, by you or a player, you are asked about the creatures that notice no enemy: the enemies are Invisible after hiding, hidden by you, in the dark or behind walls. Untick those that aren't surprised and press **Continue**; the others get the Surprised condition. Close the window, and nobody gets it. Initiative is rolled after you answer, so a player who rolls may wait for you, a minute at most. You are asked once in each fight, and not at all if everyone notices an enemy or you already marked a creature in it Surprised. The world setting **Suggest who is Surprised** turns this off.
+
 **Choosing who goes next.** With the setting **Allies next to each other choose who goes next** on, you can press **Go next** under any creature in a frame, your monsters too. The button is **Go now** while the creature whose turn it is has done nothing: the other one goes first, and the first goes on after it. Players need nobody's yes for this. Initiative numbers don't change. A creature hidden from the players between two of them doesn't part their group and keeps its own place, so nothing tells them it is there. Roll or type a new initiative for a creature, and it stands by that number again.
 
 **If your page reloads.** A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. The same message comes when another GM takes over in the middle of it. If the current creature's turn never started, it starts once your page is back.
@@ -245,7 +247,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.
   - After each Long Rest its creature saves against it.
-- **Surprised.** Mark a creature Surprised from its Token HUD. It rolls initiative with Disadvantage, and the condition ends after that roll.
+- **Surprised.** You can also mark a creature Surprised from its Token HUD. It rolls initiative with Disadvantage, and the condition ends after that roll.
 
 ## Monster attack riders
 

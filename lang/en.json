@@ -36,6 +36,10 @@
         "Name": "Identical monsters share one Initiative roll",
         "Hint": "On: monsters of the same kind roll Initiative once and act on the same number; one that joins later takes it too. One with another bonus, Advantage or Disadvantage rolls apart, and a number you change by hand stays. Off: each monster rolls its own."
       },
+      "SuggestSurprise": {
+        "Name": "Suggest who is Surprised",
+        "Hint": "On: before Initiative is rolled, the GM is asked about the creatures that notice no enemy, and chooses which are Surprised. No question when every creature notices one. Off: mark creatures Surprised yourself."
+      },
       "OneSpellSlotPerTurn": {
         "Name": "One spell slot per turn",
         "Hint": "On: in combat, a creature can cast only one spell with a spell slot on each turn, as in the 2024 rules. Divine Smite counts. Cantrips and spells cast without a slot don't count. Off: there is no limit, as in Baldur's Gate 3."
@@ -3200,6 +3204,15 @@
       "Gone": "A creature or effect this action needs no longer exists.",
       "Stale": "Something changed while this action was being set up. Try it again.",
       "Cancelled": "This action was cancelled."
+    },
+    "FIGHT": {
+      "SurpriseTitle": "Who is surprised?",
+      "SurpriseHint": "These creatures notice no enemy as the fight begins. Those left ticked are Surprised.",
+      "SurpriseConfirm": "Continue",
+      "Surprised": "Surprised",
+      "Hidden": "{name} (hidden)",
+      "SurpriseFailed": "Wild Path: {name} couldn't be made Surprised. Set it from its Token.",
+      "WaitForGM": "Waiting for the GM before Initiative is rolled."
     },
     "NOTICE": {
       "SceneUnlit": "Nothing lights this scene, so players without Darkvision see only their own space. For daylight, turn on Global Illumination in the scene's configuration, on the Visibility tab. If it is meant to be dark, leave it.",

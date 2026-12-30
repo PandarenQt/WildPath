@@ -23,6 +23,8 @@ import {createFoundryV14UserQueryTransport} from "../adapters/foundry-v14-user-q
 import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-transport.mjs";
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
 import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
+import {SURPRISE_QUERY, createFoundryFights} from "../adapters/foundry-v14-fights.mjs";
+import {askSurprised} from "../applications/fight-offer.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
@@ -537,6 +539,9 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
+  // How a fight begins: who is Surprised, asked of the active GM before the first Initiative roll.
+  const fights = createFoundryFights({game, logger, ask: {surprised: askSurprised}});
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[SURPRISE_QUERY] = fights.handleSurprise;
   const forcedTurns = createFoundryForcedTurns({game, coordinator, logger});
   const teleports = createFoundryTeleports({game, logger});
   globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
@@ -664,6 +669,7 @@ export function registerFoundryV14MultiplayerResolution({
     automation,
     companions,
     dying,
+    fights,
     forcedTurns,
     summons,
     resolutionTransport: transport,

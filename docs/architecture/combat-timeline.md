@@ -69,6 +69,20 @@ which is told and not run. A fight in which no turn was ever recorded is left al
 roll the missing ones and start, start anyway, or cancel. One rolled later sorts before the creature already acting and loses its
 first turn. `startCombat({askInitiative: false})` does not ask (Quench, macros).
 
+**How a fight begins (2026-12-30).** `foundry-v14-fights.mts`, after Baldur's Gate 3. The active GM's client judges and writes;
+with no GM connected nothing happens.
+- **Surprise** (`suggestSurprise`, on). `Combat#rollInitiative` (Foundry sends every roll of the tracker and `Actor#rollInitiative`
+  through it), `Combatant#rollInitiative` and `Combat#startCombat` wait for `fights.beforeInitiative` before anything is
+  rolled or read of the creature, as Surprised changes the roll and who shares it. Another client asks the active GM's
+  (`wildpath.surprise`, at most 60 seconds) and is told only that it waits, as the reason could tell of a hidden creature.
+  - `suggestedSurprised` lists each combatant on a side (`sideOf`, as a place's rules) that notices no combatant of the other
+    side: it sees it (`tokenSees`: Invisible, light, fog, planes, walls), is not Unconscious, and the GM hasn't hidden the other. One of
+    no side, an object, a vehicle, a dead creature or one immune to Surprised is never listed; nor is anyone when a hostile combatant has no Token to judge by.
+  - 2024: only those without Initiative, judged again when the window is answered. 2014: all of them.
+  - `flags.wildpath.surpriseAsked` on the Combat (optional) keeps it to one window; a combatant Surprised already means the GM has judged it.
+    `startCombat({askInitiative: false})` does not ask.
+  - shortcut: a creature added to the fight after that window is not judged; the GM marks it by hand.
+
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait

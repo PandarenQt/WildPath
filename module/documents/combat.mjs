@@ -20,6 +20,9 @@ const TURN_WORK_NOTICE_MS = 1000;
 /** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
 const TURN_WORK_TIMEOUT_MS = 60_000;
 
+/** Who is Surprised is settled before the first roll of a fight (adapters/foundry-v14-fights.mts). */
+const beforeInitiative = combat => globalThis.game?.wildpath?.fights?.beforeInitiative?.(combat);
+
 const sharedTurns = () => globalThis.game?.settings?.get?.("wildpath", "sharedTurns") === true;
 
 /**
@@ -230,6 +233,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
       // A physical roll closed leaves some without: not started, and Start asks again.
       if ( !["roll", "start"].includes(answer) || ((answer === "roll") && missing().length) || this.started ) return this;
     }
+    // Initiative set by hand was never rolled here, and a 2014 creature is Surprised whatever it is.
+    if ( askInitiative ) await beforeInitiative(this);
+    if ( this.started ) return this;
     return super.startCombat();
   }
 
@@ -569,6 +575,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
     // Each Combatant's d20 as rolled, for `initiative.rolled`: told with the write, not stored.
     const naturals = {};
     const requested = new Set(typeof ids === "string" ? [ids] : ids);
+    if ( requested.size ) await beforeInitiative(this);
     const shares = globalThis.game?.settings?.get?.("wildpath", "sharedInitiative") !== false;
     const likeness = new Map(shares ? [...this.combatants.values()].filter(entry => entry.isOwner)
       .map(entry => [entry, entry.initiativeLikeness(formula)]) : []);

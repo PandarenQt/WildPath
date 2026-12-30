@@ -237,6 +237,9 @@ Hooks.once("init", () => {
   // Identical monsters share one initiative roll (Q163 (a), Combat#rollInitiative).
   setting("sharedInitiative", {type: Boolean, default: true});
 
+  // How a fight begins (foundry-v14-fights): the GM is asked who is Surprised before Initiative is rolled.
+  setting("suggestSurprise", {type: Boolean, default: true});
+
   // Heroic Inspiration (BG3, G8): the GM may spend a player character's point to reroll a monster's d20.
   setting("inspirationMonsterRerolls", {type: Boolean, default: true});
 

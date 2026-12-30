@@ -23,6 +23,7 @@ Under Game Settings → Configure Settings → Wild Path. The GM sets them, exce
 | Food and water on journeys | Off by default: each traveler on a journey uses a day's food and water, or gains Exhaustion. See **Journey** on the page GM tools. |
 | Reading Spell Scrolls | Who can read a Spell Scroll: a character with the spell on one of their class's lists (the default, the 2024 rule), any spellcaster, or anyone. A spell above the reader's own spells takes an Arcana check. Someone who casts no spells casts it with Intellect. |
 | Identical monsters share one Initiative roll | On by default: monsters of the same kind roll Initiative once and act on the same number. One with another bonus, Advantage or Disadvantage rolls apart. Off, each monster rolls its own. |
+| Suggest who is Surprised | On by default: before Initiative is rolled, the GM is asked about the creatures that notice no enemy, and chooses which are Surprised. See **Turn changes** on the page GM tools. |
 | Creatures block movement | On by default: a creature can't move through a hostile creature's space unless that creature is Tiny, Incapacitated or two sizes apart from it, and no creature can end its move in another's space. The GM's own drags are not checked. |
 | Moving through another creature is Difficult Terrain | Off by default: the 2024 rule that moving through the space of a creature that isn't Tiny or an ally costs twice the movement. |
 | High ground | Baldur's Gate 3's rule: +2 to attacks from 8 feet or more above the target, −2 from 8 feet below. |
