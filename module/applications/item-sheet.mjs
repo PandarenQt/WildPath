@@ -26,12 +26,11 @@ import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/com
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 import {FACILITY_SQUARES} from "../helpers/bastions.mjs";
+import {AMMUNITION_KINDS} from "../adapters/foundry-v14-ammunition.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ItemSheetV2} = foundry.applications.sheets;
 
-/** The kinds of ammunition a weapon fires (foundry-v14-ammunition.mjs), offered as suggestions. */
-const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"];
 
 /** A casting class's tables by level (`system.spellcasting`). A subclass's cantrips and spells come from its advancement. */
 const SPELL_TABLES = Object.freeze({class: ["prepared", "cantrips", "spellbook"], subclass: ["prepared"]});

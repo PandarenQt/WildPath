@@ -367,6 +367,7 @@
                   <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
                   <span class="row-detail">{{localize "WILDPATH.SHEET.Weight" weight=item.weight}}</span>
                   {{> enchantments item=item}}
+                  {{#if item.idleAmmunition}}<span class="row-detail">{{localize "WILDPATH.SHEET.IdleAmmunition"}}</span>{{/if}}
                 </div>
                 <div class="row-commands">
                   <input class="quantity" type="number" min="0" step="1" value="{{item.quantity}}" data-item-field="system.quantity"

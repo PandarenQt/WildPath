@@ -2952,6 +2952,7 @@
       "PreparedOnly": "Prepared {count}",
       "PreparedHint": "Spells of 1st level or higher are cast only while prepared; your classes' tables say how many you may prepare.",
       "PreparedOver": "{name} has {count} spells prepared; their classes allow {limit}.",
+      "IdleAmmunition": "Its magic counts only while this stack is equipped.",
       "Unequipped": "Not equipped",
       "Skills": "Skills",
       "SkillProficiency": {
