@@ -2,7 +2,7 @@ import {actionNumbers, buildFoundryActionUseIntent, foundryCanCommitLocallyForIn
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaHiddenFromPlayers, areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
@@ -47,14 +47,18 @@ async function chooseTestSkill(actor, skills, name) {
   return skills.includes(answer?.skill) ? answer.skill : null;
 }
 
-/** The lasting spell areas and the spells on objects (enchanted Items) an Action that ends areas can end from `sourceToken`. */
+/**
+ * The lasting spell areas and the spells on objects (enchanted Items) an Action that ends areas can end from `sourceToken`, that
+ * its user knows of: none on a creature they can't see, nor an area only the GM sees unless the creature itself left it.
+ */
 function dispelChoices(sourceToken, {range}) {
   if ( !sourceToken ) return [];
   const feet = Number(range?.normal?.value ?? range?.distance?.value) || 0;
+  const isGM = game.user?.isGM === true;
   return [
-    ...spellAreasWithin(sourceToken, feet).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
+    ...spellAreasWithin(sourceToken, feet).filter(area => isGM || !areaHiddenFromPlayers(area) || (area.flag.sourceActorRef === sourceToken.actor?.uuid)).map(({region, flag}) => ({value: `area:${region.id}`, intent: {dispelArea: {regionId: region.id}},
       label: game.i18n.format("WILDPATH.DISPEL.Option", {label: flag.label, level: flag.castLevel})})),
-    ...enchantedObjectsWithin(sourceToken, feet).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
+    ...enchantedObjectsWithin(sourceToken, feet).filter(({token}) => isGM || (!token.hidden && (token.object?.visible !== false))).map(({token, item, effect}) => ({value: `object:${effect.uuid}`,
       intent: {dispelObject: {effectUuid: effect.uuid}}, label: game.i18n.format("WILDPATH.DISPEL.ObjectOption",
         {label: effect.name ?? "", item: item.name ?? "", holder: token.name ?? "", level: effect.flags.wildpath.enchantment.spellLevel})}))];
 }

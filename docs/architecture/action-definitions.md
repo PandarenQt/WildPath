@@ -2057,7 +2057,7 @@ For a spell above the level it was cast at, its caster makes an ability check wi
 on a success, and the GM is told which ended and which stayed.
 
 **A lasting area as its target (2026-10-31).** With no creature targeted, its user clicks one as for any Action (`aimTargets`); a click on
-an empty space, taken only while there is one to pick, or an Action used where there is no canvas, has `Item#use` list the lasting spell areas
+an empty space, taken only while there is one to pick that its user knows of (`dispelChoices`: none on a creature they can't see, no hidden area), or an Action used where there is no canvas, has `Item#use` list the lasting spell areas
 within the Action's range (`spellAreasWithin`: measured between the nearest spaces, as targets are) and its player
 picks one. The intent carries `dispelArea: {regionId}`.
 - The authority finds the Region again within range from the caster's own Token, and refuses a Region out of range,

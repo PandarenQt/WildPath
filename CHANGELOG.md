@@ -8,7 +8,7 @@
 - The level-up window shows your Hit Point maximum before and after the level, and each step says how many of its choices you have made, such as 2 of 3.
 - The GM can set a Bastion facility's space (Cramped, Roomy or Vast) on its sheet, and its player can read it there.
 - A stack of magic ammunition that is not equipped says on your sheet that its magic counts only while it is.
-- Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead.
+- Dispel Magic and the like, used with nobody targeted, now let you click the creature. Click an empty space to pick a lasting area or a spell on an object instead. Its list no longer tells a player of an area hidden from them, or of what a creature they can't see carries.
 - An Action used from a character sheet or a hotbar macro with nobody targeted lets you click its targets, as one from the action bar does.
 - As a fight begins, before Initiative is rolled, the GM is asked about the creatures that notice no enemy: those left ticked are Surprised. Nothing is asked when everyone notices an enemy. New world setting, on by default: Suggest who is Surprised.
 - A hostile Action against the other side where no fight runs asks the GM whether to start one: who is in it and who is Surprised, in one window. The Action itself is not held up. Declined, that scene stays quiet for 10 minutes of world time or until a scene is activated. New world setting, on by default: Offer to start a fight.

@@ -287,15 +287,17 @@ test("a name keeps the mark that tells a creature from others of its kind apart 
 test("who has acted this round shows by its own turn's record: not the creature on its turn, one that waits, or one that joined ahead", () => {
   const ran = (id, turnStarted, more={}) => ({id, flags: {wildpath: {turnStarted, ...more}}});
   const turns = [ran("done", 2), {id: "joined"}, ran("waits", 2, {turnHeld: 2}), ran("now", 2), ran("coming", 1), {...ran("dead", 2), defeated: true}];
-  assert.deepEqual(combatCarouselContext({combat: {id: "c", round: 2, turn: 3, turns}}).turns.filter(({acted}) => acted).map(({id}) => id), ["done"]);
+  const acted = (round, turn) => combatCarouselContext({combat: {id: "c", round, turn, turns}}).turns.filter(entry => entry.acted).map(({id}) => id);
+  assert.deepEqual(acted(2, 3), ["done"]);
+  assert.deepEqual([acted(2, 0), acted(1, 1)], [[], ["done"]], "stepped back a turn or a round, those after it have their turns again");
 });
 
 test("a tile pointed at or focused highlights its Token on the board, one the user can't see never", async t => {
   restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onFirstRender() {} _onClose() {} }}}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onFirstRender() {} async _onRender() {} _onClose() {} }}}};
   const seen = [];
-  const token = (id, visible=true) => ({object: {visible, _onHoverIn: () => seen.push(`+${id}`), _onHoverOut: () => seen.push(`-${id}`)}});
-  const tokens = {a: {token: token("a")}, b: {token: token("b")}, unseen: {token: token("unseen", false)}, elsewhere: {token: {object: null}}};
+  const token = (id, visible=true) => ({object: {visible, _canHover: () => id !== "secret", _onHoverIn: () => seen.push(`+${id}`), _onHoverOut: () => seen.push(`-${id}`)}});
+  const tokens = {a: {token: token("a")}, b: {token: token("b")}, unseen: {token: token("unseen", false)}, secret: {token: token("secret")}, elsewhere: {token: {object: null}}};
   globalThis.game = {i18n: {localize: key => key}, combat: {combatants: {get: id => tokens[id]}}};
   const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?highlight");
   const carousel = new WildPathCombatCarousel();
@@ -303,13 +305,21 @@ test("a tile pointed at or focused highlights its Token on the board, one the us
   carousel.element = {setAttribute() {}, addEventListener: (type, listener) => { (on[type] ??= []).push(listener); }};
   await carousel._onFirstRender({}, {});
   const send = (type, id) => { for ( const listener of on[type] ) listener({type, target: {dataset: {}, matches: () => false, closest: () => (id ? {dataset: {combatantId: id}} : null)}}); };
-  for ( const id of ["a", "a", "b", "unseen", "elsewhere"] ) send("mouseover", id);
+  for ( const id of ["a", "a", "b", "unseen", "secret", "elsewhere"] ) send("mouseover", id);
   assert.deepEqual(seen.splice(0), ["+a", "-a", "+b", "-b"]);
   send("focusin", "a");
   send("focusout", "a");
   send("mouseover", "b");
   carousel._onClose({});
   assert.deepEqual(seen.splice(0), ["+a", "-a", "+b", "-b"], "nothing stays lit");
+  send("focusin", "a");
+  const tiles = ["a"];
+  carousel.element.querySelector = selector => tiles.find(id => selector === `[data-combatant-id="${id}"]`) ?? null;
+  await carousel._onRender({}, {});
+  assert.deepEqual(seen.splice(0), ["+a"], "a redraw keeps it");
+  tiles.pop();
+  await carousel._onRender({}, {});
+  assert.deepEqual(seen.splice(0), ["-a"], "its tile gone, so is its light");
   send("mouseover", "a");
   tokens.a.token.object.destroyed = true;
   send("mouseleave");

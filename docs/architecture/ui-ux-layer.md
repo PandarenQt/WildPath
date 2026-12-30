@@ -289,7 +289,7 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
 - **Contents:** the round, then each turn in Foundry's order: portrait, name, active turn, and defeated
   combatants dimmed. In a narrow tile the first words a name shares with another give way to the rest (`sharedLeads`, over the
   names that user sees); the tooltip has the whole name. A creature whose turn of this round is over (`stillToAct`: its recorded turn start, never its
-  place) has a gray portrait with a check. Creatures of one side next to each other share a faint frame (`turnFrames`, over the turns this user
+  place alone; none after the running turn, so stepping back clears it) has a gray portrait with a check. Creatures of one side next to each other share a faint frame (`turnFrames`, over the turns this user
   sees, so nothing tells of a hidden one). Each portrait also shows the creature's active conditions, as its Token already does.
 - **Disclosure:**
   - A health bar shows only to the GM and to owners of the creature.
@@ -298,7 +298,7 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
     stay apart.
 - **Commands:**
   - A portrait pans to its Token, if the user can see it, and selects it for an owner. Pointing at a tile, or the keyboard's focus on it,
-    highlights that Token through Foundry's own `_onHoverIn`; for one the user can't see nothing happens.
+    highlights that Token through Foundry's own `_onHoverIn`; for one the user can't see, or a secret one (`_canHover`), nothing happens.
   - **End Turn** shows to the GM and to the owner of the creature whose turn it is. It calls Foundry's
     `Combat#nextTurn`, so turn order and WildPath's turn automation stay Foundry's.
   - With shared turns on (combat-timeline.md), the frame is clearer, and **Go next**

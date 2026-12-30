@@ -63,10 +63,13 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     }
     /** The Token on the board whose tile is pointed at or has the focus. */
     #highlighted = null;
-    /** Highlight that creature's Token as pointing at it does, and no other. One this user can't see is left alone. */
+    #pointed;
+    /** Highlight that creature's Token as pointing at it does, and no other. One this user can't see is left alone, as is a
+     *  secret one, which the board does not highlight either. */
     #highlight(id, event) {
         const placed = id ? globals.game.combat?.combatants.get(id)?.token?.object : null;
-        const token = placed?.visible ? placed : null;
+        const token = (placed?.visible && placed._canHover(globals.game.user, event)) ? placed : null;
+        this.#pointed = id;
         if (token === this.#highlighted)
             return;
         if (!this.#highlighted?.destroyed)
@@ -85,6 +88,9 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     /** @inheritDoc A new turn's creature comes to the middle; any other redraw keeps the place the user scrolled to. */
     async _onRender(context, options) {
         await super._onRender(context, options);
+        // Its tile went (a creature left the fight, or hid from this user) with no pointer or focus leaving it.
+        if (this.#highlighted && !this.element.querySelector(`[data-combatant-id="${this.#pointed}"]`))
+            this.#highlight(undefined, new Event("mouseleave"));
         const combat = globals.game.combat;
         const turn = combat?.started ? turnKeyOf(combat) : null;
         if (turn === this.#scrolledTo)

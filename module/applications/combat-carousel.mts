@@ -6,7 +6,7 @@ type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
   started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; takeTurn(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
-interface TokenObject {visible?: boolean; destroyed?: boolean; _onHoverIn?(event: Event, options?: Data): unknown; _onHoverOut?(event: Event): unknown;
+interface TokenObject {visible?: boolean; destroyed?: boolean; _canHover(user: unknown, event: Event): boolean; _onHoverIn?(event: Event, options?: Data): unknown; _onHoverOut?(event: Event): unknown;
    center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
   _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>; _onClose(options: Data): void;
@@ -88,11 +88,14 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
 
   /** The Token on the board whose tile is pointed at or has the focus. */
   #highlighted: TokenObject | null = null;
+  #pointed: string | undefined;
 
-  /** Highlight that creature's Token as pointing at it does, and no other. One this user can't see is left alone. */
+  /** Highlight that creature's Token as pointing at it does, and no other. One this user can't see is left alone, as is a
+   *  secret one, which the board does not highlight either. */
   #highlight(id: string | undefined, event: Event) {
     const placed = id ? globals.game.combat?.combatants.get(id)?.token?.object : null;
-    const token = placed?.visible ? placed : null;
+    const token = (placed?.visible && placed._canHover(globals.game.user, event)) ? placed : null;
+    this.#pointed = id;
     if ( token === this.#highlighted ) return;
     if ( !this.#highlighted?.destroyed ) this.#highlighted?._onHoverOut?.(event);
     this.#highlighted = token;
@@ -111,6 +114,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   /** @inheritDoc A new turn's creature comes to the middle; any other redraw keeps the place the user scrolled to. */
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
+    // Its tile went (a creature left the fight, or hid from this user) with no pointer or focus leaving it.
+    if ( this.#highlighted && !this.element.querySelector(`[data-combatant-id="${this.#pointed}"]`) ) this.#highlight(undefined, new Event("mouseleave"));
     const combat = globals.game.combat;
     const turn = combat?.started ? turnKeyOf(combat) : null;
     if ( turn === this.#scrolledTo ) return;

@@ -72,8 +72,9 @@ export function combatCarouselContext({ combat, isGM = false, conditions = [], s
                 canGoNow: sharedFor ? (goNext(combat, combatant.id, sharedFor, { now: true }) !== null) : false,
                 // Its turn began, and an ally took over: it goes on after.
                 waiting: (index !== current) && heldTurn(combatant, combat.round),
-                // By its own turn's record, not its place: one that joined ahead of the current turn has not acted.
-                acted: (index !== current) && !combatant.defeated && !stillToAct(combatant, combat.round),
+                // By its own turn's record too, not its place alone: one that joined ahead of the current turn has not acted. Nor has one
+                // after it whose turn comes again, as when the GM steps the order back.
+                acted: (index < current) && !combatant.defeated && !stillToAct(combatant, combat.round),
                 health: owned && health && Number(health.max) > 0 ? { value: Number(health.value) || 0, max: Number(health.max),
                     percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100) } : null,
                 conditions: activeEffectViews(actor?.effects ?? [], conditions)

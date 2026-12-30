@@ -985,6 +985,11 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .quiet .carousel-turn.shared::before { inset: -2px -6px -2px -2px; z-index: -1;
   border-color: color-mix(in srgb, var(--wp-hud-text) 45%, transparent); }
 #wildpath-combat-carousel .quiet .carousel-turn.shared-last::before { right: -2px; }
+/* Forced colors draw every border: only the active tile keeps its own, and the frame goes over the others'. */
+@media (forced-colors: active) {
+  #wildpath-combat-carousel .carousel-turn:not(.active) { border-color: Canvas; }
+  #wildpath-combat-carousel .quiet .carousel-turn.shared:not(.active)::before { z-index: auto; }
+}
 #wildpath-combat-carousel .carousel-turn > .turn-next { border: 1px solid var(--wp-hud-muted); border-radius: 4px; font-size: 0.65rem; line-height: 1.4;
   white-space: nowrap; }
 #wildpath-combat-carousel .carousel-turn > .turn-next:hover { border-color: var(--wp-hud-accent); }
