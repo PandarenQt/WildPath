@@ -1190,7 +1190,8 @@ function declinedDefinition(definition) {
  */
 export function applyKeepEffectEffect({definition, effect, selection}) {
   const listed = new Set(normalizeArray(effect.effectIds));
-  const kept = new Set(normalizeArray(effect.keep?.[selection.value] ?? String(selection.value ?? "")));
+  // Several options picked at once (`select-many`) keep what each of them lists.
+  const kept = new Set([selection.value ?? ""].flat().flatMap(value => normalizeArray(effect.keep?.[value] ?? String(value))));
   const stays = entry => !listed.has(entry?.id) || kept.has(entry.id);
   definition.effects = normalizeArray(definition.effects).filter(stays);
   // Its ids may name damage components too (a drawn ray's 12d6 fire).

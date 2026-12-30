@@ -779,3 +779,15 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
     the level the summons adapter writes in. A damage formula has no such word: its slot scaling is a field.
   - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
     `system` are kept and Advanced only.
+- **"What does the user choose when using it?"** (`configuration`, the rows `picks`): a question with options, one or several
+  picked (`select-one`, `select-many` with `max`), and one picked at first (`defaultValue`).
+  - Each option applies damage, healing and effect rows (`keepEffect`, whose `effectIds` are all the parts any option
+    lists), may cost (`add-cost`), refill (`restore`) or make all damage one type (`replaceDamageType`, no `componentIds`).
+    With several picked, `keepEffect` keeps what each lists.
+  - `picksOf` says which choices the rows show: only those they show whole. A slot, charges, a row's damage type, "apply
+    one of these effects" and a creature list have sections of their own. One that another part reads (`enchant`,
+    `variantChoiceId`, a `draw`), that binds a value (`bindChoice`) or searches (`optionsFrom`), a number and a yes or no
+    are kept and Advanced only.
+  - One made here has an id `choice-N`, which is never taken for "apply one of these effects".
+  - A removed row leaves every option that listed it (`forgetPart`). A label that is a language key shows its words, and
+    stays a key until it is typed over (`localize`).

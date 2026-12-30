@@ -163,7 +163,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Options the builder reads formulas and fills defaults with. */
   get #builderOptions() {
     return {abilities: Object.keys(CONFIG.WILDPATH.ABILITIES), conditions: Object.keys(CONFIG.WILDPATH.CONDITIONS),
-      fallbackId: `action:${this.item.id}`, nameOf: documentName};
+      fallbackId: `action:${this.item.id}`, nameOf: documentName,
+      localize: text => (text.startsWith("WILDPATH.") ? game.i18n.localize(text) : text)};
   }
 
   /* -------------------------------------------- */
@@ -561,11 +562,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   static async #onBuilderAdd(event, target) {
     await this.#editDefinition(definition => addBuilderRow(definition, target.dataset.section,
-      {...this.#builderOptions, alternative: target.dataset.alternative === "true"}));
+      {...this.#builderOptions, alternative: target.dataset.alternative === "true", index: target.dataset.index ? Number(target.dataset.index) : null}));
   }
 
   static async #onBuilderRemove(event, target) {
-    await this.#editDefinition(definition => removeBuilderRow(definition, target.dataset.section, Number(target.dataset.index)));
+    await this.#editDefinition(definition => removeBuilderRow(definition, target.dataset.section, Number(target.dataset.index),
+      target.dataset.option ? Number(target.dataset.option) : null));
   }
 
   /**
@@ -759,7 +761,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** The Builder tab: the definition's builder values (or the draft being fixed), its choices and its issues. */
   #builderContext(definition) {
     const draft = this.#drafts.builder;
-    const values = withBuilderDraft(definitionToBuilder(definition), draft?.values);
+    const values = withBuilderDraft(definitionToBuilder(definition, this.#builderOptions), draft?.values);
     const fieldErrors = Object.fromEntries((draft?.errors ?? []).map(error => [error.field,
       game.i18n.format(`WILDPATH.BUILDER.Formula.${error.key}`, error.data)]));
     const rows = section => values[section].map((row, index) => ({...row, error: fieldErrors[`${section}.${index}.formula`],
@@ -843,6 +845,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         r: row.kind === "effect" ? ruleRowsContext(definition.effects[index]?.ruleElements, {prefix: `wildpath.builder.effects.${index}.rules`,
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
           stages: stageNames(this.item), editable: this.#mechanicsEditable}) : null})),
+      picks: values.picks.map((row, index) => {
+        const name = `wildpath.builder.picks.${index}`;
+        return {...row, name, presets: {"": game.i18n.localize("WILDPATH.BUILDER.Picks.NoPreset"), ...Object.fromEntries(row.options.map(option => [option.value, option.label]))},
+          options: row.options.map((option, at) => ({...option, name: `${name}.options.${at}`, more: option.pool || option.restores || option.damageType}))};
+      }),
+      picksParts: values.picks.some(row => row.options.some(option => option.parts.length)),
       stages: stageNames(this.item),
       advancedOnly: advancedOnly.join(", "),
       choices: {
@@ -880,6 +888,11 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           "background", "facility"].map(type => [type, `TYPES.Item.${type}`]))),
         formStatistics: values.transform.takes.reduce(keep, {...Object.fromEntries(Object.entries(abilities).map(([key, label]) => [`abilities.${key}.value`, label])),
           "defenses.ac.value": "WILDPATH.BUILDER.Transform.ArmorClass", "resources.movement.base": "WILDPATH.BUILDER.Transform.Speed"}),
+        // The Action's rows an option can apply; a part with no row (a lasting area's) by its id.
+        parts: values.picks.flatMap(row => row.options.flatMap(option => option.parts)).reduce(keep, Object.fromEntries([
+          ...values.damage.map(row => [row.id, `${sectionLabel("damage")}: ${row.formula} ${row.damageType}`]),
+          ...values.healing.map(row => [row.id, `${sectionLabel("healing")}: ${row.formula}`]),
+          ...values.effects.map(row => [row.id, `${sectionLabel("effects")}: ${row.name || game.i18n.localize(conditionNames[row.conditionId] ?? row.conditionId)}`])])),
         grantLasts: choices(["", "shortRest", "longRest", "time"], "WILDPATH.BUILDER.Grants.Until."),
         grantUnits: keep(choices(["rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."), values.grants.units),
         addTimeUnits: choices(["seconds", "rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."),

@@ -6,6 +6,7 @@
 
 - The Builder can make an Action that changes a creature's form: which creatures it can become, what of the form it takes, what it keeps, its Hit Points and how it ends. Drop the creatures on it or pick them from a list.
 - The Builder can make an Action that summons one of several creatures, chosen when it is used. It also sets how many come by the spell's level, whose turn they act on, when they leave early, what they add to their numbers and which rules each of them has. Creatures are dropped on it or picked from a list, not typed.
+- The Builder has choices the user makes when using an Action. Each option can apply its own damage, healing and effects, cost something more, refill something, or change the damage type. One option can be picked, or several.
 - Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.

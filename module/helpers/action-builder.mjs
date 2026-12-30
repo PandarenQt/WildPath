@@ -11,9 +11,9 @@ import { formatFormula, parseFormula } from "./formula.mjs";
 import { AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition } from "./action-definitions.mjs";
 import { groupSlug, ruleGaps, rowsToRules, rulesToRows } from "./rule-builder.mjs";
 import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
-import { creatureChoice, creaturesOf, dropCreatureChoice, withCreatures } from "./builder-choices.mjs";
+import { creatureChoice, creaturesOf, dropCreatureChoice, forgetPart, isPickId, newPick, pickRows, picksOf, withCreatures, withOption, withoutOption, writePick } from "./builder-choices.mjs";
 import { DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES } from "./transformations.mjs";
-const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects"];
+const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects", "picks"];
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted, model) {
     if (Array.isArray(model)) {
@@ -184,7 +184,7 @@ function damageTypeChoiceOf(configuration, componentId) {
  */
 function effectChoiceOf(definition) {
     const configuration = definition.configuration;
-    const entry = (Array.isArray(configuration) ? configuration : []).find(choice => ["option", "select-one"].includes(choice?.type)
+    const entry = (Array.isArray(configuration) ? configuration : []).find(choice => ["option", "select-one"].includes(choice?.type) && !isPickId(choice.id)
         && (choice.effects?.length === 1) && ["keepEffect", "keep-effect"].includes(choice.effects[0]?.type));
     if (!entry)
         return null;
@@ -399,8 +399,13 @@ function summonFields(d, creatures, abilities) {
         ...Object.fromEntries(SUMMON_BONUSES.map(key => [key, summonFormula(s?.bonuses?.[key]) ?? ""])),
         rules: rulesToRows(s?.rules, { abilities }) };
 }
+/** The choices with a section of their own, which the Choices rows leave to it. */
+function claimedChoices(d) {
+    const effectChoice = effectChoiceOf(d);
+    return [spellSlotChoice(d.configuration)?.entry, chargeChoice(d.configuration)?.entry, effectChoice?.simple ? effectChoice.entry : null];
+}
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
-export function definitionToBuilder(definition, { abilities = null } = {}) {
+export function definitionToBuilder(definition, { abilities = null, localize } = {}) {
     const d = definition ?? {};
     // Each way to pay is an option; rows of one option are paid together (Multiattack's attacks: its pool, or the Action).
     const groups = costGroups(d.costs);
@@ -549,6 +554,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         // another choice's (a table's) the dice are not offered.
         choices: { effectMode: effectChoice?.mode ?? "all" },
         effectChoiceReadOnly: effectChoice?.simple === false,
+        // What its user chooses as it is used, and what each option changes.
+        picks: pickRows(picksOf(d, claimedChoices(d)), localize),
         effectModes: ["all", "user", ...((d.draw && (d.draw.choiceId !== effectChoice?.entry.id)) ? [] : ["dice"])],
         // Teleports its user up to this many feet (Misty Step).
         teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true,
@@ -1691,6 +1698,15 @@ const WRITERS = {
         next.actsFrom = { ...kept, bond, ...((bond === "marked") ? { status } : {}), ...(within ? { within } : {}),
             ...(value("ownSight") ? { sight: "own" } : {}), ...(value("orSelf") ? { orSelf: true } : {}) };
     },
+    picks({ next, submitted, model }) {
+        const entries = picksOf(next, claimedChoices(next));
+        const rows = rowsOf(submitted);
+        next.configuration = (next.configuration ?? []).map((entry) => {
+            const shown = entries.includes(entry) ? model.find(row => row.id === entry.id) : null;
+            const row = shown && rows.find(each => each.id === entry.id);
+            return row ? writePick(entry, row, shown, differs) : entry;
+        });
+    },
     choices({ next, submitted, model, view }) {
         if (view.effectChoiceReadOnly)
             return;
@@ -1756,8 +1772,15 @@ function triggerAction({ next, view, value, changed, onSuccess, options, action:
     return action;
 }
 /** The definition with one more row in `section`, filled with a valid default. */
-export function addBuilderRow(definition, section, { conditions = null, alternative = false } = {}) {
+export function addBuilderRow(definition, section, { conditions = null, alternative = false, index = null } = {}) {
     const next = clone(definition);
+    if (section === "picks") {
+        // A new choice, or one more option of the choice in row `index`.
+        const configuration = next.configuration ?? [];
+        const entry = (index === null) ? null : picksOf(next, claimedChoices(next))[index];
+        next.configuration = entry ? configuration.map(each => (each === entry ? withOption(entry) : each)) : [...configuration, ...((index === null) ? [newPick(configuration)] : [])];
+        return next;
+    }
     const spell = (next.tags ?? []).includes("spell");
     if (section === "costs") {
         // A row of the last way to pay, or (`alternative`) a new way to pay.
@@ -1810,15 +1833,20 @@ export function withBuilderDraft(values, submitted = {}) {
     for (const [section, posted] of Object.entries(submitted)) {
         if (Array.isArray(next[section]))
             next[section] = next[section].map((row, index) => (posted?.[index]
-                ? over(row, posted[index], (section === "triggers") && !row.save && Boolean(posted[index].save)) : row));
+                ? over(row, (section === "picks") ? { ...posted[index], options: withBuilderDraft({ options: row.options }, { options: posted[index].options }).options } : posted[index], (section === "triggers") && !row.save && Boolean(posted[index].save)) : row));
         else if (next[section])
             next[section] = over(next[section], posted ?? {}, (section === "roll") && (next.roll.kind !== "save") && (posted?.kind === "save"));
     }
     return next;
 }
-/** The definition without row `index` of `section`. */
-export function removeBuilderRow(definition, section, index) {
+/** The definition without row `index` of `section`, or without option `option` of that choice. */
+export function removeBuilderRow(definition, section, index, option = null) {
     const next = clone(definition);
+    if (section === "picks") {
+        const entry = picksOf(next, claimedChoices(next))[index];
+        next.configuration = (next.configuration ?? []).flatMap((each) => ((each !== entry) ? [each] : (option === null) ? [] : [withoutOption(each, option)].filter(Boolean)));
+        return next;
+    }
     const removedId = definition[section]?.[index]?.id;
     if (section === "costs") {
         // `index` counts rows across every way to pay, as the form lists them.
@@ -1855,6 +1883,8 @@ export function removeBuilderRow(definition, section, index) {
                     return componentIds.length ? [{ ...effect, componentIds }] : [];
                 });
     }
+    if (removedId && ["damage", "healing", "effects"].includes(section) && Array.isArray(next.configuration))
+        next.configuration = forgetPart(next.configuration, removedId);
     // A removed damage row takes its chosen type with it.
     if ((section === "damage") && Array.isArray(next.configuration)) {
         const ids = new Set((next.damage ?? []).map((component) => component.id));
@@ -1864,7 +1894,7 @@ export function removeBuilderRow(definition, section, index) {
     return next;
 }
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", teleport: "teleport", push: "push", rider: "reroll" };
+    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", configuration: "picks", teleport: "teleport", push: "push", rider: "reroll" };
 /** What the engine refuses, in the Builder's own words. */
 const PLAIN_ISSUES = [[/^effects\.\d+\.toggle$/, { key: "Toggle" }], [/^transform$/, { key: "NoForm" }],
     [/^transform\.formFrom$/, { key: "NeedsOneTarget" }]];
@@ -1897,6 +1927,9 @@ export function builderIssues(definition, { pools = null, offered = true } = {})
     }
     if (creaturesOf(definition, definition.summon, "actorRef")?.some(uuid => !/(^|\.)Actor\./.test(uuid)))
         issues.push({ level: "warning", section: "summon", key: "NoCreature" });
+    if (picksOf(definition, claimedChoices(definition)).some(entry => !entry.label || entry.options.some((option) => !option.label))) {
+        issues.push({ level: "warning", section: "picks", key: "NoLabel" });
+    }
     const ways = costGroups(definition.costs);
     if (!offered && ways.length && ways.every(way => way.some(cost => cost?.capability === "reaction"))) {
         issues.push({ level: "warning", section: "costs", key: "ReactionNotOffered" });
@@ -2045,7 +2078,8 @@ export function builderGaps(definition, options = {}) {
         gaps.add("summon.counts");
     // A creature whose choosing changes something else too has a list, and no field for that.
     const lists = [view.formsReadOnly ? null : d.transform, view.summonedReadOnly ? null : d.summon].map(part => creatureChoice(d, part)).filter((entry) => Boolean(entry) && !entry.options?.some((option) => option?.effects));
-    const editable = (entry) => lists.includes(entry) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
+    const picks = picksOf(d, claimedChoices(d));
+    const editable = (entry) => picks.includes(entry) || lists.includes(entry) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
         || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
     if ((d.configuration ?? []).some((entry) => !editable(entry)))
         gaps.add("configuration");

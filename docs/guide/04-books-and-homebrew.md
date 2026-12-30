@@ -55,6 +55,8 @@ A lasting area can be **Hidden from players until it goes off**, for a trap or a
 
 With two or more effects, **Which of these apply** says whether all of them do, the user picks one, or a die roll picks one. Each effect is one number on the die, in the order listed.
 
+**What does the user choose when using it?** asks a question each time the Action is used. Click **Add a choice**, write the question and name each option. Under **Applies**, pick the damage, healing and effect rows that come only with that option; a row under no option always applies. An option can also cost or refill something, or change the damage type.
+
 **Does it change a creature's form?** makes an Action like Polymorph or Wild Shape. Drop creatures on **Forms**, or click **Pick from a list**; with more than one, the user chooses when using it. Say whether the user or the targets change, what is taken from the form, what the creature keeps and how long it lasts. To let it end early, make a second Action set to **itself again, ending its form**.
 
 **Does it summon a creature?** takes its creatures the same way. In **How many**, **Rounds** and the numbers added to the creature, `castlevel` is the level the spell is cast at: `castlevel - 1` brings one more creature with each higher slot. Open **Its turn, when it leaves and its numbers** for the rest.

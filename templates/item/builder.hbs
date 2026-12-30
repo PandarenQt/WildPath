@@ -2,7 +2,7 @@
 {{#*inline "checkbox"}}<label class="checkbox"><input type="checkbox" name="{{name}}" {{checked on}}> {{localize label}}</label> {{/inline}}
 {{#*inline "choice"}}<label>{{localize label}} <select name="{{name}}">{{selectOptions from selected=selected localize=true}}</select></label> {{/inline}}
 {{!-- A row's remove button. --}}
-{{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}"
+{{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}" data-option="{{option}}"
   data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
 {{!-- Documents (a type) dropped here or picked from a list, by UUID. --}}
 {{#*inline "documents"}}<div class="documents">
@@ -531,9 +531,54 @@
       </li>
       {{/each}}
     </ol>
-    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>
+    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}: {{#if b.picksParts}}{{localize "WILDPATH.BUILDER.Picks.Below"}}{{else}}{{localize "WILDPATH.BUILDER.EditInAdvanced"}}{{/if}}</p>
     {{else if b.effects.[1]}}{{> choice name="wildpath.builder.choices.effectMode" from=b.choices.effectModes selected=b.values.choices.effectMode label="WILDPATH.BUILDER.Effects.Mode.Label"}}{{/if}}
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="effects">{{localize "WILDPATH.BUILDER.Effects.Add"}}</button>{{/if}}
+  </fieldset>
+
+  <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Picks.Legend"}}</legend>
+    <p class="hint">{{localize "WILDPATH.BUILDER.Picks.Hint"}}</p>
+    <ol class="builder-rows">
+      {{#each b.picks as |row|}}
+      <li>
+        <input type="hidden" name="{{row.name}}.id" value="{{row.id}}">
+        <label>{{localize "WILDPATH.BUILDER.Picks.Label"}} <input type="text" name="{{row.name}}.label" value="{{row.label}}"></label>
+        {{> checkbox name=(concat row.name ".required") on=row.required label="WILDPATH.BUILDER.Picks.Required"}}
+        {{> checkbox name=(concat row.name ".many") on=row.many label="WILDPATH.BUILDER.Picks.Many"}}
+        {{#if row.many}}<label>{{localize "WILDPATH.BUILDER.Picks.Max"}}
+          <input type="number" name="{{row.name}}.max" value="{{row.max}}" min="1" step="1"></label>{{else}}
+        <label>{{localize "WILDPATH.BUILDER.Picks.Preset"}} <select name="{{row.name}}.preset">{{selectOptions row.presets selected=row.preset}}</select></label>{{/if}}
+        {{#if @root.b.editable}}{{> rowRemove section="picks" index=@index}}{{/if}}
+        <ol class="builder-rows">
+          {{#each row.options as |option|}}
+          <li>
+            <input type="hidden" name="{{option.name}}.value" value="{{option.value}}">
+            <label>{{localize "WILDPATH.BUILDER.Picks.Option"}} <input type="text" name="{{option.name}}.label" value="{{option.label}}"></label>
+            <label class="multi">{{localize "WILDPATH.BUILDER.Picks.Parts"}}
+              <multi-select name="{{option.name}}.parts" aria-label="{{localize "WILDPATH.BUILDER.Picks.Parts"}}">{{selectOptions @root.b.choices.parts selected=option.parts}}</multi-select></label>
+            {{#if @root.b.editable}}{{> rowRemove section="picks" index=@../index option=@index}}{{/if}}
+            <details class="advanced"{{#if option.more}} open{{/if}}>
+              <summary>{{localize "WILDPATH.BUILDER.Picks.More"}}</summary>
+              <label>{{localize "WILDPATH.BUILDER.Picks.Cost"}}
+                <input type="text" name="{{option.name}}.pool" value="{{option.pool}}" list="{{@root.b.listId}}-capabilities"></label>
+              <label>{{localize "WILDPATH.BUILDER.Costs.Amount"}}
+                <input type="number" name="{{option.name}}.amount" value="{{option.amount}}" min="1" step="1"></label>
+              <label>{{localize "WILDPATH.BUILDER.Picks.Restores"}}
+                <input type="text" name="{{option.name}}.restores" value="{{option.restores}}" list="{{@root.b.listId}}-capabilities"></label>
+              <label>{{localize "WILDPATH.BUILDER.Costs.Amount"}}
+                <input type="number" name="{{option.name}}.restored" value="{{option.restored}}" min="1" step="1"></label>
+              <label>{{localize "WILDPATH.BUILDER.Picks.DamageType"}}
+                <input type="text" name="{{option.name}}.damageType" value="{{option.damageType}}" list="{{@root.b.listId}}-damage-types"></label>
+            </details>
+          </li>
+          {{/each}}
+        </ol>
+        {{#if @root.b.editable}}<button type="button" data-action="builderAdd" data-section="picks" data-index="{{@index}}">{{localize "WILDPATH.BUILDER.Picks.AddOption"}}</button>{{/if}}
+      </li>
+      {{/each}}
+    </ol>
+    {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="picks">{{localize "WILDPATH.BUILDER.Picks.Add"}}</button>{{/if}}
   </fieldset>
 
   <fieldset>

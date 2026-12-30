@@ -5,6 +5,7 @@ import {ACTION_TEMPLATES, EFFECT_ENDINGS, SUMMON_BONUSES, SUMMON_ENDINGS, addBui
   removeBuilderRow, withBuilderDraft} from "../module/helpers/action-builder.mjs";
 import {addRule} from "../module/helpers/rule-builder.mjs";
 import {nextRowId} from "../module/helpers/builder-rows.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
 import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -19,7 +20,8 @@ function asForm(builder) {
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
-    longUse: builder.longUse, transform: builder.transform};
+    longUse: builder.longUse, transform: builder.transform,
+    picks: rows(builder.picks.map(row => ({...row, options: rows(row.options)})))};
 }
 
 /** Submit `changes` (section → fields, or rows by index) over the definition's current builder values. */
@@ -446,7 +448,7 @@ test("a summon chosen when used: several creatures, how many by the spell's leve
   assert.deepEqual(submit(odd, {summon: {ends: ["damaged"], far: "5", leavesAtDeath: false}}).definition.summon.endsWhen, odd.summon.endsWhen);
 });
 
-test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options stay Advanced", () => {
+test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options are a choice row", () => {
   const breath = {schemaVersion: 1, id: "action:breath", label: "Breath", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "area"}, area: {shape: "cone", size: {value: 15, unit: "ft"}}, save: {ability: "agility", dc: {value: 13}},
     damage: [{id: "damage-1", expression: {type: "dice", number: 2, faces: 10}, damageType: "acid", provenance: "additional",
@@ -479,7 +481,7 @@ test("the Builder edits a damage row's type chosen when used, and \"apply one of
   const word = {...blindness, configuration: [{...blindness.configuration[0],
     effects: [{type: "keepEffect", effectIds: ["effect-1", "effect-2"], keep: {"effect-option-1": ["effect-1", "effect-2"], "effect-option-2": []}}]}]};
   assert.equal(definitionToBuilder(word).effectChoiceReadOnly, true);
-  assert.deepEqual(builderGaps(word), ["configuration"]);
+  assert.deepEqual([builderGaps(word), definitionToBuilder(word).picks[0].options.map(({parts}) => parts)], [[], [["effect-1", "effect-2"], []]], "a choice row shows it");
   assert.deepEqual(submit(word, {choices: {effectMode: "all"}}).definition.configuration, word.configuration, "read-only: kept");
 
   // One its dice choose (Prismatic Spray's rays) looks simple, one effect an option, but is shown read-only and kept whole.
@@ -874,6 +876,57 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
 });
 
+test("a choice is built on the Builder: each option applies parts of the Action, costs, refills or changes the damage type", () => {
+  const start = invented({damage: [{id: "damage-1", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire"}],
+    healing: [{id: "healing-1", expression: {type: "dice", number: 1, faces: 8}, healingType: "healing"}],
+    effects: [{id: "effect-1", type: "condition", conditionId: "prone"}, {id: "effect-2", type: "condition", conditionId: "blinded"}]});
+  let glow = addBuilderRow(start, "picks");
+  assert.deepEqual([validateActionDefinition(glow).ok, builderGaps(glow), definitionToBuilder(glow).picks[0].options.map(({value}) => value)], [true, [], ["option-1", "option-2"]]);
+  glow = built(glow, {picks: {0: {label: "Glow", options: {0: {value: "option-1", label: "Burn", parts: ["damage-1", "effect-1"], pool: "embers", amount: "2"},
+    1: {value: "option-2", label: "Mend", parts: ["healing-1"], restores: "sparks", restored: "3"}}}}});
+  const [choice] = glow.configuration;
+  assert.deepEqual([choice.label, choice.options, choice.effects], ["Glow", [{id: "option-1", value: "option-1", label: "Burn", effects: [{type: "add-cost", cost: {allOf: [{capability: "embers", amount: 2}]}}]},
+    {id: "option-2", value: "option-2", label: "Mend", effects: [{type: "restore", resourceId: "sparks", amount: 3}]}],
+  [{type: "keepEffect", effectIds: ["damage-1", "effect-1", "healing-1"], keep: {"option-1": ["damage-1", "effect-1"], "option-2": ["healing-1"]}}]]);
+  // As the engine reads it: Burn deals its damage and knocks prone, the blindness no option lists always comes.
+  const use = (definition, choices) => {
+    const {ok, configuration: resolved, errors} = resolveActionConfiguration({definition, choices, actorSystem: {pools: [{id: "action", value: 1, max: 1}, {id: "embers", value: 5, max: 5}, {id: "sparks", value: 0, max: 5}]}});
+    assert.ok(ok, JSON.stringify(errors));
+    return ["damage", "healing", "effects"].flatMap(part => (resolved.effectiveDefinition[part] ?? []).map(({id}) => id));
+  };
+  assert.deepEqual([use(glow, {"choice-1": "option-1"}), use(glow, {"choice-1": "option-2"})], [["damage-1", "effect-1", "effect-2"], ["healing-1", "effect-2"]]);
+  // More than one may be picked: each picked option's parts come.
+  const several = built(glow, {picks: {0: {many: true, max: "2"}}});
+  assert.deepEqual([several.configuration[0].type, several.configuration[0].max, use(several, {"choice-1": ["option-1", "option-2"]})], ["select-many", 2, ["damage-1", "healing-1", "effect-1", "effect-2"]]);
+  // A removed row leaves its options; a removed option frees what only it applied, and the last option takes the choice along.
+  const calm = removeBuilderRow(glow, "effects", 0);
+  assert.deepEqual(calm.configuration[0].effects[0].keep, {"option-1": ["damage-1"], "option-2": ["healing-1"]});
+  const single = removeBuilderRow(glow, "picks", 0, 0);
+  assert.deepEqual([single.configuration[0].options.length, single.configuration[0].effects[0].effectIds], [1, ["healing-1"]]);
+  assert.deepEqual([removeBuilderRow(single, "picks", 0, 0).configuration, removeBuilderRow(glow, "picks", 0).configuration], [[], []]);
+  const third = built(addBuilderRow(glow, "picks", {index: 0}), {picks: {0: {preset: "option-3", options: {2: {value: "option-3", damageType: "Cold"}}}}});
+  assert.deepEqual([third.configuration[0].defaultValue, third.configuration[0].options[2]], ["option-3", {id: "option-3", value: "option-3", label: "3", effects: [{type: "replaceDamageType", damageType: "cold"}]}]);
+  // One effect an option each is still this choice, not "apply one of these".
+  const each = built(addBuilderRow(invented({effects: start.effects}), "picks"), {picks: {0: {options: {0: {value: "option-1", parts: ["effect-1"]}, 1: {value: "option-2", parts: ["effect-2"]}}}}});
+  assert.deepEqual([definitionToBuilder(each).choices.effectMode, definitionToBuilder(each).picks.length, addBuilderRow(each, "effects").configuration], ["all", 1, each.configuration]);
+  assert.deepEqual(builderIssues({...each, configuration: [{...each.configuration[0], label: ""}]}).filter(({section}) => section === "picks").map(({key}) => key), ["NoLabel"]);
+});
+
+test("a choice the rows can't show whole stays Advanced: one another part reads, and an option that does more", () => {
+  const choice = {id: "kind", type: "select-one", label: "Kind", required: true, options: [{id: "a", label: "A"}, {id: "b", label: "B"}]};
+  const read = invented({summon: {actorRef: "Actor.a", count: 1, variantChoiceId: "kind"}, configuration: [choice]});
+  const more = invented({configuration: [{...choice, options: [{id: "a", label: "A", effects: [{type: "scaleDamage", dice: {number: 1, faces: 6}}]}]}]});
+  for ( const definition of [read, more, invented({configuration: [{...choice, effects: [{type: "bindChoice"}]}]})] ) {
+    assert.deepEqual([definitionToBuilder(definition).picks, builderGaps(definition).includes("configuration"), submit(definition, {basics: {magical: true}}).definition.configuration],
+      [[], true, definition.configuration]);
+  }
+  // A language key is shown in words, and stays a key until it is typed over.
+  const localize = text => ((text === "WILDPATH.X") ? "Which" : text);
+  const keyed = invented({configuration: [{...choice, label: "WILDPATH.X"}]});
+  assert.equal(definitionToBuilder(keyed, {localize}).picks[0].label, "Which");
+  assert.equal(builderToDefinition({picks: {0: {id: "kind", label: "Which"}}}, keyed, {localize}).changed, false);
+});
+
 test("a transformation is built on the Builder: its forms, whose shape, what is kept and how it ends", () => {
   const [bat, wolf] = ["Compendium.wildpath.srd-creatures.Actor.mmBat00000000000", "Actor.wolf000000000000"];
   const start = {schemaVersion: 1, id: "action:change", label: "Change", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"}};
@@ -920,7 +973,7 @@ test("every word the Builder tab uses is in the language file", () => {
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
   for ( const [group, words] of Object.entries({"Transform.Into": ["NotSet", "form", "target", "revert"], "Transform.Limits": ["NotSet", "self", "number"],
-    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoForm", "NeedsOneTarget"], Section: ["transform"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
+    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoLabel", "NoForm", "NeedsOneTarget"], Section: ["transform", "picks"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
     "Summon.End": SUMMON_ENDINGS, "Summon.Bonus": SUMMON_BONUSES}) ) {
     for ( const word of words ) keys.add(`WILDPATH.BUILDER.${group}.${word}`);
   }

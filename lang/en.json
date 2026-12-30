@@ -2469,6 +2469,7 @@
         "reroll": "Damage dice rolled again",
         "summon": "Summon",
         "transform": "Transform",
+        "picks": "Choices",
         "charges": "Charges"
       },
       "Summary": {
@@ -2508,6 +2509,7 @@
         "NoRange": "it targets creatures but has no range.",
         "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
         "Toggle": "\"Using it again ends it\" is only for an effect on the user, on an Action with no attack, save, damage or concentration of its own.",
+        "NoLabel": "a choice or an option has no name.",
         "NoForm": "drop or pick at least one creature it turns into.",
         "NeedsOneTarget": "to take its target's body, it needs exactly one target and no attack.",
         "NoCreature": "the creature is not a UUID, so nothing is summoned.",
@@ -2604,6 +2606,26 @@
         "Option": "Option",
         "OptionsHint": "Rows with the same option are paid together. The user pays one option.",
         "Alternative": "Add another way to pay"
+      },
+      "Picks": {
+        "Legend": "What does the user choose when using it?",
+        "Hint": "Damage, healing and effects listed under an option apply only with that option. Those under none always apply.",
+        "New": "Choice",
+        "Label": "Question",
+        "Required": "Must be answered",
+        "Many": "More than one can be picked",
+        "Max": "At most",
+        "Preset": "Picked at first",
+        "NoPreset": "nothing",
+        "Option": "Option",
+        "Parts": "Applies",
+        "More": "Its own cost, refill or damage type",
+        "Cost": "Also costs",
+        "Restores": "Also refills",
+        "DamageType": "All damage becomes",
+        "Add": "Add a choice",
+        "AddOption": "Add an option",
+        "Below": "set under the choices below."
       },
       "Documents": {
         "Pick": "Pick from a list",
