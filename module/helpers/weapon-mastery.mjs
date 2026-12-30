@@ -50,7 +50,8 @@ export function masteryRider(name, by) {
 export function withWeaponMastery(raw, actor) {
     const attack = raw?.attack;
     const mastery = weaponMasteryOf(attack, actor);
-    if (!raw || !mastery)
+    // An Opportunity Attack and a weapon action are made from the weapon's read Action and read again: joined once.
+    if (!raw || !mastery || (attack?.mastery && (attack.masteryBy === (actor.id ?? null))))
         return raw;
     const rider = masteryRider(mastery, actor.id);
     const effects = rider.effects;

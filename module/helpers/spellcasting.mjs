@@ -314,10 +314,11 @@ export function preparesSpell(item) {
 export const isUnprepared = (item) => preparesSpell(item) && (item?.system?.prepared === false);
 /**
  * Whether an Action goes on with a spell already cast rather than casting it: marked `metadata.followUp` (Dispel Evil
- * and Good's Dismissal, Produce Flame's Hurl Fire) or with a `fromCast` choice (Flame Blade's attack).
+ * and Good's Dismissal, Produce Flame's Hurl Fire) or with a `fromCast` choice (Flame Blade's attack). One that is its
+ * `spell-slot` choice is a cast at a level of its own (a Mage's or a staff's Fireball), which spends no slot.
  */
 export const isFollowUp = (definition) => !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
-    && definition.configuration.some(choice => !!choice?.fromCast));
+    && definition.configuration.some(choice => !!choice?.fromCast && (choice.id !== "spell-slot")));
 /** How many spells these Items have prepared (not one switched off, as a replaced one is): one per spell, however many Items cast it (Alter Self's three). */
 export function preparedSpellCount(items) {
     return new Set([...items].filter(item => preparesSpell(item) && (item.system?.active !== false) && !isUnprepared(item))

@@ -822,7 +822,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     const sizes = stored => stored.reduce(keep, {"": "WILDPATH.BUILDER.Push.AnySize", ...Object.fromEntries(CREATURE_SIZE_ORDER
       .map(size => [size, `WILDPATH.SIZES.${size}`]))});
     // What only the Advanced tab can change, in plain words where there are some.
-    const advancedOnly = [...new Set(builderGaps(definition, {abilities: Object.keys(CONFIG.WILDPATH.ABILITIES)}).map(gap => {
+    const gaps = builderGaps(definition, {abilities: Object.keys(CONFIG.WILDPATH.ABILITIES)});
+    const advancedOnly = [...new Set(gaps.map(gap => {
       const key = `WILDPATH.BUILDER.Gap.${gap.replaceAll(".", "_")}`;
       return game.i18n.has(key) ? game.i18n.localize(key) : gap;
     }))];
@@ -900,6 +901,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       picksParts: values.picks.some(row => row.options.some(option => option.parts.length)),
       stages: stageNames(this.item),
       advancedOnly: advancedOnly.join(", "),
+      // A choice without rows, such as the ammunition and the creature type an enchantment asks for.
+      picksOnAdvanced: gaps.includes("configuration"),
       choices: {
         schools: keep(choices(["", ...SPELL_SCHOOLS], "WILDPATH.BUILDER.School."), basics.school),
         rests: keep(choices(["", "shortRest", "longRest"], "WILDPATH.BUILDER.Rest."), basics.rest),

@@ -1435,10 +1435,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             }
             const caster = scene.tokens.get(flag.sourceTokenId ?? "");
             const surface = surfaceOf(flag.persistence);
-            const tell = (kind) => {
+            const tell = (kind, part = false) => {
                 const next = surfaceOf({ surface: kind });
                 told.add((next ? game.i18n?.format("WILDPATH.SURFACE.Turns", { from: surface.name, to: next.name })
-                    : game.i18n?.format("WILDPATH.SURFACE.Gone", { name: surface.name })) ?? "");
+                    : game.i18n?.format(`WILDPATH.SURFACE.${part ? "GonePart" : "Gone"}`, { name: surface.name })) ?? "");
             };
             const { to, over, keeps } = ending.surface ?? {};
             const lay = (fields) => {
@@ -1461,7 +1461,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             else
                 await end(region);
             if (surface)
-                tell(to ?? (caster ? ending.leaves?.surface : null));
+                tell(to ?? (caster ? ending.leaves?.surface : null), kept.length > 0);
             if (to)
                 lay(kept.length ? lost : fields);
             if (!ending.leaves)
@@ -1571,12 +1571,13 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             const kept = covered.filter(field => !keys.has(keyOf(field, flag.topology)));
             if (kept.length === covered.length)
                 continue;
-            if (kept.length && !flag.attached)
+            const part = (kept.length > 0) && !flag.attached;
+            if (part)
                 await relocate(region, kept);
             // One another area laid beside it (layMargin, leaveBehind) goes alone: ending it would end that area.
             else
                 await (flag.parentRegionId ? region.delete() : end(region));
-            gone.add(game.i18n?.format("WILDPATH.SURFACE.Gone", { name: surface.name }) ?? "");
+            gone.add(game.i18n?.format(`WILDPATH.SURFACE.${part ? "GonePart" : "Gone"}`, { name: surface.name }) ?? "");
         }
         await say([...gone]);
     }

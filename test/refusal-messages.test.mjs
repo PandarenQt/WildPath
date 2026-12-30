@@ -61,6 +61,7 @@ test("a fault its user can't fix reaches the GM as its code; a known wrapper cod
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "INVALID_STAGE_RESULT"}, gm), "RAW INVALID_STAGE_RESULT");
   // The payment stage wraps the resource resolver's COMMIT_FAILED (the chosen resource is short), not a failed write.
   assert.equal(refusalMessage({code: "PAYMENT_UNAVAILABLE", reason: "COMMIT_FAILED"}, gm), lang.WILDPATH.NOTIFY.PaymentUnavailable);
+  assert.equal(refusalMessage({code: "PAYMENT_UNAVAILABLE", reason: "RESOURCE_FULL"}, gm), lang.WILDPATH.REFUSAL.AlreadyFull);
 });
 
 test("a Prone creature's refused flight tells its player to stand up", () => {

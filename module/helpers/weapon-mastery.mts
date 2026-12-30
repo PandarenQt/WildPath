@@ -60,9 +60,10 @@ export function masteryRider(name: string | null | undefined, by: string | null 
  * rider joins the attack.
  */
 export function withWeaponMastery<T extends Data | null | undefined>(raw: T, actor: MasteryActor | null | undefined): T {
-  const attack = raw?.attack as {weapon?: {base?: string; mastery?: string}} | undefined;
+  const attack = raw?.attack as {weapon?: {base?: string; mastery?: string}; mastery?: string; masteryBy?: string | null} | undefined;
   const mastery = weaponMasteryOf(attack, actor);
-  if ( !raw || !mastery ) return raw;
+  // An Opportunity Attack and a weapon action are made from the weapon's read Action and read again: joined once.
+  if ( !raw || !mastery || (attack?.mastery && (attack.masteryBy === (actor!.id ?? null))) ) return raw;
   const rider = masteryRider(mastery, actor!.id);
   const effects = rider.effects as Data[] | undefined;
   return {...raw, ...rider, attack: {...attack, mastery, masteryBy: actor!.id ?? null},

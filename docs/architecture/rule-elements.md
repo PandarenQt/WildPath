@@ -920,7 +920,7 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   (`reportActionCompleted`), as its Actions may wait on a prompt. The event carries the Action's tags (`actionTags`:
   `spell`, `school:<x>`, `id:<definition id>`, `cost:<capability>`, ...) plus `cast` for a spell cast (not a follow-up
   of a spell already cast: `metadata.followUp`, Dispel Evil and Good's Dismissal, or a `fromCast` choice, Flame Blade's
-  attack), `slot` when a spell slot paid for it
+  attack; a `fromCast` choice that is its `spell-slot` one is a cast at a level of its own, a staff's Fireball), `slot` when a spell slot paid for it
   (a Pact Magic slot too), `metamagic` with `metamagic:<option>` for each Metamagic option used, and `heals` when it
   restores Hit Points (healing other than Temporary Hit Points, its chosen options' too) (`actionCompletedEvent`); its targets; and `event.data` `{actionDefinitionId, castLevel, resolutionId}` (`castLevel` as on `action.declared`, `castLevelOf`:
   the slot's level, else the spell's own, 0 for a cantrip, null for no spell). A Trigger

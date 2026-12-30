@@ -698,7 +698,9 @@ function withOwnWeapons(raw, actor) {
   const items = [...(actor?.items ?? [])];
   // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
   const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
-    && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect));
+    && !(item.flags?.wildpath?.grantedBy && item.flags.wildpath.grantedByEffect))
+    // What it holds first: of two Longswords the one put away is not the one picked unawares.
+    .sort((one, other) => Number(putAway(one, items)) - Number(putAway(other, items)));
   // `magical: false` ("one nonmagical weapon"): none that is magical, even for a while (Q45, Q109). The Action's own
   // enchantment key (the adapter's) does not count, so the Item it already binds can be picked again. Judged by the
   // weapon (`weaponOf`), an attack listed by its own id too.
@@ -728,6 +730,9 @@ function withOwnWeapons(raw, actor) {
     return {...choice, options: nonmagical(choice, [...options.values()], option => weapons.get(option.id))};
   })};
 }
+
+/** Whether the weapon of this attack (the gear that grants it, else the attack itself) is not equipped. */
+const putAway = (action, items) => (items.find(item => item.id === action.flags?.wildpath?.grantedBy) ?? action).system?.active === false;
 
 /**
  * Whether its creature's Item `id`, or another form of that weapon (weaponForms), is magical: an attack it grants is

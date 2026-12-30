@@ -104,3 +104,9 @@ test("the weapon-mastery effect works from data alone: a Vex chosen is its creat
   const vexed = configured(read(free("slow", {configuration: [choice]}), fighter(["longsword"])), "vex", "homebrew");
   assert.deepEqual([vexed.attack.mastery, vexed.effects.map(effect => effect.slug)], ["vex", ["mastery-vexed-hero"]]);
 });
+
+test("a mastery joins an Action read twice only once (an Opportunity Attack, a weapon action)", () => {
+  const once = withWeaponMastery(longsword("sap"), fighter(["longsword"]));
+  assert.deepEqual(withWeaponMastery(once, fighter(["longsword"])), once);
+  assert.equal(once.effects.length, 1);
+});

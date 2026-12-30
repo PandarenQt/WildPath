@@ -236,6 +236,12 @@ test("an upcast that adds a flat amount per level has no field: read-only, a gap
   assert.equal(builderGaps(built).includes("configuration.upcast"), false, "dice alone stay the Builder's");
 });
 
+test("a choice listed from what its user carries is no pick of the Builder's: a gap, which its sheet says", () => {
+  const stored = packDefinitions.find(([file]) => file === "venom-burst.json")[1];
+  const asks = {...stored, configuration: [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear", kinds: ["ammunition"]}}]};
+  assert.deepEqual([builderGaps(asks).includes("configuration"), builderGaps(stored).includes("configuration")], [true, false]);
+});
+
 test("the Proficient checkbox adds or removes the attack's proficiency; attack templates start proficient", () => {
   const melee = applyActionTemplate({}, "melee", {fallbackId: "action:melee"});
   assert.equal(melee.attack.proficient, true);

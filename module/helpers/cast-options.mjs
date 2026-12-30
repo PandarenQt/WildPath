@@ -136,7 +136,8 @@ const COUNTED_LEVELS = Object.freeze(["castingLevel", "castingLevel.slot", "cast
  * and an item's cast at a level of its own (`fromCast`) keep theirs.
  */
 function withCountedLevels(definition, actor, item) {
-    if (!definition?.tags?.includes("spell") || isFollowUp(definition) || !actor?.hasModifiers?.(COUNTED_LEVELS, item))
+    if (!definition?.tags?.includes("spell") || isFollowUp(definition) || !actor?.hasModifiers?.(COUNTED_LEVELS, item)
+        || (definition.configuration ?? []).some((choice) => choice?.fromCast))
         return definition;
     const own = spellBaseLevel(definition);
     if (!own)

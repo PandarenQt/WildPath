@@ -23,6 +23,12 @@
 - The window that asks before a d20 says which roll it is for: the attack and its target, or which save or check.
 - When your Action or your move waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
 - An effect in its last round says "less than a round" for its time left. Before, it said "Now".
+- The Builder says when an Action asks its user something it has no rows for, such as which ammunition an Ammunition of Slaying enchants. Before, the list was just empty.
+- Fixed: Counterspell was never offered against a spell cast at a fixed level above its own, such as a Mage's Fireball or a staff's.
+- Fixed: an Opportunity Attack or a weapon action gave its weapon's mastery effect, such as Sapped, twice.
+- Where you pick one of your weapons, such as for Dip or Magic Weapon, those you hold come before those put away.
+- Taking away part of a surface says it is gone in part, not that it is gone.
+- An Action that would give back what is already full, such as Font of Inspiration, says so. Before, it said the creature could not pay.
 - Fixed: casting Spirit Guardians hurt the caster's allies.
 - An Action that Bright Light forbids says so on its button.
 - Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.

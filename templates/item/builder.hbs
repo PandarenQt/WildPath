@@ -568,6 +568,7 @@
   <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Picks.Legend"}}</legend>
     <p class="hint">{{localize "WILDPATH.BUILDER.Picks.Hint"}}</p>
+    {{#if b.picksOnAdvanced}}<p class="hint">{{localize "WILDPATH.BUILDER.Picks.OnAdvanced"}}</p>{{/if}}
     <ol class="builder-rows">
       {{#each b.picks as |row|}}
       <li>

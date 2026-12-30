@@ -2661,6 +2661,7 @@
       },
       "Picks": {
         "Legend": "What does the user choose when using it?",
+        "OnAdvanced": "It also asks something the Builder has no rows for. Edit that on the Advanced tab.",
         "Hint": "Damage, healing and effects listed under an option apply only with that option. Those under none always apply.",
         "New": "Choice",
         "Label": "Question",
@@ -3528,6 +3529,7 @@
       }
     },
     "REFUSAL": {
+      "AlreadyFull": "There is nothing to give back: it is already full.",
       "SwapInitiative": "Both creatures need Initiative in the same fight, with neither on its turn and both turns this round still to come or both over.",
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
@@ -3964,6 +3966,7 @@
       "NotActive": "Only the GM running the game can paint surfaces. Ask the other GM.",
       "Turns": "{from} turns into {to}.",
       "Gone": "{name} is gone.",
+      "GonePart": "Gone in part: {name}.",
       "Painted": "On the ground now: {name}.",
       "Kind": {
         "Fire": "Burning ground",

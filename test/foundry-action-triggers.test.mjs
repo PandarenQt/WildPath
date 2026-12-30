@@ -2369,6 +2369,8 @@ test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a s
     ["id:action:sleep", "cast", "slot"], "a choice's id or value is no tag");
   const flameBladeAttack = {...spell, configuration: [{id: "spell-level", fromCast: true, options: []}]};
   assert.equal(actionCompletedEvent({state: state(flameBladeAttack)}).tags.includes("cast"), false);
+  // A cast at a level of its own (a staff's Fireball) is one.
+  assert.equal(actionCompletedEvent({state: state({...spell, configuration: [{id: "spell-slot", fromCast: true, options: []}]})}).tags.includes("cast"), true);
   // A follow-up that does not scale has no such choice, only its mark (Dispel Evil and Good's Dismissal).
   assert.equal(actionCompletedEvent({state: state({...spell, metadata: {followUp: true}})}).tags.includes("cast"), false);
   assert.deepEqual(actionCompletedEvent({state: state({id: "action:strike", tags: ["weapon"]})}).tags.filter(tag => ["cast", "slot"].includes(tag)), []);

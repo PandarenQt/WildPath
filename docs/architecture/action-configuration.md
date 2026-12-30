@@ -591,7 +591,7 @@ its pool so: options valued at the spell's level and up, each above the first ad
 - **`optionsFrom: {type: "spells", slotChoice?, actions?}`** (wave D A10) on a `select-one` choice lists its creature's
   own spells whenever the Action is read (`withOwnSpells`), by Item id, so a forged id is refused as the weapons choice
   refuses one. A spell is listed when it is an active Action Item tagged `spell`, not unprepared (`isUnprepared`), not
-  the Action itself, a cast rather than a follow-up (`isFollowUp`: `metadata.followUp` or a `fromCast` choice, the test
+  the Action itself, a cast rather than a follow-up (`isFollowUp`: `metadata.followUp` or a `fromCast` choice other than its `spell-slot` one, the test
   `action.completed`'s `cast` uses too), with a `spell-slot` choice or a cantrip (`metadata.spellLevel` 0), not brought by
   a gear Item (a scroll's or a staff's cast, as Q121's default leaves out for Fast Hands); and when
   `actions`, a predicate over `actionFacts` (`tags`, `grantedBy.type`, `spellLevel`, `targeting`), holds for it. It reads

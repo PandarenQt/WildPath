@@ -212,7 +212,7 @@ test("a painted surface changes what it lies on, then lies there, nobody's, and 
   assert.deepEqual(lying(scene), [["fire", "4,4 4,5"], ["water", over(block(5, 4))]]);
   const {sourceActorRef, sourceTokenId, persistence, floor} = scene.regions[1].flags.wildpath.area;
   assert.deepEqual([sourceActorRef, sourceTokenId, persistence.duration, floor], ["", null, {unit: "round", value: 3}, {height: 0, level: null}]);
-  assert.deepEqual(said, ["<p>Burning ground is gone.</p>", "<p>On the ground now: Water.</p>"]);
+  assert.deepEqual(said, ["<p>Gone in part: Burning ground.</p>", "<p>On the ground now: Water.</p>"]);
   await paint({surface: "water"});
   assert.deepEqual([scene.regions.length, said.length], [2, 2], "no water on water");
   await paint({surface: "nothing"});
@@ -231,7 +231,7 @@ test("the GM takes surfaces away with the same tool: only the squares clicked, e
   await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: [...block(4, 4, 1), {x: 5, y: 4}], level: "low"});
   const left = over({x: 4, y: 5}, {x: 5, y: 5});
   assert.deepEqual(lying(scene), [["water", left], ["electrified", left], ["grease", over(block(4, 4))], [null, over(block(4, 4))]]);
-  assert.deepEqual(said, ["<p>Water is gone.</p><p>Electrified water is gone.</p>"]);
+  assert.deepEqual(said, ["<p>Gone in part: Water.</p><p>Gone in part: Electrified water.</p>"]);
   await adapterOf(scene).unpaint({sceneId: "scene", topology: "square", fields: block(4, 4), level: "low"});
   assert.deepEqual(lying(scene).map(([kind]) => kind), ["grease", null]);
   // The ice a wall left beside it goes, not the wall.

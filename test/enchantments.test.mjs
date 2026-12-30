@@ -108,6 +108,8 @@ test("a nonmagical weapon only (optionsFrom.magical: false): no magic item's, bo
   assert.deepEqual(options({type: "gear", kinds: ["weapon"], magical: false}, enchant), ["sword", "club"],
     "its own binding may be picked again; another's, a magic item's and Magic Weapon's may not");
   assert.deepEqual(options({type: "weapons", magical: false}), ["club"], "Magic Weapon's own choice: any binding counts");
+  items[0].system.active = false;
+  assert.equal(options({type: "weapons"}).at(-1), "sword", "a weapon put away comes after those held");
 });
 
 /** The effects an Action's enchantment makes on its creature's Item `itemId`, picked in the "item" choice. */

@@ -17,6 +17,8 @@ const ACTION_PATTERNS = Object.freeze([
   [/^REQUEST_AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NobodyToAnswer"],
   [/^Choice conflicts with /, "WILDPATH.REFUSAL.ChoicesConflict"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
+  // Before the payment's own words, whose code it comes with: nothing is missing, there is just nothing to give back.
+  [/^RESOURCE_FULL$/, "WILDPATH.REFUSAL.AlreadyFull"],
   [/has \d+ but needs \d+|PAYMENT_UNAVAILABLE|INSUFFICIENT_RESOURCE/, "WILDPATH.NOTIFY.PaymentUnavailable"],
   [/not enough target choices|requires? (?:a |at least )?target/i, "WILDPATH.REFUSAL.NeedsTarget"],
   [/too many target choices/i, "WILDPATH.REFUSAL.TooManyTargets"],
@@ -99,7 +101,7 @@ function knownKey(error, patterns, codes) {
 
 /** What stops an automatic Action in ordinary play: nobody it can reach, what it costs used up, a choice closed or cancelled. */
 const ORDINARY = new Set(["WILDPATH.NOTIFY.PaymentUnavailable", ...["OptionUnavailable", "NeedsTarget", "TargetFirst", "NoValidTargets",
-  "OutOfRange", "ChoiceMissing", "Cancelled", "NobodyToAnswer"].map(key => `WILDPATH.REFUSAL.${key}`)]);
+  "AlreadyFull", "OutOfRange", "ChoiceMissing", "Cancelled", "NobodyToAnswer"].map(key => `WILDPATH.REFUSAL.${key}`)]);
 const STOPPED_CODES = new Set(["PROMPT_CANCELLED", "REQUIRED_REQUEST_CANCELLED", MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM,
   MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]);
 

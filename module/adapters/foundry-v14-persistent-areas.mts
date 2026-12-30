@@ -1702,10 +1702,10 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       }
       const caster = scene.tokens.get(flag.sourceTokenId ?? "");
       const surface = surfaceOf(flag.persistence);
-      const tell = (kind: unknown) => {
+      const tell = (kind: unknown, part=false) => {
         const next = surfaceOf({surface: kind as string});
         told.add((next ? game.i18n?.format("WILDPATH.SURFACE.Turns", {from: surface!.name, to: next.name})
-          : game.i18n?.format("WILDPATH.SURFACE.Gone", {name: surface!.name})) ?? "");
+          : game.i18n?.format(`WILDPATH.SURFACE.${part ? "GonePart" : "Gone"}`, {name: surface!.name})) ?? "");
       };
       const {to, over, keeps} = ending.surface ?? {};
       const lay = (fields: Field[]) => {
@@ -1723,7 +1723,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       const kept = ((ending.fields === "reached") && !flag.attached) ? fields.filter(field => !keys.has(keyOf(field, flag.topology))) : [];
       if ( kept.length ) await relocate(region, kept);
       else await end(region);
-      if ( surface ) tell(to ?? (caster ? ending.leaves?.surface : null));
+      if ( surface ) tell(to ?? (caster ? ending.leaves?.surface : null), kept.length > 0);
       if ( to ) lay(kept.length ? lost : fields);
       if ( !ending.leaves ) continue;
       if ( !caster ) {
@@ -1833,10 +1833,11 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       const covered = areaFields(flag, scene);
       const kept = covered.filter(field => !keys.has(keyOf(field, flag.topology)));
       if ( kept.length === covered.length ) continue;
-      if ( kept.length && !flag.attached ) await relocate(region, kept);
+      const part = (kept.length > 0) && !flag.attached;
+      if ( part ) await relocate(region, kept);
       // One another area laid beside it (layMargin, leaveBehind) goes alone: ending it would end that area.
       else await (flag.parentRegionId ? region.delete() : end(region));
-      gone.add(game.i18n?.format("WILDPATH.SURFACE.Gone", {name: surface.name}) ?? "");
+      gone.add(game.i18n?.format(`WILDPATH.SURFACE.${part ? "GonePart" : "Gone"}`, {name: surface.name}) ?? "");
     }
     await say([...gone]);
   }

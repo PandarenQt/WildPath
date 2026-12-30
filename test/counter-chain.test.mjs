@@ -101,6 +101,13 @@ test("what goes on with a spell already cast is no cast to counter: a repeated s
   }
 });
 
+test("a spell cast at a level of its own (a Mage's Fireball, a staff's) is a cast to counter", async t => {
+  const fixed = {id: "spell-slot", type: "option", label: "Level", required: true, fromCast: true, effects: [],
+    options: [{id: "level-4", label: "4", value: 4, metadata: {castingLevel: 4}}]};
+  const {asked} = await chain(t, {tweak: ({action}) => { action.system.definition.configuration = [fixed]; }});
+  assert.deepEqual(asked, ["mage", "wizard"]);
+});
+
 test("an ally's counter is not answered by the mage already countering", async t => {
   const {state, asked, left} = await chain(t, {wizard: slots(1), ally: slots(1)});
   assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
