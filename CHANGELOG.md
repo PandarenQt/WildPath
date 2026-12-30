@@ -12,6 +12,7 @@
 - When your Action waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
 - An Action that Bright Light forbids says so on its button.
 - Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.
+- Fixed: a character's sheet no longer tells its player which enemy an effect comes from.
 - Fixed: Gust of Wind makes movement cost double only toward its caster.
 - Fixed: spells whose effect the GM carries out by hand, such as Passwall, now have their range.
 - Fixed: a button no longer repeats its name as its cost, such as "Paladin's Smite (Paladin's Smite)".
