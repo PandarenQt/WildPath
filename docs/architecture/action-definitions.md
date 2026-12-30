@@ -1381,6 +1381,12 @@ its Action.
 Help covers the 2024 attack assist; Help (a check) the other half. Live (two browsers): Player1's Help on the Bandit Captain, then an Unarmed Strike while Prone, rolled `1d20 + 1`
 (the advantage cancelled Prone's disadvantage) and Distracted ended.
 
+With the `helpRevives` world setting (Baldur's Gate 3, off by default) Help on another creature at 0 Hit Points, stable or
+not, is healing of 1 instead (`HELP_UP`, `isDowned`), refused on a hostile one. Completed, it ends the creature's Prone, what can be put out and each
+hold another may free it from (`metadata.endsEffects`, `endEffectsWhenEscaped`). An Item's own Help was
+written by the converter and keeps the common rule. `commonActionRules(settings)` reads all such settings for the bar and
+the authority.
+
 Not yet: Magic (a spell or magic item's own Action already is one).
 
 **An Item's Action that takes common actions (2026-11-14).** A utility activity that takes common actions is those

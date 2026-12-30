@@ -33,6 +33,9 @@ const BONUS_ACTION = {allOf: [{capability: "bonus-action", amount: 1}]};
 const SHOVES = new Set(["shove", "push"]);
 const SELF = {range: {type: "self"}, targeting: {type: "self"}};
 const TOUCH = {range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1}};
+/** Baldur's Gate 3's Help on a creature at 0 Hit Points (`helpRevives`): up it gets, with 1. */
+const HELP_UP = {costs: ACTION, ...TOUCH, targeting: {...TOUCH.targeting, notHostile: true, notSelf: true},
+  healing: [{id: "helped-up", expression: {type: "constant", value: 1}, healingType: "healing"}], effects: []};
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = {...TOUCH, targeting: {...TOUCH.targeting, maxSizeAboveSource: 1}};
 const UNTIL_TURN_END = {value: 0, units: "turns", expiry: "turnEnd"};
@@ -391,6 +394,18 @@ function standing(actor: CommonActor) {
 const burningOn = (actor: CommonActor) => [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id
   && (WILDPATH as {CONDITIONS?: Record<string, {putOut?: boolean} | undefined>}).CONDITIONS?.[effect.system?.type ?? ""]?.putOut);
 
+/** Whether it lies at 0 Hit Points alive, stable or not: whom Help gets up (`helpRevives`). */
+const isDowned = (actor: CommonActor | null) => {
+  const {statuses, system} = (actor ?? {}) as {statuses?: Iterable<string>; system?: {resources?: {health?: {value?: number}}}};
+  return (system?.resources?.health?.value === 0) && !new Set(statuses ?? []).has("dead");
+};
+
+/** What Help ends on a creature it gets up: its Prone, what can be put out, and each hold another may free it from. */
+const helpedOutOf = (helper: CommonActor, other: CommonActor, query: Data) => [
+  ...[...(other.effects ?? [])].filter(effect => !effect.disabled && effect.id && (effect.system?.type === "prone")), ...burningOn(other)]
+  .map(effect => effect.id!).concat(escapable(other, {byOthers: true, attempter: helper, query})
+    .flatMap(({effectId, endsEffects}) => [...(effectId ? [effectId] : []), ...endsEffects]));
+
 /** The Actor that gave a hold (its `sourceRef`), or null once it is gone. */
 function holdGiver(effect: HeldEffect) {
   const ref = effect.flags?.wildpath?.conditionEffect?.sourceRef;
@@ -404,6 +419,12 @@ export function commonActionId(ref: unknown): string | null {
   return match && COMMON_ACTION_IDS.includes(match[1]!) ? match[1]! : null;
 }
 
+/** The world's rules from Baldur's Gate 3 that change common actions, each a setting that is off by default: commonAction's options. */
+export function commonActionRules(settings: {get(scope: string, key: string): unknown} | null | undefined) {
+  const on = (key: string) => { try { return settings?.get("wildpath", key) === true; } catch (_error) { return false; } };
+  return {bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives")};
+}
+
 /** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
 export const reactionMove = (label: string) => ({id: "common-readymove", type: "action", name: label, system: {definition: {schemaVersion: 1, id: "common:readymove", label,
   ...COMMON.readymove!.definition, effects: (COMMON.readymove!.definition.effects as Data[]).map(effect => ({...structuredClone(effect), name: label})),
@@ -413,13 +434,13 @@ export const reactionMove = (label: string) => ({id: "common-readymove", type: "
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
+ * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, helpRevives=false, legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; helpRevives?: boolean; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
@@ -456,8 +477,9 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   const skills = choosesSkill ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
     .filter(([key]) => (skillProficiency as (actor: unknown, skill: string) => number)(creature, key) >= 1).map(([key]) => key) : [];
   if ( choosesSkill && !skills.length ) return null;
+  const helpsUp = helpRevives && (id === "help") && other && (other.uuid !== creature.uuid) && isDowned(other);
   const name = localize(entry.name);
-  const definition: Data = {schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(entry.definition),
+  const definition: Data = {schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(helpsUp ? HELP_UP : entry.definition),
     ...(((id === "assist") && legacyRules) ? structuredClone(HELP_CHECK) : {}),
     ...((bonusShove && SHOVES.has(id)) ? {costs: structuredClone(BONUS_ACTION)} : {})};
   if ( legacyRules && (entry.definition.save === STRIKE_SAVE) ) {
@@ -561,6 +583,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects as Data[]) : [];
     if ( Array.isArray(slipped.adds?.sourceDamage) ) definition.sourceDamage = structuredClone(slipped.adds.sourceDamage as Data[]);
   }
+  if ( helpsUp ) definition.metadata = {endsEffects: helpedOutOf(creature, other, query)};
   if ( burning ) definition.metadata = {endsEffects: burning.map(effect => effect.id)};
   if ( skills.length ) definition.configuration = [{id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
     options: skills.map(skill => ({id: skill, value: skill, label: localize((WILDPATH as {SKILLS?: Record<string, {label?: string}>}).SKILLS?.[skill]?.label

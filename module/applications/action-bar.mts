@@ -2,7 +2,7 @@ import {actionBarContext, idList, knocksOut, knownDefensesLines, reasonLines, to
 import type {KnownDefenses, OddsEntry, Reason} from "../helpers/action-bar-context.mjs";
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
-import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
+import {COMMON_ACTION_IDS, commonAction, commonActionRules} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {lockBeside} from "../adapters/foundry-v14-locks.mjs";
 import {disarmableArea} from "../adapters/foundry-v14-persistent-areas.mjs";
@@ -336,8 +336,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   /** The common actions as this creature's Actions (Dash, Shove...). */
   #common(actor: BarActor) {
     const localize = (key: string) => globals.game.i18n.localize(key);
-    let bonusShove = false;
-    try { bonusShove = globals.game.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
+    const rules = commonActionRules(globals.game.settings);
     const legacyRules = globals.game.settings?.get("wildpath", "rulesVersion") === "2014";
     // Escape and Free are offered only while there is something to escape or free (Free: the user's first target).
     const target = [...(globals.game.user?.targets ?? [])][0]?.actor ?? null;
@@ -347,7 +346,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const lock = lockBeside(token as never);
     // Mount: only while its first target is a creature it may ride.
     const mountable = mayMount(token as never, [...(globals.game.user?.targets ?? [])][0]?.document as never);
-    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, bonusShove, legacyRules, target, disarms, lock, mountable, ownsTarget: target?.isOwner === true,
+    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, ...rules, legacyRules, target, disarms, lock, mountable, ownsTarget: target?.isOwner === true,
       riding: mountOf(token) !== null})).filter(action => action !== null);
   }
 

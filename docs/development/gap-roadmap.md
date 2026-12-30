@@ -164,7 +164,7 @@ default:
   - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility.
   - **Burning:** 1d4 Fire at the start of its creature's turn (WildPath's own Burning is the same).
 - **Help** (an Action) gets a downed ally back up with 1 Hit Point, and ends Prone, Burning, sleep, Web and other
-  restraints.
+  restraints. Done (2026-12-30): the `helpRevives` world setting, off by default.
 - **Shared turns:** allies next to each other in the order and near each other act together in any order, up to 10, with one
   End Turn that can be cancelled. Done as a choice of who goes next (2026-12-30): the `sharedTurns` world setting, off by
   default (combat-timeline.md, "Shared turns"), with no limit on number or distance.

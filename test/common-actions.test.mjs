@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {COMMON_ACTION_IDS, commonAction, commonActionId} from "../module/helpers/common-actions.mjs";
+import {COMMON_ACTION_IDS, commonAction, commonActionId, commonActionRules} from "../module/helpers/common-actions.mjs";
 import {validateActionDefinition, actionDefinitionActivationCost, actionDefinitionFromItem, usedDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
@@ -107,6 +107,28 @@ test("2024 first aid: Stabilize is offered only for another creature that is dyi
   const beast = down({type: "npc", hasPlayerOwner: true});
   beast.system.companion = {controllers: ["Actor.ranger"]};
   assert.ok(offered(beast), "a Player's companion makes them");
+});
+
+test("with helpRevives, Help gets a creature at 0 Hit Points up; without it, or for one still up, it is the common Help", async () => {
+  const held = (id, type, metadata = {}) => ({id, system: {type}, flags: {wildpath: {conditionEffect: {metadata}}}});
+  const effects = [held("prone", "prone"), held("fire", "burning"), held("web", "restrained", {escapeDC: 12, escapeByOthers: true}),
+    held("grapple", "grappled", {escapeDC: 14}), held("blessed", "")];
+  const down = (value = 0, statuses = []) => ({uuid: "Actor.ally", statuses: new Set(statuses), effects, system: {resources: {health: {value}}},
+    deleteEmbeddedDocuments: async () => {}});
+  const helper = {uuid: "Actor.helper"};
+  const help = (target, helpRevives = true, actor = helper) => commonAction(actor, "help", {target, helpRevives}).system.definition;
+  const up = help(down());
+  assert.equal(validateActionDefinition(up).ok, true);
+  assert.deepEqual([up.costs.allOf[0].capability, up.healing[0].expression.value, up.effects, up.targeting.notHostile], ["action", 1, [], true]);
+  const run = target => endEffectsWhenEscaped({options: {actor: helper, action: {uuid: "common:help"}, targets: [{actorRef: "Actor.ally"}],
+    targetActors: {"Actor.ally": target}}, state: {actionDefinition: help(target)}});
+  assert.deepEqual(await run(down()), ["prone", "fire", "web"], "a grapple, which no other creature can free it from, holds on");
+  assert.deepEqual(await run(down(5)), []);
+  for ( const common of [help(down(), false), help(down(3)), help(down(0, ["dead"])), help(null), help(down(), true, {uuid: "Actor.ally"})] ) {
+    assert.deepEqual([common.healing, common.effects[0].id], [undefined, "helped"]);
+  }
+  assert.equal(commonActionRules({get: (_scope, key) => key === "helpRevives"}).helpRevives, true);
+  assert.deepEqual(Object.values(commonActionRules(null)).filter(Boolean), [], "all off by default");
 });
 
 test("with Extra Attack, the Unarmed Strike's cost on the bar includes its pool", () => {

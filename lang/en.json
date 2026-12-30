@@ -20,6 +20,10 @@
         "Name": "Shove as a Bonus Action (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Shove (to knock Prone or push 5 feet) costs a Bonus Action instead of an Action. Off: it takes an Action, as in the 2024 rules."
       },
+      "HelpRevives": {
+        "Name": "Help gets a downed ally up (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: Help on a creature at 0 Hit Points brings it to 1 Hit Point and ends its Prone, Burning and anything another creature can free it from. Off: Help does nothing for it, and first aid only makes it stable, as in the 2024 rules."
+      },
       "CreaturesBlockMovement": {
         "Name": "Creatures block movement",
         "Hint": "On: a creature can't move through a hostile creature's space unless that creature is Tiny or they are two sizes apart, and no creature can end its move in another's space. The GM's own drags are not checked. Off: any creature may move through or stop in any space."
