@@ -406,7 +406,9 @@ test("movement reactions reject wrong and stale responses and duplicate continua
   assert.equal(fixture.semanticEvents.gm.length, 2);
 });
 
-test("a GM's reload lets go of a move held for a reaction and of an approval still waited for, each told once", async () => {
+test("a GM's reload lets go of a move held for a reaction and of an approval still waited for, each told once", async t => {
+  // The fixture's approval timeout (50 ms) must not run out first on a busy machine.
+  t.mock.timers.enable({apis: ["setTimeout"]});
   const gmReady = fixture => fixture.playerAuthority.handleEnvelope(createResolutionSocketEnvelope({messageType: "CLIENT_READY", senderUserId: GM.id,
     resolutionId: "client-ready:gm-a"}));
   const codes = fixture => fixture.notices.player.map(entry => entry.error?.code);
@@ -435,7 +437,8 @@ test("a GM's reload lets go of a move held for a reaction and of an approval sti
   await new Promise(resolve => { setImmediate(resolve); });
   await gmReady(asking);
   const refused = await waiting;
-  assert.deepEqual([refused.approved, refused.code, codes(asking)], [false, "AUTHORITY_RESTARTED", ["AUTHORITY_RESTARTED"]]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual([refused.approved, refused.code, codes(asking)], [false, "AUTHORITY_RESTARTED", ["AUTHORITY_RESTARTED"]], "nor a timeout told after it");
 });
 
 test("movement reaction Large hex canonical geometry preserves all occupied fields", async () => {
@@ -643,7 +646,8 @@ test("a step whose reactions no GM is there to run is refused in those words, no
   assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NeedsGM");
 });
 
-for ( const cancel of [false, true] ) test(`a before-step reaction resolves inside the step's approval, then ${cancel ? "stops the movement" : "lets the step play"}`, async () => {
+for ( const cancel of [false, true] ) test(`a before-step reaction resolves inside the step's approval, then ${cancel ? "stops the movement" : "lets the step play"}`, async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
   const fixture = movementReactionFixture({cancel, event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
   const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
   await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
@@ -654,7 +658,8 @@ for ( const cancel of [false, true] ) test(`a before-step reaction resolves insi
     .then(result => { settled = true; return result; });
   await until(() => latestReactionRequest(fixture));
   // Longer than the fixture's 50 ms approval timeout: the prepared root waits on its reactions.
-  await new Promise(resolve => setTimeout(resolve, 80));
+  t.mock.timers.tick(80);
+  await new Promise(resolve => { setImmediate(resolve); });
   assert.equal(settled, false, "Foundry holds the step while its reaction is open");
   await fixture.playerTransport.send(reactionResponse(latestReactionRequest(fixture), "use"));
   const result = await approval;
