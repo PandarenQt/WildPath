@@ -39,11 +39,11 @@ const ENTITIES: Readonly<Record<string, string>> = {amp: "&", lt: "<", gt: ">", 
  * A description as one line of plain text. A secret section is left out for everyone, with all up to the last one's end.
  */
 export function plainText(html: string): string {
-  return html.replace(/<section\b[^>]*\bsecret\b[^>]*>(?:[\s\S]*<\/section>|[\s\S]*$)/giu, " ").replace(/<[^>]*>/gu, " ")
+  return html.replace(/<section\b[^>]*\bsecret\b[^>]*>(?:[\s\S]*<\/section>|[\s\S]*$)/giu, " ").replace(/<!--[\s\S]*?-->|<[^>]*>/gu, " ")
     // "@UUID[…]{Treant}" reads as its label, "[[/r 1d6]]" as its formula, a link without a label as nothing.
     .replace(/(?:@\w+|&(?:amp;)?Reference)\[[^\]]*\](?:\{([^}]*)\})?/gu, (_all, label = "") => label)
     .replace(/\[\[(?:\/\w+\s+)?([^\]#]*)[^\]]*\]\](?:\{([^}]*)\})?/gu, (_all, formula, label) => label ?? (/d\d/u.test(formula) ? formula : ""))
-    .replace(/&(#\d+|\w+);/gu, (all, name: string) => (name.startsWith("#") ? String.fromCodePoint(Math.min(Number(name.slice(1)), 0x10FFFF)) : ENTITIES[name] ?? all))
+    .replace(/&(#x[\da-f]+|#\d+|\w+);/giu, (all, name: string) => (name.startsWith("#") ? String.fromCodePoint(Math.min(Number(name.slice(1).replace(/^x/iu, "0x")), 0x10FFFF)) : ENTITIES[name] ?? all))
     .replace(/\s+/gu, " ").replace(/ ([.,;:!?)])/gu, "$1").trim();
 }
 

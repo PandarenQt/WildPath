@@ -6,7 +6,7 @@
 export async function tips({level="short", hasFocus=false}={}) {
   const {game, foundry} = globalThis;
   foundry.applications.handlebars = {loadTemplates: async paths => paths.map(() => view => JSON.stringify(view))};
-  foundry.helpers = {interaction: {KeyboardManager: {getKeycodeDisplayString: code => code.replace("Key", "")}}};
+  foundry.helpers = {interaction: {KeyboardManager: {getKeycodeDisplayString: code => code.replace("Key", ""), translateKey: event => event.code}}};
   const get = game.settings?.get;
   game.settings = {...game.settings, get: (scope, key) => ((key === "tooltipDetail") ? level : get?.(scope, key))};
   game.keyboard = {hasFocus};
@@ -14,17 +14,19 @@ export async function tips({level="short", hasFocus=false}={}) {
   game.keybindings = {register: (_scope, key, data) => { bindings[key] = data; }, get: (_scope, key) => bindings[key]?.editable ?? []};
   const listeners = {};
   const on = (type, listener) => { listeners[type] = listener; };
-  globalThis.document = {...globalThis.document, addEventListener: on};
   globalThis.window = {...globalThis.window, addEventListener: on};
+  const hooks = {};
+  globalThis.Hooks = {...globalThis.Hooks, on: (name, callback) => { hooks[name] = callback; }};
   const {registerTooltips} = await import("../../module/applications/tooltips.mjs");
   registerTooltips();
   await new Promise(resolve => setImmediate(resolve));
   const said = element => (element.dataset.tooltipHtml ? JSON.parse(element.dataset.tooltipHtml) : null);
-  return {bindings, listeners, said,
+  return {bindings, listeners, hooks, said,
     press: down => bindings.tooltipDetails[down ? "onDown" : "onUp"](),
     /** `owner`: what the element lies in (its row's or tile's dataset). */
     pointAt(on, dataset, owner=null) {
-      const element = {dataset, isConnected: true, matches: () => false, getAttribute: () => null,
+      const element = {dataset, isConnected: true, hovered: true, contains: other => other === element,
+        matches(selector) { return selector.includes(":hover") && this.hovered; }, getAttribute: () => null,
         closest: selector => ((selector === "[data-tip]") ? element : owner ? {dataset: owner} : null)};
       for ( const listener of [on.pointerover].flat() ) listener({type: "pointerover", target: element});
       return {element, ...said(element)};

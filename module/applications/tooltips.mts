@@ -13,8 +13,9 @@ type Template = (view: Record<string, unknown>) => string;
 interface Binding {key: string; modifiers?: readonly string[]}
 interface Globals {
   foundry: {applications: {handlebars: {loadTemplates(paths: readonly string[]): Promise<Template[]>}};
-    helpers: {interaction: {KeyboardManager: {getKeycodeDisplayString(code: string): string}}}};
-  game: {user?: {isGM?: boolean} | null; tooltip?: {element: HTMLElement | null; activate(element: HTMLElement): void}; keyboard: {hasFocus: boolean};
+    helpers: {interaction: {KeyboardManager: {getKeycodeDisplayString(code: string): string; translateKey(event: KeyboardEvent): string}}}};
+  Hooks: {on(name: string, callback: (id: string, view: Window) => void): number};
+  game: {user?: {isGM?: boolean} | null; tooltip?: {element: HTMLElement | null; activate(element: HTMLElement): void}; keyboard?: {hasFocus: boolean};
     settings: {get(scope: string, key: string): unknown}; i18n: {format(key: string, data: Record<string, unknown>): string};
     keybindings: {register(scope: string, key: string, data: Record<string, unknown>): void; get(scope: string, key: string): readonly Binding[]}};
 }
@@ -33,19 +34,32 @@ export function registerTooltips() {
     .then(loaded => loaded.forEach((template, index) => templates.set(KINDS[index]!, template)));
   game.keybindings.register("wildpath", "tooltipDetails", {name: "WILDPATH.TOOLTIP.Key", hint: "WILDPATH.TOOLTIP.KeyHint",
     editable: [{key: "KeyX"}], onDown: () => showDetails(true), onUp: () => showDetails(false)});
-  // Foundry runs no keybinding while a button of the HUD or of a window has the focus, which is when the keyboard shows a tooltip.
-  for ( const type of ["keydown", "keyup"] as const ) document.addEventListener(type, event => {
-    if ( event.repeat || !game.keyboard.hasFocus || (event.target as HTMLElement).closest("input, select, textarea, [contenteditable]") ) return;
-    if ( game.keybindings.get("wildpath", "tooltipDetails").some(binding => pressed(binding, event)) ) showDetails(type === "keydown");
+  watchKey(window);
+  globals.Hooks.on("openDetachedWindow", (_id, view) => watchKey(view));
+}
+
+/** Foundry runs no keybinding while a button of the HUD or of a window has the focus, which is when the keyboard shows a tooltip. */
+function watchKey(view: Window) {
+  const {game} = globals;
+  const ours = (event: KeyboardEvent) => game.keybindings.get("wildpath", "tooltipDetails").some(binding => pressed(binding, event));
+  view.addEventListener("keydown", event => {
+    if ( event.repeat || !game.keyboard?.hasFocus ) return;
+    // A checkbox takes no letter, and keeps the focus once it is clicked.
+    if ( (event.target as HTMLElement).closest('input:not([type="checkbox"]), select, textarea, [contenteditable]') ) return;
+    if ( ours(event) ) showDetails(true);
   });
+  // Let go wherever the focus is by then: Foundry tells of no key let go in a text field, or after its modifier.
+  view.addEventListener("keyup", event => { if ( held && ours(event) ) showDetails(false); });
   // A key let go in another window is never told of here.
-  window.addEventListener("blur", () => { if ( held ) showDetails(false); });
+  view.addEventListener("blur", () => { if ( held ) showDetails(false); });
 }
 
 /** Whether `event` is this binding's key, with its modifiers and no other as it goes down. */
 function pressed({key, modifiers = []}: Binding, event: KeyboardEvent) {
-  const down = {Control: event.ctrlKey, Shift: event.shiftKey, Alt: event.altKey};
-  return (event.code === key) && ((event.type === "keyup")
+  const down = {Control: event.ctrlKey || event.metaKey, Shift: event.shiftKey, Alt: event.altKey};
+  // The key's place; or its letter alone, for a user whose keys go by their letters (Foundry's Universal Keybindings).
+  const named = globals.foundry.helpers.interaction.KeyboardManager.translateKey(event);
+  return [named, `Key${named}`, `Digit${named}`].includes(key) && ((event.type === "keyup")
     || Object.entries(down).every(([modifier, on]) => (event.key === modifier) || (on === modifiers.includes(modifier))));
 }
 
@@ -57,8 +71,9 @@ export function showDetails(on: boolean) {
   const changed = write(element, describe);
   // One still waiting to open shows what is written now.
   const {tooltip} = globals.game;
-  if ( tooltip?.element !== element ) return false;
-  if ( changed ) tooltip.activate(element);
+  // One just left closes by itself; to open it again would keep it, with nothing left to close it.
+  if ( (tooltip?.element !== element) || !element.matches(":hover, :focus") ) return false;
+  if ( changed && element.dataset.tooltipHtml ) tooltip.activate(element);
   return true;
 }
 
@@ -80,8 +95,12 @@ function write(element: HTMLElement, describe: Describe) {
   if ( element.dataset.tipLevel === level ) return false;
   const tip = describe(element, full);
   const template = tip && templates.get(tip.kind);
-  if ( !template ) return false;
   const before = element.dataset.tooltipHtml;
+  if ( !template ) {
+    // Nothing to tell any more, and nothing left of what it told.
+    for ( const key of ["tooltipHtml", "tooltipClass", "tipLevel"] ) delete element.dataset[key];
+    return before !== undefined;
+  }
   Object.assign(element.dataset, {tooltipHtml: template({...tip, hint: tip.more ? moreHint() : null}), tooltipClass: "wildpath-tip", tipLevel: level});
   return element.dataset.tooltipHtml !== before;
 }
@@ -92,12 +111,17 @@ function write(element: HTMLElement, describe: Describe) {
  */
 export function describeTooltips(root: HTMLElement, describe: Describe) {
   for ( const type of ["pointerover", "focusin"] ) root.addEventListener(type, event => {
-    const element = (event.target as Element).closest<HTMLElement>("[data-tip]");
+    const target = event.target as Element;
+    const element = target.closest<HTMLElement>("[data-tip]");
     if ( !element ) return;
     // What it says may have changed since it was last pointed at, and its element not been drawn again.
-    if ( last?.element !== element ) delete element.dataset.tipLevel;
+    if ( (last?.element !== element) || !element.contains((event as PointerEvent | FocusEvent).relatedTarget as Node | null) ) delete element.dataset.tipLevel;
     last = {element, describe};
     write(element, describe);
+    // Back on a portrait from a picture in it, which had a tooltip of its own: Foundry opens the portrait's only as it is entered.
+    const {tooltip} = globals.game;
+    const inner = tooltip?.element;
+    if ( inner && (inner !== element) && element.contains(inner) && !inner.contains(target) ) tooltip.activate(element);
   });
 }
 

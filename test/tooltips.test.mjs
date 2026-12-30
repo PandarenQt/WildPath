@@ -59,6 +59,7 @@ test("a description becomes plain text: links by their labels, rolls by their di
   assert.equal(plainText("<p>Deal [[/r 2d6]] to a @UUID[Actor.x]{Treant}&nbsp;&amp; its kin.</p>"), "Deal 2d6 to a Treant & its kin.");
   assert.equal(plainText('<p>Old.</p><section class="secret" id="s"><section>Cursed</section> twice</section><p>Heavy.</p>'), "Old. Heavy.");
   assert.equal(plainText('<p>Old.</p><section id="s" class="secret revealed">Cursed'), "Old.");
+  assert.equal(plainText("<p>It&#x27;s <!-- <b>cursed</b> -->old&#8217;s &lt;b&gt;.</p>"), "It's old\u2019s <b>.", "no comment, and no tag made of its text");
 });
 
 test("what gave an effect is told to its creature's owner only of the players' own, to the GM always, to others never", t => {
@@ -75,10 +76,10 @@ async function shown(t, options) {
     game: {i18n, user: {isGM: false}, tooltip: {element: null, activated: 0, activate(element) { this.element = element; this.activated++; }}}});
   const on = {}, foundry = await tips(options);
   const {describeTooltips} = await import("../module/applications/tooltips.mjs");
-  const asked = [];
+  const asked = [], tale = {weight: 55};
   describeTooltips({addEventListener: (type, listener) => { (on[type] ??= []).push(listener); }},
-    (_element, full) => { asked.push(full); return itemTip({name: "Mail", facts: [{label: "Weight", text: 55, later: true}], full}); });
-  return {on, asked, ...foundry};
+    (_element, full) => { asked.push(full); return tale.weight && itemTip({name: "Mail", facts: [{label: "Weight", text: tale.weight, later: true}], full}); });
+  return {on, asked, tale, ...foundry};
 }
 
 test("a tooltip is worked out when it is pointed at, and the held key shows the rest of the open one until it is let go", async t => {
@@ -97,6 +98,38 @@ test("a tooltip is worked out when it is pointed at, and the held key shows the 
   assert.deepEqual([said(element).lines[0].hidden, game.tooltip.activated], [true, 2]);
 });
 
+test("a tooltip just left is not opened again by the key, one that has changed is told anew, and nothing is left of one with no more to say", async t => {
+  const {on, tale, pointAt, press, said} = await shown(t);
+  const {element} = pointAt(on, {tip: "item"});
+  game.tooltip.element = element;
+  press(true);
+  element.hovered = false;
+  assert.equal(press(false), false);
+  assert.equal(game.tooltip.activated, 1, "it would stay with nothing under the pointer to close it");
+  const again = relatedTarget => on.pointerover[0]({type: "pointerover", target: element, relatedTarget});
+  tale.weight = 60;
+  again(element);
+  assert.equal(said(element).lines[0].text, 55, "moving within it works nothing out");
+  again(null);
+  assert.equal(said(element).lines[0].text, 60);
+  tale.weight = 0;
+  again(null);
+  assert.deepEqual(Object.keys(element.dataset), ["tip"]);
+});
+
+test("back on a portrait from a condition in it, the portrait's tooltip opens; not from a picture that keeps its own", async t => {
+  const {on, pointAt} = await shown(t);
+  const {element} = pointAt(on, {tip: "creature"});
+  const glyph = {}, picture = {contains: other => (other === picture) || (other === glyph)};
+  Object.assign(element, {contains: other => [element, picture, glyph].includes(other)});
+  Object.assign(glyph, {closest: () => element});
+  game.tooltip.element = picture;
+  on.pointerover[0]({type: "pointerover", target: glyph, relatedTarget: picture});
+  assert.equal(game.tooltip.element, picture);
+  on.pointerover[0]({type: "pointerover", target: element, relatedTarget: picture});
+  assert.equal(game.tooltip.element, element);
+});
+
 test("the setting shows everything from the start, and names no key for more", async t => {
   const full = await shown(t, {level: "full"});
   const tip = full.pointAt(full.on, {tip: "item"});
@@ -104,9 +137,9 @@ test("the setting shows everything from the start, and names no key for more", a
 });
 
 test("with the focus on a button, where Foundry runs no keybinding, the key works all the same; not in a text field", async t => {
-  const {on, listeners, pointAt, said, bindings} = await shown(t, {hasFocus: true});
+  const {on, listeners, hooks, pointAt, said, bindings} = await shown(t, {hasFocus: true});
   const {element} = pointAt(on, {tip: "item"});
-  const send = (type, inField=false, more={}) => listeners[type]({type, code: "KeyX", key: "x", target: {closest: () => (inField ? {} : null)}, ...more});
+  const send = (type, inField=false, more={}) => listeners[type]({type, code: "KeyX", key: "x", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: {closest: () => (inField ? {} : null)}, ...more});
   const hidden = () => said(element).lines[0].hidden;
   send("keydown", true);
   assert.equal(hidden(), true, "an x typed is an x");
@@ -116,6 +149,18 @@ test("with the focus on a button, where Foundry runs no keybinding, the key work
   assert.equal(hidden(), false);
   listeners.blur();
   assert.equal(hidden(), true, "the key let go in another window");
+  send("keydown");
+  send("keyup", true);
+  assert.equal(hidden(), true, "the key let go once the focus was in a text field");
+  foundry.helpers.interaction.KeyboardManager.translateKey = event => event.key.toUpperCase();
+  send("keydown", false, {code: "KeyB"});
+  assert.equal(hidden(), false, "the key by its letter, on a keyboard that has it elsewhere");
+  send("keyup", false, {code: "KeyB"});
+  const detached = {};
+  hooks.openDetachedWindow("w", {addEventListener: (type, listener) => { detached[type] = listener; }});
+  detached.keydown({type: "keydown", code: "KeyX", key: "x", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: {closest: () => null}});
+  assert.equal(hidden(), false, "in a window of its own too");
+  detached.blur();
   bindings.tooltipDetails.editable = [];
   assert.equal(pointAt(on, {tip: "item"}).hint, null, "no hint for a key taken off");
 });

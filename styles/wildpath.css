@@ -975,6 +975,10 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   box-shadow: none; backdrop-filter: none; font-size: 0.85rem; line-height: 1.35; text-align: left; overflow-wrap: anywhere;
 }
 .locked-tooltip.wildpath-tip { overflow-y: auto; }
+/* Many conditions or targets: two columns, or a low screen would cut them off. */
+:is(#tooltip, .locked-tooltip).wildpath-tip:has(.tip-condition > :nth-child(9), .tip-action > :nth-child(20)) { max-width: min(48rem, 100vw - 10px); }
+:is(.tip-condition:has(> :nth-child(9)), .tip-action:has(> :nth-child(20))) { columns: 2; column-gap: 1rem; }
+.wildpath-tip :is(p, .tip-condition-entry) { break-inside: avoid; }
 .wildpath-tip p { margin: 0; }
 .wildpath-tip .tip-name { display: block; font-size: 0.95rem; }
 .wildpath-tip :is(.tip-label, .tip-hint) { color: var(--wp-hud-muted); }

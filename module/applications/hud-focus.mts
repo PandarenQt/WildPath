@@ -26,20 +26,30 @@ export function followKeyboardFocus(strip: HTMLElement) {
   });
 }
 
+/** What the keyboard's focus opened the tooltip of. */
+let opened: HTMLElement | null = null;
+
 /** Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too. */
 export function showTooltipOnFocus(element: HTMLElement) {
   const {game} = globalThis as unknown as {game: {tooltip?: {activate(element: HTMLElement): void; deactivate(): void}}};
-  let byKeyboard = false;
   element.addEventListener("focusin", event => {
     const button = (event.target as Element).closest<HTMLElement>("[data-tooltip], [data-tooltip-text], [data-tooltip-html]");
-    byKeyboard = Boolean(button?.matches(":focus-visible, [data-keyboard-focus]"));
-    if ( button && byKeyboard ) game.tooltip?.activate(button);
+    opened = button?.matches(":focus-visible, [data-keyboard-focus]") ? button : null;
+    if ( opened ) game.tooltip?.activate(opened);
   });
   // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
   element.addEventListener("focusout", () => {
-    if ( byKeyboard ) game.tooltip?.deactivate();
-    byKeyboard = false;
+    if ( opened ) game.tooltip?.deactivate();
+    opened = null;
   });
+}
+
+/** Close the tooltip the keyboard opened once its button is gone: no pointer leaves it, and a button taken away need not say it lost the focus. */
+function closeOrphan() {
+  if ( !opened || opened.isConnected ) return;
+  const {tooltip} = (globalThis as unknown as {game: {tooltip?: {element: HTMLElement | null; deactivate(): void}}}).game;
+  if ( tooltip?.element === opened ) tooltip.deactivate();
+  opened = null;
 }
 
 interface PlacedToken {visible?: boolean; isOwner?: boolean; center: {x: number; y: number}; control?(options: {releaseOthers: boolean}): unknown}
@@ -124,7 +134,9 @@ export function keepKeyboardFocus(root: Document = document) {
   });
   root.addEventListener("pointerdown", () => { last = null; }, {capture: true});
   const {Hooks} = globalThis as unknown as {Hooks: {on(name: string, callback: (app: unknown, element: HTMLElement) => void): number}};
+  Hooks.on("closeApplicationV2", closeOrphan);
   Hooks.on("renderApplicationV2", (_app, element) => {
+    closeOrphan();
     // Another window's button can have the same data (every sheet's Long Rest, every window's Close).
     if ( !last || (element.id !== last.windowId) || last.button.isConnected || (root.activeElement !== root.body) ) return;
     alike(element, last.key)[last.index]?.focus();

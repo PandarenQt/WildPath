@@ -438,7 +438,7 @@ Tactile and confident: a control you press.
 
 ### Tooltips
 - Wild Path's own (`.wildpath-tip`) are flat HUD Ink with HUD Parchment text, a 1px HUD Faded border and a 4px radius, over the board and a sheet
-  alike: no shadow, no blur, no animation of their own. At most 24rem wide.
+  alike: no shadow, no blur, no animation of their own. At most 24rem wide; two columns, 48rem, for a creature or an Action with much to tell.
 - The name is bold, a line's label HUD Faded, and why something can't be used is bold in the warning colour with an icon.
 - "Hold X for more" stands last, small and faded, only when there is more.
 

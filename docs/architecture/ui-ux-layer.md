@@ -75,7 +75,10 @@ TooltipManager, which is neither replaced nor changed.
     the rules summary (on a portrait the names alone) and the time left. Full: every summary, and what gave the effect (`effectSourceName`).
   - `rollTip`: a number of the sheet. Short: its parts (`breakdowns.mts`). Full: what gives that check or save Advantage or Disadvantage.
 - **Which level.** The client setting `tooltipDetail` (short by default); the keybinding `tooltipDetails` (X) shows the full level while held.
-  Foundry runs no keybinding while a button has the focus, so the key is also heard on the document then, never in a text field.
+  Foundry runs no keybinding while a button has the focus, so the key is also heard on the window then (a detached one too), never in a text field.
+  It is let go wherever the focus is by then. A tooltip just left is not opened again by the key: nothing would close it.
+- **Gone.** One the keyboard opened closes once its button is gone (`closeOrphan` in `hud-focus.mts`); under the pointer, Foundry sees to it.
+  What an element told is worked out anew each time it is pointed at, and taken away when there is nothing more to tell.
 - **Screen readers** read both levels at once: what waits for the full level is hidden from the eye alone (`for-readers`). What the element's own
   name says is `aria-hidden` in the tooltip, so it is not read twice. Only the description's text waits for them too.
 - **Not told.** A player's unidentified Item: its shown name and text only, no numbers, price or odds. Secret sections of a text: to no one.
