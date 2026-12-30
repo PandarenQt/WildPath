@@ -21,7 +21,11 @@ class FakeFoundryCombat {
     }
   }
 }
-globalThis.foundry = {documents: {Combat: FakeFoundryCombat, Combatant: class { async _preUpdate() {} }}};
+globalThis.foundry = {documents: {Combat: FakeFoundryCombat, Combatant: class {
+  async _preUpdate() {}
+  // As V14's: every write names the place of the turn this client sees.
+  static async _preUpdateOperation(_documents, operation) { operation.combatTurn ??= 1; }
+}}};
 const {default: WildPathCombat} = await import("../module/documents/combat.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
 const {goNext, turnFrames, turnGroup} = await import("../module/adapters/foundry-v14-turn-groups.mjs");
@@ -228,4 +232,18 @@ test("a fight begun again goes by the initiative rolled", async () => {
   Object.assign(combat, {round: 0, current: null});
   await combat._preUpdate({round: 1, turn: 0}, {}, null);
   assert.equal(order(combat), "foe a b");
+});
+
+test("a Combatant's write that moves nobody leaves the turn's place out, so it can't put back a turn an ally has taken over", async () => {
+  const sent = async (updates, options={}) => {
+    const operation = {updates, ...options};
+    await WildPathCombatant._preUpdateOperation([], operation, null);
+    return operation.combatTurn;
+  };
+  assert.equal(await sent([{_id: "a", flags: {wildpath: {turnEnded: 1}}}]), undefined);
+  assert.equal(await sent([{_id: "a", defeated: true}]), undefined);
+  assert.equal(await sent([{_id: "a", defeated: true}, {_id: "b", initiative: 3}]), 1);
+  assert.equal(await sent([{_id: "a", initiative: null}]), 1);
+  for ( const key of ["turnPlace", "before"] ) assert.equal(await sent([{_id: "a", flags: {wildpath: {[key]: null}}}]), 1, key);
+  assert.equal(await sent([{_id: "a", flags: {wildpath: {turnEnded: 1}}}], {combatTurn: 0}), 0, "a place its caller names stays");
 });

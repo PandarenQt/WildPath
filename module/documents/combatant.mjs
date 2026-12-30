@@ -98,6 +98,19 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
     return allowed;
   }
 
+  /**
+   * Foundry has every write of a Combatant set the turn to the place its client saw the running creature in. One that moves
+   * nobody (a turn's end being recorded) says nothing of it, else it would pass an ally by that took over meanwhile.
+   * @override
+   */
+  static async _preUpdateOperation(documents, operation, user) {
+    const placed = operation.combatTurn !== undefined;
+    const allowed = await super._preUpdateOperation(documents, operation, user);
+    const moves = ({initiative, flags}) => (initiative !== undefined) || ["before", "turnPlace"].some(key => key in (flags?.wildpath ?? {}));
+    if ( !placed && !operation.updates.some(moves) ) delete operation.combatTurn;
+    return allowed;
+  }
+
   /** @override Foundry's roll, by the dice policy; closed unrolled, its initiative stays as it was. */
   async rollInitiative(formula) {
     const shown = await this.rollInitiativeDice(formula);

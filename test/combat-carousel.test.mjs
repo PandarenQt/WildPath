@@ -159,6 +159,22 @@ test("the turn order comes to a new turn's creature, and otherwise stays where t
   assert.equal(strip.scrollLeft, 500);
 });
 
+test("the keyboard that had a creature go now or next stays on that creature once its button is gone", async t => {
+  restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
+  let focused = null;
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { _syncPartState(_id, element, _prior, {focus}) { focused = focus && element.querySelector(focus); } }}}};
+  const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?focus");
+  const sync = (names, focus) => {
+    focused = null;
+    new WildPathCombatCarousel()._syncPartState("carousel", {querySelector: selector => names.find(name => selector === `BUTTON[name="${name}"]`) ?? null}, null, {focus});
+    return focused;
+  };
+  assert.equal(sync(["pan:a", "next:a"], 'BUTTON[name="next:a"]'), "next:a");
+  assert.equal(sync(["pan:a"], 'BUTTON[name="next:a"]'), "pan:a");
+  assert.equal(sync(["pan:b"], undefined), undefined);
+});
+
 test("a HUD button the keyboard focused keeps the canvas's keys away until it loses the focus; a clicked one does not", async () => {
   const {followKeyboardFocus} = await import("../module/applications/hud-focus.mjs");
   const on = {};
@@ -223,6 +239,12 @@ test("every HUD button has a name or an id, by which Foundry gives it the focus 
     assert.ok(buttons.length);
     for ( const button of buttons ) assert.match(button, / (?:name|id)="/u, button);
   }
+});
+
+test("what has a tooltip of its own on a portrait meets the pointer, which Foundry's `button > *` rule keeps from it", async () => {
+  const {readFileSync} = await import("node:fs");
+  assert.match(readFileSync(new URL("../styles/wildpath.css", import.meta.url), "utf8"),
+    /#wildpath-combat-carousel \.carousel-turn > button \[data-tooltip\] \{ pointer-events: auto; \}/u);
 });
 
 test("a tooltip shows a creature's or an effect's name as text, not as HTML", async t => {

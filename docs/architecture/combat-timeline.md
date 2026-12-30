@@ -115,7 +115,8 @@ current at a time and each has one whole turn a round, so every rule that asks w
     not taken over from. A creature whose own turn is over can't take over.
   - **End Turn at the same moment.** V14 writes an advance as a place in the order. An advance names the Combatant it takes the turn
     from (`options.wildpath.turnOf`, `_preUpdate`); where that one waits by then, every client keeps the turn on the one that took over
-    and the active GM's writes it back (`_onUpdate`). The active GM's own advances and changes of the order go one after another
+    and the active GM's writes it back (`_onUpdate`). Foundry has every Combatant write name the turn's place too, so one that moves
+    nobody (a turn's end being recorded) leaves it out (`Combatant._preUpdateOperation`): on its way as an ally took over, it passed that ally by. The active GM's own advances and changes of the order go one after another
     (`#advance`). A player's advance the server has just before the takeover is taken back: that creature has the turn again after.
   - Quench (`wildpath.combat`) has cases for V14's own part of it: the place the turn stays at, the events that run, and when effects end.
   - shortcut: a free thing that is no Action (putting a weapon away) is not seen as done. A lasting area keeps one turn a creature, so

@@ -50,6 +50,12 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         // Opened again in the same turn (another Scene viewed meanwhile), it starts at its beginning.
         this.#scrolledTo = null;
     }
+    /** @inheritDoc A creature that goes now or next has no such button any more: the keyboard that pressed it goes to its portrait, not off the strip. */
+    _syncPartState(partId, newElement, priorElement, state) {
+        if (state.focus && !newElement.querySelector(state.focus))
+            state.focus = state.focus.replace('[name="next:', '[name="pan:');
+        super._syncPartState(partId, newElement, priorElement, state);
+    }
     /** The turn last scrolled to. */
     #scrolledTo = null;
     /** @inheritDoc A new turn's creature comes to the middle; any other redraw keeps the place the user scrolled to. */

@@ -8,7 +8,9 @@ type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
-  _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>}
+  _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>;
+  _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: PartState): void}
+interface PartState {focus?: string}
 type AppClass = new (options?: Data) => AppInstance;
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}}; utils: {escapeHTML(text: string): string}};
@@ -71,6 +73,12 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.CAROUSEL.Label"));
     // Opened again in the same turn (another Scene viewed meanwhile), it starts at its beginning.
     this.#scrolledTo = null;
+  }
+
+  /** @inheritDoc A creature that goes now or next has no such button any more: the keyboard that pressed it goes to its portrait, not off the strip. */
+  override _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: PartState) {
+    if ( state.focus && !newElement.querySelector(state.focus) ) state.focus = state.focus.replace('[name="next:', '[name="pan:');
+    super._syncPartState(partId, newElement, priorElement, state);
   }
 
   /** The turn last scrolled to. */

@@ -957,6 +957,8 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   max-width: 52px; height: 1lh; overflow: hidden; white-space: nowrap; }
 #wildpath-combat-carousel .turn-tail { display: flex; gap: 2px; max-width: 100%; }
 #wildpath-combat-carousel .turn-stem { overflow: hidden; text-overflow: ellipsis; }
+/* Foundry lets nothing in a button meet the pointer, so these showed the portrait's tooltip and never their own. */
+#wildpath-combat-carousel .carousel-turn > button [data-tooltip] { pointer-events: auto; }
 #wildpath-combat-carousel .turn-health { width: 48px; height: 4px; background: var(--wp-hud-health-track); border-radius: 2px; }
 #wildpath-combat-carousel .turn-health span { display: block; height: 100%; background: var(--wp-hud-health); border-radius: 2px; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
