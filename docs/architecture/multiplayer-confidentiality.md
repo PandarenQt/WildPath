@@ -222,7 +222,8 @@ because Foundry 14.369 sends every ChatMessage to every client and hides whisper
 reader of the card may see (`projectResolutionResultForCard`, 2026-11-16, after a GM-only card showed the GM none of
 its rolls): a public card only `public` rolls (`BROADCAST_SAFE`); a card only GMs read (blind, which Foundry hides from
 its author, or a GM's own GM-only or `self` card) every roll (`GM_PRIVATE`); a card a player reads (their `self` card,
-or their GM-only card, which Foundry shows its author) the rolls `PARTICIPANT_PRIVATE` gives them. The rest of
+or their GM-only card, which Foundry shows its author) the rolls `PARTICIPANT_PRIVATE` gives them. Where a roll's number came from (`details`, rolls.md) is on a card players read only for
+a player's creature; any other creature's roll keeps what its dice show anyway (`plainDetails`). The rest of
 the card is the `BROADCAST_SAFE` allow-list whatever its mode. Like Foundry's own private rolls, a whispered card's
 rolls are hidden from other players by Foundry's display, not withheld from their clients. The card is
 authored by the initiator and whispered per the initiator's `core.messageMode`, computed from the

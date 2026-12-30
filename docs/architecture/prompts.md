@@ -66,6 +66,8 @@ or `{choices: {"targets": {values: ["a", "b"]}}}` for select-many choices.
 Manual and physical dice use the canonical `roll` pending request and the Roll domain's
 `RollRequest`. The prompt adapter may collect a natural d20 result, but
 `createRollResultFromManualInput()` validates it and constructs the normalized `RollResult`.
+Under its field the prompt says what the roll adds and why it has Advantage or Disadvantage (`metadata.breakdown`,
+`requestBreakdown`; see rolls.md) and the least and most its total can be. It never says a DC, which stays on the authority.
 
 Target selection and target refinement may be rendered as a list prompt when appropriate, but
 targeting legality remains in the Targeting domain. Full canvas/battlefield interaction belongs to

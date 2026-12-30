@@ -16,6 +16,7 @@
  *   the card's d20 does not show. shortcut: an initiative roll gets no reroll or "succeed instead", and Combatant#
  *   rollInitiative (one Combatant, no card) gets nothing; upgrade when an initiative offer needs one.
  */
+import {replacedTotalOf} from "../helpers/roll-details.mjs";
 import {claimCard} from "../helpers/chat-card-view-model.mjs";
 import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mjs";
 import {serializeActorWrite} from "../resolvers/target-mutation-commit-resolver.mjs";
@@ -33,8 +34,8 @@ export interface CardTest {actor: Data; token: Data | null; test: "check" | "sav
 
 const globals = () => globalThis as unknown as Data;
 // Its option builders, typed loosely: their JavaScript defaults would otherwise narrow what they take.
-const {checkContext, saveContext, withAddedDice, withAllyTestOffers, withTestOffers} = runtime as unknown as
-  {[name in "checkContext" | "saveContext" | "withAddedDice" | "withAllyTestOffers" | "withTestOffers"]: (...args: any[]) => any};
+const {checkContext, sheetRollContext, withAddedDice, withAllyTestOffers, withTestOffers} = runtime as unknown as
+  {[name in "checkContext" | "sheetRollContext" | "withAddedDice" | "withAllyTestOffers" | "withTestOffers"]: (...args: any[]) => any};
 
 /** A card's roll (cardTest's shape), or null for any other card or a creature no longer there. */
 export function cardTest(message: Data, game: Data): CardTest | null {
@@ -45,10 +46,7 @@ export function cardTest(message: Data, game: Data): CardTest | null {
   if ( rolled?.actorUuid ) {
     const actor = globals().fromUuidSync(rolled.actorUuid) as Data | null;
     if ( !actor ) return null;
-    if ( rolled.save ) return {actor, token, test: "save", initiative: false,
-      context: saveContext(null, rolled.save, token, {saver: actor, game}).context};
-    return {actor, token, test: "check", initiative: false,
-      context: {tags: [], check: checkContext(actor, {ability: rolled.ability ?? null, skill: rolled.skill ?? null})}};
+    return {actor, token, test: rolled.save ? "save" : "check", initiative: false, context: sheetRollContext(actor, token, rolled, game)};
   }
   if ( !flags.core?.initiativeRoll ) return null;
   const actor = token?.actor ?? game.actors?.get(speaker.actor) ?? null;
@@ -197,7 +195,7 @@ export async function useCardOffer(message: Data, card: CardTest, option: Data, 
     const rollTest = message.flags?.wildpath?.rollTest ?? {};
     await card.actor.rollTest({ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
       rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
-      situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? []});
+      situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? [], replaces: replacedTotalOf(message)});
   }
   return true;
 }

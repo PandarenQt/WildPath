@@ -1374,8 +1374,16 @@ roll stage before the d20 is requested (architecture approved, Q72):
     rolls through an Action while it has points; a pool spent once in an Action is not offered again in it; an ungated
     reaction-cost sentence and a gated one paid from a pool are not read; Storm Rune's "or until you're incapacitated"
     end is by hand; the premium books are not reconverted.
-- **Limits:** sheet rolls (`Actor#rollTest`) get no offer yet, though the owner includes them: they need a hook before the
-  sheet roll's d20 (Q35's card offers come after it); Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
+- **Sheet rolls (2026-12-30, `adapters/foundry-v14-roll-mode-offers.mts`):** `Actor#rollTest` asks before its d20
+  (`game.wildpath.offerRollMode`), as the owner's answer includes them. The options are `withRollModeOffers`' and the step
+  is `rollModeCancel` (run by `decideRollModeOffer`), so both paths offer the same things. The rolling client asks the active
+  GM's (user query `wildpath.rollModeOffer {tokenUuid, ability, skill, save, modes}`, refused unless the sender owns the creature); it
+  finds the options, asks each decider on its own client (the same query with `request`, taken only from a GM), pays at
+  once from what the payer holds then, and answers `{mode, changed}`. The rolling client is told only that, never what was
+  offered or declined; what `changed` it names no other side's feature. Not asked: a reroll (it keeps the roll's own mode), a roll its
+  caller judges at once unless it `asks`, a creature with no Token on a Scene, and any roll while no GM is active. Another
+  user's answer, the GM's too, is waited for 2 minutes, and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
+- **Limits:** Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
   rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
   window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the
   premium books are not reconverted, so Restore Balance stays a by-hand Action until they are, and embedded copies until

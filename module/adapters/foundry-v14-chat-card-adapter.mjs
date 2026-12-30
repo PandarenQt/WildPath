@@ -2,6 +2,7 @@ import { CHAT_OUTCOME_KEYS, chatVisibilityForMode, createResolutionCardViewModel
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { needsImmuneStatus } from "../helpers/effect-sources.mjs";
 import { hiddenSpeaker, isUnnamed } from "../helpers/entity-refs.mjs";
+import { rollDetailsHtml } from "../helpers/roll-details.mjs";
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
 /**
  * A roll's label in words ("Fire damage", "Less damage", "Attack", "Precision Attack (new total 12)"), or undefined
@@ -22,6 +23,10 @@ export function rollFlavor(label, i18n) {
         return i18n.localize(label.key);
     return i18n.format("WILDPATH.CHAT.Roll.TypedDamage", { type: damageTypeLabel(label.damageType, i18n) });
 }
+/** The words of a card's HTML, its text escaped as Foundry's templates escape it. */
+export const rollWords = (i18n) => ({ localize: (key) => i18n?.localize(key) ?? key,
+    format: (key, data) => i18n?.format(key, data) ?? key,
+    escape: globalThis.foundry.utils.escapeHTML });
 /**
  * Posts one chat card per completed Action, from the authority's client. The content comes only from
  * the public result projection with the rolls its readers may see (`projectResolutionResultForCard`); `author` is the
@@ -56,12 +61,14 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
                         : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune)))) };
             }) };
         const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
+        const detailsHtml = (details, total) => (details ? rollDetailsHtml(details, rollWords(foundry.game?.i18n), Number.isFinite(total) ? total : null) : "");
         const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({ flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n) }))))
-            .join("");
+            .map((html, index) => `${html}${detailsHtml(view.rollDetails?.[index], view.rolls[index]?.total)}`).join("");
         const actionImg = typeof action.img === "string" ? action.img : null;
         // A roll entered by hand says what it is as a Foundry roll does ("Concentration save"). A number an offer added to a
         // test (named, no dice: Guided Strike) reads as the bonus it is ("+10").
         const enteredRolls = view.enteredRolls.map(entry => ({ ...entry, flavor: rollFlavor(entry.label, foundry.game?.i18n),
+            ...(entry.details ? { detailsHtml: detailsHtml(entry.details, entry.total) } : {}),
             ...((entry.label?.name && !entry.formula) ? { total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}` } : {}) }));
         const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, { ...view, enteredRolls, actionImg, rollHtml,
             // A costly Material component, so its table can take it: nothing is charged.

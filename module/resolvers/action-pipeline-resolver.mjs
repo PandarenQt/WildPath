@@ -2382,7 +2382,7 @@ function withCheckChange(check, change) {
   const sources = [...(check.rollModeSources ?? [check.rollMode].filter(Boolean)), ...change.rollModeSources];
   return {...check, situations: null, [key]: (finiteNumber(check[key]) ?? 0) + change.modifier, dice: [...(check.dice ?? []), ...change.dice],
     rollModeSources: sources, rollMode: combineRollModes(sources), naturalMinimum: change.naturalMinimum, totalMinimum: change.totalMinimum,
-    ...(change.outcome ? {outcome: change.outcome} : {})};
+    ...(change.breakdown ? {breakdown: change.breakdown} : {}), ...(change.outcome ? {outcome: change.outcome} : {})};
 }
 
 /** A save's input with what each saver's situations change (`changes`, by Token), as withCheckChange. */
@@ -2399,6 +2399,7 @@ function withSaveChanges(save, changes) {
     if ( change.dice.length ) put("diceByTarget", key, [...(save.diceByTarget?.[key] ?? []), ...change.dice]);
     if ( change.naturalMinimum ) put("naturalMinimumByTarget", key, change.naturalMinimum);
     if ( change.totalMinimum ) put("totalMinimumByTarget", key, change.totalMinimum);
+    if ( change.breakdown ) put("breakdownByTarget", key, change.breakdown);
     if ( change.outcome ) put("outcomesByTarget", key, change.outcome);
     if ( change.evasion ) put("evasionByTarget", key, change.evasion);
   }
@@ -2733,7 +2734,10 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( fail ) return {fail};
   const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
-    rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
+    // Its card row tells what the roll was before, and by what (`rerolledBy`: a name, or Heroic Inspiration's lang key;
+    // `rerolledTold`: as players may read it).
+    rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key,
+      rerolledBy: option.name || option.title || "WILDPATH.REASONS.Other", ...(option.told ? {rerolledTold: option.told} : {})}),
     payment: optionPayment(option, test)};
 }
 
@@ -2823,6 +2827,24 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const [first, ...more] = taken;
   return {cancelled: {mode: cancels, ...first, ...(taken.some(entry => entry.add) ? {rolled: now} : {}),
     ...(more.length ? {more} : {})}};
+}
+
+/**
+ * The roll-mode offer of a d20 outside an Action (a sheet roll), which has no stages to wait in: rollModeCancel run until
+ * it asks no more, each request answered by `ask` (an option's value once paid, else "keep"). What the d20 rolls with and
+ * what `changed` it, as breakdownOf names them, or null when nothing did.
+ */
+export async function decideRollModeOffer({id, offer, mode, sources=null, ask}) {
+  let state = createResolutionState({id});
+  for ( ;; ) {
+    const {wait, cancelled} = rollModeCancel(state, {}, {offer, mode, sources, key: "sheet", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
+    if ( !wait ) {
+      return cancelled ? {mode: firstRollMode(cancelled), changed: breakdownOf({}, {mode: firstRollMode(cancelled), cancelled}).breakdown.changed} : null;
+    }
+    const [request] = wait.requests;
+    const value = await ask(request);
+    state = {...state, requestResponses: {...state.requestResponses, [request.id]: {request, response: {value}}}};
+  }
 }
 
 /** The mode a d20 is first requested with after its roll-mode offer (rollModeCancel): normal, or an added mode's. */
@@ -4752,7 +4774,7 @@ function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=nu
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
     ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
     expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {}), ...floor.expected},
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, ability: check.ability, ...metadata}
+    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, ability: check.ability, ...breakdownOf(check.breakdown), ...metadata}
   });
 }
 
@@ -5268,7 +5290,8 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
     target: hit?.target ?? firstRollTarget(input),
     chooser: values.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: values.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: kind, componentId: component.id ?? null}
+    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: kind, componentId: component.id ?? null,
+      ...((modifier && values.breakdown && (index === modifierComponentIndex(values))) ? {breakdown: values.breakdown} : {})}
   });
 }
 
@@ -6695,6 +6718,18 @@ function withRerollBonus(known, bonus) {
   return bonus ? {known: known.known, value: (Number(known.value) || 0) + bonus} : known;
 }
 
+/**
+ * Where a d20's number comes from (the runtime's `breakdown`), for its request: `reasons` its own target's, and on its first
+ * roll (`mode`: firstRollMode) what its roll-mode offers `changed`, by their features' names. Nothing without one.
+ */
+function breakdownOf(breakdown, {mode=null, cancelled=null, reasons=null}={}) {
+  if ( !breakdown ) return {};
+  const {reasonsByTarget: _reasonsByTarget, ...record} = breakdown;
+  const changed = (mode && cancelled) ? [cancelled, ...(cancelled.more ?? [])]
+    .map(({name, add}) => ({mode: add ? normalizeRollMode(add) : ROLL_MODES.NORMAL, name: name ?? "WILDPATH.REASONS.Other"})) : [];
+  return {breakdown: {...record, ...(reasons ? {reasons} : {}), ...(changed.length ? {changed} : {})}};
+}
+
 function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: rerollBonus=0, rollMode=null, target=null, mode=null}={}) {
   const attack = input.attack ?? {};
   const modifier = withRerollBonus(rollModifierInfo(attack, ["attackBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
@@ -6723,7 +6758,8 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
       rollKind: "attack",
       defenseKey: attack.defenseKey ?? "ac",
       statistic: attack.statistic ?? null,
-      attackType: attack.type ?? null
+      attackType: attack.type ?? null,
+      ...breakdownOf(attack.breakdown, {mode, cancelled: attack.rollModeCancelled, reasons: attack.breakdown?.reasonsByTarget?.[rollModeTargetKey(target)]})
     }
   });
 }
@@ -6764,7 +6800,8 @@ function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rer
     expected: {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null, ...(bonus.expected ?? {}),
       ...floor.expected, ...((Number(check.totalMinimum) > 1) ? {totalMinimum: Math.trunc(check.totalMinimum)} : {})},
     metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "check", ability: check.ability ?? null,
-      skill: check.skill ?? null, ...(check.labelKey ? {labelKey: check.labelKey} : {})}
+      skill: check.skill ?? null, ...(check.labelKey ? {labelKey: check.labelKey} : {}),
+      ...breakdownOf(check.breakdown, {mode, cancelled: check.rollModeCancelled})}
   });
 }
 
@@ -6821,6 +6858,8 @@ function saveRollRequestForState(state, input, {target=null, suffix="save-roll",
       saveKey: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.saveKey ?? save.ability ?? null,
       ability: save.abilityByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))] ?? save.ability ?? null,
       dcKey: save.dcKey ?? "save",
+      ...breakdownOf(save.breakdownByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))],
+        {mode, cancelled: save.rollModeCancelledByTarget?.[rollModeTargetKey(target ?? firstRollTarget(input))]}),
       ...(pick ? {rollKind: "check", targetCheck: true, ability: WILDPATH.ABILITIES[pick] ? pick : null, skill: WILDPATH.SKILLS[pick] ? pick : null} : {})
     }
   });

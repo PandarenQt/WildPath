@@ -315,6 +315,32 @@ Live (two browsers, 14.369):
   roll was `2d20kl` (11 kept, 12 discarded). The strike was imported from the WildPath Actions
   compendium.
 
+## What a card tells of a roll
+
+A d20 request carries where its number comes from, `metadata.breakdown` (`RollRecord`, `helpers/roll-details.mts`): the
+parts of its bonus, worked out by the sheet's own functions (`helpers/breakdowns.mts`), and what gives it Advantage or
+Disadvantage. The client that resolves the roll writes it once (`rollRecord`,
+`adapters/foundry-v14-roll-breakdown.mts`), with names the roller's own player may know: an unidentified Item by what it is
+called to them, an aura of a creature they don't see and an unseen enemy near a ranged attack as "Something unseen", another
+side's own feature as "Another creature". `open` marks a roll of a player's creature.
+
+`rollDetails` reads the record with the request and the result, so the rows always add up to the rolled total (what no part
+names is "Other rules"). `rollDetailsHtml` draws them as one closed `<details>` below the roll: on the resolution card as part
+of its static content, on a sheet roll's card from `flags.wildpath.rollDetails` as the message is drawn. Above them stand its marks, which its dice show
+every reader anyway: Advantage or Disadvantage, a natural 1 or 20 that counts as one (typed dice too), and for a reroll the
+total it took the place of with what caused it (`was`). `replacedD20` (`helpers/multiplayer-authority.mjs`) finds that
+earlier d20, and `foldReplaced` leaves its own row off a card only where the same readers see both; a hidden first roll
+leaves no trace. Of several rays only the first is ever rolled again, so its row is the one replaced. What rolled it again is
+named as players may read it (`rerolledTold`: another side's feature by no name) except on a card GMs alone read. A GM-only card that the
+GM makes public later loses its rows for players as it is drawn (`data-gm-only`, `hideGmParts`). A sheet roll's reroll is told by its caller (`rollTest`'s `replaces`). A card that others
+than GMs read has the rows only for an `open` record; the sheet roll of any other creature writes none unless the GMs alone get it.
+Damage and healing dice are told as they counted (`damageDetails`): each face with what it counts as (a minimum, a die
+rolled again, one made its highest), the ones left out, dice taken at their highest unrolled, and the half a creature that
+saved takes. Damage whose dice changed after its roll is shown at the total it counts at, as a floored d20 is, and the
+separate roll of the new dice is left off. Resistance, Immunity and a failure halved by the creature's own Evasion are never told. The parts
+of its modifier are its attack's `damageStatistic` (`actionCombatStatistics`).
+Messages from before have no details and look as they did.
+
 ## Future Compatibility
 
 Preserve enough structured result information for future mechanics such as:

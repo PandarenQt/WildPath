@@ -16,6 +16,7 @@
  *   the card's d20 does not show. shortcut: an initiative roll gets no reroll or "succeed instead", and Combatant#
  *   rollInitiative (one Combatant, no card) gets nothing; upgrade when an initiative offer needs one.
  */
+import { replacedTotalOf } from "../helpers/roll-details.mjs";
 import { claimCard } from "../helpers/chat-card-view-model.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
 import { serializeActorWrite } from "../resolvers/target-mutation-commit-resolver.mjs";
@@ -27,7 +28,7 @@ import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs"
 export const TEST_OFFER_QUERY = "wildpath.testOffer";
 const globals = () => globalThis;
 // Its option builders, typed loosely: their JavaScript defaults would otherwise narrow what they take.
-const { checkContext, saveContext, withAddedDice, withAllyTestOffers, withTestOffers } = runtime;
+const { checkContext, sheetRollContext, withAddedDice, withAllyTestOffers, withTestOffers } = runtime;
 /** A card's roll (cardTest's shape), or null for any other card or a creature no longer there. */
 export function cardTest(message, game) {
     const flags = message?.flags ?? {};
@@ -38,11 +39,7 @@ export function cardTest(message, game) {
         const actor = globals().fromUuidSync(rolled.actorUuid);
         if (!actor)
             return null;
-        if (rolled.save)
-            return { actor, token, test: "save", initiative: false,
-                context: saveContext(null, rolled.save, token, { saver: actor, game }).context };
-        return { actor, token, test: "check", initiative: false,
-            context: { tags: [], check: checkContext(actor, { ability: rolled.ability ?? null, skill: rolled.skill ?? null }) } };
+        return { actor, token, test: rolled.save ? "save" : "check", initiative: false, context: sheetRollContext(actor, token, rolled, game) };
     }
     if (!flags.core?.initiativeRoll)
         return null;
@@ -204,7 +201,7 @@ export async function useCardOffer(message, card, option, game) {
         const rollTest = message.flags?.wildpath?.rollTest ?? {};
         await card.actor.rollTest({ ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
             rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
-            situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? [] });
+            situations: rollTest.situations ?? [], request: rollTest.request ?? null, about: rollTest.about ?? [], replaces: replacedTotalOf(message) });
     }
     return true;
 }

@@ -842,6 +842,11 @@ test("a test offer's foe side (`side`): Boon of Fate's 2d4 off a hostile roller'
   const rerolled = offered("attack", {targetToken: victim}).options;
   assert.deepEqual(rerolled.map(option => [option.payerRef, option.addDice, option.label]),
     [["Actor.knight", undefined, "WILDPATH.INSPIRATION.FoeReroll:knight"]], "50 ft from the target, 150 ft from the attacker");
+  // Its card tells players no foe's feature: on a monster's roll by nothing, on a player's as another creature's.
+  assert.equal(rerolled[0].told, "WILDPATH.REASONS.Other");
+  targetActor.hasPlayerOwner = true;
+  assert.equal(offered("attack", {targetToken: victim}).options[0].told, "WILDPATH.REASONS.OtherCreature");
+  targetActor.hasPlayerOwner = false;
   victim.actor.statuses = new Set(["invisible"]);
   assert.equal(offered("attack", {targetToken: victim}), null, "an unseen target");
   victim.actor.statuses = new Set();
@@ -898,6 +903,16 @@ test("a roll-mode offer's bearers (Restore Balance, Q72): within 60 ft and in si
     ["system.pools.0.value", "system.resources.reaction.value"]]]]);
   assert.deepEqual(payers, ["sorcerer"], "its payer is committed on");
   assert.equal(offered("save").options.length, 1, "a save too");
+  // What a player's roll says changed it names no other side's feature; the GM's own roll does.
+  assert.equal(foe.options[0].name, "Restore Balance");
+  targetActor.hasPlayerOwner = true;
+  assert.equal(offered().options[0].name, "WILDPATH.REASONS.OtherCreature");
+  targetActor.hasPlayerOwner = false;
+  // An unidentified Item's by what it is called to players.
+  const [ring] = bearers.at(-1).actor.items;
+  Object.assign(ring, {type: "gear", _source: {system: {identified: false, unidentified: {name: "Plain Ring"}}}});
+  assert.equal(offered().options[0].name, "Plain Ring");
+  delete ring._source;
   // Not out of sight, not for a GM-hidden roller to a player's creature, not without its Reaction or a use.
   targetActor.statuses = new Set(["invisible"]);
   assert.equal(offered(), null, "an Invisible roller");

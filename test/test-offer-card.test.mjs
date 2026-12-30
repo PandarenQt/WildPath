@@ -196,14 +196,14 @@ test("an initiative card: only an any-result offer, its total set on the Combata
 
 test("a sheet save's reroll (Indomitable): claimed, then the save rolled again with its bonus and named", async () => {
   const indomitable = offerItem("indomitable", "Indomitable", {tests: ["save"], reroll: true, pool: "bardic-inspiration", bonus: 9});
-  const {log, buttons} = table({items: [indomitable, PEERLESS], answers: [true],
+  const {message, log, buttons} = table({items: [indomitable, PEERLESS], answers: [true],
     flags: {rollTest: {actorUuid: "Actor.ana", ability: null, skill: null, save: "wits", rerolled: false}}});
   const shown = buttons();
   assert.equal(shown.length, 1, "a check's offer is not on a save");
   await shown[0].listeners[0]();
   assert.equal(log.some(entry => entry[0] === "posted"), false, "the reroll posts its own card");
   assert.deepEqual(log.at(-1), ["reroll", {ability: null, skill: null, save: "wits", rerolled: true, rerolledWith: "Indomitable", bonus: 9,
-    rollMode: null, token: log.at(-1)[1].token, situations: [], request: null, about: []}]);
+    rollMode: null, token: log.at(-1)[1].token, situations: [], request: null, about: [], replaces: message.rolls[0].total}]);
   assert.equal(log.filter(entry => entry[0] === "spend").length, 1);
 });
 

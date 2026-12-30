@@ -23,6 +23,7 @@ import {
 } from "../resolvers/choice-coordinator.mjs";
 import {outcomeEnds} from "../resolvers/action-pipeline-resolver.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
+import {rollReasonText} from "../helpers/roll-details.mjs";
 import {rollFlavor} from "./foundry-v14-chat-card-adapter.mjs";
 
 /** Prompts open on this client, by resolution and request, so one the GM took over can be withdrawn. */
@@ -562,7 +563,8 @@ function localizeViewModel(viewModel) {
     title: rollFlavor(viewModel.rollLabel, i18n) ?? localize(viewModel.title, viewModel.titleData),
     controls: viewModel.controls.map(control => ({...text(control), options: (control.options ?? []).map(option(control)),
       // A bonus die's second field (Bane's total with every die).
-      ...(control.total ? {total: text(control.total)} : {}), ...(control.doubles ? {doubles: text(control.doubles)} : {})}))
+      ...(control.total ? {total: text(control.total)} : {}), ...(control.doubles ? {doubles: text(control.doubles)} : {}),
+      ...(control.range ? {range: text(control.range)} : {})}))
   };
 }
 
@@ -753,11 +755,15 @@ function renderRollControl(control) {
     </div>` : "";
   const doubles = control.doubles ? `
     <label class="checkbox"><input name="doubles" type="checkbox"> ${escapeHtml(control.doubles.label)}</label>` : "";
+  // What it adds, why it has Advantage or Disadvantage, and what its total can be, read out with its field.
+  const about = [(control.parts ?? []).map(part => `${localize(part.name)} ${part.value}`).join(", "),
+    ...(control.reasons ?? []).map(reason => rollReasonText(reason, {localize, format: localize})), control.range?.label].filter(Boolean);
   return `
     <div class="form-group">
       <label for="wildpath-roll">${escapeHtml(control.label)}</label>
-      <input id="wildpath-roll" name="${name}" type="number" step="1"${min}${max} required autofocus>
-    </div>${total}${doubles}
+      <input id="wildpath-roll" name="${name}" type="number" step="1"${min}${max} required autofocus${about.length ? ' aria-describedby="wildpath-roll-about"' : ""}>
+    </div>${about.length ? `
+    <div id="wildpath-roll-about">${about.map(line => `<span class="roll-parts">${escapeHtml(line)}</span>`).join("")}</div>` : ""}${total}${doubles}
   `;
 }
 

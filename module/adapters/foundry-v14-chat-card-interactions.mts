@@ -1,3 +1,6 @@
+import {rollDetailsHtml, type RollDetails} from "../helpers/roll-details.mjs";
+import {rollWords} from "./foundry-v14-chat-card-adapter.mjs";
+
 interface CanvasToken {
   readonly visible?: boolean;
   readonly center?: {x: number; y: number};
@@ -12,7 +15,35 @@ interface TokenOrActor {
   getActiveTokens?(): CanvasToken[];
 }
 
-type Hooks = {on(name: string, fn: (message: unknown, html: HTMLElement) => void): unknown};
+type Hooks = {on(name: string, fn: (message: RollMessage | null, html: HTMLElement) => void): unknown};
+
+/** A roll posted outside an Action (Actor#rollTest), Foundry's own card with its details as data. */
+interface RollMessage {readonly isContentVisible?: boolean; readonly rolls?: readonly {total?: number}[]; readonly flags?: {wildpath?: {rollDetails?: RollDetails}}}
+
+/**
+ * A sheet roll's details below its total, as a resolution card has them in its content; not on one its reader sees no
+ * roll of (a blind or whispered roll's "???").
+ */
+export function onRollCardRender(message: RollMessage | null, html: HTMLElement) {
+  const details = message?.flags?.wildpath?.rollDetails;
+  if ( !details || (message!.isContentVisible === false) ) return;
+  const content = html.querySelector?.(".message-content") ?? html;
+  content.insertAdjacentHTML("beforeend", rollDetailsHtml(details, rollWords((globalThis as {game?: {i18n: never}}).game?.i18n), message!.rolls?.[0]?.total ?? null));
+}
+
+/**
+ * A GM-only card the GM makes public later (Foundry's "Reveal to Everyone") still has where a monster's rolls came from in
+ * its content or flags: players see only what the roll was.
+ */
+export function hideGmParts(html: HTMLElement) {
+  if ( (globalThis as {game?: {user?: {isGM?: boolean}}}).game?.user?.isGM ) return;
+  for ( const details of html?.querySelectorAll?.(".wildpath-roll-details[data-gm-only]") ?? [] ) {
+    const marks = document.createElement("p");
+    marks.className = "wildpath-roll-details";
+    marks.append(...details.querySelectorAll(".roll-mark"));
+    details.replaceWith(...(marks.childElementCount ? [marks] : []));
+  }
+}
 
 /**
  * A resolution card's named targets highlight their Token on hover and pan to it on click or Enter/Space
@@ -20,6 +51,8 @@ type Hooks = {on(name: string, fn: (message: unknown, html: HTMLElement) => void
  * this client cannot see is ignored.
  */
 export function registerChatCardInteractions(hooks: Hooks | undefined = (globalThis as {Hooks?: Hooks}).Hooks) {
+  hooks?.on("renderChatMessageHTML", onRollCardRender);
+  hooks?.on("renderChatMessageHTML", (_message, html) => hideGmParts(html));
   hooks?.on("renderChatMessageHTML", (_message, html) => {
     for ( const row of html?.querySelectorAll?.<HTMLElement>(".resolution-card [data-target-uuid]") ?? [] ) wireTargetRow(row);
   });

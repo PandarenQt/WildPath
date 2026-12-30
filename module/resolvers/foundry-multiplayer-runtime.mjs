@@ -48,10 +48,12 @@ import {castName} from "../adapters/foundry-v14-concentration.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
+import {createRollModeOffers, ROLL_MODE_QUERY} from "../adapters/foundry-v14-roll-mode-offers.mjs";
 import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
+import {knownTo, rollRecord} from "../adapters/foundry-v14-roll-breakdown.mjs";
 import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {actingOrigins, actingSight, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
@@ -117,7 +119,7 @@ import {
 import {ENDS_CAST_PREFIX, ENDS_CONCENTRATION_CHOICE, actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {passiveScore, signed} from "../helpers/breakdowns.mjs";
+import {passiveScore, recordedAttackParts, signed, statisticParts} from "../helpers/breakdowns.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
@@ -160,7 +162,7 @@ import {
 } from "../helpers/combat-statistics.mjs";
 import {createFoundryMounts} from "../adapters/foundry-v14-mounts.mjs";
 import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
-import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
+import {answerPendingRequestLocally, answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
 import {castsWithSlot, configurationDeclined, drawnChoiceValue, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
@@ -429,6 +431,16 @@ export function registerFoundryV14MultiplayerResolution({
     openings: {roll: (entry, card) => areas.rollOpenings(entry, card), open: (entry, card) => areas.openOpenings(entry, card)}});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_PROMPT_QUERY] = gmPrompts.handleQuery;
   globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => gmPrompts.onRender(message, html));
+  // What may change a sheet roll's Advantage or Disadvantage before its d20 (Q72), asked and paid on the active GM's client.
+  const rollModeOffers = createRollModeOffers({game, logger, fromUuid: uuid => globalThis.fromUuidSync?.(uuid) ?? null,
+    optionsFor: (token, roll) => withRollModeOffers(token, game, roll.save ? "save" : "check", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
+      context: sheetRollContext(token.actor, token, roll, game)}),
+    // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
+    prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
+    paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
+      .catch(error => logger.warn("Wild Path | A pool trigger failed", error)),
+    notify: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.ROLLMODEOFFER.Waiting"))});
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[ROLL_MODE_QUERY] = rollModeOffers.handleQuery;
   // The GM's own damage and healing (the Token controls' tool), run on the active GM's client.
   const gmDamage = createGmDamage({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null), resolveAction,
     abilities: Object.keys(globalThis.CONFIG?.WILDPATH?.ABILITIES ?? {})});
@@ -684,6 +696,7 @@ export function registerFoundryV14MultiplayerResolution({
     // A roll outside an Action (Actor#rollTest): one RollRequest to its RollResult, or null when not rolled.
     requestRoll: (rollRequest, {title=null}={}) => answerRollLocally({rollRequest, title, promptPorts, rollProviders,
       context: {...rollContext}, notify: event => notifyMultiplayerFailure(event, {logger})}),
+    offerRollMode: rollModeOffers.offer,
     dealDamage: data => gmDamage.deal(data, game.user),
     handOver: handOver.request,
     executeActionIntent: runtime.executeActionIntent,
@@ -1014,7 +1027,7 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
 function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null, against=null, pick=null}={}, sourceToken=null, situations=null, actionTags=[]) {
-  if ( pick === PLAIN_D20 ) return {modifier: 0, ...checkRollModes([])};
+  if ( pick === PLAIN_D20 ) return {modifier: 0, breakdown: rollRecord({roller: actor, parts: () => []}), ...checkRollModes([])};
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
   const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
@@ -1028,11 +1041,14 @@ function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=n
   // Forced by its rules (`automatic-success` wins, as on a save).
   const forced = (actor.getRollOutcomes?.(domains, {context}) ?? []).map(entry => entry.outcome);
   const outcome = ["automatic-success", "automatic-failure"].find(entry => forced.includes(entry));
-  return {...(asked.length ? {situations: asked} : {}), ...(outcome ? {outcome} : {}),
+  const sources = actor.getRollModes?.(domains, {context}) ?? [];
+  const breakdown = rollRecord({roller: actor, token: sourceToken, sources,
+    parts: nameOf => statisticParts(bonus, ability ?? WILDPATH.SKILLS[skill]?.ability ?? null, nameOf)});
+  return {breakdown, ...(asked.length ? {situations: asked} : {}), ...(outcome ? {outcome} : {}),
     ...(bonus ? {modifier: bonus.totalModifier} : {}), ...(bonus?.dice?.length ? {dice: bonus.dice} : {}),
     ...(bonus?.naturalMinimum ? {naturalMinimum: bonus.naturalMinimum} : {}),
     ...(bonus?.totalMinimum ? {totalMinimum: bonus.totalMinimum} : {}),
-    ...checkRollModes(actor.getRollModes?.(domains, {context}) ?? [])};
+    ...checkRollModes(sources)};
 }
 
 /**
@@ -1259,7 +1275,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         prepareTargetSave(save, key, {...saver, situations});
         return {modifier: save.modifiersByTarget[key], dice: save.diceByTarget?.[key], rollModeSources: save.rollModeSourcesByTarget?.[key],
           naturalMinimum: save.naturalMinimumByTarget?.[key], totalMinimum: save.totalMinimumByTarget?.[key],
-          outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key]};
+          outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key],
+          breakdown: save.breakdownByTarget[key]};
       };
     }
     return {covered, saving};
@@ -1591,6 +1608,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index]),
       context: seenOf(entry)})) : null})
     : combatStatistics;
+  // Where its d20's number comes from, for its card and its prompt, each ray's reasons by its target.
+  const recordOf = (target, sources) => attackRecord({actor, token: sourceToken, measured, target, sources, item: action, definition, statistic: statistics.attack?.statistic});
+  const attackBreakdown = definition?.attack ? {...recordOf(targetEntries[0]?.actor, attackRollModeSourceList),
+    ...(rays ? {reasonsByTarget: Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
+      recordOf(entry.actor, foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], seenOf})).reasons]))} : {})} : null;
   if ( untargeted && statistics.damage?.extraComponents ) {
     statistics.damage = {...statistics.damage, extraComponents: statistics.damage.extraComponents.filter(onEveryHit)};
   }
@@ -1727,12 +1749,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())
       },
-      ...(statistics.damage ? {damage: statistics.damage} : {}),
+      ...(statistics.damage ? {damage: {...statistics.damage, ...damageRecord(actor, sourceToken, statistics.damageStatistic)}} : {}),
       ...((healingStatistic || Object.keys(maximumByTarget).length) ? {healing: {...healingStatistic,
         ...(Object.keys(maximumByTarget).length ? {maximumByTarget} : {})}} : {}),
       ...((statistics.attack || attackRollMode) ? {attack: {...(statistics.attack ?? {}),
         ...(attackRollMode ? {rollMode: attackRollMode, rollModeSources: attackRollModeSourceList} : {}),
         ...(attackRollModeSourcesByTarget ? {rollModeSourcesByTarget: attackRollModeSourcesByTarget} : {}),
+        ...(attackBreakdown ? {breakdown: attackBreakdown} : {}),
         ...ownRoll.attack,
         ...(attackOutcomes ? {outcomesByTarget: attackOutcomes} : {}),
         ...attackBonuses}} : {}),
@@ -3484,6 +3507,20 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 
+/** `{breakdown}`: where a creature's damage modifier comes from (rollRecord), its `damageStatistic`'s (actionCombatStatistics). */
+export function damageRecord(actor, token, statistic) {
+  return statistic ? {breakdown: rollRecord({roller: actor, token, parts: nameOf => statisticParts(statistic, statistic.ability ?? null, nameOf)})} : {};
+}
+
+/** Where an attack roll's number comes from (rollRecord), a declared one's or a reaction's, on `target` with its `sources`. */
+export function attackRecord({actor, token, measured=token, target=null, sources=[], item=null, definition, statistic}) {
+  // Its close combat counts a foe its player doesn't know of; when only such a one is near, the record doesn't say what is.
+  const unseenFoe = Boolean(token && normalizeArray(sources).some(source => source?.id === "close-combat")
+    && !closeCombatContext(measured, {item, definition, counts: foe => knownTo(token, foe)}).enemyNear);
+  return rollRecord({roller: actor, token, sources: normalizeArray(sources), others: [target], unseenFoe,
+    parts: nameOf => recordedAttackParts(statistic, null, nameOf)});
+}
+
 /**
  * `{once: <endsWhen>}` when a roll-mode source comes from an effect an attack ends (endEffectsWhenAttacked): the attacker's
  * own that ends when it attacks (Sap: `attacks`; an Invisible condition's, from Invisibility or Hide, but not Greater
@@ -3843,7 +3880,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
       const push = option => options.push({value, group: offerValue, payerRef: bearer.uuid, offer: true, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
-        ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
+        ...(bearer.hasPlayerOwner ? {} : {told: "WILDPATH.REASONS.Other"}), ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
       // failure, as Legendary Resistance does (succeedInstead). An attack hits instead by `forceHit`.
       if ( spec.succeed ) {
@@ -4055,6 +4092,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces, natural: setNatural});
           options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, group: `${kind}:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
+            ...(bearer.hasPlayerOwner ? {} : {told: toldName(saverToken, token, "WILDPATH.REASONS.Other")}),
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
         // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).
@@ -4099,6 +4137,21 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
 }
 
 /**
+ * What a card says changed `roller`'s roll: `bearer`'s feature by its `name`, but on a player's roll another side's by no
+ * name, and that of a creature they don't know of not at all.
+ */
+function toldName(roller, bearer, name) {
+  if ( (bearer.id === roller.id) || !roller.actor?.hasPlayerOwner || bearer.actor?.hasPlayerOwner ) return name;
+  return knownTo(roller, bearer) ? "WILDPATH.REASONS.OtherCreature" : "WILDPATH.REASONS.Unseen";
+}
+
+/** What an offer's predicate reads of a sheet roll (`Actor#rollTest`), before it or from its card. */
+export function sheetRollContext(actor, token, {ability=null, skill=null, save=null}, game) {
+  return save ? saveContext(null, save, token, {saver: actor, game}).context
+    : {tags: [], check: checkContext(actor, {ability, skill})};
+}
+
+/**
  * Before a d20 (Q72): the features that may cancel `rollerToken`'s roll mode, `flags.wildpath.rollModeOffer: {tests,
  * range?, pool?, amount?, reaction?, side?, whileStatus?, unlessStatus?}` (2024 Restore Balance), one option each. Its
  * bearer must see the roller (its own roll counts), within `range` feet when it names one, and pay its `pool` and its
@@ -4125,7 +4178,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
     const items = [...(bearer?.items ?? [])];
     // One option per spec, the flag a spec or a list of them.
     const flagged = items.flatMap(item => [item?.flags?.wildpath?.rollModeOffer ?? []].flat().map((spec, index) => ({
-      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: item.name ?? "", spec, item})));
+      id: Array.isArray(item.flags.wildpath.rollModeOffer) ? `${item.id}:${index}` : item.id, name: shownName(item), spec, item})));
     const before = testOffersOf(bearer, context).filter(({spec}) => spec.before).map(({id, name, spec}) => ({id, name,
       spec: {...spec, side: spec.side ?? (spec.range ? null : "self"), add: (spec.before === "normal") ? null : spec.before}}));
     for ( const {id, name, spec, item=null} of [...flagged, ...before] ) {
@@ -4151,7 +4204,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
-          name, payerRef: bearer.uuid, ...(add ? {add} : {}),
+          name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}),
           ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});
@@ -4201,13 +4254,15 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
   const checks = Boolean(definition.save.check);
   if ( checks || ((definition.save.abilities?.length ?? 0) > 1) ) (save.abilityByTarget ??= {})[key] = ability;
-  const {sources, statistic: bonus, forced, situations: asked=[]} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
+  const {sources, statistic: bonus, forced, breakdown, situations: asked=[]} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
   const modes = sources.map(entry => entry?.mode ?? entry);
   (save.rollModesByTarget ??= {})[key] = combineRollModes(modes);
   // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
   if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
   // Its own save bonus (Modifiers on save.<ability> and save).
   const covered = (!checks && (ability === "agility")) ? COVER_BONUS[cover] : 0;
+  (save.breakdownByTarget ??= {})[key] = breakdown ?? rollRecord({roller: targetActor, token: saverToken?.document ?? saverToken, sources, others: [actor],
+    fallback: definition.name ?? null, parts: nameOf => statisticParts(bonus, ability, nameOf, covered)});
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
   if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
@@ -4325,8 +4380,8 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 function saveNumbers({definition, ability, targetActor, actor, token, sourceToken, situations=null, game, cover}) {
   const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
   if ( definition.save?.check ) {
-    const {rollModeSources: sources, outcome, situations: asked, ...statistic} = actionCheckInput(targetActor, checkPick(ability), token, situations, context.context.tags);
-    return {sources, forced: outcome ? [outcome] : [], statistic: {...statistic, totalModifier: statistic.modifier ?? 0}, modifier: statistic.modifier ?? 0,
+    const {rollModeSources: sources, outcome, situations: asked, breakdown, ...statistic} = actionCheckInput(targetActor, checkPick(ability), token, situations, context.context.tags);
+    return {sources, forced: outcome ? [outcome] : [], statistic: {...statistic, totalModifier: statistic.modifier ?? 0}, modifier: statistic.modifier ?? 0, breakdown,
       situations: asked};
   }
   const shared = {targetActor, actor, definition, ability, context};
@@ -5703,10 +5758,12 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     // Its Advantage or Disadvantage on it too: on Fortitude saves, and on Concentration (War Caster, Eldritch Mind).
     const statistic = resolveActorSaveStatistic(actor, "fortitude", ["concentration"]);
     // Its d20's floor too (Starry Form's Dragon on `concentration`, Trance of Order on `save`).
+    const modes = actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? [];
     const state = {concentrating: true, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, sourceRef,
       saveBonus: statistic?.totalModifier ?? null, ...(statistic?.dice?.length ? {saveDice: statistic.dice} : {}),
       ...(statistic?.naturalMinimum ? {naturalMinimum: statistic.naturalMinimum} : {}),
-      rollMode: combineRollModes(actor.getRollModes?.(["save", "save.fortitude", "concentration"]) ?? []),
+      rollMode: combineRollModes(modes),
+      breakdown: rollRecord({roller: actor, token, sources: modes, parts: nameOf => statisticParts(statistic, "fortitude", nameOf)}),
       ...((kept.length > 1) ? {casts: checked.map(({cast, entries}) => ({cast, name: entries.length ? castName(entries, game) : null}))} : {})};
     // Its own and its allies' test offers on a save (Mind Sharpener, Heroic Inspiration), from the runtime (`offers`).
     const offer = offers?.(actor, token);

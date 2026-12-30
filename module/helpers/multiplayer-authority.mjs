@@ -12,6 +12,7 @@ import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
+import {damageDetails, plainDetails, replacedDetails, rollDetails} from "./roll-details.mjs";
 import {poolChanges} from "../resolvers/resource-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
@@ -283,8 +284,9 @@ const ROLL_REQUEST_CHOOSER_KEYS = Object.freeze([
   "schemaVersion", "id", "resolutionId", "type", "formula", "definition", "modifiers", "rollMode", "visibility",
   "chooser", "authority", "provenance", "expected"
 ]);
+// `breakdown` is where its number comes from, in names its roller may know (rollRecord), for the same prompt.
 // `labelKey` is a lang key naming the roll (rollLabel), so the roller's prompt says which roll it is, with `labelName` for its {name}.
-const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey", "labelName"]);
+const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey", "labelName", "breakdown"]);
 
 export function projectRollRequestForChooser(rollRequest) {
   const data = clonePlainData(rollRequest, "rollRequest");
@@ -449,6 +451,9 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     ?? null;
   // Several creatures' saves say whose each is.
   const several = normalizeArray(current.targets).length > 1;
+  // What each damage or healing roll came to, for each creature.
+  const dealt = Map.groupBy([current.results?.damageResolution, current.results?.healingResolution].flatMap(resolution => normalizeArray(resolution?.results))
+    .flatMap(entry => normalizeArray(entry?.components)).filter(component => component?.metadata?.rollRequestId), component => component.metadata.rollRequestId);
   return clonePlainData({
     resolutionId: current.id ?? result?.resolutionId ?? null,
     status: current.status ?? result?.status ?? null,
@@ -480,18 +485,24 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       // A d20 set to a number (Stroke of Luck, Portent) rolls nothing: it shows as entered, seen as the roll it replaced.
       // Named by its offer with the new total, as an added die; one whose result alone was decided (Peerless Aim, a success
       // made to fail) says so, as its total stays.
-      if ( !entry.rollResult && Number.isFinite(entry.roll?.total) && previous ) return [...rolls, {requestId: null,
-        type: entry.type ?? null, visibility: previous.visibility, rollerKind: previous.rollerKind,
-        label: added ? {...added, ...(String(entry.type).endsWith("-set-natural") ? {} : {key: "WILDPATH.CHAT.Roll.Decided"})} : (previous.label ?? null),
-        formula: String(previous.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? entry.roll.die ?? "")) || (added ? String(entry.roll.total) : null),
+      // What took a d20's place, rolled again (`rerolledBy`: Heroic Inspiration) or set to a number, stands for it on the card.
+      const setTo = String(entry.type).endsWith("-set-natural") ? Number(entry.roll?.natural ?? entry.roll?.die) : null;
+      const replaced = ((setTo !== null) || entry.rerolledBy) ? replacedD20(rolls, entries, index, entry) : {rolls};
+      // The d20 itself, not a die added to it since, which its roller may roll more openly.
+      const own = replaced.before ?? previous;
+      if ( !entry.rollResult && Number.isFinite(entry.roll?.total) && previous ) return [...replaced.rolls, {requestId: null,
+        type: entry.type ?? null, visibility: own.visibility, rollerKind: own.rollerKind,
+        label: added ? {...added, ...((setTo !== null) ? {} : {key: "WILDPATH.CHAT.Roll.Decided"})} : (own.label ?? null),
+        formula: String(own.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? entry.roll.die ?? "")) || (added ? String(entry.roll.total) : null),
         // Its floor too (Indomitable Might), so the card shows the total it counted at.
+        ...((setTo !== null) ? {...replaced.row, ...detailsOf(replacedDetails(replaced.before?.details, setTo, countedRollTotal(entry.roll)))} : {}),
         rollResult: {total: entry.roll.total, natural: entry.roll.natural ?? entry.roll.die ?? null,
           ...((Number(entry.roll.totalMinimum) > 1) ? {totalMinimum: Number(entry.roll.totalMinimum)} : {})}}];
       const visibility = rollVisibility(request, entry.rollResult);
       // An added die rolled more openly than its test (a player's public die on a GM's private save) names its offer
       // but never shows the test's total.
       const label = (added && (visibility !== previous?.visibility)) ? {key: added.key, name: added.name} : added;
-      return [...rolls, {
+      return [...replaced.rolls, {
         requestId,
         type: entry.type ?? entry.semanticType ?? null,
         visibility,
@@ -499,7 +510,11 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         rollerKind: request?.authority?.kind ?? null,
         label: label ?? withDealtType(several ? withSaver(rollLabel(request), request) : rollLabel(request), requestId, current.results?.damageResolution),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
-        rollResult: entry.rollResult ?? null
+        rollResult: entry.rollResult ?? null,
+        ...(replaced.row ? {...replaced.row, rerolledBy: entry.rerolledBy, ...(entry.rerolledTold ? {rerolledTold: entry.rerolledTold} : {})} : {}),
+        // Damage dice rolled again (Empowered Spell): told on the damage they changed, where that is seen.
+        ...((request?.metadata?.rollKind === "damage-empowered") ? {rolledAgain: true} : {}),
+        ...detailsOf(rollDetails(request, entry.rollResult) ?? damageDetails(request, entry.rollResult, dealt.get(requestId)))
       }];
     }, []), current.results?.damageResolution, "damage"), current.results?.healingResolution, "healing"),
     outcomes: {
@@ -584,6 +599,42 @@ function withDealtType(label, requestId, damageResolution) {
   return ((types.size === 1) && type) ? {...label, damageType: type} : label;
 }
 
+/**
+ * The d20 that `entry` (at `index`) took the place of, the last its creature rolled: `rolls` with it marked, and what
+ * the new `row` keeps of it, its total with any die added since. Only `rolls` without one. Of an attack whose hits each
+ * roll their own d20 (`instance`), only the first is ever rolled again or set (requestInstanceAttacks).
+ */
+function replacedD20(rolls, entries, index, entry) {
+  const same = other => !(other.instance > 0) && (!other.targetKey || !entry.targetKey || (other.targetKey === entry.targetKey));
+  const at = entries.findLastIndex((other, place) => (place < index) && same(other)
+    && (other.rollRequest?.metadata?.d20 || String(other.type).endsWith("-set-natural")));
+  const before = rolls[at];
+  if ( !before ) return {rolls};
+  const total = entries.slice(at, index).findLast(other => same(other) && Number.isFinite(other.roll?.total))?.roll ?? before.rollResult;
+  return {before, rolls: rolls.with(at, {...before, replacedBy: index}),
+    row: {replaces: {by: index, visibility: before.visibility, rollerKind: before.rollerKind, total: countedRollTotal(total)}}};
+}
+
+/**
+ * The rolls a card shows, a replaced one folded into the roll that took its place (`details.was`): both are seen by the
+ * same readers, or else each stands as it is, with nothing of the hidden one. What rolled it again is named as players may
+ * read it (`rerolledTold`) unless the card is GMs' alone (`whole`).
+ */
+function foldReplaced(rolls, shown, whole) {
+  const folded = new Set();
+  const seen = rolls.filter(shown);
+  const again = seen.some(entry => entry.details?.again);
+  return seen.filter(entry => !(again && entry.rolledAgain)).map(({replaces, rerolledBy, rerolledTold, ...entry}) => {
+    if ( !replaces || !shown(replaces) || (replaces.total === null) ) return entry;
+    folded.add(replaces.by);
+    const by = (whole ? null : rerolledTold) ?? rerolledBy;
+    return {...entry, details: {...entry.details, was: {total: replaces.total, ...(by ? {by} : {})}}};
+  }).filter(entry => !folded.has(entry.replacedBy));
+}
+
+/** A roll's `details` (roll-details.mts), when it has any. */
+const detailsOf = details => (details ? {details} : {});
+
 /** The outcome of an Action's saves, each marked `check` where its targets made an ability check instead (`save.check`). */
 function checkedInstead(state) {
   const saves = state.results?.saveResolution ?? null;
@@ -641,7 +692,8 @@ export function projectResolutionResultForCard(result, {messageMode=null, initia
     : readers.every(id => gmUserIds.includes(id)) ? DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE : DISCLOSURE_CLASSIFICATIONS.PARTICIPANT_PRIVATE;
   const shown = {[DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE]: () => true,
     [DISCLOSURE_CLASSIFICATIONS.PARTICIPANT_PRIVATE]: participantMaySeeRoll}[disclosure];
-  return {...projectPublicResolutionResult(clonePlainData(result ?? {}, "resolutionResult") ?? {}, shown), disclosure};
+  return {...projectPublicResolutionResult(clonePlainData(result ?? {}, "resolutionResult") ?? {}, shown,
+    {whole: disclosure === DISCLOSURE_CLASSIFICATIONS.GM_PRIVATE}), disclosure};
 }
 
 /**
@@ -661,7 +713,8 @@ function projectMovementOutcome(movement) {
   };
 }
 
-function projectPublicResolutionResult(data, shown=entry => entry?.visibility === "public") {
+/** `whole`: a card only GMs read, which tells where every roll came from; another's tells it of a player's creature alone. */
+function projectPublicResolutionResult(data, shown=entry => entry?.visibility === "public", {whole=false}={}) {
   return clonePlainData({
     resolutionId: data.resolutionId ?? null,
     status: data.status ?? null,
@@ -712,8 +765,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
     },
-    rolls: normalizeArray(data.rolls)
-      .filter(shown)
+    rolls: foldReplaced(normalizeArray(data.rolls), shown, whole)
+      // Damage whose dice were changed since is shown at what it counts, as a floored total.
+      .map(entry => ((entry.details?.dice && entry.details.was) ? {...entry, rollResult: {total: entry.details.total}} : entry))
       .map(entry => ({
         requestId: entry.requestId ?? null,
         type: entry.type ?? null,
@@ -723,7 +777,8 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
         formula: entry.formula ?? null,
         label: projectRollLabel(entry.label),
         // A floored total is shown as entered: the dice would show the lower roll.
-        foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null
+        foundryRoll: (countedRollTotal(entry.rollResult) === (entry.rollResult?.total ?? null)) ? publicFoundryRoll(entry.rollResult) : null,
+        ...detailsOf((whole || entry.details?.open || !entry.details) ? entry.details : plainDetails(entry.details))
       }))
   }, "resolutionResult.broadcast");
 }

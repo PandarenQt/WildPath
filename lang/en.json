@@ -212,6 +212,24 @@
         "Subtracted": "{name} (subtracted; new total {total})",
         "Decided": "{name} changes the result"
       },
+      "Breakdown": {
+        "Label": "Breakdown",
+        "Natural": "Natural {natural}",
+        "Was": "Was",
+        "Now": "now {total}",
+        "Die": "d20",
+        "Dropped": "(dropped {rolled})",
+        "CountsAs": "{rolled} counts as {counted}",
+        "Dice": "Dice",
+        "Highest": "Dice at their highest",
+        "Half": "Halved on a save: {total}",
+        "ToHit": "To hit",
+        "Total": "Total",
+        "Floor": "Counts as at least",
+        "AdvantageFrom": "Advantage: {name}",
+        "DisadvantageFrom": "Disadvantage: {name}",
+        "CancelledBy": "Cancelled by {name}"
+      },
       "Outcome": {
         "Hit": "Hit",
         "Critical": "Critical hit",
@@ -508,7 +526,8 @@
         "NaturalDisadvantage": "With disadvantage: roll two d20s and enter the lower ({formula})",
         "Total": "Total rolled ({formula})",
         "TotalWithBonus": "Total, with every die ({formula})",
-        "Doubles": "Both d20s show the same number"
+        "Doubles": "Both d20s show the same number",
+        "Range": "Lowest total {min}, highest {max}"
       },
       "Title": {
         "Default": "Choose",
@@ -1125,7 +1144,8 @@
       "Use": "{name}'s {feature}: it rolls normally",
       "UseAdvantage": "{name}'s {feature}: give the roll Advantage",
       "UseDisadvantage": "{name}'s {feature}: give the roll Disadvantage",
-      "Keep": "Let it roll"
+      "Keep": "Let it roll",
+      "Waiting": "Waiting on the GM before you roll."
     },
     "TELEPORT": {
       "Place": "Click where you appear. Press Esc to cancel.",
@@ -1448,6 +1468,7 @@
       "UntrainedArmor": "Untrained armor",
       "Carrying": "Heavy load",
       "Unseen": "Something unseen",
+      "OtherCreature": "Another creature",
       "Other": "Other rules",
       "Typed": "Typed in",
       "Base": "Base"

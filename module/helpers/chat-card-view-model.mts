@@ -4,6 +4,8 @@
  * public card). This view model is an allow-list over that projection.
  */
 
+import type {RollDetails} from "./roll-details.mjs";
+
 interface PublicRef {
   readonly id?: string | null;
   readonly tokenId?: string | null;
@@ -42,6 +44,8 @@ export interface RollLabel {
 }
 
 interface PublicRoll {
+  /** Where its number came from, when this card's readers may know (roll-details.mts). */
+  readonly details?: RollDetails | null;
   readonly foundryRoll?: Readonly<Record<string, unknown>> | null;
   readonly label?: RollLabel | null;
   readonly formula?: string | null;
@@ -152,8 +156,10 @@ export interface ResolutionCardView {
   readonly rolls: readonly Readonly<Record<string, unknown>>[];
   /** Each of `rolls`' label, in the same order (null for one without). */
   readonly rollLabels: readonly (RollLabel | null)[];
+  /** Each of `rolls`' details, in the same order; left out when none has any. */
+  readonly rollDetails?: readonly (RollDetails | null)[];
   /** Public rolls entered by hand (physical or manual dice): no Foundry Roll exists to render. */
-  readonly enteredRolls: readonly {readonly formula: string | null; readonly total: number; readonly label: RollLabel | null}[];
+  readonly enteredRolls: readonly {readonly formula: string | null; readonly total: number; readonly label: RollLabel | null; readonly details?: RollDetails}[];
 }
 
 export function createResolutionCardViewModel(result: PublicResolutionResult,
@@ -207,8 +213,10 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
     }),
     rolls: (result.rolls ?? []).flatMap(roll => (roll.foundryRoll ? [roll.foundryRoll] : [])),
     rollLabels: (result.rolls ?? []).flatMap(roll => (roll.foundryRoll ? [roll.label ?? null] : [])),
+    ...((result.rolls ?? []).some(roll => roll.foundryRoll && roll.details) ? {rollDetails: (result.rolls ?? [])
+      .flatMap(roll => (roll.foundryRoll ? [roll.details ?? null] : []))} : {}),
     enteredRolls: (result.rolls ?? []).flatMap(roll => (!roll.foundryRoll && Number.isFinite(roll.total)
-      ? [{formula: textOrNull(roll.formula), total: roll.total as number, label: roll.label ?? null}] : []))
+      ? [{formula: textOrNull(roll.formula), total: roll.total as number, label: roll.label ?? null, ...(roll.details ? {details: roll.details} : {})}] : []))
   };
 }
 
