@@ -12,6 +12,7 @@ import {crowdedConcentrations} from "../adapters/foundry-v14-concentration.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
+import {weaponActionGrants, weaponActionsSetting} from "../helpers/weapon-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
 import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
@@ -338,6 +339,8 @@ export default class WildPathActor extends Actor {
     const health = foundry.utils.getProperty(changed, "system.resources.health.value");
     if ( (options.wildpath?.healthChange > 0) && (health > options.wildpath.healthChange) && (userId === game.user.id)
       && !options.wildpath.notHealing && !options.wildpath.rollback && !options.wildpath.endsAfterCommit ) void this.endHealedEffects();
+    // A weapon proficiency gained or lost gives or takes its weapon actions' uses.
+    if ( changed.system?.training && (userId === game.user.id) && (weaponActionsSetting(game.settings) !== "off") ) void this.syncItemRecords({prune: true});
   }
 
   /** End its effects that last until it regains Hit Points (`healed`); one narrowed to some Actions waits for such an Action. */
@@ -841,7 +844,10 @@ export default class WildPathActor extends Actor {
     // one pool, not three: identical grants (the same rule id for the same pool) count once, the largest of them.
     const largest = new Map();
     // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
-    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], ruleContext(this));
+    // And its weapon actions' uses (the `weaponActions` world setting), which no Item of it names.
+    const {game} = globalThis;
+    const weaponUses = {ruleElements: weaponActionGrants(this, weaponActionsSetting(game?.settings), key => game?.i18n?.localize(key) ?? key), source: null};
+    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions, weaponUses], ruleContext(this));
     const keyOf = grant => (grant.ruleId ? `${grant.ruleId}:${grant.id}` : grant);
     for ( const grant of grants ) {
       const held = largest.get(keyOf(grant));

@@ -47,6 +47,62 @@ WILDPATH.HEROIC_INSPIRATION = Object.freeze({pool: "heroic-inspiration", max: 4}
 WILDPATH.DIPS = {fire: {faces: 4, rounds: 3}, poison: {faces: 4, rounds: 10}};
 
 /**
+ * Weapon actions (the `weaponActions` world setting; helpers/weapon-actions.mts): each the weapon's own attack with `action`
+ * laid over it, for the weapons whose tags meet `when`, once per Short Rest. Another module's is one more entry.
+ * - `when` sees `melee`/`ranged`, `category:`, `base:`, the weapon's properties, `damage:<type>`, `reach` (more than 5 feet),
+ *   `melee-weapon` and `mastery:<name>`, the mastery in use: one that does the same leaves the row out.
+ * - `reach`: feet its melee attack reaches farther. A `save` without a DC has the attack's; an `area` without a size, the weapon's reach.
+ */
+const HIT_SAVE = (ability, more={}) => ({ability, onHit: true, ...more});
+const YOUR_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
+const weaponEffect = (slug, name, img, ruleElements, more={}) => ({id: slug, type: "effect", name: `WILDPATH.WEAPONACTION.${name}`, slug, img, duration: YOUR_NEXT_TURN, ruleElements, ...more});
+const weaponRule = (id, type, data) => ({schemaVersion: 1, id, type, data});
+const FREE_TO_MOVE = {requires: {all: ["grappled", "restrained", "prone"].map(missingCondition => ({missingCondition}))},
+  metadata: {requiresReason: "WILDPATH.ACTIONBAR.Reason.CantRush"}};
+WILDPATH.WEAPON_ACTIONS = {
+  // The hit also bleeds.
+  bleed: {name: "WILDPATH.WEAPONACTION.Bleed", img: "icons/svg/blood.svg", when: {tagsAll: ["melee", "damage:slashing"]},
+    action: {save: HIT_SAVE("fortitude"), effects: [{id: "bleeding", type: "condition", conditionId: "bleeding", saveOutcomePolicy: "failure",
+      duration: {value: 3, units: "rounds"}}]}},
+  // One attack roll, and one of damage, against every creature in reach, friend or foe.
+  sweep: {name: "WILDPATH.WEAPONACTION.Sweep", img: "icons/svg/windmill.svg", when: {tagsAll: ["melee", "heavy", "damage:slashing"]},
+    action: {attack: {abilityDamage: false}, range: {type: "self"}, targeting: {type: "area"}, area: {shape: "emanation"}}},
+  // The other end of the weapon, quickly.
+  butt: {name: "WILDPATH.WEAPONACTION.Butt", img: "icons/svg/down.svg", when: {tagsAll: ["melee", "category:martial", "damage:slashing"],
+    notTagsAny: ["light", "finesse", "reach"]},
+    action: {costs: {allOf: [{capability: "bonus-action", amount: 1}]}, save: HIT_SAVE("fortitude"),
+      damage: [{id: "base", expression: {type: "dice", number: 1, faces: 4}, damageType: "bludgeoning", provenance: "weapon-base"}],
+      effects: [weaponEffect("shaken-guard", "ShakenGuard", "icons/svg/daze.svg", [weaponRule("no-reaction", "ResourceCap", {resources: ["reaction"], maximum: 0})],
+        {saveOutcomePolicy: "failure"})]}},
+  // The Topple mastery does this on every hit.
+  floor: {name: "WILDPATH.WEAPONACTION.Floor", img: "icons/svg/falling.svg", when: {tagsAll: ["melee", "damage:bludgeoning"], notTagsAny: ["mastery:topple"]},
+    action: {save: HIT_SAVE("might", {abilities: ["might", "agility"]}),
+      effects: [{id: "prone", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}},
+  jar: {name: "WILDPATH.WEAPONACTION.Jar", img: "icons/svg/daze.svg", when: {tagsAll: ["melee", "two-handed", "damage:bludgeoning"]},
+    action: {save: HIT_SAVE("fortitude"), effects: [weaponEffect("jarred", "Jarred", "icons/svg/daze.svg",
+      [weaponRule("jarred", "ResourceCap", {resources: ["reaction", "bonus"], maximum: 0})], {saveOutcomePolicy: "failure"})]}},
+  // No save: the armor is open.
+  gap: {name: "WILDPATH.WEAPONACTION.Gap", img: "icons/svg/thrust.svg", when: {tagsAll: ["melee", "damage:piercing"]},
+    action: {effects: [weaponEffect("guard-open", "GuardOpen", "icons/svg/downgrade.svg",
+      [weaponRule("guard-open", "Modifier", {domains: ["defense.ac"], modifierType: "untyped", value: -2})])]}},
+  // Its attack reaches 15 feet farther, and a hit brings its user there, as forced movement (no Speed, no Opportunity Attack).
+  rush: {name: "WILDPATH.WEAPONACTION.Rush", img: "icons/svg/wingfoot.svg", when: {tagsAll: ["melee", "damage:piercing"], notTagsAny: ["finesse", "light"]},
+    reach: 15, action: {push: {distance: 15, toward: true, self: true}, ...FREE_TO_MOVE}},
+  slip: {name: "WILDPATH.WEAPONACTION.Slip", img: "icons/svg/walk.svg", when: {tagsAll: ["melee", "finesse"]},
+    action: {effects: [{...weaponEffect("disengaged", "Slipping", "icons/svg/walk.svg", []), appliesTo: "source",
+      duration: {value: 0, units: "turns", expiry: "turnEnd"}}]}},
+  drag: {name: "WILDPATH.WEAPONACTION.Drag", img: "icons/svg/anchor.svg", when: {tagsAll: ["melee", "reach"]},
+    action: {save: HIT_SAVE("might"), push: {distance: 10, toward: true, maxSize: "large", on: "failure"}}},
+  pin: {name: "WILDPATH.WEAPONACTION.Pin", img: "icons/svg/target.svg", when: {tagsAll: ["ranged"], notTagsAny: ["thrown"]},
+    action: {save: HIT_SAVE("might"), effects: [weaponEffect("pinned", "Pinned", "icons/svg/padlock.svg",
+      [weaponRule("pinned", "ResourceCap", {resources: ["movement"], maximum: 0})], {saveOutcomePolicy: "failure"})]}},
+  // One shot, one attack roll against every creature on its Line.
+  pierce: {name: "WILDPATH.WEAPONACTION.Pierce", img: "icons/svg/direction.svg", when: {tagsAll: ["ranged", "two-handed", "damage:piercing"], notTagsAny: ["thrown"]},
+    action: {attack: {abilityDamage: false}, range: {type: "self"}, targeting: {type: "area"},
+      area: {shape: "line", size: {value: 60, unit: "ft"}, width: {value: 5, unit: "ft"}}}}
+};
+
+/**
  * The kinds of surface a lasting area can be (`area.persistence.surface`), the `surfaces` world setting: each its `name`, its
  * Region's `color` and the `persistence` an area of that kind has where it says nothing of its own. Its triggers' Actions
  * are written short: helpers/surfaces.mts fills in the rest. A surface that burns, wets or freezes a creature does so

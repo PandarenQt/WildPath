@@ -11,6 +11,7 @@ import {damageTypeKey} from "./damage-type-label.mjs";
 import {isDying} from "./death-saves.mjs";
 import {shownName, sourceRefDocument} from "./effect-sources.mjs";
 import {bonusJumpDistance, canJump} from "../adapters/foundry-v14-jump.mjs";
+import {weaponAction, weaponActionsSetting, type WeaponActionsFor} from "./weapon-actions.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -427,8 +428,10 @@ function holdGiver(effect: HeldEffect) {
   return (giver?.actor ?? giver) as {uuid?: string; effects?: Iterable<HeldEffect>} | null;
 }
 
-/** An Action ref naming a common action, `common:<id>`; its id, or null. */
+/** An Action ref naming a common action, `common:<id>`, or a weapon's (`common:weapon:<row>:<Item id>`); its id, or null. */
 export function commonActionId(ref: unknown): string | null {
+  const weapon = /^common:(weapon:[\w-]+:[\w-]+)$/.exec(String(ref ?? ""));
+  if ( weapon ) return weapon[1]!;
   const match = /^common:([a-z]+)$/.exec(String(ref ?? ""));
   return match && COMMON_ACTION_IDS.includes(match[1]!) ? match[1]! : null;
 }
@@ -436,7 +439,8 @@ export function commonActionId(ref: unknown): string | null {
 /** The world's rules from Baldur's Gate 3 that change common actions, each a setting that is off by default: commonAction's options. */
 export function commonActionRules(settings: {get(scope: string, key: string): unknown} | null | undefined) {
   const on = (key: string) => { try { return settings?.get("wildpath", key) === true; } catch (_error) { return false; } };
-  return {bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons")};
+  return {bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons"),
+    weaponActions: weaponActionsSetting(settings)};
 }
 
 /** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
@@ -448,13 +452,14 @@ export const reactionMove = (label: string) => ({id: "common-readymove", type: "
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`); with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
+ * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`), a weapon's (`weapon:<row>:<Item id>`, weapon-actions.mts) `weaponActions`; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, helpRevives=false, bonusJump=false, dipWeapons=false, dips=[], legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
-  localize?: (key: string) => string; bonusShove?: boolean; helpRevives?: boolean; bonusJump?: boolean; dipWeapons?: boolean; dips?: readonly string[]; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+export function commonAction(actor: unknown, id: string, {localize=(key: string) => key, bonusShove=false, helpRevives=false, bonusJump=false, dipWeapons=false, dips=[], weaponActions="off", legacyRules=false, target=null, disarms=false, lock=null, mountable=false, ownsTarget=false, riding=false, meets}: {
+  localize?: (key: string) => string; bonusShove?: boolean; helpRevives?: boolean; bonusJump?: boolean; dipWeapons?: boolean; dips?: readonly string[]; weaponActions?: WeaponActionsFor; legacyRules?: boolean; target?: unknown; disarms?: boolean; lock?: {pickDC: number | null; forceDC: number | null; opens: boolean} | null; mountable?: boolean; ownsTarget?: boolean; riding?: boolean; meets?: (definition: Data) => boolean}={}) {
+  if ( id.startsWith("weapon:") ) return weaponAction(actor, id, {localize, whose: weaponActions});
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {

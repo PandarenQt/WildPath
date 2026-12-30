@@ -173,7 +173,8 @@ default:
 - **Karmic dice:** digital rolls nudged after a streak of failures or successes. BG3's only ever favour the roller, nudge the
   saves a creature forces, and draw damage toward the average. Not built.
 - **Weapon actions** (Lacerate, Topple, Cleave...), once per short rest with a weapon the creature is proficient
-  with: optional content, beside Weapon Mastery.
+  with: optional content, beside Weapon Mastery. Done (2026-12-30): the `weaponActions` world setting, off by default, for
+  characters or for every creature; 11 of our own by weapon kind and damage type (`WILDPATH.WEAPON_ACTIONS`).
 - **Camp supplies** to take a long rest: 40 for the party (80 on Tactician). With fewer it is a partial rest, which brings
   Hit Points, spell slots and class resources up to half their maximum, rounded down, and gives no Short Rests back.
   Done (2026-12-30): the `campSupplies` world setting, a number for each character, 0 (off) by default.

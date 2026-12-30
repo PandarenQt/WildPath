@@ -297,8 +297,10 @@ export function weaponForms(item, items) {
  * What an attack answers to in its rules' predicates (`tags`, `@melee`, `weapon:<id>`): its Action's tags, its type and
  * ability, and its weapon, kind, properties, bindings and ammunition. Its roll mode, damage and outcome rules all see these.
  */
-export function attackTags(actor, definition, {item=null, ability=null}={}) {
+export function attackTags(actor, definition, {item: used=null, ability=null}={}) {
   const attack = definition?.attack ?? null;
+  // A weapon action (weapon-actions.mts) is made with the weapon whose Action it names.
+  const item = (used?.weaponItem && [...(actor?.items ?? [])].find(each => each?.id === used.weaponItem)) || used;
   // A weapon's attack names its weapon (`weapon:<id>`, the gear granting it), so a rule can reach that weapon alone
   // (Magic Weapon's chosen weapon).
   const weaponId = (attack?.weapon && item) ? (item.flags?.wildpath?.grantedBy ?? item.id) : null;

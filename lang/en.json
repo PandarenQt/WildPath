@@ -28,6 +28,13 @@
         "Name": "Dip weapons (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: within 10 feet of fire or poison, Dip coats a weapon as a Bonus Action. Fire adds 1d4 Fire damage for 3 turns, poison 1d4 Poison for 10. Water washes it off. Off: there is no Dip."
       },
+      "WeaponActions": {
+        "Name": "Weapon actions (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. A creature gets extra attacks with each weapon it is proficient with, by the kind of weapon: a cut that bleeds, a blow that knocks Prone, a sweep. Each works once per Short Rest. They are small buttons beside the weapon on the action bar.",
+        "Off": "Off",
+        "Characters": "Characters only",
+        "All": "Characters and monsters"
+      },
       "Surfaces": {
         "Name": "Surfaces (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: water, ice, grease, oil, webs and burning ground on the map change when they are hit. Fire lights grease, oil and webs, melts ice and boils water to steam. Cold freezes water, lightning electrifies it, and water puts out fire. Water makes creatures Wet. The GM can paint surfaces with a tool in the Token controls. Off: such areas do only what their spell says."
@@ -1694,6 +1701,7 @@
         "TooFew": "{name}: needs {need}, {left} left",
         "NoResource": "No {name} to spend",
         "LoadingShot": "Loading: this weapon fires once with each Action",
+        "CantRush": "Can't rush while Prone, Grappled or Restrained",
         "SlotThisTurn": "Already used a spell slot this turn",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
@@ -3728,6 +3736,24 @@
       "Left": "Left over: {coins}.",
       "Failed": "The coins couldn't be shared (see the console). Nobody got any.",
       "FailedUndo": "Sharing the coins failed partway and couldn't be undone (see the console). The GM must check each purse."
+    },
+    "WEAPONACTION": {
+      "Bleed": "Bleeding Cut",
+      "Sweep": "Wide Sweep",
+      "Butt": "Butt Strike",
+      "Floor": "Knock Down",
+      "Jar": "Jarring Blow",
+      "Gap": "Find the Gap",
+      "Rush": "Rush In",
+      "Slip": "Strike and Slip",
+      "Drag": "Drag In",
+      "Pin": "Pinning Shot",
+      "Pierce": "Shoot Through",
+      "ShakenGuard": "Shaken Guard",
+      "Jarred": "Jarred",
+      "GuardOpen": "Guard Open",
+      "Slipping": "Slipping Away",
+      "Pinned": "Pinned"
     },
     "SURFACE": {
       "Title": "Paint a surface",

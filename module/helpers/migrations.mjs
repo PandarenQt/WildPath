@@ -248,7 +248,10 @@ async function pruneStalePools(game) {
 /** Remove `actor`'s stale pools (see `stalePoolIds`); used by the migration and when an Item or effect is deleted. */
 export async function pruneActorPools(actor) {
   const pools = actor.toObject(true).system?.pools ?? [];
-  const stale = new Set(stalePoolIds(pools, [...(actor.items ?? []), ...(actor.effects ?? [])].map(document => document.toObject(true))));
+  // What the system itself grants (a weapon action's use) no document names.
+  const granted = new Set((actor.getGrantedResources?.() ?? []).map(grant => grant.id));
+  const stale = new Set(stalePoolIds(pools, [...(actor.items ?? []), ...(actor.effects ?? [])].map(document => document.toObject(true)))
+    .filter(id => !granted.has(id)));
   if ( stale.size ) await actor.update({"system.pools": pools.filter(pool => !stale.has(pool.id))});
 }
 

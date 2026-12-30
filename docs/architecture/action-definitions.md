@@ -690,7 +690,7 @@ stays the user's own pools.
 - `amount` is a whole number of at least 1, or `"all"`. `amountExpression` is worked out for the Action's user (its
   numbers, `castLevel`, the event it answers), its dice rolled once for all targets.
 - Who: with a save, those that failed it (`on: "success"`: those that succeeded); with an attack, the creatures hit, once
-  each; else every target, nobody after a failed check (`rolledTargets`).
+  each; else every target, nobody after a failed check (`rolledTargets`). With `save.onHit` and no `on`, those hit.
 
 The payment stage plans it (`targetPoolPlans`, `targetPoolPlan`), one `resourcePayment` plan for each creature with
 `payerRef` its Actor, so it commits and rolls back with the Action. The plan is `clamped`: a pool changed since stops at 0
@@ -1078,6 +1078,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
 | Jump | A long jump to the space its player clicks (`metadata.jump`, `applications/jump.mts`; movement-paths.md, "Jumping"): no cost of its own, only the move. Not while Prone or mounted. With `bonusActionJump`, Baldur's Gate 3's: a Bonus Action, `metadata.jump.feet` far without a run-up, for at most 10 feet of movement (2026-12-30) |
 | Dip | Only with the `dipWeapons` world setting, and with something to dip in (below): a Bonus Action that adds the source's damage to one of its weapons (2026-12-30) |
+| Weapon actions | Only with the `weaponActions` world setting: extra attacks by weapon, each once per Short Rest, shown beside their weapon (below) (2026-12-30) |
 | Mount | While its user's first target is a creature it may ride (`mayMount`: living, not hostile, no vehicle, a size larger or more: `targeting.minSizeAboveSource: 1`): half its Speed of movement on its own turn, and a choice, controlled or independent, that keeps one of its two `ridden` effects (independent alone for a character, or a mount another rider controls); a creature its user doesn't own is asked (`willingUnless`); then its creature gets on (`mount: "on"`, companions.md, Mounts) (2026-12-28) |
 | Dismount | Only while riding: half its Speed of movement on its own turn; its creature gets off (`mount: "off"`; with a save, whoever failed it does) (2026-12-28) |
 | Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
@@ -1397,6 +1398,27 @@ condition's `dip` (Burning) or an effect's `metadata.dip` on a creature there, a
 which. The effect is an `ExtraDamage` on `weapon:{{weapon}}` for the rounds `WILDPATH.DIPS` gives the type (fire 1d4 for 3,
 poison 1d4 for 10, any other as fire), and a move that ends underwater ends it. shortcut: one dipped weapon at a time; a poison
 has no save, and its damage does not grow with the source. Not checked live.
+
+**Weapon actions** (Baldur's Gate 3, `weaponActions`: `off`, `characters` or `all`; off by default; 2026-12-30). `WILDPATH.WEAPON_ACTIONS`
+(config.mjs) is the whole list, one row for each: `name` (a lang key), `img`, `when` (a predicate on the weapon's tags: `melee`,
+`ranged`, `category:martial`, `base:longsword`, its properties, `damage:slashing`, `reach`, `mastery:topple` for the mastery in use),
+`reach` (feet its attack reaches farther) and `action`, laid over the weapon's own definition. No code knows a row by name, so another
+module adds one by adding an entry. `helpers/weapon-actions.mts`:
+- `weaponActionIds` lists `weapon:<row>:<Item id>` for each attack with a weapon its creature is proficient with (`attackProficient`; a
+  creature with no recorded weapon training is, as for its attack bonus). Improvised weapons and Unarmed Strikes have none.
+- `weaponAction` builds one, for the bar and the authority alike (`common:weapon:<row>:<Item id>`): the weapon's definition id, flags and
+  rules stay, so masteries, Dip and magic count (`weaponItem`, which `attackTags` reads), and it costs what the attack costs, so Extra
+  Attack can pay for it. A `save` without a `dc` has 8 + the attack's ability modifier + Proficiency Bonus; an `area` without a `size`,
+  the weapon's reach.
+- Its use is a pool of its creature, `weapon-action.<row>` (1, `shortRest`), one for all its weapons and their forms. `weaponActionGrants`
+  gives it to `getGrantedResources`; `pruneActorPools` keeps a pool still granted. A change of the setting or of a creature's training
+  gives and takes them (`syncItemRecords`).
+- The bar shows them as small buttons beside the weapon (`weaponActions` of its entry) and leaves their pools out of its counters. The
+  sheet lists the pools.
+
+**`save.onHit: true`**, on an Action with an attack: only those the attack hit roll the save, after it; when it hit nobody the save's
+result is empty. An effect or push with `saveOutcomePolicy` or `on` follows the save, one without follows the hit. Damage that names
+no save policy is not halved. Raw definitions only: the Action Builder has no field for it.
 
 With the `helpRevives` world setting (Baldur's Gate 3, off by default) Help on another creature at 0 Hit Points, stable or
 not, is healing of 1 instead (`HELP_UP`, `isDowned`), refused on a hostile one. Completed, it ends the creature's Prone, what can be put out and each

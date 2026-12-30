@@ -283,6 +283,12 @@ Hooks.once("init", () => {
   // Baldur's Gate 3 rule (B3, off by default): Dip, a Bonus Action, coats a weapon in fire or poison near by.
   setting("dipWeapons", {type: Boolean, default: false});
 
+  // Baldur's Gate 3 rule (B3, off by default): more attacks by weapon, each once per Short Rest (helpers/weapon-actions.mts).
+  // Their uses are stored pools, so a change gives or takes them; a creature so changed redraws its bar and sheet.
+  setting("weaponActions", {type: String, default: "off", choices: {off: "WILDPATH.SETTINGS.WeaponActions.Off",
+    characters: "WILDPATH.SETTINGS.WeaponActions.Characters", all: "WILDPATH.SETTINGS.WeaponActions.All"},
+  onChange: () => { if ( game.users.activeGM?.isSelf ) for ( const actor of game.actors ) void actor.syncItemRecords({prune: true}); }});
+
   // Baldur's Gate 3 rule (B3, off by default): surfaces that fire, cold, lightning and water change (helpers/surfaces.mts). Its
   // GM tool comes and goes with it.
   setting("surfaces", {type: Boolean, default: false, onChange: () => void globalThis.ui?.controls?.render?.({reset: true})});

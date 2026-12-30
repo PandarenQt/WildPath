@@ -2163,6 +2163,9 @@ function createSaveRollStage() {
     run(state, services={}) {
       let input = preparedResolverInput(state);
       const saveTargets = input.save ? selectedSaveTargets(state, input) : [];
+      if ( savesForNobody(state, input) ) {
+        return continueResolutionStage({state: updateResolutionState(state, {input})});
+      }
       // Heightened and Careful Spell: its caster says who, before anyone rolls.
       const metamagic = metamagicSaves(state, input, saveTargets);
       if ( metamagic.wait ) return metamagic.wait;
@@ -2273,10 +2276,24 @@ function selectedSaveTargets(state, input) {
   const contexts = state.results?.targetResolution?.targetContexts;
   const selected = contexts?.length ? contexts.filter(context => (context.selected !== false) && !context.excluded)
     .map(context => context.target ?? context) : normalizeArray(input.targets);
-  // A save only some creatures drew (withDrawnParts: `save.targetRefs`) is rolled by those alone.
-  const refs = Array.isArray(input.save?.targetRefs) ? input.save.targetRefs : null;
+  const refs = savingRefs(state, input);
   return refs ? selected.filter(target => sameTargetRefs(targetLookupRefs(target), refs)) : selected;
 }
+
+/**
+ * The refs of those a save is for, or null for every target: only some drew it (withDrawnParts: `save.targetRefs`), or with
+ * `save.onHit` only those its Action's attack hit roll it.
+ */
+function savingRefs(state, input) {
+  const drew = Array.isArray(input.save?.targetRefs) ? input.save.targetRefs : null;
+  const attacked = state.actionDefinition?.save?.onHit ? state.results?.attackResolution : null;
+  if ( !attacked ) return drew;
+  const hit = normalizeArray(attacked.hits).flatMap(entry => targetLookupRefs(entry.target));
+  return drew ? drew.filter(ref => hit.includes(ref)) : hit;
+}
+
+/** Whether an Action's `save.onHit` has nobody to roll it: its attack missed them all. */
+const savesForNobody = (state, input) => Boolean(input.save && state.actionDefinition?.save?.onHit && state.results?.attackResolution && !savingRefs(state, input).length);
 
 /** The Token a target (a ref, a candidate, or a candidate's target) stands for: how the runtime keys per-target data. */
 function rollModeTargetKey(target) {
@@ -2984,6 +3001,9 @@ function createSaveOutcomeStage() {
       if ( !input.save ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
+      // Nobody saved, so nobody failed: what asks how the save went (its effects) finds an empty answer.
+      if ( savesForNobody(state, input) ) return continueResolutionStage({state: updateResolutionState(state, {input,
+        results: {...state.results, saveResolution: {ok: true, code: "OK", results: [], successes: [], failures: [], criticals: [], invalid: [], skipped: []}}})});
       const planning = ensureActionPlanningResult(state, input);
       if ( planning.failed ) return planning.failed;
       const {actionContext} = planning;
@@ -2993,8 +3013,8 @@ function createSaveOutcomeStage() {
       // creature's own offer turned into a success (`succeeded`, by target: Ring of Evasion), whatever is worked out again.
       const succeeded = {};
       const succeededPayments = [];
-      // A save only some creatures drew (`save.targetRefs`) skips the rest, as its roll stage does (selectedSaveTargets).
-      const refs = Array.isArray(input.save.targetRefs) ? input.save.targetRefs : null;
+      // A save only some creatures drew, or were hit for, skips the rest, as its roll stage does (selectedSaveTargets).
+      const refs = savingRefs(state, input);
       const drewSave = entry => !refs || sameTargetRefs(targetLookupRefs(entry?.target ?? entry), refs);
       const contextsFor = rollsByTarget => withOutcomeOverrides(withOutcomeOverrides(withOutcomeOverrides(withTargetSaveRolls(
         normalizeArray(input.save.targetContexts ?? state.results?.targetResolution?.targetContexts)

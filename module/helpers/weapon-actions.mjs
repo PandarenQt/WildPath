@@ -1,0 +1,105 @@
+/**
+ * Weapon actions (the `weaponActions` world setting, off by default): more attacks a weapon its creature is proficient with
+ * can make, each once per Short Rest. `WILDPATH.WEAPON_ACTIONS` (config.mjs) is the whole list; nothing here knows one by
+ * name. Each is the weapon's own attack with the row's `action` laid over it, built by the authority from the creature and
+ * `common:weapon:<row>:<weapon Action's Item id>`, so a client can name one but never supply its rules.
+ */
+import { actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient } from "./combat-statistics.mjs";
+import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
+import { evaluatePredicate } from "./predicates.mjs";
+import { weaponMasteryOf } from "./weapon-mastery.mjs";
+import { WILDPATH } from "../config.mjs";
+const rows = () => WILDPATH.WEAPON_ACTIONS;
+const poolOf = (key) => `weapon-action.${key}`;
+/** Whether a resource is one of these' uses, which its button shows, not a counter. */
+export const isWeaponActionPool = (id) => String(id).startsWith("weapon-action.");
+/** The world's setting, "off" where there is none. */
+export function weaponActionsSetting(settings) {
+    try {
+        const value = settings?.get("wildpath", "weaponActions");
+        return ((value === "characters") || (value === "all")) ? value : "off";
+    }
+    catch (_error) {
+        return "off";
+    }
+}
+/**
+ * What a row's `when` sees of a weapon attack: `melee` or `ranged`, `category:martial`, `base:longsword`, `melee-weapon`, its
+ * properties (`heavy`), its Action's tags, `damage:slashing`, `reach` past 5 feet, and `mastery:topple` while its creature uses that.
+ */
+function weaponTags(actor, { attack, damage, range, tags = [] }) {
+    const { weapon } = attack;
+    const mastery = weaponMasteryOf(attack, actor);
+    const base = damage?.find(part => part.provenance === "weapon-base") ?? damage?.[0];
+    return [...tags, attack.type, `category:${weapon.category}`, weapon.base && `base:${weapon.base}`, weapon.melee && "melee-weapon",
+        ...(attack.properties ?? []), base?.damageType && `damage:${base.damageType}`,
+        (attack.type === "melee") && (Number(range?.distance?.value) > 5) && "reach", mastery && `mastery:${mastery}`].filter(Boolean);
+}
+/** The rows a creature can use with one of its Items: a weapon's attack it is proficient with. With `unready`, one put away too. */
+function rowsFor(actor, item, whose, unready = false) {
+    const definition = item.system?.definition;
+    const category = definition?.attack?.weapon?.category;
+    if ((whose === "off") || ((whose === "characters") && (actor.type !== "character")) || (item.type !== "action") || (!unready && (item.system?.active === false))
+        || !category || (category === "improvised") || (definition.attack.statistic !== "weapon"))
+        return [];
+    const weaponId = String(item.flags?.wildpath?.grantedBy ?? item.id);
+    if (!attackProficient(actor, definition.attack, [`weapon:${weaponId}`]))
+        return [];
+    const tags = weaponTags(actor, definition);
+    return Object.entries(rows()).filter(([, { when }]) => evaluatePredicate(when, { tags }).ok).map(([key]) => key);
+}
+/** The ids (commonAction's) of every weapon action a creature has now, by weapon. */
+export function weaponActionIds(actor, whose) {
+    if (whose === "off")
+        return [];
+    return [...(actor.items ?? [])].flatMap(item => rowsFor(actor, item, whose).map(key => `weapon:${key}:${item.id}`));
+}
+/** The uses of a creature's weapon actions, as what grants pools reads them: one each, back after a Short Rest, whichever weapon makes it. */
+export function weaponActionGrants(actor, whose, localize = (key) => key) {
+    if (whose === "off")
+        return [];
+    // Those of a weapon put away too, so putting it away and taking it up again gives no use back.
+    const keys = new Set([...(actor.items ?? [])].flatMap(item => rowsFor(actor, item, whose, true)));
+    return [...keys].map(key => ({ schemaVersion: 1, id: poolOf(key), type: "GrantResource",
+        data: { resourceId: poolOf(key), label: localize(rows()[key].name), maximum: 1, recovery: "shortRest" } }));
+}
+/**
+ * The weapon action `id` (`weapon:<row>:<Item id>`) as an Action of `actor`, as commonAction gives one, or null when it has none
+ * such. `weaponItem` is the weapon's Action: attackTags reads the weapon from it, and the bar shows this beside it. It keeps that Action's definition id, flags and
+ * rules, so what counts on the weapon counts on it. A `save` of the row without a DC has the attack's: 8 + its ability
+ * modifier + Proficiency Bonus. An `area` without a size is the weapon's reach.
+ */
+export function weaponAction(actor, id, { localize = (key) => key, whose = "off" } = {}) {
+    const [, key = "", itemId = ""] = id.split(":");
+    const wielder = (actor ?? {});
+    const item = [...(wielder.items ?? [])].find(each => each.id === itemId);
+    if (!item || !rowsFor(wielder, item, whose).includes(key))
+        return null;
+    const row = rows()[key];
+    const weapon = structuredClone(item.system.definition);
+    const own = structuredClone(row.action);
+    const name = localize(row.name);
+    const attack = { ...weapon.attack, ...own.attack };
+    // It takes the place of the attack in what the weapon costs, or costs what it says itself.
+    const ways = (own.costs?.anyOf ?? (own.costs?.allOf ? [own.costs.allOf] : null) ?? weapon.costs?.anyOf ?? [weapon.costs?.allOf ?? []])
+        .map(way => [...way, { capability: poolOf(key), amount: 1 }]);
+    const reach = { value: (Number(weapon.range?.distance?.value) || 5) + (row.reach ?? 0), unit: weapon.range?.distance?.unit ?? "ft" };
+    const dc = { value: 8 + (actorAbilityModifier(wielder, attackAbility(wielder, attack)) ?? 0)
+            + actorProficiencyBonus(wielder) };
+    const definition = { ...weapon, ...own, label: name, attack, costs: (ways.length > 1) ? { anyOf: ways } : { allOf: ways[0] },
+        tags: [...(weapon.tags ?? []), ...(own.tags ?? []), "weapon-action", `weapon-action:${key}`],
+        effects: [...(weapon.effects ?? []), ...(own.effects ?? []).map(effect => ({ ...effect, ...(effect.name ? { name: localize(String(effect.name)) } : {}) }))],
+        ...((row.reach && !own.range) ? { range: { ...weapon.range, distance: reach } } : {}),
+        ...(own.save ? { save: { dc, ...own.save } } : {}),
+        ...(own.area ? { area: { size: reach, ...own.area } } : {}),
+        ...((weapon.requires && own.requires) ? { requires: { all: [weapon.requires, own.requires] } } : {}),
+        ...((weapon.metadata || own.metadata) ? { metadata: { ...weapon.metadata, ...own.metadata } } : {}),
+        // What it applies came from its creature.
+        ...(wielder.uuid ? { source: { type: "actor", ref: `uuid:${wielder.uuid}`, uuid: wielder.uuid } } : {}) };
+    const action = { id: `common-${id}`, uuid: `common:${id}`, type: "action", name, img: row.img, weaponItem: itemId,
+        flags: { wildpath: { ...item.flags?.wildpath } },
+        activationCost: {}, effects: item.effects, system: { active: true, definition, ruleElements: item.system.ruleElements ?? [] }, actor };
+    const read = actionDefinitionFromAction(action).definition ?? definition;
+    action.activationCost = actionDefinitionActivationCost(read);
+    return action;
+}

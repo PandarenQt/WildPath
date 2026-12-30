@@ -99,6 +99,15 @@
                 {{/each}}
               </span>
             {{/if}}
+            {{#if action.weaponActions}}
+              <span class="bar-slots">
+                {{#each action.weaponActions as |extra|}}
+                  <button type="button" class="bar-slot bar-weapon-action" name="use:{{group.id}}:{{extra.id}}" data-action="use" data-item-id="{{extra.id}}" data-spends="{{extra.spends}}" data-lacks="{{extra.lacks}}"
+                          {{#unless extra.enabled}}aria-disabled="true" {{/unless}}data-tooltip="{{extra.tooltipName}}{{#if extra.reason}}<br>{{localize extra.reason.key name=extra.reason.name by=extra.reason.by need=extra.reason.need left=extra.reason.left}}{{/if}}{{#if extra.odds}}<br>{{extra.odds.tooltip}}{{/if}}"
+                          aria-label="{{action.label}}: {{extra.label}}"><img src="{{extra.img}}" alt="" width="16" height="16"></button>
+                {{/each}}
+              </span>
+            {{/if}}
             {{#if action.policy}}
               <button type="button" class="bar-policy policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
                       data-tooltip="{{action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">

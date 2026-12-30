@@ -1,0 +1,236 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {WILDPATH} from "../module/config.mjs";
+import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {actionBarContext, actionUnavailableReason} from "../module/helpers/action-bar-context.mjs";
+import {attackTags} from "../module/helpers/combat-statistics.mjs";
+import {commonAction, commonActionId, commonActionRules} from "../module/helpers/common-actions.mjs";
+import {pushedTargets} from "../module/helpers/forced-movement.mjs";
+import {pruneActorPools} from "../module/helpers/migrations.mjs";
+import {weaponAction, weaponActionGrants, weaponActionIds, weaponActionsSetting} from "../module/helpers/weapon-actions.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {foundryActionIntentToStagedOptions} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {WildPathActor, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeStatistic, setGlobal, targetActorSystem, withConditions} from "./fixtures/action-runtime.mjs";
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {packDocuments, srdItem} from "./fixtures/packed.mjs";
+import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
+
+const weapon = (prefix, id="weapon", over={}) => ({...srdItem(prefix), id, effects: [], ...over});
+const listOf = items => Object.assign([...items], {get: id => items.find(item => item.id === id)});
+const training = (weapons=["simple", "martial"], masteries=[]) => ({weapons, masteries});
+const hero = (items, {type="character", trained=training()}={}) => ({id: "hero", uuid: "Actor.hero", type, items: listOf(items), effects: [],
+  system: {...actorSystem(), training: trained, abilities: {might: {value: 16}, agility: {value: 14}}}});
+const rowsOf = (actor, whose="characters") => weaponActionIds(actor, whose).map(id => id.split(":")[1]);
+
+test("the setting is off unless it says whose, and off gives nothing", () => {
+  const set = value => ({get: () => value});
+  assert.deepEqual([null, set(undefined), set("characters"), set("all"), set("x"), {get() { throw new Error("not registered"); }}].map(weaponActionsSetting),
+    ["off", "off", "characters", "all", "off", "off"]);
+  const actor = hero([weapon("longsword-phb")]);
+  assert.deepEqual([weaponActionIds(actor, "off"), weaponActionGrants(actor, "off"), commonAction(actor, "weapon:bleed:weapon")], [[], [], null]);
+  assert.equal(commonActionRules(set("all")).weaponActions, "all");
+});
+
+test("each weapon has its own few, by its kind and damage; every one is a valid Action once per Short Rest", () => {
+  const rows = (prefix, more) => rowsOf(hero([weapon(prefix)], more));
+  assert.deepEqual(rows("longsword-phb"), ["bleed", "butt"]);
+  assert.deepEqual(rows("greatsword-phb"), ["bleed", "sweep", "butt"]);
+  assert.deepEqual(rows("maul-phb"), ["floor", "jar"]);
+  assert.deepEqual(rows("rapier-phb"), ["gap", "slip"]);
+  assert.deepEqual(rows("pike-phb"), ["gap", "rush", "drag"]);
+  assert.deepEqual(rows("longbow-phb"), ["pin", "pierce"]);
+  assert.deepEqual(rows("dagger-thrown"), []);
+  const weapons = packDocuments("srd-items").filter(item => item.system?.definition?.attack?.weapon?.category);
+  assert.ok(weapons.length > 60);
+  const used = new Set();
+  for ( const item of weapons ) {
+    const actor = hero([{...item, id: "weapon"}]);
+    const ids = weaponActionIds(actor, "characters");
+    assert.ok(ids.length <= 4, item.name);
+    for ( const id of ids ) {
+      const {definition} = weaponAction(actor, id, {whose: "characters"}).system;
+      const {ok, errors} = validateActionDefinition(definition);
+      assert.equal(ok, true, `${item.name} ${id} ${JSON.stringify(errors)}`);
+      const [, key] = id.split(":");
+      used.add(key);
+      for ( const way of definition.costs.anyOf ?? [definition.costs.allOf] ) assert.deepEqual(way.at(-1), {capability: `weapon-action.${key}`, amount: 1});
+    }
+  }
+  assert.deepEqual([...used].sort(), Object.keys(WILDPATH.WEAPON_ACTIONS).sort(), "no row without a weapon");
+});
+
+test("only with a weapon its creature is proficient with, and a monster only when the GM says so", () => {
+  const sword = weapon("longsword-phb");
+  assert.deepEqual(rowsOf(hero([sword], {trained: training(["simple"])})), []);
+  assert.deepEqual(rowsOf(hero([sword], {type: "npc"})), []);
+  assert.deepEqual(rowsOf(hero([sword], {type: "npc"}), "all"), ["bleed", "butt"]);
+  assert.deepEqual(rowsOf(hero([{...sword, system: {...sword.system, active: false}}])), [], "put away");
+});
+
+test("a row that does what the mastery in use does is left out", () => {
+  const maul = weapon("maul-phb");
+  assert.equal(maul.system.definition.attack.weapon.mastery, "topple");
+  assert.deepEqual(rowsOf(hero([maul], {trained: training(undefined, ["maul"])})), ["jar"]);
+});
+
+test("its uses are a pool each, shared by its weapons, back after a Short Rest, kept while the weapon is put away", () => {
+  const second = weapon("greatsword-phb", "second");
+  const grants = weaponActionGrants(hero([weapon("longsword-phb"), {...second, system: {...second.system, active: false}}]), "characters");
+  assert.deepEqual(grants.map(({data}) => [data.resourceId, data.maximum, data.recovery]),
+    [["weapon-action.bleed", 1, "shortRest"], ["weapon-action.butt", 1, "shortRest"], ["weapon-action.sweep", 1, "shortRest"]]);
+});
+
+test("the Actor grants those pools by the world setting", t => {
+  let whose = "characters";
+  setGlobal(t, "game", {settings: {get: (_scope, key) => ((key === "weaponActions") ? whose : null)}, i18n: {localize: key => key}});
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {});
+  for ( const [key, value] of Object.entries(hero([weapon("maul-phb")])) ) Object.defineProperty(actor, key, {value, configurable: true});
+  const pools = () => actor.getGrantedResources().filter(({id}) => id.startsWith("weapon-action.")).map(({id, maximum, recovery}) => [id, maximum, recovery]);
+  assert.deepEqual(pools(), [["weapon-action.floor", 1, "shortRest"], ["weapon-action.jar", 1, "shortRest"]]);
+  whose = "off";
+  assert.deepEqual(pools(), []);
+});
+
+test("a client names one, the authority builds it: a made-up row, weapon or shape is nothing", () => {
+  const actor = hero([weapon("longsword-phb")]);
+  const made = id => commonAction(actor, id, {weaponActions: "characters"});
+  assert.equal(commonActionId("common:weapon:bleed:weapon"), "weapon:bleed:weapon");
+  assert.ok(made("weapon:bleed:weapon"));
+  for ( const id of ["weapon:nothing:weapon", "weapon:bleed:other", "weapon:jar:weapon", "weapon:bleed", "weapon:toString:weapon"] ) assert.equal(made(id), null, id);
+});
+
+test("what counts on the weapon counts on its weapon action, and the DC is the attack's", () => {
+  const actor = hero([weapon("longsword-phb")]);
+  const action = weaponAction(actor, "weapon:bleed:weapon", {whose: "characters"});
+  const {definition} = actionDefinitionFromItem(action);
+  assert.equal(definition.save.dc.value, 8 + 3 + 2, "Might 16, Proficiency Bonus +2");
+  const {tags} = attackTags(actor, definition, {item: action});
+  assert.ok(tags.includes("weapon:weapon"), tags.join(" "));
+});
+
+test("another module's row works with no code", t => {
+  WILDPATH.WEAPON_ACTIONS.dazzle = {name: "Dazzle", img: "x.svg", when: {tagsAll: ["base:rapier"]}, action: {save: {ability: "fortitude", onHit: true, dc: {value: 12}},
+    effects: [{id: "blinded", type: "condition", conditionId: "blinded", saveOutcomePolicy: "failure"}]}};
+  t.after(() => { delete WILDPATH.WEAPON_ACTIONS.dazzle; });
+  const actor = hero([weapon("rapier-phb")]);
+  assert.deepEqual(rowsOf(actor), ["gap", "slip", "dazzle"]);
+  const {definition} = weaponAction(actor, "weapon:dazzle:weapon", {whose: "characters"}).system;
+  assert.deepEqual([validateActionDefinition(definition).ok, definition.label, definition.save.dc.value], [true, "Dazzle", 12]);
+});
+
+test("`save.onHit` is true or false, on an Action with an attack", () => {
+  const {definition} = weapon("longsword-phb").system;
+  const valid = (onHit, over={}) => validateActionDefinition({...definition, ...over, save: {ability: "might", dc: {value: 12}, onHit}}).ok;
+  assert.deepEqual([valid(true), valid(false), valid("yes"), valid(true, {attack: undefined})], [true, true, false, false]);
+});
+
+/** The hero's weapon action `row` with `item`, declared on creatures at `at` (fields to its right; the first a foe, a second an ally) and planned. */
+async function used(t, item, row, {at=[1], conditions=[], pool=1, trained}={}) {
+  setGlobal(t, "CONFIG", {WILDPATH});
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-weapon"});
+  const own = hero([weapon(item), {...weapon("arrows-phb", "arrows"), name: "Arrows"}], {trained});
+  const actor = withConditions(fakeActor("hero", {system: {...own.system, pools: [{id: `weapon-action.${row}`, label: row, value: pool, max: 1}]},
+    statistics: domain => (domain.startsWith("attack") ? runtimeStatistic(domain, 5) : null)}), ...conditions);
+  Object.assign(actor, {items: own.items, statuses: new Set(conditions)});
+  for ( const each of actor.items ) Object.assign(each, {actor, uuid: `${actor.uuid}.Item.${each.id}`});
+  const others = at.map((_, index) => fakeActor(`foe-${index}`, {system: targetActorSystem(40, 40, {ac: 14}), statistics: domain => runtimeStatistic(domain, 0)}));
+  const tokens = [actor, ...others].map((each, index) => fakeTokenDocument({id: `${each.id}-token`, actor: each, scene, offset: {i: index ? at[index - 1] : 0, j: 0},
+    disposition: (index === 1) ? -1 : 1}));
+  for ( const token of tokens ) Object.assign(token, {name: token.actor.id}).actor.tokens = [token];
+  scene.tokens = Object.assign(tokens, {get: id => tokens.find(token => token.id === id)});
+  const game = fakeGame({actors: [actor, ...others], scenes: [scene]});
+  game.settings = {get: (_scope, key) => ((key === "weaponActions") ? "characters" : null)};
+  const intent = {actorRef: actor.uuid, actionRef: `common:weapon:${row}:weapon`, targetRefs: at.map((_, index) => ({actorRef: others[index].uuid, tokenId: `foe-${index}-token`, sceneId: scene.id}))};
+  const {definition} = weaponAction(actor, `weapon:${row}:weapon`, {whose: "characters"}).system;
+  if ( definition.targeting.type === "area" ) Object.assign(intent, {targetRefs: [], area: {points: [{x: 50, y: 50}, {x: 300, y: 50}]}});
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent});
+  if ( !resolved.ok ) return {resolved};
+  const planned = planStagedActionResolution({...resolved.options, services: resolved.services});
+  return {resolved, planned, state: planned.state, play: (...answers) => answers.reduce((state, [suffix, value]) =>
+    answer(state, suffix, suffix.includes("damage") ? {total: value} : {natural: value}, {services: resolved.services}), planned.state)};
+}
+
+/** The conditions and effects a finished Action applies, and who it moves. */
+const applied = state => state.mutationPlans.filter(plan => plan.type === "conditionEffect").map(plan => plan.definition?.name);
+const moved = state => (state.actionDefinition.push ? pushedTargets(state, state.actionDefinition) : []).map(({tokenId}) => tokenId);
+const spent = state => JSON.stringify(state.mutationPlans.find(plan => plan.type === "resourcePayment"));
+
+test("a hit asks its target's save, whose failure bleeds; a miss asks nobody, and spends the use all the same", async t => {
+  const {state, play} = await used(t, "longsword-phb", "bleed");
+  assert.deepEqual(pendingIds(state), ["attack-roll"]);
+  const failed = play(["attack-roll", 15], ["save-roll", 2], ["damage-roll", 8]);
+  assert.deepEqual([failed.status, applied(failed)], ["ready-to-commit", ["WILDPATH.CONDITIONS.Bleeding"]]);
+  const saved = play(["attack-roll", 15], ["save-roll", 20], ["damage-roll", 8]);
+  assert.deepEqual([saved.status, applied(saved), saved.results.damageResolution.results[0].total], ["ready-to-commit", [], 8], "the hit's damage is whole");
+  const missed = play(["attack-roll", 2]);
+  assert.deepEqual([missed.status, applied(missed), missed.results.saveResolution.failures], ["ready-to-commit", [], []]);
+  for ( const done of [failed, missed] ) assert.match(spent(done), /weapon-action\.bleed/);
+});
+
+test("each row does its thing on a hit", async t => {
+  const outcome = async (item, row, at, ...answers) => {
+    const done = (await used(t, item, row, {at})).play(["attack-roll", 15], ...answers);
+    assert.equal(done.status, "ready-to-commit", `${row}: ${pendingIds(done)}`);
+    return [applied(done), moved(done)];
+  };
+  const [save, saved] = [["save-roll", 2], ["save-roll", 20]];
+  const name = key => `WILDPATH.WEAPONACTION.${key}`;
+  assert.deepEqual(await outcome("maul-phb", "floor", [1], save, ["damage-roll", 8]), [["WILDPATH.CONDITIONS.Prone"], []]);
+  assert.deepEqual(await outcome("maul-phb", "jar", [1], save, ["damage-roll", 8]), [[name("Jarred")], []]);
+  assert.deepEqual(await outcome("longsword-phb", "butt", [1], save, ["damage-roll", 5]), [[name("ShakenGuard")], []]);
+  assert.deepEqual(await outcome("rapier-phb", "gap", [1], ["damage-roll", 5]), [[name("GuardOpen")], []]);
+  assert.deepEqual(await outcome("rapier-phb", "slip", [1], ["damage-roll", 5]), [[name("Slipping")], []]);
+  assert.deepEqual(await outcome("longbow-phb", "pin", [3], save, ["damage-roll", 5]), [[name("Pinned")], []]);
+  assert.deepEqual(await outcome("pike-phb", "drag", [2], save, ["damage-roll", 5]), [[], ["foe-0-token"]]);
+  assert.deepEqual(await outcome("pike-phb", "drag", [2], saved, ["damage-roll", 5]), [[], []]);
+  assert.deepEqual(await outcome("spear-phb", "rush", [4], ["damage-roll", 5]), [[], ["foe-0-token"]], "its user goes to whom it hit");
+});
+
+test("a push without `on` beside a save for the hit moves whoever is hit: the Push mastery is not its save's", () => {
+  const save = {ability: "fortitude", dc: {value: 12}, onHit: true};
+  const state = {results: {attackResolution: {hits: [{target: {tokenId: "foe"}}]}, saveResolution: {failures: [], successes: [{target: {tokenId: "foe"}}]}}};
+  assert.deepEqual(pushedTargets(state, {attack: {}, save, push: {distance: 10}}), [{tokenId: "foe"}]);
+  assert.deepEqual(pushedTargets(state, {attack: {}, save, push: {distance: 10, on: "failure"}}), []);
+});
+
+test("a sweep and a shot through reach every creature there, an ally too, with one attack roll, without the ability modifier", async t => {
+  for ( const [item, row, at] of [["greatsword-phb", "sweep", [1, 1]], ["longbow-phb", "pierce", [2, 5]]] ) {
+    const {play} = await used(t, item, row, {at});
+    const hit = play(["attack-roll", 15]);
+    assert.equal(hit.results.attackResolution.hits.length, 2, row);
+    assert.equal(hit.pendingRequests[0].payload.rollRequest.definition.modifierTotal, 0, row);
+  }
+});
+
+test("a used one is refused until a rest, and a rush while Prone", async t => {
+  const again = await used(t, "longsword-phb", "bleed", {pool: 0});
+  assert.ok(!again.resolved.ok || !again.planned.ok);
+  const down = await used(t, "spear-phb", "rush", {at: [4], conditions: ["prone"]});
+  assert.deepEqual([down.resolved.ok, down.resolved.reason], [false, "WILDPATH.ACTIONBAR.Reason.CantRush"]);
+});
+
+test("on the bar they stand beside their weapon, not among the common actions, and their uses are no counters", () => {
+  // As the Item document does, each names what it costs.
+  const actor = hero([weapon("longsword-phb"), weapon("maul-phb", "maul")].map(item => ({...item, activationCost: actionDefinitionActivationCost(item.system.definition)})));
+  actor.system.pools = [{id: "weapon-action.bleed", label: "Bleeding Cut", value: 0, max: 1}, {id: "weapon-action.butt", label: "Butt Strike", value: 1, max: 1},
+    {id: "weapon-action.floor", label: "Knock Down", value: 1, max: 1}, {id: "weapon-action.jar", label: "Jarring Blow", value: 1, max: 1}, {id: "luck", label: "Luck", value: 1, max: 1}];
+  const common = ["dash", ...weaponActionIds(actor, "characters")].map(id => commonAction(actor, id, {weaponActions: "characters"}));
+  const {groups, counters} = actionBarContext({actor, common});
+  assert.deepEqual(groups.map(group => [group.id, group.actions.length]), [["action", 2], ["common", 1]]);
+  const [sword, maul] = groups[0].actions;
+  assert.deepEqual([sword, maul].map(entry => entry.weaponActions.map(({id, enabled}) => [id, enabled])),
+    [[["common-weapon:bleed:weapon", false], ["common-weapon:butt:weapon", true]], [["common-weapon:floor:maul", true], ["common-weapon:jar:maul", true]]]);
+  assert.deepEqual(sword.weaponActions[0].reason, {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "Bleeding Cut"});
+  assert.ok(sword.costs.split(" ").includes("economy.bonus-action"), "its Butt Strike shows with the Bonus Actions");
+  assert.deepEqual(counters.pools.map(({id}) => id), ["luck"]);
+  const why = id => actionUnavailableReason({actor, action: common.find(action => action.id === id)});
+  assert.deepEqual([why("common-weapon:bleed:weapon")?.key, why("common-weapon:butt:weapon")], ["WILDPATH.ACTIONBAR.Reason.Spent", null]);
+});
+
+test("deleting another Item keeps the uses of a weapon action still had, and drops one no longer had", async () => {
+  const pools = ["weapon-action.bleed", "weapon-action.jar"].map(id => ({id, value: 0, max: 1}));
+  const updates = [];
+  await pruneActorPools({toObject: () => ({system: {pools}}), items: [], effects: [], getGrantedResources: () => [{id: "weapon-action.bleed"}],
+    update: async changes => { updates.push(changes); }});
+  assert.deepEqual(updates, [{"system.pools": [pools[0]]}]);
+});

@@ -521,7 +521,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateArea(definition.area, errors, boundTokens(definition));
   if ( !options.areaTrigger ) refuseAreaPathsOutsideTriggers(rawDefinition, errors);
   validateAttack(definition.attack, errors);
-  validateSave(definition.save, errors, definition.effects);
+  validateSave(definition.save, errors, definition.effects, definition.attack);
   validateCheck(definition.check, errors);
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
@@ -3086,7 +3086,7 @@ function validateAttack(attack, errors) {
   }
 }
 
-function validateSave(save, errors, effects=[]) {
+function validateSave(save, errors, effects=[], attack=null) {
   // An affliction's save says what no save of the Action's own fills in (landedEffects).
   effects.forEach((effect, index) => {
     const fight = effect?.metadata?.affliction?.fight;
@@ -3096,6 +3096,10 @@ function validateSave(save, errors, effects=[]) {
     }
   });
   if ( !save ) return;
+  // Only the creatures the Action's attack hits save.
+  if ( (save.onHit != null) && ((typeof save.onHit !== "boolean") || (save.onHit && !attack)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.onHit", "save.onHit is true or false, on an Action with an attack."));
+  }
   // Each target's ability or skill check in place of a save (`save.check`): the save's own parts have no place beside it.
   if ( save.check != null ) {
     const known = pick => Object.hasOwn(WILDPATH.SKILLS, pick) || Object.hasOwn(WILDPATH.ABILITIES, pick);

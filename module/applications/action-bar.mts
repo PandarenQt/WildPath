@@ -3,6 +3,7 @@ import type {KnownDefenses, OddsEntry, Reason} from "../helpers/action-bar-conte
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction, commonActionRules} from "../helpers/common-actions.mjs";
+import {weaponActionIds} from "../helpers/weapon-actions.mjs";
 import {asksBeforeRolls, REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {chooseRollAsk} from "./roll-ask.mjs";
 import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
@@ -139,7 +140,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Each target's odds, one line each, in the button's tooltip.
     const {i18n} = globals.game;
     const {escapeHTML} = globals.foundry.utils;
-    for ( const action of context.groups.flatMap(group => group.actions) ) {
+    for ( const action of context.groups.flatMap(group => group.actions.flatMap(action => [action, ...(action.weaponActions ?? [])])) ) {
       // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
       const {slots} = action as {slots?: {reason?: Reason}[] | null};
       Object.assign(action, {tooltipName: escapeHTML(action.label)});
@@ -349,7 +350,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const dips = rules.dipWeapons ? dipsNear(token as never) : [];
     // Mount: only while its first target is a creature it may ride.
     const mountable = mayMount(token as never, [...(globals.game.user?.targets ?? [])][0]?.document as never);
-    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
+    return [...COMMON_ACTION_IDS, ...weaponActionIds(actor, rules.weaponActions)].map(id => commonAction(actor, id, {localize, ...rules, legacyRules, target, disarms, lock, dips, mountable, ownsTarget: target?.isOwner === true,
       riding: mountOf(token) !== null})).filter(action => action !== null);
   }
 
