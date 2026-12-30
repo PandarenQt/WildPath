@@ -16,6 +16,11 @@ const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThi
 const ROLL_QUERY = "wildpath.rollInitiative";
 const TURN_WORK_QUERY = "wildpath.turnWork";
 const GO_NEXT_QUERY = "wildpath.goNext";
+/**
+ * Whether the server lets `user` write a Combatant. It judges an unlinked Token's by its world Actor (its `Combatant` loads
+ * `db.Actor.get(actorId)`), so it refuses a player's for their own summon, a Token of the GM's Actor, though `isOwner` holds.
+ */
+const mayWrite = ({token}, user) => user.isGM || (token?.actorLink !== false) || (token.baseActor?.testUserPermission(user, "OWNER") === true);
 /** How long the last turn's work may run before whoever passes the turn is told it waits for it. */
 const TURN_WORK_NOTICE_MS = 1000;
 /** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
@@ -153,10 +158,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /**
    * Rolls each one's Initiative where it is rolled as a rule: a connected player's on their client, the rest here. So is a
-   * player's summon: the server goes by its world Actor, the GM's, and refused every roll written along with it.
+   * player's summon, whose number their client may not write (mayWrite).
    */
   async #rollFor(combatants) {
-    const mayWrite = ({token}, user) => (token?.actorLink !== false) || (token.baseActor?.testUserPermission(user, "OWNER") === true);
     const rollers = Map.groupBy([...combatants].filter(({initiative}) => !Number.isFinite(initiative)), combatant => combatant.players?.find(user => user.active && mayWrite(combatant, user)) ?? null);
     await Promise.all([...rollers].map(([user, theirs]) => {
       const ids = theirs.map(({id}) => id);
@@ -165,10 +169,18 @@ export default class WildPathCombat extends FoundryCombatDocument {
     }));
   }
 
-  /** Lets the active GM's client have a player roll for their own creatures (`#rollFor`). */
+  /**
+   * Lets the active GM's client have a player roll for their own creatures (`#rollFor`), and a player have it roll for those
+   * of theirs only a GM may write (`rollInitiative`).
+   */
   static registerRollQuery() {
-    CONFIG.queries[ROLL_QUERY] = async ({combatId, ids}={}, {user}={}) => {
-      if ( user?.isGM ) await game.combats.get(combatId)?.rollInitiative(ids);
+    CONFIG.queries[ROLL_QUERY] = async ({combatId, ids, formula=null}={}, {user}={}) => {
+      const combat = game.combats.get(combatId);
+      if ( user?.isGM ) await combat?.rollInitiative(ids);
+      else if ( combat && user && Array.isArray(ids) && game.users?.activeGM?.isSelf ) {
+        const theirs = ids.filter(id => combat.combatants.get(id)?.testUserPermission(user, "OWNER"));
+        if ( theirs.length ) await combat.rollInitiative(theirs, (typeof formula === "string") ? {formula} : {});
+      }
       return true;
     };
   }
@@ -681,6 +693,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * roller types it. Closing one prompt stops there; those already rolled are kept. Identical monsters
    * (`Combatant#initiativeLikeness`) share one roll (Q163 (a)): one not rolled yet takes the initiative most of its kind
    * have, without a roll, and a reroll counts for those that had the same number, so one changed by hand keeps its own.
+   * A player's own summon is rolled by the active GM's client, as the server refuses their write, with every roll in it (mayWrite).
    * @override
    */
   async rollInitiative(ids, {formula=null, updateTurn=true, messageMode, messageOptions={}}={}) {
@@ -689,6 +702,17 @@ export default class WildPathCombat extends FoundryCombatDocument {
     // Each Combatant's d20 as rolled, for `initiative.rolled`: told with the write, not stored.
     const naturals = {};
     const requested = new Set(typeof ids === "string" ? [ids] : ids);
+    const {user, users} = globalThis.game ?? {};
+    const forGM = user ? [...requested].map(id => this.combatants.get(id)).filter(entry => entry?.isOwner && !mayWrite(entry, user)) : [];
+    if ( forGM.length ) {
+      for ( const {id} of forGM ) requested.delete(id);
+      const {activeGM} = users ?? {};
+      if ( !activeGM ) globalThis.ui.notifications.warn(game.i18n.format("WILDPATH.COMBAT.InitiativeNoGM", {names: forGM.map(({name}) => name).join(", ")}));
+      // One the GM leaves or takes longer over stays without Initiative, to roll again.
+      await Promise.all([activeGM?.query(ROLL_QUERY, {combatId: this.id, ids: forGM.map(({id}) => id), formula}, {timeout: TURN_WORK_TIMEOUT_MS}).catch(() => false),
+        requested.size ? this.rollInitiative([...requested], {formula, updateTurn, messageMode, messageOptions}) : null]);
+      return this;
+    }
     if ( requested.size ) await beforeInitiative(this);
     const shares = globalThis.game?.settings?.get?.("wildpath", "sharedInitiative") !== false;
     const likeness = new Map(shares ? [...this.combatants.values()].filter(entry => entry.isOwner)

@@ -95,7 +95,8 @@ active GM's client adds its user and those it was hostile to to the started figh
   a familiar of someone in the fight, or is struck by it, joins (`takesPart`). A creature with several linked Tokens joins once.
 - Taking the Action back leaves whoever joined in the fight. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
 - `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
-  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here, a player's unlinked summon too (the server goes by its world Actor). V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
+  their client (`wildpath.rollInitiative`, answered for a GM only), the rest here, a player's unlinked summon too (the server goes by its world Actor).
+  A player who rolls for that summon from the tracker has the active GM's client do it (the same query, for creatures the asker owns only). V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
   An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
 - V14 has the client that adds a Combatant or changes an Initiative send the running creature's new place. Of two that roll at once neither
   knows the other's number, and the turn landed on somebody else (seen live). So a write that names no place itself (`options.wildpath.turnStays`)

@@ -506,11 +506,55 @@ test("a player who is connected rolls for their own creature that joins, on thei
   there.query = async () => { throw new Error("gone"); };
   combat.players.owl = [there];
   await combat.join([{id: "owl", actorId: "owl", parent: scene}]);
+  combat.combatants.get("dog").testUserPermission = user => user === there;
   here.length = 0;
   await handler({combatId: "fight", ids: ["dog"]}, {user: {id: "ann", isGM: false}});
   assert.deepEqual(here, []);
   await handler({combatId: "fight", ids: ["dog"]}, {user: GM});
   assert.deepEqual(here, [["dog"]]);
+});
+
+test("a player who rolls for their own summon has the GM's client roll it, for a creature of theirs only; the rest they roll here", async t => {
+  const {combat, told, settings} = await fight(t, [["a", null, ann], ["cat", null, ann], ["foe", null, foe]]);
+  WildPathCombat.registerRollQuery();
+  const handler = CONFIG.queries["wildpath.rollInitiative"];
+  settings.sharedInitiative = false;
+  const [player, asked, rolled] = [{id: ann.owner, isGM: false}, [], []];
+  for ( const entry of combat.combatants.values() ) {
+    entry.isOwner = entry.testUserPermission(player);
+    entry.rollInitiativeDice = async formula => { rolled.push([game.user.id, entry.id, formula]); return {result: {total: 12}, roll: {toMessage: async () => ({})}}; };
+  }
+  restoreGlobals(t, "ChatMessage");
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}};
+  globalThis.foundry.utils.mergeObject ??= (a, b) => ({...a, ...b});
+  game.i18n.format = (key, {names}) => `${key.split(".").at(-1)} ${names}`;
+  // The server's view (Foundry's own Combatant loads the world Actor): the cat is a Token of the GM's Actor.
+  Object.assign(combat.combatants.get("cat").token, {actorLink: false, baseActor: {testUserPermission: user => user.isGM === true}});
+  const {updateEmbeddedDocuments} = combat;
+  combat.updateEmbeddedDocuments = async (type, updates, options) => {
+    assert.ok(game.user.isGM || !updates.some(({_id}) => _id === "cat"), "the server refuses the player's write, and all in it");
+    return updateEmbeddedDocuments.call(combat, type, updates, options);
+  };
+  const query = async (name, data) => {
+    asked.push(data.ids);
+    game.user = gm;
+    try { return await handler(JSON.parse(JSON.stringify(data)), {user: player}); } finally { game.user = player; }
+  };
+  const gm = {...GM, isSelf: true, query};
+  Object.assign(game, {user: player, users: {activeGM: gm}});
+  const numbers = () => ["a", "cat", "foe"].map(id => combat.combatants.get(id).initiative);
+  await combat.rollInitiative("cat", {formula: "7"});
+  assert.deepEqual([asked, rolled, numbers()], [[["cat"]], [[gm.id, "cat", "7"]], [null, 12, null]]);
+  rolled.length = 0;
+  combat.combatants.get("cat").initiative = null;
+  await combat.rollInitiative(["a", "cat", "foe"]);
+  assert.deepEqual([asked.length, rolled.map(([, id]) => id).sort(), numbers()], [2, ["a", "cat"], [12, 12, null]]);
+  rolled.length = 0;
+  await handler({combatId: "fight", ids: ["foe"]}, {user: player});
+  assert.deepEqual(rolled, [], "not theirs");
+  game.users.activeGM = null;
+  await combat.rollInitiative("cat");
+  assert.deepEqual([rolled, told], [[], ["InitiativeNoGM cat"]]);
 });
 
 test("an End Turn the server has just before a change of the order wins: the change is taken back and nobody loses or repeats a turn", async t => {

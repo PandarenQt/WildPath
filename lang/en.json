@@ -3403,6 +3403,7 @@
       "InitiativeMissing": "Without initiative: {names}. A creature that rolls after combat starts can lose its first turn.",
       "InitiativeRoll": "Roll and start",
       "InitiativeStart": "Start anyway",
+      "InitiativeNoGM": "A GM must be connected to roll Initiative for {names}.",
       "InitiativeCancel": "Cancel"
     },
     "AMMUNITION": {
