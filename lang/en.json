@@ -2728,7 +2728,7 @@
       },
       "Uses": {
         "Legend": "Does the user do something else right after?",
-        "Hint": "Once this action is over, the user uses each of these without paying for it. The user must have the action.",
+        "Hint": "Once this action is over, the user uses each of these without paying for it. The user must have the action. What that action would use right after is skipped.",
         "Action": "Uses",
         "AnyWeapon": "An attack with a weapon picked at use",
         "Weapon": "Weapon",

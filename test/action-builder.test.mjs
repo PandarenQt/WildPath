@@ -928,6 +928,27 @@ test("a choice the rows can't show whole stays Advanced: one another part reads,
   assert.equal(builderToDefinition({picks: {0: {id: "kind", label: "Which"}}}, keyed, {localize}).changed, false);
 });
 
+test("a choice that says which enchantment an Item gets is Advanced only: its options are that list's places", () => {
+  const configuration = [{id: "item", type: "select-one", label: "Item", required: true, options: [], optionsFrom: {type: "gear"}},
+    {id: "kind", type: "option", label: "Kind", required: true, options: [{id: "0", label: "A", value: "0"}, {id: "1", label: "B", value: "1"}]}];
+  const definition = invented({configuration, enchant: {choiceId: "item", optionChoiceId: "kind", key: "edge", effects: [{ruleElements: []}, {ruleElements: []}]}});
+  assert.deepEqual([definitionToBuilder(definition).picks, builderGaps(definition).includes("configuration")], [[], true]);
+});
+
+test("two options written by hand with one value keep their own labels when either is edited", () => {
+  const definition = invented({configuration: [{id: "kind", type: "select-one", label: "Kind", required: true, options: [{id: "a", value: "x", label: "One"}, {id: "b", value: "x", label: "Two"}]}]});
+  const edited = submit(definition, {picks: {0: {options: {0: {value: "x", label: "First"}, 1: {value: "x", label: "Two"}}}}}).definition;
+  assert.deepEqual(edited.configuration[0].options.map(({label}) => label), ["First", "Two"]);
+});
+
+test("a list of creatures emptied takes its choice along: a transformation then has no form, a summon is gone", () => {
+  const configuration = [{id: "creature", type: "select-one", label: "Creature", required: true, options: [{id: "Actor.a", label: "A"}, {id: "Actor.b", label: "B"}]}];
+  const change = submit(invented({configuration, transform: {choiceId: "creature"}}), {transform: {forms: []}}).definition;
+  assert.deepEqual([change.transform, change.configuration, builderIssues(change).filter(({level}) => level === "error").map(({key}) => key)], [{}, [], ["NoForm"]]);
+  const call = submit(invented({configuration, summon: {choiceId: "creature"}}), {summon: {creatures: []}}).definition;
+  assert.deepEqual([call.summon, call.configuration], [null, []]);
+});
+
 test("a transformation is built on the Builder: its forms, whose shape, what is kept and how it ends", () => {
   const [bat, wolf] = ["Compendium.wildpath.srd-creatures.Actor.mmBat00000000000", "Actor.wolf000000000000"];
   const start = {schemaVersion: 1, id: "action:change", label: "Change", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"}};

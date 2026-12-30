@@ -739,7 +739,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes. Its level is what it gains with
         // the spell's level too: the slot it was cast with, else the spell's own level.
         const castingLevel = state?.configuration?.castingLevel;
-        const level = Number(castingLevel ?? spec.spellLevel) || 0;
+        const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
+        const level = Number(castingLevel ?? spellLevel) || 0;
         const byOption = spec.counts?.find(entry => entry.actorRef === ref)?.count;
         const counted = killed ? killed.length : (byOption == null) ? (Number(spec.count) || 1)
             : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, level), { actor: caster, actorSystem: caster.system }).value
@@ -784,7 +785,6 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // A lasting spell's creature is that spell, which Dispel Magic ends by the level it was cast at (a cantrip's, Mage
         // Hand, at 0); an instantaneous one's (Find Familiar, Animate Dead) is not, nor a feature's. `dispellable` says so
         // instead (plan S7): true for one lasting until dispelled (a Simulacrum), false for one no Dispel ends.
-        const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
         const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
         const rounds = (spec.rounds && (typeof spec.rounds === "object")) ? await workRounds(spec.rounds, caster, level, definition?.label ?? "", state?.id)
             : Number(spec.rounds) || null;

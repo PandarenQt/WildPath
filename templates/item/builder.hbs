@@ -514,7 +514,7 @@
           {{/if}}
           {{> choice name=(concat "wildpath.builder.effects." @index ".repeatSave") from=../b.choices.repeatSaves selected=row.repeatSave label="WILDPATH.BUILDER.Effects.RepeatSave"}}
         {{/if}}
-        <details class="advanced"{{#if row.more}} open{{/if}}>
+        <details class="advanced" data-sync="effect-{{@index}}"{{#if row.more}} open{{/if}}>
           <summary>{{localize "WILDPATH.BUILDER.Effects.More"}}</summary>
           {{> checkbox name=(concat "wildpath.builder.effects." @index ".onUser") on=row.onUser label="WILDPATH.BUILDER.Effects.OnUser"}}
           {{#if row.endsWhenReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
@@ -552,7 +552,7 @@
               {{#if @root.b.editable}}{{> rowRemove section="effects" index=@../index option=@index of=action.name}}{{/if}}</li>
             {{/each}}
           </ul>
-          {{#if @root.b.editable}}<button type="button" data-action="builderGive">{{localize "WILDPATH.BUILDER.Effects.Give"}}</button>
+          {{#if @root.b.editable}}<button type="button" data-action="builderGive" data-index="{{@index}}">{{localize "WILDPATH.BUILDER.Effects.Give"}}</button>
           <span class="hint">{{localize "WILDPATH.BUILDER.Effects.GiveHint"}}</span>{{/if}}
         </div>
         {{/unless}}
@@ -586,7 +586,7 @@
             <label class="multi">{{localize "WILDPATH.BUILDER.Picks.Parts"}}
               <multi-select name="{{option.name}}.parts" aria-label="{{localize "WILDPATH.BUILDER.Picks.Parts"}}">{{selectOptions @root.b.choices.parts selected=option.parts}}</multi-select></label>
             {{#if @root.b.editable}}{{> rowRemove section="picks" index=@../index option=@index}}{{/if}}
-            <details class="advanced"{{#if option.more}} open{{/if}}>
+            <details class="advanced" data-sync="pick-{{@../index}}-{{@index}}"{{#if option.more}} open{{/if}}>
               <summary>{{localize "WILDPATH.BUILDER.Picks.More"}}</summary>
               <label>{{localize "WILDPATH.BUILDER.Picks.Cost"}}
                 <input type="text" name="{{option.name}}.pool" value="{{option.pool}}" list="{{@root.b.listId}}-capabilities"></label>
@@ -713,7 +713,7 @@
              {{#if b.summonErrors.rounds}}aria-invalid="true" aria-describedby="{{b.listId}}-summon-rounds-error"{{/if}}></label>
     {{#if b.summonErrors.rounds}}<span class="field-error" id="{{b.listId}}-summon-rounds-error">{{b.summonErrors.rounds}}</span>{{/if}}
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
-    <details class="advanced"{{#if b.summonMore}} open{{/if}}>
+    <details class="advanced" data-sync="summon"{{#if b.summonMore}} open{{/if}}>
       <summary>{{localize "WILDPATH.BUILDER.Summon.More"}}</summary>
       {{> choice name="wildpath.builder.summon.initiative" from=b.choices.summonInitiative selected=b.values.summon.initiative label="WILDPATH.BUILDER.Summon.Initiative.Label"}}
       {{> checkbox name="wildpath.builder.summon.commanded" on=b.values.summon.commanded label="WILDPATH.BUILDER.Summon.Commanded"}}

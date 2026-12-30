@@ -24,7 +24,7 @@ export function creaturesOf(definition: Data, part: Data | null | undefined, ref
   if ( !part?.choiceId ) return part?.[ref] ? [String(part[ref])] : [];
   const entry = creatureChoice(definition, part);
   if ( !isPickOne(entry) || !Array.isArray(entry!.options) || entry!.optionsFrom || (definition.draw?.choiceId === entry!.id) ) return null;
-  return entry!.options.map(optionValue);
+  return [...new Set<string>(entry!.options.map(optionValue))];
 }
 
 /** The definition's choices without a part's own, which nothing else reads. */
@@ -41,7 +41,8 @@ export function dropCreatureChoice(next: Data, part: Data | null | undefined) {
 export function withCreatures(next: Data, part: Data, ref: string, uuids: readonly string[], {id, label, nameOf}: {id: string; label: string; nameOf?: NameOf}): Data {
   const {[ref]: _one, choiceId, ...rest} = part;
   const entry = creatureChoice(next, part);
-  if ( !entry && (uuids.length < 2) ) return {...rest, ...(uuids.length ? {[ref]: uuids[0]} : {})};
+  if ( !uuids.length ) dropCreatureChoice(next, part);
+  if ( !uuids.length || (!entry && (uuids.length < 2)) ) return {...rest, ...(uuids.length ? {[ref]: uuids[0]} : {})};
   const stored = new Map<string, Data>((entry?.options ?? []).map((option: Data) => [optionValue(option), option]));
   const options = uuids.map(uuid => stored.get(uuid) ?? {id: uuid, label: nameOf?.(uuid) ?? uuid});
   const taken = choicesOf(next).some(each => each?.id === id);
@@ -72,9 +73,8 @@ const idsOf = (list: unknown): string[] => (Array.isArray(list) ? list.map((entr
 function isPick(definition: Data, entry: Data) {
   const damage = idsOf(definition.damage);
   // What another part reads this choice for (an enchantment, a kind of stat block, a die) is told there.
-  const read = [definition.enchant?.choiceId, definition.grantItems?.choiceId, definition.transform?.choiceId, definition.summon?.choiceId, definition.summon?.variantChoiceId,
-    definition.draw?.choiceId];
-  return (isPickOne(entry) || (entry?.type === "select-many")) && !read.includes(entry.id) && !entry.fromCast && Array.isArray(entry.options) && (entry.options.length > 0)
+  const read = Object.values(definition).some(part => Object.entries(part ?? {}).some(([key, value]) => /choiceId$/i.test(key) && (value === entry?.id)));
+  return (isPickOne(entry) || (entry?.type === "select-many")) && !read && !entry.fromCast && Array.isArray(entry.options) && (entry.options.length > 0)
     && only(entry, ["id", "type", "label", "required", "options", "effects", "defaultValue", "max"]) && ((entry.max == null) || Number.isInteger(entry.max))
     && (entry.effects ?? []).every((effect: Data, index: number) => !index && isKeep(effect) && only(effect, ["type", "effectIds", "keep"]) && Array.isArray(effect.effectIds))
     && entry.options.every((option: Data) => only(option, ["id", "label", "value", "effects"]) && (option.effects ?? []).every((effect: Data, index: number) => {
@@ -123,8 +123,10 @@ export function writePick(entry: Data, row: Data, model: PickRow, differs: Diffe
     else delete next.max;
   }
   const posted = rowsOf(row.options);
+  // By its place first: two options written by hand may share a value.
+  const postedOf = (value: string, index: number) => [posted[index], ...posted].find(each => each && (String(each.value) === value));
   next.options = next.options.map((option: Data, index: number) => {
-    const from = posted.find(each => String(each.value) === optionValue(option));
+    const from = postedOf(optionValue(option), index);
     const to = model.options[index]!;
     if ( !from ) return option;
     const made: Data = {...option};
@@ -153,8 +155,8 @@ export function writePick(entry: Data, row: Data, model: PickRow, differs: Diffe
     }
     return made;
   });
-  const parts = model.options.map(option => {
-    const from = posted.find(each => String(each.value) === option.value);
+  const parts = model.options.map((option, index) => {
+    const from = postedOf(option.value, index);
     return (from && changed(from, option, "parts")) ? rowsOf(from.parts).map(String) : option.parts;
   });
   if ( parts.some((ids, index) => ids !== model.options[index]!.parts) ) setParts(next, model, parts);

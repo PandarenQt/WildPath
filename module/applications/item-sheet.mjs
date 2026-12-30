@@ -605,9 +605,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   static async #onBuilderPick(event, target) {
     const field = target.closest(".documents").querySelector("document-tags");
     const picked = await WildPathItemSheet.#pickDocuments(field.type, target.dataset.label);
-    if ( !picked.length || !field.isConnected ) return;
+    // The sheet may have been drawn anew while the list was open.
+    const now = this.element?.querySelector(`document-tags[name="${field.name}"]`);
+    now?.parentElement.querySelector("[data-action=builderPick]").focus();
+    if ( !picked.length || !now ) return;
     // One malformed UUID among those already there makes Foundry refuse the list, half emptied: show the stored one again.
-    try { field.value = [...new Set([...field.value, ...picked])]; }
+    try { now.value = [...new Set([...now.value, ...picked])]; }
     catch ( error ) {
       ui.notifications.error(error.message);
       await this.render();
@@ -617,8 +620,13 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Pick Actions a custom effect gives its creature while it lasts. */
   static async #onBuilderGive(event, target) {
     const index = Number(target.closest("[data-gives]").dataset.gives);
+    const {id} = this.item.system.definition.effects[index];
     const picked = await WildPathItemSheet.#pickDocuments("Item", "WILDPATH.BUILDER.Effects.Give", ({type}) => type === "action");
-    if ( picked.length ) await this.#giveActions(index, (await Promise.all(picked.map(uuid => fromUuid(uuid)))).filter(Boolean));
+    this.element?.querySelector(`[data-gives="${index}"] > button`)?.focus();
+    const documents = (await Promise.all(picked.map(uuid => fromUuid(uuid)))).filter(Boolean);
+    // Someone else may have removed or added effects while the list was open.
+    const now = this.item.system.definition.effects.findIndex(effect => effect.id === id);
+    if ( documents.length && (now >= 0) ) await this.#giveActions(now, documents);
   }
 
   /** The custom effect in row `index` gives copies of `documents` from now on; one that is no Action is told and left out. */

@@ -1008,9 +1008,10 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath .builder .rule-row > select:first-child { min-width: 12rem; }
 .wildpath .builder input[type="number"] { width: 4.5em; flex: 0 0 4.5em; }
 .wildpath .builder input.formula { flex: 2 1 10em; font-family: monospace; }
-.wildpath .builder label { display: inline-flex; align-items: center; gap: 4px; }
+.wildpath .builder label { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .wildpath .builder label.multi { flex: 1 1 14em; }
-.wildpath .builder multi-select { flex: 1 1 auto; }
+.wildpath .builder multi-select { flex: 1 1 auto; min-width: 0; }
+.wildpath .builder .granted-actions span { min-width: 0; overflow-wrap: anywhere; }
 .wildpath .builder .documents { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex-basis: 100%; }
 .wildpath .builder document-tags { flex: 1 1 14em; }
 /* A spell may offer hundreds of creatures. */

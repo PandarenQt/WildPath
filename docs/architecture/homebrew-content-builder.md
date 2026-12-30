@@ -763,7 +763,7 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   with a button beside it that lists the world's documents of its type and each compendium's (`builderPick`, item-sheet.mjs).
   `creaturesOf` and `withCreatures` (builder-choices.mts) read and write such a list: one creature is the part's own
   (`formRef`), more are a `select-one` choice of the Action, as the converter writes it (`form`; option ids are UUIDs).
-  A choice already there stays one, and each creature it keeps stays as stored, label and all. A list that a die or a
+  An emptied list takes its choice along. A choice already there stays one, and each creature it keeps stays as stored, label and all. A list that a die or a
   search decides (`draw`, `optionsFrom`) is read-only.
 - **"Does it change a creature's form?"** (`transform`): into another creature, its target's body (`formFrom: "target"`) or
   itself again (`revert`). For a form: who changes, the highest Challenge Rating, the Hit Points (`temporaryHealth`,
@@ -776,7 +776,7 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   and rule rows for each creature (`rules`).
   - A formula for how many is written to `counts`, the same for each creature on the list; counts that differ are read-only.
   - These formulas know one more word, `castlevel` (`CAST_LEVEL`, given to parseFormula and formatFormula as `variables`),
-    the level the summons adapter writes in. A damage formula has no such word: its slot scaling is a field.
+    the level the summons adapter writes in: the slot's, else the summon's or the Action's own `metadata.spellLevel` (a scroll). A damage formula has no such word: its slot scaling is a field.
   - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
     `system` are kept and Advanced only.
 - **"What does the user choose when using it?"** (`configuration`, the rows `picks`): a question with options, one or several
@@ -785,8 +785,8 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
     lists), may cost (`add-cost`), refill (`restore`) or make all damage one type (`replaceDamageType`, no `componentIds`).
     With several picked, `keepEffect` keeps what each lists.
   - `picksOf` says which choices the rows show: only those they show whole. A slot, charges, a row's damage type, "apply
-    one of these effects" and a creature list have sections of their own. One that another part reads (`enchant`,
-    `variantChoiceId`, a `draw`), that binds a value (`bindChoice`) or searches (`optionsFrom`), a number and a yes or no
+    one of these effects" and a creature list have sections of their own. One that another part reads (any
+    of its `…ChoiceId` keys: an enchantment's, `variantChoiceId`, a `draw`'s), that binds a value (`bindChoice`) or searches (`optionsFrom`), a number and a yes or no
     are kept and Advanced only.
   - One made here has an id `choice-N`, which is never taken for "apply one of these effects".
   - A removed row leaves every option that listed it (`forgetPart`). A label that is a language key shows its words, and

@@ -59,7 +59,7 @@ With two or more effects, **Which of these apply** says whether all of them do, 
 
 **Something to do later** is an Action of its own. Build it first, then drop it on a custom effect of the first Action, under **Actions its creature can use while it lasts**, or click **Add Actions**. The creature has a copy of it until the effect ends. For a spell's later Action, tick **It goes on with a spell already cast** under **What is it?**, so using it does not end the spell's concentration. For something that happens each turn, add **Something happens when...** to the effect's rules.
 
-**Does the user do something else right after?** names Actions the user uses at once, without paying for them: an attack with a weapon picked at use, a common action such as Shove, or another of the user's Actions.
+**Does the user do something else right after?** names Actions the user uses at once, without paying for them: an attack with a weapon picked at use, a common action such as Shove, or another of the user's Actions. What that Action would itself use right after is skipped.
 
 **Does it change a creature's form?** makes an Action like Polymorph or Wild Shape. Drop creatures on **Forms**, or click **Pick from a list**; with more than one, the user chooses when using it. Say whether the user or the targets change, what is taken from the form, what the creature keeps and how long it lasts. To let it end early, make a second Action set to **itself again, ending its form**.
 

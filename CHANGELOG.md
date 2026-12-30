@@ -9,6 +9,7 @@
 - The Builder has choices the user makes when using an Action. Each option can apply its own damage, healing and effects, cost something more, refill something, or change the damage type. One option can be picked, or several.
 - The Builder has follow-ups. A custom effect can give its creature Actions to use while it lasts (drop them on it or pick them from a list), an Action can use another one right after, such as an attack with a weapon, and a box marks an Action that goes on with a spell already cast, so its user keeps that spell's concentration.
 - The Builder also has a fixed attack bonus, a fixed bonus to a spell's save DC, what an Action costs its creature's controller, making a dying target stable, stopping the Action a reaction answers, and an effect that ends the one given before. Items an Action gives are dropped or picked from a list.
+- In the Builder, the keyboard stays on the button you pressed after the sheet is drawn anew, and an open "more" section stays open.
 - Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
