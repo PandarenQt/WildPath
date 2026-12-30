@@ -5,6 +5,7 @@ import {behindRunning, goNext, leadOf, stillToAct, turnActors} from "../adapters
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {isUnnamed} from "../helpers/entity-refs.mjs";
+import {noticeText} from "../helpers/gm-notice.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {isUsingAction} from "../helpers/actions-in-use.mjs";
 import {getCombatTurnStartLifecycleEvents, heldTurn, turnKeyOf} from "../helpers/combat.mjs";
@@ -707,7 +708,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
     if ( forGM.length ) {
       for ( const {id} of forGM ) requested.delete(id);
       const {activeGM} = users ?? {};
-      if ( !activeGM ) globalThis.ui.notifications.warn(game.i18n.format("WILDPATH.COMBAT.InitiativeNoGM", {names: forGM.map(({name}) => name).join(", ")}));
+      if ( !activeGM ) globalThis.ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.COMBAT.InitiativeNoGM", {names: forGM.map(({name}) => name).join(", ")})));
       // One the GM leaves or takes longer over stays without Initiative, to roll again.
       await Promise.all([activeGM?.query(ROLL_QUERY, {combatId: this.id, ids: forGM.map(({id}) => id), formula}, {timeout: TURN_WORK_TIMEOUT_MS}).catch(() => false),
         requested.size ? this.rollInitiative([...requested], {formula, updateTurn, messageMode, messageOptions}) : null]);
