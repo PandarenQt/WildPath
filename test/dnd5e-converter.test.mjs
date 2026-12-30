@@ -4387,6 +4387,8 @@ test("Command's five commands and Bestow Curse's curses: chosen when used, appli
   assert.deepEqual(effects.filter(effect => effect.slug).map(effect => [effect.slug, effect.ruleElements.flatMap(rule => rule.data.resources ?? []),
     effect.ruleElements.filter(rule => rule.type === "Compel").map(rule => rule.data.move)]),
   [["commanded-approach", ["action", "bonus"], ["toward"]], ["commanded-drop", ["movement", "action", "bonus"], []], ["commanded-flee", [], ["away"]]]);
+  assert.deepEqual(["effect-1", "effect-3"].map(id => srdItem("command-phbspl").system.definition.effects.find(effect => effect.id === id).ruleElements.at(-1).data),
+    [{move: "toward", forced: true}, {move: "away", forced: true, dash: true}], "both carried out as its turn starts, Flee with a Dash");
   assert.equal(effects.filter(effect => (effect.name === "Commanded: Grovel")).length, 1, "Grovel ends its turn too");
   assert.ok(effects.every(effect => effect.saveOutcomePolicy === "failure"));
   assert.equal(validateActionDefinition(command.system.definition).ok, true);

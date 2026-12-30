@@ -100,6 +100,7 @@
 - Fire Shield, Shining Smite, Sunbeam, Flame Tongue, Mace of Disruption and Rod of Lordly Might shed their light while they are active or held. Flame Tongue is attuned once and has a Bonus Action that lights its flames or puts them out; they also go out when you put it away. Use Refresh items, then use its Action on your weapon again. The rod has one for its fiery blade, and Frost Brand has one for its light in the cold.
 - The Alert feat has an Action to swap your Initiative with an ally's, once after you roll it and before your first turn.
 - Fear, Wand of Fear and Mace of Terror make a Frightened creature Dash and run away at the start of its turns. A Prone one stands up first, or crawls. The GM is asked first.
+- Command's Approach and Flee move the creature as its turn starts; one that flees Dashes first. The GM is asked first. Use Refresh items.
 - Dissonant Whispers makes the target run away at once with its Reaction, if it has one. The GM is asked first.
 - Compulsion gives its caster a Bonus Action that sends the Charmed creatures in one of eight directions. Each moves on its next turn and then repeats the save.
 - A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.

@@ -1409,8 +1409,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").
   - **Command enforced (2026-10-20).** Each command is a status:
-    - `commanded-approach`: no action; a step away from the commander is refused (movement-paths.md).
-    - `commanded-flee`: a step closer is refused; only Dash or Disengage may be its action.
+    - `commanded-approach`: no action; a step away from the commander is refused (movement-paths.md). Since 2026-12-30 it walks there as its turn starts (`forced`), once the GM agrees.
+    - `commanded-flee`: it Dashes and runs as its turn starts, asked the same way; a step closer is refused; only Dash or Disengage may be its action.
     - `commanded-drop`: when its turn starts it lets go of what it holds (`WildPathActor#dropHeld`: equipped Shields and
       weapon gear; a stat block's manufactured weapons), and it can't move or act.
     - Grovel also ends its turn.

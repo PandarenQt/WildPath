@@ -11901,7 +11901,7 @@ const commanded = (name, rules=[], slug=null) => ({type: "effect", name: `Comman
   ruleElements: rules, duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}});
 const turnCap = (id, resources) => ({schemaVersion: 1, id, type: "ResourceCap", data: {resources, maximum: 0}});
 // Its movement from its commander (`Compel`, foundry-v14-fear.mts).
-const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "Compel", data: {move}});
+const compelMove = (move, more={}) => ({schemaVersion: 1, id: `commanded-${move}`, type: "Compel", data: {move, forced: true, ...more}});
 
 /**
  * A Frightened creature that runs: "takes the Dash action and moves away from you ... on each of its turns" (Fear), "For its
@@ -11938,16 +11938,16 @@ function directedMove(document, definition, {duration, concentration}) {
 /**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is
  * one or more effects; a failed save applies the one chosen:
- * - Approach: it moves toward its commander, and can't move away (its `Compel`) or take an action.
+ * - Approach: it moves toward its commander as its turn starts, and can't move away (its `Compel`) or take an action.
  * - Drop: it drops what it holds when its turn starts (documents/actor.mjs) and ends its turn.
- * - Flee: it moves away (its `Compel`: it can't move closer), with only Dash or Disengage as its action (`commanded-flee`).
+ * - Flee: it Dashes and moves away as its turn starts (its `Compel`: it can't move closer after), with only Dash or Disengage as its action (`commanded-flee`).
  * - Grovel: Prone, and its turn ends. Halt: it doesn't move or take an action or Bonus Action.
  */
 const CHOICES_BY_HAND = Object.freeze({
   command: {chooseOne: "Command", options: [
     {label: "Approach", effects: [commanded("Approach", [turnCap("approach", ["action", "bonus"]), compelMove("toward")], "commanded-approach")]},
     {label: "Drop", effects: [commanded("Drop", [turnCap("drop", ["movement", "action", "bonus"])], "commanded-drop")]},
-    {label: "Flee", effects: [commanded("Flee", [compelMove("away")], "commanded-flee")]},
+    {label: "Flee", effects: [commanded("Flee", [compelMove("away", {dash: true})], "commanded-flee")]},
     {label: "Grovel", effects: [{type: "condition", conditionId: "prone"}, commanded("Grovel", [turnCap("grovel", ["movement", "action", "bonus"])])]},
     {label: "Halt", effects: [commanded("Halt", [turnCap("halt", ["movement", "action", "bonus"])])]}
   ]}

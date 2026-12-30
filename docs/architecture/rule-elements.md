@@ -3150,8 +3150,8 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 | `attack: "anchor"` | while it can see an anchor, its attacks may target only that (`WILDPATH.REFUSAL.CompelledAnchor`) | homebrew |
 | `anchor: "nearest"` | measured from the nearest creature it can see, not the giver | homebrew |
 | `anchor: {condition}` | measured from the creatures (or object Tokens) with that condition or custom status from the giver; from anyone, for an effect with no giver | homebrew |
-| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | a Harpy's Luring Song (`within` 5) |
-| `dash: true` | having somewhere to go, it Dashes first (its action) | Fear, Wand of Fear, Mace of Terror |
+| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | a Harpy's Luring Song (`within` 5), Command's Approach |
+| `dash: true` | having somewhere to go, it Dashes first (its action) | Command's Flee, Fear, Wand of Fear, Mace of Terror |
 | `heading: "north"` and the seven others, in place of `move` | as far that way as it can go on this turn; no limit on its other moves | Compulsion |
 | `reaction: true` | at once, as the effect lands, with its Reaction and up to its Speed; not on its turns | Dissonant Whispers |
 | `saves: "<condition>"` | having moved, it repeats the save of its giver's effects with that condition | Compulsion |

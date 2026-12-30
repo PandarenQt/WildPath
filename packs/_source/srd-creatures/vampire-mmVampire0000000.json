@@ -973,7 +973,8 @@
                   "id": "commanded-toward",
                   "type": "Compel",
                   "data": {
-                    "move": "toward"
+                    "move": "toward",
+                    "forced": true
                   }
                 }
               ],
@@ -1022,7 +1023,9 @@
                   "id": "commanded-away",
                   "type": "Compel",
                   "data": {
-                    "move": "away"
+                    "move": "away",
+                    "forced": true,
+                    "dash": true
                   }
                 }
               ],
