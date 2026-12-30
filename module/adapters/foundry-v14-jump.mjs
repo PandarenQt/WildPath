@@ -6,11 +6,21 @@
  * - `jump.agility` above 0: its Agility score when that is higher; `jump.standing` above 0: no run-up needed;
  * - `jump.leap`: once a turn, one jump of up to that many feet spends no more than 10 feet of movement (the 2024 Jump).
  * The run-up and an earlier leap are read from the Token's `movementHistory`, which Foundry clears as its turn starts.
- * shortcut: a high jump and landing in Difficult Terrain are not judged; upgrade with an Action that picks its landing.
+ * In the air it pays no Difficult Terrain and touches nothing that lies on the ground (`overGround`, areaCovers).
+ * shortcut: a high jump is not judged, nor a landing in Difficult Terrain by a drag (the Jump action asks its check).
  */
 const RUN_UP = 10;
 /** The movement a leap (`jump.leap`) spends at most, in feet. */
 const LEAP_COST = 10;
+/** Whether `actor` can jump: it has a Might score and is not Prone (then it crawls). */
+export const canJump = (actor) => !actor?.statuses?.has("prone") && (jumpDistance(actor) !== null);
+/** Whether a move through `waypoints` is in the air once `passed` of them are behind it: its jump goes on. */
+export const overGround = (waypoints, passed) => (waypoints[passed - 1]?.action === "jump") && (waypoints[passed]?.action === "jump");
+/** Baldur's Gate 3's jump (the `bonusActionJump` world setting): 4.5 m, and 1 m more for every 2 points of Might above 10, in feet. */
+export function bonusJumpDistance(actor) {
+    const might = Number(actor?.system?.abilities?.might?.value);
+    return Number.isFinite(might) ? Math.floor((4.5 + Math.max(Math.floor((might - 10) / 2), 0)) * 10 / 3) : null;
+}
 /** How far `actor` jumps, or null for one without a Might score. */
 export function jumpDistance(actor) {
     const values = (domain) => (actor?.getStatistic?.([domain])?.applied ?? [])
@@ -31,11 +41,9 @@ export function jumpDistance(actor) {
  */
 export function jumpCheck(token, { origin, waypoints, chain = [] }) {
     const grid = token.parent?.grid;
-    if (!waypoints.some(({ action }) => action === "jump") || token.actor?.statuses?.has("prone") || !grid?.measurePath)
+    if (!waypoints.some(({ action }) => action === "jump") || !canJump(token.actor) || !grid?.measurePath)
         return null;
     const reach = jumpDistance(token.actor);
-    if (!reach)
-        return null;
     const history = token.movementHistory ?? [];
     const last = history.at(-1);
     // A Token moved without a record (the GM's undo, a teleport) has no run-up.
@@ -78,6 +86,7 @@ export function jumpCheck(token, { origin, waypoints, chain = [] }) {
     const freeFrom = leap?.mine ? leap.start + Math.ceil(paid / (grid.distance || 5)) : Infinity;
     const end = leap ? leap.start + leap.spaces : 0;
     return { tooFar: far ? { feet: far.feet, limit: limitOf(far) } : null,
+        jumping: index => jumps.some(({ mine, start: from, spaces }) => mine && (index >= from) && (index < from + spaces)),
         free: index => (index >= freeFrom) && (index < end),
         saved: leap?.mine ? Math.max(leap.own - paid, 0) : 0 };
 }

@@ -9,24 +9,12 @@ import { fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs"
 import { findWalk } from "../helpers/walk-path.mjs";
 import { voluntaryMovementPolicies } from "./foundry-v14-movement-adapter.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
-/**
- * How `token` walks among places: how far each is from the nearest of `targets` (null: none can be measured), whether it may
- * end there, and the way to the first that `arrives`, at most `most` feet. Null without a grid.
- */
-function walker(token, targets, most) {
+/** How `token` steps among places by `action`: whether it may be at one (`free`), and what a step costs (null: it can't). */
+function stepper(token, action = token.document.movementAction) {
     const { document } = token;
     const scene = document.parent;
-    if (!scene || scene.grid.isGridless || !(most > 0))
-        return null;
-    const { grid } = scene;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: scene });
-    const start = { x: document._source.x, y: document._source.y };
     const footprintOf = (each, source, { x, y }) => adapter.tokenToFootprint(each, { position: { ...source, x, y } }).footprint ?? null;
-    const goals = targets.map(({ document: target }) => footprintOf(target, target.toObject(true), target._source)).filter(Boolean);
-    if (!goals.length)
-        return null;
-    const goalAt = targets[0].document._source;
-    const distances = new Map();
     const key = ({ x, y }) => `${Math.round(x)},${Math.round(y)}`;
     // Each place is asked for many times over: its document is read once, and each footprint worked out once.
     const own = document.toObject(true);
@@ -37,6 +25,61 @@ function walker(token, targets, most) {
             footprints.set(at, footprintOf(document, own, point));
         return footprints.get(at);
     };
+    const waypoint = (point) => ({ ...point, ...(action ? { action } : {}) });
+    const { transitionPolicy, occupancyPolicy, stepCostPolicy } = voluntaryMovementPolicies(document, { elevation: document._source.elevation,
+        seen: (other) => !other.hidden && (other.object?.visible !== false) });
+    // A step between, and the last one, which may not end in anyone's space: the policy tells them by their place in the path.
+    const free = (point, last) => occupancyPolicy?.({ footprint: footprintAt(point), stepIndex: 1,
+        path: { anchors: last ? [0, 1] : [0, 1, 2] } })?.ok !== false;
+    const stepCost = (from, to) => {
+        if (!free(to, false) || token.constrainMovementPath([waypoint(from), waypoint(to)], { preview: true })[1])
+            return null;
+        const step = { fromFootprint: footprintAt(from), toFootprint: footprintAt(to), movementKind: "voluntary",
+            movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: scene.grid.distance, path: { anchors: [0, 1, 2] } };
+        return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? scene.grid.distance);
+    };
+    return { key, footprintOf, footprintAt, free, stepCost };
+}
+/**
+ * Whether nothing stops `token` on the straight way to a place by `action` (a jump): no wall, no creature it can't pass, no
+ * edge it may not cross. Without a grid only walls are asked; the authority judges the move either way.
+ */
+export function straightWay(token, action) {
+    const { document } = token;
+    const start = { x: document._source.x, y: document._source.y };
+    const grid = document.parent?.grid;
+    if (!grid || grid.isGridless)
+        return to => !token.constrainMovementPath([{ ...start, action }, { ...to, action }], { preview: true })[1];
+    const { free, stepCost } = stepper(token, action);
+    return to => {
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - start.x) / grid.sizeX, Math.abs(to.y - start.y) / grid.sizeY)));
+        let from = start;
+        for (let step = 1; step <= steps; step++) {
+            const next = (step === steps) ? to : token.getSnappedPosition({ x: start.x + ((to.x - start.x) * step / steps), y: start.y + ((to.y - start.y) * step / steps) });
+            if (stepCost(from, next) === null)
+                return false;
+            from = next;
+        }
+        return free(to, true);
+    };
+}
+/**
+ * How `token` walks among places: how far each is from the nearest of `targets` (null: none can be measured), whether it may
+ * end there, and the way to the first that `arrives`, at most `most` feet. Null without a grid.
+ */
+function walker(token, targets, most) {
+    const { document } = token;
+    const scene = document.parent;
+    if (!scene || scene.grid.isGridless || !(most > 0))
+        return null;
+    const { grid } = scene;
+    const start = { x: document._source.x, y: document._source.y };
+    const { key, footprintOf, footprintAt, free, stepCost } = stepper(token);
+    const goals = targets.map(({ document: target }) => footprintOf(target, target.toObject(true), target._source)).filter(Boolean);
+    if (!goals.length)
+        return null;
+    const goalAt = targets[0].document._source;
+    const distances = new Map();
     const distance = (point) => {
         const known = distances.get(key(point));
         if (known !== undefined)
@@ -46,13 +89,6 @@ function walker(token, targets, most) {
         distances.set(key(point), value);
         return value;
     };
-    const action = document.movementAction;
-    const waypoint = (point) => ({ ...point, ...(action ? { action } : {}) });
-    const { transitionPolicy, occupancyPolicy, stepCostPolicy } = voluntaryMovementPolicies(document, { elevation: document._source.elevation,
-        seen: (other) => !other.hidden && (other.object?.visible !== false) });
-    // A step between, and the last one, which may not end in anyone's space: the policy tells them by their place in the path.
-    const free = (point, last) => occupancyPolicy?.({ footprint: footprintAt(point), stepIndex: 1,
-        path: { anchors: last ? [0, 1] : [0, 1, 2] } })?.ok !== false;
     const way = (arrives, toGo, tries = 800) => findWalk({ start, key, most, tries,
         neighbours: point => {
             const offset = grid.getOffset({ x: point.x + (grid.sizeX / 2), y: point.y + (grid.sizeY / 2) });
@@ -62,13 +98,7 @@ function walker(token, targets, most) {
                 return token.getSnappedPosition({ x: point.x + to.x - centre.x, y: point.y + to.y - centre.y });
             });
         },
-        stepCost: (from, to) => {
-            if (!free(to, false) || token.constrainMovementPath([waypoint(from), waypoint(to)], { preview: true })[1])
-                return null;
-            const step = { fromFootprint: footprintAt(from), toFootprint: footprintAt(to), movementKind: "voluntary",
-                movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: grid.distance, path: { anchors: [0, 1, 2] } };
-            return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? grid.distance);
-        },
+        stepCost,
         arrives, toGo, tie: point => Math.hypot(point.x - goalAt.x, point.y - goalAt.y) });
     return { start, key, distance, mayEnd: (point) => free(point, true), way };
 }

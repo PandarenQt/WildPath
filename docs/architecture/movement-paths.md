@@ -242,8 +242,23 @@ this turn (`TokenDocument#movementHistory`, which Foundry clears as the turn sta
 as far as they like, so a stat block's own leap is theirs to judge. Modifiers change it: `jump.distance` (feet),
 `jump.multiplier` (2: doubled), `jump.agility` (its Agility score when higher), `jump.standing` (no run-up), and `jump.leap`
 (once a turn, a jump of up to that many feet spends at most 10 feet of movement: the 2024 Jump, Boots of Striding and
-Springing). The ruler says when a jump is too far and counts what a leap saves. shortcut: high jumps, and Difficult Terrain at
-the landing, are not judged.
+Springing). The ruler says when a jump is too far and counts what a leap saves.
+
+A jump goes over the ground (2026-12-30): its steps pay no Difficult Terrain (`JumpCheck.jumping`), and a step that ends in the
+air (`overGround`: the next waypoint is a jump too) is given to the lasting areas as `position.airborne`, so one that lies on
+the ground (a band without height, or a pit: a `depth` or a trigger that makes it `fall`) is neither entered nor moved in until
+the jump lands (`areaCovers`). An area with height (a cloud, a web) still acts on it. The ruler tells the same.
+
+**The Jump action** (`applications/jump.mts`) asks for a click on the landing place (`jumpLanding`): within the jump's length and
+the movement left, free, and with no wall, creature or barred edge on the straight way (`straightWay`). It then moves the Token by
+`jump`, and the authority judges that move like a drag. Outside an encounter it goes the running distance. After landing in
+Difficult Terrain it rolls Acrobatics, DC 10, or its creature falls Prone (2024).
+With the `bonusActionJump` world setting (Baldur's Gate 3, off by default) the Action costs a Bonus Action and gives a `jump.leap`
+of 15 feet and 1 m for every 2 points of Might above 10 (`bonusJumpDistance`) until the creature moves; its player's client waits
+for that effect, then jumps. A drag by `jump` keeps the 2024 length.
+shortcut: high jumps are not judged, nor a drag's landing in Difficult Terrain; areas such as Grease or Spike Growth are converted
+without a height, so they act on a creature that jumps over them.
+Not checked live.
 
 Live (two browsers, 14.369): Player1's flyer (a 60-ft fly Speed from a Wings feature) flew 35 ft and then
 could not walk ("Movement exceeds the available movement budget"), but could fly 5 ft more (spent 40). A

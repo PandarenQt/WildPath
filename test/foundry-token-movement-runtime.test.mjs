@@ -733,6 +733,23 @@ for ( const kind of [null, "forced"] ) test(`a ${kind ?? "voluntary"} move into 
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area");
 });
 
+test("a jump's steps are told as in the air until the one that lands", async () => {
+  const steps = [];
+  const fixture = movementReactionFixture({count: 0, areas: {hasCrossingAreas: () => true,
+    entered: (token, step) => { steps.push([step.previous.airborne, step.position.airborne]); return []; }}});
+  fixture.actor.system.abilities = {might: {value: 30}};
+  const jumping = movement => { for ( const waypoint of [...movement.passed.waypoints, ...movement.pending.waypoints] ) waypoint.action = "jump"; return movement; };
+  const first = jumping(checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}));
+  await approveCheckpoint(fixture, first);
+  assert.deepEqual(steps.at(-1), [false, true]);
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...first, user: PLAYER, state: "pending"};
+  await onFoundryV14MoveToken(fixture.token, first, {}, PLAYER, {game: fixture.playerGame});
+  await onFoundryV14MoveToken(fixture.token, first, {}, PLAYER, {game: fixture.gmGame});
+  await approveCheckpoint(fixture, jumping(checkpointOperation(fixture.token, {id: "second", chain: ["checkpoint-root"], passedCount: 1, offsets: [{i: 2, j: 0}]})));
+  assert.deepEqual(steps.at(-1), [true, false], "it lands");
+});
+
 test("an area that pushes on the creature it stopped tells nobody that the move failed", async () => {
   const hazard = burningGround();
   const fixture = movementReactionFixture({count: 0, areas: hazard.port});
@@ -1052,9 +1069,10 @@ test("in an encounter a Prone creature can't fly or burrow, and its swim or clim
 test("the authority refuses a jump beyond the creature's reach in an encounter, the GM's drag never, and a leap costs 10 feet", async t => {
   const previous = globalThis.game;
   t.after(() => { globalThis.game = previous; });
-  const approve = async (steps, {user=PLAYER, started=true, leap=0}={}) => {
+  const approve = async (steps, {user=PLAYER, started=true, leap=0, rubble=false}={}) => {
     const fixture = createMovementRuntimeFixture();
     fixture.actor.system.abilities = {might: {value: 10}};
+    if ( rubble ) fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: () => true}];
     if ( leap ) fixture.actor.getStatistic = domains => ({applied: [].concat(domains).includes("jump.leap") ? [{domains: ["jump.leap"], value: leap}] : []});
     fixture.scene.grid.measurePath = ([a, b]) => { const spaces = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / fixture.scene.grid.size;
       return {spaces, distance: spaces * 5}; };
@@ -1071,6 +1089,7 @@ test("the authority refuses a jump beyond the creature's reach in an encounter, 
   assert.equal(await approve(2, {user: GM}), 10);
   assert.notEqual(await approve(2, {started: false}), "MOVEMENT_JUMP_TOO_FAR", "free outside an encounter");
   assert.equal(await approve(6, {leap: 30}), 10);
+  assert.equal(await approve(1, {rubble: true}), 5, "over Difficult Terrain, not through it");
 });
 
 test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {

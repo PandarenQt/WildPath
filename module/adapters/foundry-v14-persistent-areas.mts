@@ -563,10 +563,18 @@ export function areaFields(flag: AreaFlag, scene: AreaScene, {position=null, anc
   return fields;
 }
 
-/** Whether a Token stands in an area: any of its fields is covered, its height overlaps the area's band and no floor shuts it off. */
+/** Whether an area lies on the ground, where a jump goes over it: one without height (Burning Ground), or a pit to `fall` in. */
+const onTheGround = (flag: AreaFlag) => ((flag.band.bottom !== null) && (flag.band.bottom === flag.band.top)) || (flag.depth != null)
+  || (flag.persistence?.triggers ?? []).some(({action}) => Boolean((action as {fall?: unknown} | undefined)?.fall));
+
+/**
+ * Whether a Token stands in an area: any of its fields is covered, its height overlaps the area's band and no floor shuts it off.
+ * With `position.airborne` (a jump going on there, overGround) it is over one that lies on the ground, not in it.
+ */
 export function areaCovers(flag: AreaFlag, token: AreaToken, {fields=null, position=null}: {fields?: Field[] | null; position?: Data | null}={}) {
   // An emanation surrounds its caster (or object), outside it unless it `includesAnchor`: then inside wherever it steps.
   if ( (token.id === anchorOf(flag)) && flag.attached ) return flag.persistence?.includesAnchor === true;
+  if ( position?.airborne && onTheGround(flag) ) return false;
   const scene = token.parent;
   const covered = fields ?? areaFields(flag, scene);
   if ( !covered.length ) return false;

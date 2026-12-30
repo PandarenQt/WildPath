@@ -23,6 +23,7 @@ import {
   advanceMovementProgress, completedMovementPrefix, createMovementProgress, movementEventId, movementPaymentDelta,
   sameMovementFootprint
 } from "../helpers/movement-events.mjs";
+import {overGround} from "../adapters/foundry-v14-jump.mjs";
 import {foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {
   RESOURCE_RESOLUTION_CODES,
@@ -477,6 +478,7 @@ export function createMultiplayerMovementAuthority({
     let areaMoves = {};
     let auraSweeps = [];
     let areaPresses = [];
+    let airborne = false;
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
       movementMode: record.approval.path.movementMode} : intent;
     const authorize = () => authorizeMovement({intent: authorizing, game, measurementMode: record?.progress?.measurementMode ?? measurementMode});
@@ -533,7 +535,11 @@ export function createMultiplayerMovementAuthority({
           // A step that carries the mover's own aura over others makes it enter them; the mover is not held.
           if ( entryAreas ) {
             // The step ends at the last passed waypoint: Foundry puts intermediate ones (a Region boundary) before it.
-            const step = {previous: intent.origin, position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {})}};
+            // `airborne`: a jump goes on over that place (areaCovers), as it did where the step before this one ended.
+            const passedCount = intent.foundry?.passedWaypoints?.length ?? 0;
+            airborne = overGround(intent.waypoints ?? [], passedCount);
+            const step = {previous: {...intent.origin, airborne: record?.operations.at(-1)?.airborne === true},
+              position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {}), airborne}};
             areaEntries = areas.entered(documents.token, step).map(({region}) => region.id);
             areaExits = (areas.exited?.(documents.token, step) ?? []).map(({region}) => region.id);
             // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
@@ -580,7 +586,7 @@ export function createMultiplayerMovementAuthority({
       if ( !currentAuthority.ok ) return {...currentAuthority, approved: false, resolutionId: intent.resolutionId};
       const operation = {id: intent.movementId, chain, subpathId: intent.foundry?.subpathId ?? null,
         reactionTriggers, afterStepReactions, areaEntries, areaExits, areaExitPosition: stepEnd, areaMoves, auraSweeps,
-        areaPresses, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
+        areaPresses, airborne, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
         intent: clonePlainData(intent), approval: clonePlainData(approval)};
       if ( chain.length ) record.operations.push(operation);
       else approvedMovements.set(key, {

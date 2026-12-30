@@ -20,13 +20,25 @@ import {storedCastOf} from "../module/adapters/foundry-v14-automation-dispatcher
 import {rollReply} from "./fixtures/roll-reply.mjs";
 import {readFileSync} from "node:fs";
 
+test("Jump costs only its move; as in Baldur's Gate 3 a Bonus Action, and its own distance for at most 10 feet", () => {
+  const actor = {uuid: "Actor.hero", system: {abilities: {might: {value: 16}}}};
+  const plain = commonAction(actor, "jump").system.definition;
+  assert.deepEqual([plain.costs, plain.metadata.jump, plain.effects], [{allOf: []}, {}, undefined]);
+  const leap = commonAction(actor, "jump", commonActionRules({get: (_scope, key) => key === "bonusActionJump"})).system.definition;
+  assert.deepEqual([leap.costs.allOf[0].capability, leap.metadata.jump, leap.effects[0].ruleElements[0].data.domains, leap.effects[0].ruleElements[0].data.value],
+    ["bonus-action", {feet: 25}, ["jump.leap"], 25]);
+  for ( const definition of [plain, leap] ) assert.equal(validateActionDefinition(definition).ok, true);
+  assert.equal(commonAction({...actor, statuses: new Set(["prone"])}, "jump"), null, "a Prone creature crawls");
+  assert.equal(commonAction({uuid: "Actor.cart"}, "jump"), null, "nor one without a Might score");
+});
+
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "utilize", "opportunity"]);
+    "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "jump", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["perception", "insight", "medicine", "survival"], "2024 Search: the Action, then one of these checks, Perception first");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "jump", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);

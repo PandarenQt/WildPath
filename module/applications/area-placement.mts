@@ -259,7 +259,7 @@ export async function placeFoundryGlide({sceneId, tokenId, feet}: {sceneId: stri
 }
 
 /** One click on where `token` lands, as `landingAt` judges it (a refusal is a lang key); the highlight is its footprint there. */
-function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: string | null;
+export function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: string | null;
   landingAt(point: Point): {ok: true; position: Point} | {ok: false; key: string}}) {
   const {canvas} = globalThis as unknown as Globals;
   return pickPoints({

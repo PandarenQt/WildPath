@@ -20,6 +20,10 @@
         "Name": "Shove as a Bonus Action (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Shove (to knock Prone or push 5 feet) costs a Bonus Action instead of an Action. Off: it takes an Action, as in the 2024 rules."
       },
+      "BonusActionJump": {
+        "Name": "Jump as a Bonus Action (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: the Jump action costs a Bonus Action and at most 10 feet of movement. It goes 15 feet, and about 3 feet more for every 2 points of Might above 10, with no run-up. Off: Jump costs only the movement, as in the 2024 rules."
+      },
       "HelpRevives": {
         "Name": "Help gets a downed ally up (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Help on a creature at 0 Hit Points brings it to 1 Hit Point and ends its Prone, Burning and anything another creature can free it from. Off: Help does nothing for it, and first aid only makes it stable, as in the 2024 rules."
@@ -840,6 +844,7 @@
       "Escape": "Escape",
       "Free": "Free a Creature",
       "Slip": "Slip Free",
+      "Jump": "Jump",
       "Stand": "Stand Up",
       "Mount": "Mount",
       "Dismount": "Dismount",
@@ -1151,6 +1156,15 @@
       "UseDisadvantage": "{name}'s {feature}: give the roll Disadvantage",
       "Keep": "Let it roll",
       "Waiting": "Waiting on the GM before you roll."
+    },
+    "JUMP": {
+      "Place": "Click where you land: up to {running} feet after 10 feet on foot, {standing} feet without. Press Esc to cancel.",
+      "PlaceWithin": "Click where you land: up to {feet} feet. Press Esc to cancel.",
+      "TooFar": "That space is too far to jump to.",
+      "NoMovement": "You don't have the movement left for that jump.",
+      "Blocked": "Something is in the way of that jump.",
+      "Here": "You stand there already.",
+      "NoToken": "Place your Token on this scene to jump."
     },
     "TELEPORT": {
       "Place": "Click where you appear. Press Esc to cancel.",
