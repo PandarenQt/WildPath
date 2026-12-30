@@ -112,6 +112,7 @@ current at a time and each has one whole turn a round, so every rule that asks w
     meanwhile lasts to the next round (`effectStart`).
   - Changes of the order are judged one after another, a takeover after the running turn's start is over. A rider whose mount has gone is
     not taken over from. A creature whose own turn is over can't take over.
+  - Quench (`wildpath.combat`) has cases for V14's own part of it: the place the turn stays at, the events that run, and when effects end.
   - shortcut: a free thing that is no Action (putting a weapon away) is not seen as done.
 
 **Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
