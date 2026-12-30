@@ -229,9 +229,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     groups.classList.toggle("only", !!only);
     const folded = foldedGroups();
     let shown = 0;
+    const kept = (entry: HTMLElement) => !only || (entry.dataset.costs ?? "").split(" ").includes(idList([only.id]));
     for ( const group of groups.querySelectorAll<HTMLDetailsElement>(".bar-group") ) {
       const entries = [...group.querySelectorAll<HTMLElement>(".bar-entry")];
-      for ( const entry of entries ) entry.hidden = !!only && !(entry.dataset.costs ?? "").split(" ").includes(idList([only.id]));
+      // A weapon stays with those of its small buttons that spend it, as its name.
+      for ( const entry of [...entries, ...group.querySelectorAll<HTMLElement>(".bar-weapon-action")] ) entry.hidden = !kept(entry);
       const some = entries.filter(entry => !entry.hidden).length;
       group.hidden = !some;
       group.open = !!only || !folded.includes(group.dataset.group ?? "");
