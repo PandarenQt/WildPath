@@ -215,7 +215,8 @@ V14's effect `start` keeps the place in the order of the turn an effect was give
 join, leave or take over move that place, so each effect also notes whose turn it was (`flags.wildpath.begunTurn: "<combat>:<round>:<combatant>"`,
 optional, since 2026-12-30): durations in turns are counted from where that creature stands now, and "begun this turn" (`turnFacts`) compares it. At a turn's end V14
 has already moved the combat on, so an effect prepared again meanwhile would count the next turn or round and end one turn early;
-`isExpiryEvent` counts it at the turn that ended.
+`isExpiryEvent` counts it at the turn that ended. A copy that keeps its `start` (an effect a summon
+takes from its caster) keeps the turn noted with it.
 
 ### Rounds after a fight (2026-12-27)
 

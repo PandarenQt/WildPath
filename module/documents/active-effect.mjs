@@ -25,11 +25,13 @@ export default class WildPathActiveEffect extends ActiveEffect {
   /**
    * The turn it begins in, by whose turn it is (`flags.wildpath.begunTurn`, turnKeyOf): V14's `start` has only that turn's place
    * in the order, which a creature joining or taking over moves, and its Combatant is the one whose turn ends the effect.
+   * A copy that keeps the `start` it had (an effect carried to a summon, one taken back) keeps the turn noted with it.
    * @inheritDoc
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
-    const turn = ((this.parent?.documentName === "Actor") && !options.wildpath?.rollback) ? combatTurnKey(this.parent) : null;
+    const copied = options.wildpath?.rollback || (data.start?.combat && data.flags?.wildpath?.begunTurn);
+    const turn = ((this.parent?.documentName === "Actor") && !copied) ? combatTurnKey(this.parent) : null;
     if ( turn ) this.updateSource({"flags.wildpath.begunTurn": turn});
     return undefined;
   }

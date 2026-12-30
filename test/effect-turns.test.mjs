@@ -92,3 +92,15 @@ test("an effect begun again notes the turn it is given anew in; an undo does not
   await effect._preUpdate(back, {wildpath: {rollback: true}}, {isGM: true});
   assert.deepEqual([back.flags, begun("a")], [undefined, false]);
 });
+
+test("a copy that keeps its start keeps the turn noted with it: carried to a summon on a later turn, it lasts no longer", async t => {
+  const {combat, entries, give, endsWith} = fight(t);
+  const effect = await give("a", {...NEXT_END});
+  combat.turn = 2;
+  const data = {start: {combat: "f", round: 1, turn: 0, combatant: "c"}, flags: structuredClone(effect.flags)};
+  const copy = Object.assign(Object.create(WildPathActiveEffect.prototype), {parent: entries.c.actor, statuses: new Set(), duration: {...NEXT_END},
+    ...data, start: {...data.start, combat}});
+  await copy._preCreate(data, {}, {});
+  assert.equal(copy.flags.wildpath.begunTurn, "f:1:a");
+  assert.equal(endsWith(copy, "c"), true);
+});
