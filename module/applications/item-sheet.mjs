@@ -893,8 +893,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           field: `effects.${index}.rules`, list: `effect:${index}`, errors: draft?.errors ?? [], draft: draft?.values?.effects?.[index]?.rules,
           stages: stageNames(this.item), editable: this.#mechanicsEditable}) : null})),
       picks: values.picks.map((row, index) => {
+        // One that must be answered opens on its first option (the prompt's select has no empty one).
         const name = `wildpath.builder.picks.${index}`;
-        return {...row, name, presets: {"": game.i18n.localize("WILDPATH.BUILDER.Picks.NoPreset"), ...Object.fromEntries(row.options.map(option => [option.value, option.label]))},
+        return {...row, name, presets: {"": game.i18n.localize(`WILDPATH.BUILDER.Picks.${(row.required && !row.many) ? "FirstPreset" : "NoPreset"}`), ...Object.fromEntries(row.options.map(option => [option.value, option.label]))},
           options: row.options.map((option, at) => ({...option, name: `${name}.options.${at}`, more: option.pool || option.restores || option.damageType}))};
       }),
       picksParts: values.picks.some(row => row.options.some(option => option.parts.length)),

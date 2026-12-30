@@ -328,7 +328,7 @@ async function takeHeld(holder: OutcomeActor, taker: OutcomeActor, handItem: Han
 }
 
 /** `creature`'s name in these lines: "A creature" where everyone reads them and its Token isUnnamed. */
-function nameIn(options: OutcomeEvent["options"], creature: OutcomeActor | null | undefined, game: OutcomeGame) {
+export function nameIn(options: OutcomeEvent["options"], creature: OutcomeActor | null | undefined, game: OutcomeGame) {
   const {whisper} = chatVisibilityForMode(options?.context?.messageMode ?? null, {gmUserIds: ["gm"]});
   const token = whisper.length ? null : creatureToken(creature as never) as {hidden?: boolean; unseen?: boolean} | null;
   return isUnnamed(token) ? game.i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "" : creature?.name ?? "";
@@ -437,7 +437,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
 }
 
 /** The chat lines of an Action's item work, spoken by its user and seen as its card is. */
-async function postLines(lines: string[], {options, initiatorUserId=null}: OutcomeEvent, game: OutcomeGame) {
+export async function postLines(lines: string[], {options, initiatorUserId=null}: OutcomeEvent, game: OutcomeGame) {
   if ( !lines.length ) return;
   const gmUserIds = [...(game.users ?? [])].flatMap(user => ((user.isGM && user.id) ? [user.id] : []));
   const {whisper, blind} = chatVisibilityForMode(options?.context?.messageMode ?? null, {initiatorUserId, gmUserIds});

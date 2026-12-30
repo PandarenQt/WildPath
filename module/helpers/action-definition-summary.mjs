@@ -113,7 +113,7 @@ export function summarizeActionDefinition(definition, localize = key => key, { p
     // The slot a spell is cast with is one of its choices. What a choice costs that only another's answer opens is said beside its name.
     const costs = [costWays(d.costs, localize, pools), ...choices.filter(choice => !choice.opened).map(choice => choice.ways)].filter(ways => ways.length);
     const cost = costs.map(ways => (((costs.length > 1) && (ways.length > 1)) ? `(${oneOf(ways)})` : oneOf(ways))).join(" + ");
-    const { targeting, range, area, attack, save, check, summon, transform } = d;
+    const { targeting, range, area, attack, save, check, summon, transform, teleport } = d;
     const distance = (range?.distance ?? range?.normal)?.value;
     const lines = [
         ["WILDPATH.BUILDER.Section.costs", cost || localize("WILDPATH.BUILDER.Costs.Free")],
@@ -142,6 +142,9 @@ export function summarizeActionDefinition(definition, localize = key => key, { p
         ["WILDPATH.BUILDER.Summary.Choices", choices.map(({ name, ways, opened }) => ((opened && ways.length) ? `${name} (${oneOf(ways)})` : name)).join(", ") || null],
         ["WILDPATH.BUILDER.Summary.Transform", transform ? (transform.revert ? say("Revert") : transform.formRef ? creature(transform.formRef)
                 : say(transform.formFrom ? "TargetBody" : "Chosen")) : null],
+        ["WILDPATH.BUILDER.Summary.Teleport", teleport ? [teleport.to ? (teleport.to.marks ?? []).join(" / ") : feet(teleport.distance),
+                teleport.to?.random && say("TeleportRandom"), (teleport.who === "targets") ? say("TeleportTargets") : teleport.withTargets && say("TeleportWithTargets")]
+                .filter(Boolean).join(", ") : null],
         ["WILDPATH.BUILDER.Summary.Summon", summon ? `${summon.actorRef ? creature(summon.actorRef) : say((summon.copyTarget != null) ? "TargetCopy" : "Chosen")} ×${[...new Set((summon.counts ?? [summon]).map(({ count }) => number(count ?? 1)))].join(" / ")}${summon.concentration ? `, ${say("Concentration")}` : ""}` : null],
         ["WILDPATH.BUILDER.Summary.Stabilize", d.stabilize ? say("Dying") : null]
     ];

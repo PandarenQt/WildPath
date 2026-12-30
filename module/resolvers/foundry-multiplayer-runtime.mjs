@@ -97,7 +97,7 @@ export function actionCover({definition, sourceToken, targetToken, points=[], no
 import {createFoundryWeaponMastery} from "../adapters/foundry-v14-weapon-mastery.mjs";
 import {lacksAmmunition, offerAmmunitionRecovery, spendAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 import {consumeScrollOf, heldLevels, heldSpellEntry} from "../helpers/spell-scrolls.mjs";
-import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {applyItemOutcomes, destroyOriginItem, nameIn, postLines} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {handItem} from "../applications/hand-over.mjs";
 import {afterChaseAction} from "../applications/chases.mjs";
 import {GLIDE_QUERY, GLIDE_WAIT, placeFoundryGlide, placeReactionAim} from "../applications/area-placement.mjs";
@@ -120,7 +120,7 @@ import {
 } from "../helpers/multiplayer-authority.mjs";
 import {ENDS_CAST_PREFIX, ENDS_CONCENTRATION_CHOICE, actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
-import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
+import {isUnnamed, parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {passiveScore, recordedAttackParts, signed, statisticParts} from "../helpers/breakdowns.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
@@ -2269,9 +2269,11 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
 /**
  * An Action that transforms its creature (Wild Shape): once it completes, the source takes the fixed form, or the
  * form its configuration choice picked (the authority already held that choice to the Action's own options), or the
- * body of its target (`formFrom: "target"`), or returns to itself.
+ * body of its target (`formFrom: "target"`), or returns to itself. The card was posted before this runs, so a line of its
+ * own says who turned into what; a body taken is the target the card names.
  */
-export async function applyActionTransformation({options, state}={}, {logger=globalThis.console, fromUuid=globalThis.fromUuid}={}) {
+export async function applyActionTransformation({options, state, initiatorUserId=null}={},
+  {logger=globalThis.console, fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
   const spec = state?.actionDefinition?.transform;
   const actor = options?.actor ?? null;
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
@@ -2300,11 +2302,13 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     // checked when it was used). 2024 Shapechange (`untilTemporaryHealthLost: false`) goes on without them.
     // With `concentration` it ends with its user's concentration too.
     const tokenId = state.source?.tokenId ?? null;
-    return actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
+    const taken = await actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
       ? {temporaryHealth: Number(form.system?.resources?.health?.max) || 0, untilTemporaryHealthLost: spec.untilTemporaryHealthLost !== false} : {}),
     ...(duration ? {duration} : {}),
     ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`, ...origin} : {}),
     ...((spec.inPlace && hostToken) ? {inPlace: await inPlaceRecord(state, hostToken, actor, fromUuid)} : {})});
+    if ( !host ) await noteForms([actor], form, {options, initiatorUserId}, game);
+    return taken;
   }
   // Polymorph: each creature that failed its save (an attack's: each it hit; with neither, each target: Animal Shapes'
   // willing creatures) takes the form, unless the form's Challenge Rating is above its own (or its level); a fixed cap (`limits.challenge`, a number,
@@ -2315,6 +2319,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   const scene = source?.parent ?? null;
   const capped = typeof spec.limits?.challenge === "number";
   const transformed = [];
+  const changed = [];
   for ( const ref of rolledTargets(state, state.actionDefinition, "failure") ) {
     const target = scene?.tokens?.get?.(String(ref?.tokenId ?? ""))?.actor;
     if ( !target?.transform ) continue;
@@ -2328,13 +2333,26 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
         {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`));
       continue;
     }
+    changed.push(target);
     transformed.push(await target.transform(form, {...policy,
       temporaryHealth: (spec.temporaryHealth === "form") ? (Number(form.system?.resources?.health?.max) || 0) : 0,
       untilTemporaryHealthLost: (spec.temporaryHealth === "form") && (spec.untilTemporaryHealthLost !== false),
       ...(duration ? {duration} : {}),
       concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null, ...(spec.concentration ? origin : {})}));
   }
+  await noteForms(changed, form, {options, initiatorUserId}, game);
   return transformed;
+}
+
+/** Says in chat which form each creature took, to whoever may read its card; of one players can't see, to the GMs alone. */
+async function noteForms(creatures, form, {options, initiatorUserId}, game) {
+  if ( !game?.i18n || !globalThis.ChatMessage?.create ) return;
+  const secret = {...options, context: {...options?.context, messageMode: "gm"}};
+  for ( const [readers, group] of [[options, creatures.filter(creature => !isUnnamed(creatureToken(creature)))],
+    [secret, creatures.filter(creature => isUnnamed(creatureToken(creature)))]] ) {
+    await postLines(group.map(creature => game.i18n.format("WILDPATH.NOTIFY.TurnedInto", {name: nameIn(readers, creature, game), form: form.name})),
+      {options: readers, initiatorUserId}, game);
+  }
 }
 
 /**

@@ -51,6 +51,13 @@ test("the summary speaks the Builder's words, and names every cost: a spell's sl
   assert.equal(said({summon: {choiceId: "pick", count: 1, counts: [{actorRef: "a", count: 4}, {actorRef: "b", count: 1}]}}).Summon, "chosen when used ×4 / 1");
 });
 
+test("the summary says how far or where it teleports, and who goes", () => {
+  const said = teleport => Object.fromEntries(summarizeActionDefinition({teleport}, localize)).Teleport;
+  assert.equal(said({distance: 30}), "30 ft.");
+  assert.equal(said({distance: 500, withTargets: true}), "500 ft., with its targets");
+  assert.equal(said({to: {marks: ["Harbor", "Tower"], random: true}, who: "targets"}), "Harbor / Tower, one at random, its targets");
+});
+
 test("the summary keeps two ways to pay apart from what is always paid, and names a later choice's cost and a pool in a formula", () => {
   const said = (definition, pools) => Object.fromEntries(summarizeActionDefinition(definition, localize, {pools}));
   const action = {allOf: [{capability: "action", amount: 1}]};

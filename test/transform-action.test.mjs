@@ -42,6 +42,23 @@ test("Wild Shape turns its creature into the form the Player chose, after the Ac
   assert.deepEqual(actor.calls, [["transform", "Wolf", {status: "wild-shape"}]], "its status is the creature's while the form lasts");
 });
 
+test("the form taken is said in chat to whoever may read the card, and one of a hidden creature to the GMs alone", async t => {
+  const {ChatMessage} = globalThis;
+  t.after(() => Object.assign(globalThis, {ChatMessage}));
+  const posted = [];
+  globalThis.ChatMessage = {create: async data => posted.push([data.content, data.whisper])};
+  const game = {users: [{id: "gm", isGM: true}, {id: "anna"}],
+    i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.form}`}};
+  const {configuration} = resolveActionConfiguration({definition: WILD_SHAPE, choices: {form: "Actor.wolf"}});
+  const take = (hidden, context) => applyActionTransformation({initiatorUserId: "anna", state: {actionDefinition: WILD_SHAPE, configuration},
+    options: {actor: {...shifter(), name: "Druid", isToken: true, token: {hidden}}, context}}, {fromUuid: async uuid => forms[uuid] ?? null, game});
+  await take(false, {});
+  await take(false, {messageMode: "gm"});
+  await take(true, {});
+  const line = "<p>WILDPATH.NOTIFY.TurnedInto Druid Wolf</p>";
+  assert.deepEqual(posted, [[line, []], [line, ["gm"]], [line, ["gm"]]]);
+});
+
 test("a form its dice drew (one roll for all) is the form taken", async () => {
   const actor = shifter();
   const definition = {...WILD_SHAPE, draw: {choiceId: "form", formula: "1d2"}};
