@@ -12,8 +12,9 @@ import { AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS
 import { groupSlug, ruleGaps, rowsToRules, rulesToRows } from "./rule-builder.mjs";
 import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
 import { creatureChoice, creaturesOf, dropCreatureChoice, forgetPart, isPickId, newPick, pickRows, picksOf, withCreatures, withOption, withoutOption, writePick } from "./builder-choices.mjs";
+import { addUse, plainWeaponChoice, removeUse, takeAction, useRows, weaponChoices, writeUses } from "./builder-follow-ups.mjs";
 import { DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES } from "./transformations.mjs";
-const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects", "picks"];
+const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects", "picks", "uses"];
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted, model) {
     if (Array.isArray(model)) {
@@ -435,7 +436,9 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
             somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
             rest: d.rest ?? "", cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)),
             // The classes (by identifier) that can learn it: the level-up dialog and a Spell Scroll's reader look here.
-            spellLists: textOf(d.metadata?.spellLists) },
+            spellLists: textOf(d.metadata?.spellLists),
+            // It goes on with a spell already cast, so it casts none and keeps that one's concentration.
+            followUp: d.metadata?.followUp === true },
         // Its user concentrates on it, though nothing it sustains is automated (an effect or area has its own concentration).
         sustain: { concentration: Boolean(d.concentration), value: (typeof d.concentration?.duration?.value === "number") ? d.concentration.duration.value : null,
             units: d.concentration?.duration?.units ?? "" },
@@ -556,6 +559,8 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
         effectChoiceReadOnly: effectChoice?.simple === false,
         // What its user chooses as it is used, and what each option changes.
         picks: pickRows(picksOf(d, claimedChoices(d)), localize),
+        // The Actions it uses once it completes, paying nothing.
+        uses: useRows(d),
         effectModes: ["all", "user", ...((d.draw && (d.draw.choiceId !== effectChoice?.entry.id)) ? [] : ["dice"])],
         // Teleports its user up to this many feet (Misty Step).
         teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true,
@@ -626,6 +631,8 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
             // What it is known by ("curse"), for an Action that ends such effects.
             tags: textOf(effect.metadata?.tags),
             name: effect.name ?? "",
+            // The Actions its creature can use while it lasts, each a copy of its own.
+            actions: (Array.isArray(effect.grantedActions) ? effect.grantedActions : []).map((entry) => ({ name: String(entry?.name ?? ""), img: String(entry?.img ?? "") })),
             // What a rule or another effect's `owedTo` names it by.
             slug: effect.slug ?? "",
             // A ValueExpression (Quivering Palm's days by Monk level, a rolled 1d4 hours) has no number to show; it stays (below).
@@ -692,6 +699,10 @@ const WRITERS = {
             const { spellLists: _lists, ...metadata } = next.metadata ?? {};
             const lists = listOf(value("spellLists"));
             next.metadata = { ...metadata, ...(lists.length ? { spellLists: lists } : {}) };
+        }
+        if (changed("followUp")) {
+            const { followUp: _followUp, ...metadata } = next.metadata ?? {};
+            next.metadata = { ...metadata, ...(value("followUp") ? { followUp: true } : {}) };
         }
         writeSpellLevel(next, view.slot.level, changed("cantrip"));
         if (changed("rest")) {
@@ -1562,7 +1573,7 @@ const WRITERS = {
                         duration: effect.duration ?? { value: 1, units: "rounds" } });
                 }
                 else {
-                    for (const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack", "toggle"])
+                    for (const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack", "toggle", "grantedActions"])
                         delete effect[key];
                     Object.assign(effect, { type: "condition", conditionId: row.conditionId || options.conditions?.[0] || "prone" });
                 }
@@ -1707,6 +1718,15 @@ const WRITERS = {
             return row ? writePick(entry, row, shown, differs) : entry;
         });
     },
+    uses({ next, submitted }) {
+        const written = writeUses(next, submitted, differs);
+        for (const key of ["uses", "configuration"]) {
+            if (written[key])
+                next[key] = written[key];
+            else
+                delete next[key];
+        }
+    },
     choices({ next, submitted, model, view }) {
         if (view.effectChoiceReadOnly)
             return;
@@ -1781,6 +1801,8 @@ export function addBuilderRow(definition, section, { conditions = null, alternat
         next.configuration = entry ? configuration.map(each => (each === entry ? withOption(entry) : each)) : [...configuration, ...((index === null) ? [newPick(configuration)] : [])];
         return next;
     }
+    if (section === "uses")
+        return addUse(next);
     const spell = (next.tags ?? []).includes("spell");
     if (section === "costs") {
         // A row of the last way to pay, or (`alternative`) a new way to pay.
@@ -1839,7 +1861,7 @@ export function withBuilderDraft(values, submitted = {}) {
     }
     return next;
 }
-/** The definition without row `index` of `section`, or without option `option` of that choice. */
+/** The definition without row `index` of `section`, or without option `option` of that choice (or Action `option` of those that effect gives). */
 export function removeBuilderRow(definition, section, index, option = null) {
     const next = clone(definition);
     if (section === "picks") {
@@ -1847,6 +1869,10 @@ export function removeBuilderRow(definition, section, index, option = null) {
         next.configuration = (next.configuration ?? []).flatMap((each) => ((each !== entry) ? [each] : (option === null) ? [] : [withoutOption(each, option)].filter(Boolean)));
         return next;
     }
+    if (section === "uses")
+        return removeUse(next, index);
+    if ((section === "effects") && (option !== null))
+        return takeAction(next, index, option);
     const removedId = definition[section]?.[index]?.id;
     if (section === "costs") {
         // `index` counts rows across every way to pay, as the form lists them.
@@ -1894,7 +1920,7 @@ export function removeBuilderRow(definition, section, index, option = null) {
     return next;
 }
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", configuration: "picks", teleport: "teleport", push: "push", rider: "reroll" };
+    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", configuration: "picks", uses: "uses", teleport: "teleport", push: "push", rider: "reroll" };
 /** What the engine refuses, in the Builder's own words. */
 const PLAIN_ISSUES = [[/^effects\.\d+\.toggle$/, { key: "Toggle" }], [/^transform$/, { key: "NoForm" }],
     [/^transform\.formFrom$/, { key: "NeedsOneTarget" }]];
@@ -1913,7 +1939,7 @@ export function builderIssues(definition, { pools = null, offered = true } = {})
     const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0) + (definition.targetPools?.length ?? 0);
     if (outcomes && !definition.targeting)
         issues.push({ level: "warning", section: "targets", key: "NoTargets" });
-    if ((definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length && !definition.targetPools?.length) {
+    if ((definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length && !definition.targetPools?.length && !definition.uses?.length) {
         issues.push({ level: "warning", section: "roll", key: "NothingHappens" });
     }
     // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
@@ -2019,10 +2045,13 @@ const GAP_SPEC = {
     effects: [{ id: true, type: (type) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,
             saveOutcomePolicy: (policy) => gapIf(!isFailureOnly(policy) && !isSuccessOnly(policy)), name: true, slug: true, img: true,
             duration: { value: true, units: true, expiry: true }, metadata: { escapeDC: (dc) => gapIf(["save", "none"].includes(dc)), tags: true, owedTo: true, endsWhen: endingGap }, repeatSave: true,
+            // What each given Action's own sheet could not show is not shown here either.
+            grantedActions: (given, options) => given.flatMap(entry => builderGaps(entry?.system?.definition, options)).map(gap => `.${gap}`),
             appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
             ruleElements: (rules, { abilities }) => ruleGaps(rules, { abilities: abilities ?? null }).map(gap => `.${gap}`) }],
     // The spell slot choice, and a draw, are checked whole, below.
-    configuration: true, draw: true
+    configuration: true, draw: true,
+    uses: [{ action: true, target: true, when: true, anyRange: true }]
 };
 function specGaps(value, spec, path, gaps, options) {
     if ((value == null) || (spec === true))
@@ -2079,7 +2108,7 @@ export function builderGaps(definition, options = {}) {
     // A creature whose choosing changes something else too has a list, and no field for that.
     const lists = [view.formsReadOnly ? null : d.transform, view.summonedReadOnly ? null : d.summon].map(part => creatureChoice(d, part)).filter((entry) => Boolean(entry) && !entry.options?.some((option) => option?.effects));
     const picks = picksOf(d, claimedChoices(d));
-    const editable = (entry) => picks.includes(entry) || lists.includes(entry) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
+    const editable = (entry) => picks.includes(entry) || lists.includes(entry) || (weaponChoices(d).includes(entry) && plainWeaponChoice(entry)) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
         || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
     if ((d.configuration ?? []).some((entry) => !editable(entry)))
         gaps.add("configuration");

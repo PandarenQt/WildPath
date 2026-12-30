@@ -9,6 +9,7 @@ import {AREA_ENDS_WHEN, AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE
 import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, SUMMON_BONUSES, SUMMON_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
+import {WEAPON_USE, giveActions} from "../helpers/builder-follow-ups.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {ACTING_BONDS} from "../helpers/acting-origin.mjs";
 import {SPELL_SWAPS} from "../helpers/spellcasting.mjs";
@@ -41,6 +42,19 @@ const listed = components => componentsText(components).replaceAll("\n", ", ");
 const recipeLines = recipe => [recipe?.components && game.i18n.format("WILDPATH.RECIPE.Components", {components: listed(recipe.components)}),
   recipe?.check && game.i18n.format("WILDPATH.RECIPE.Check", {check: checkText(recipe.check), dc: recipe.check.dc})].filter(Boolean);
 
+/** The common actions another Action may use, by what `common:<id>` names, with their names. */
+const USED_COMMON = Object.freeze({unarmed: "UnarmedStrike", opportunity: "OpportunityAttack", grapple: "Grapple", shove: "Shove", push: "Push", dash: "Dash", disengage: "Disengage",
+  dodge: "Dodge", hide: "Hide", help: "Help", stand: "Stand", jump: "Jump"});
+
+/** A copy of an Action, as Item data something else carries (gear, an effect) and gives its creature. */
+function carriedAction(document) {
+  const {_id, folder, sort, ownership, _stats, ...action} = document.toObject();
+  const {grantedBy, grantedByEffect, ...flags} = action.flags?.wildpath ?? {};
+  // Its id is how a removal finds it again on the creature; one never saved from the Builder has none yet.
+  const definition = {...action.system.definition, id: action.system.definition?.id || `action:${document.id}`};
+  return {...action, system: {...action.system, definition}, flags: {...action.flags, wildpath: flags}};
+}
+
 /** What a document's UUID is called, when it resolves here. */
 function documentName(uuid) {
   try { return foundry.utils.fromUuidSync(uuid, {strict: false})?.name ?? null; }
@@ -69,6 +83,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       builderRemove: WildPathItemSheet.#onBuilderRemove,
       builderTemplate: WildPathItemSheet.#onBuilderTemplate,
       builderPick: WildPathItemSheet.#onBuilderPick,
+      builderGive: WildPathItemSheet.#onBuilderGive,
       builderTest: WildPathItemSheet.#onBuilderTest,
       ruleAdd: WildPathItemSheet.#onRuleAdd,
       ruleRemove: WildPathItemSheet.#onRuleRemove,
@@ -524,22 +539,24 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   /**
    * An Action the GM drops on gear comes with it from then on: a copy in the gear's `grantedActions` (as a Spell Scroll's),
-   * made on whoever gets the gear (WildPathItem#addGrantedActions), and now on the creature that has it.
+   * made on whoever gets the gear (WildPathItem#addGrantedActions), and now on the creature that has it. One dropped on a
+   * custom effect of the Builder comes with that effect instead.
    * @override
    */
   async _onDropDocument(event, document) {
+    const gives = event.target?.closest?.("[data-gives]");
+    if ( gives && this.#mechanicsEditable && (document?.documentName === "Item") ) {
+      await this.#giveActions(Number(gives.dataset.gives), [document]);
+      return document;
+    }
     if ( (this.item.type !== "gear") || !this.#mechanicsEditable || (document?.documentName !== "Item") ) return super._onDropDocument(event, document);
     if ( document.type !== "action" ) {
       ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name: document.name})));
       return null;
     }
-    const {_id, folder, sort, ownership, _stats, ...action} = document.toObject();
-    const {grantedBy, grantedByEffect, ...flags} = action.flags?.wildpath ?? {};
-    // Its id is how a removal finds it again on the creature; one never saved from the Builder has none yet.
-    const definition = {...action.system.definition, id: action.system.definition?.id || `action:${document.id}`};
-    const entry = {...action, system: {...action.system, definition}, flags: {...action.flags, wildpath: flags}};
+    const entry = carriedAction(document);
     await this.item.update({"flags.wildpath.grantedActions": [...(this.item.flags?.wildpath?.grantedActions ?? []), entry]});
-    await this.item.actor?.createEmbeddedDocuments("Item", [{...entry, flags: {...entry.flags, wildpath: {...flags, grantedBy: this.item.id}}}]);
+    await this.item.actor?.createEmbeddedDocuments("Item", [{...entry, flags: {...entry.flags, wildpath: {...entry.flags.wildpath, grantedBy: this.item.id}}}]);
     return document;
   }
 
@@ -570,23 +587,24 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       target.dataset.option ? Number(target.dataset.option) : null));
   }
 
-  /**
-   * Pick documents from a list for the field of dropped ones beside the button: those of the world, then each compendium's.
-   * The field takes them as if they were dropped there.
-   */
-  static async #onBuilderPick(event, target) {
-    const field = target.closest(".documents").querySelector("document-tags");
+  /** The UUIDs its user picks from a list of a kind of document (`kept` of them): those of the world, then each compendium's. */
+  static async #pickDocuments(type, label, kept=() => true) {
     const {escapeHTML} = foundry.utils;
     const group = (label, entries) => (entries.length ? `<optgroup label="${escapeHTML(label)}">${entries.sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang))
       .map(({uuid, name}) => `<option value="${escapeHTML(uuid)}">${escapeHTML(name)}</option>`).join("")}</optgroup>` : "");
-    const lists = [group(game.i18n.localize("WILDPATH.BUILDER.Documents.World"), [...game.collections.get(field.type)]),
-      ...[...game.packs].filter(pack => pack.visible && (pack.documentName === field.type)).map(pack => group(pack.title, [...pack.index]))];
-    const label = target.dataset.label;
+    const lists = [group(game.i18n.localize("WILDPATH.BUILDER.Documents.World"), [...game.collections.get(type)].filter(kept)),
+      ...[...game.packs].filter(pack => pack.visible && (pack.documentName === type)).map(pack => group(pack.title, [...pack.index].filter(kept)))];
     const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: label},
       content: `<label>${escapeHTML(game.i18n.localize(label))}<select name="uuids" multiple size="14" autofocus>${lists.join("")}</select></label>
         <p class="hint">${escapeHTML(game.i18n.localize("WILDPATH.BUILDER.Documents.PickHint"))}</p>`,
       ok: {label: "WILDPATH.BUILDER.Documents.Add"}, rejectClose: false});
-    const picked = [answer?.uuids ?? []].flat();
+    return [answer?.uuids ?? []].flat();
+  }
+
+  /** Pick documents for the field of dropped ones beside the button, which takes them as if they were dropped there. */
+  static async #onBuilderPick(event, target) {
+    const field = target.closest(".documents").querySelector("document-tags");
+    const picked = await WildPathItemSheet.#pickDocuments(field.type, target.dataset.label);
     if ( !picked.length || !field.isConnected ) return;
     // One malformed UUID among those already there makes Foundry refuse the list, half emptied: show the stored one again.
     try { field.value = [...new Set([...field.value, ...picked])]; }
@@ -594,6 +612,20 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       ui.notifications.error(error.message);
       await this.render();
     }
+  }
+
+  /** Pick Actions a custom effect gives its creature while it lasts. */
+  static async #onBuilderGive(event, target) {
+    const index = Number(target.closest("[data-gives]").dataset.gives);
+    const picked = await WildPathItemSheet.#pickDocuments("Item", "WILDPATH.BUILDER.Effects.Give", ({type}) => type === "action");
+    if ( picked.length ) await this.#giveActions(index, (await Promise.all(picked.map(uuid => fromUuid(uuid)))).filter(Boolean));
+  }
+
+  /** The custom effect in row `index` gives copies of `documents` from now on; one that is no Action is told and left out. */
+  async #giveActions(index, documents) {
+    for ( const {name} of documents.filter(({type}) => type !== "action") ) ui.notifications.warn(noticeText(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name})));
+    const actions = documents.filter(({type}) => type === "action").map(carriedAction);
+    if ( actions.length ) await this.#editDefinition(definition => giveActions(definition, index, actions));
   }
 
   /** Replace the definition with a template; an Action that already does something asks first. */
@@ -805,6 +837,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       summonRules: ruleRowsContext(definition.summon?.rules, {prefix: "wildpath.builder.summon.rules", field: "summon.rules", list: "summon", errors: draft?.errors ?? [],
         draft: draft?.values?.summon?.rules, stages: stageNames(this.item), editable: this.#mechanicsEditable}),
       showSpell: basics.spell || Boolean(basics.school),
+      showFollowUp: basics.followUp || basics.spell || values.sustain.concentration || values.effects.some(row => row.concentration),
       conditionIds: Object.keys(conditions),
       ammunition: AMMUNITION_KINDS,
       restores: rows("restores"),
@@ -893,6 +926,13 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
           ...values.damage.map(row => [row.id, `${sectionLabel("damage")}: ${row.formula} ${row.damageType}`]),
           ...values.healing.map(row => [row.id, `${sectionLabel("healing")}: ${row.formula}`]),
           ...values.effects.map(row => [row.id, `${sectionLabel("effects")}: ${row.name || game.i18n.localize(conditionNames[row.conditionId] ?? row.conditionId)}`])])),
+        // The Actions of the creature that has it, or the world's while no creature does.
+        usable: values.uses.reduce((map, {action}) => ((action in map) ? map : {...map, [action]: /^\{\{/.test(action) ? "WILDPATH.BUILDER.Uses.AnyWeapon" : action}), {
+          [WEAPON_USE]: "WILDPATH.BUILDER.Uses.AnyWeapon", answered: "WILDPATH.BUILDER.Uses.Answered",
+          ...Object.fromEntries(Object.entries(USED_COMMON).map(([id, key]) => [`common:${id}`, `WILDPATH.COMMON.${key}`])),
+          ...Object.fromEntries([...(this.item.actor?.items ?? game.items ?? [])].filter(({type, system}) => (type === "action") && system.definition?.id && (system.definition.id !== definition.id))
+            .map(({name, system}) => [system.definition.id, name]))}),
+        useTargets: choices(["same", "pick", "other"], "WILDPATH.BUILDER.Uses.Target."),
         grantLasts: choices(["", "shortRest", "longRest", "time"], "WILDPATH.BUILDER.Grants.Until."),
         grantUnits: keep(choices(["rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."), values.grants.units),
         addTimeUnits: choices(["seconds", "rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."),

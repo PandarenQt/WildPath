@@ -4,10 +4,11 @@ import {readFileSync, readdirSync} from "node:fs";
 import {ACTION_TEMPLATES, EFFECT_ENDINGS, SUMMON_BONUSES, SUMMON_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
   removeBuilderRow, withBuilderDraft} from "../module/helpers/action-builder.mjs";
 import {addRule} from "../module/helpers/rule-builder.mjs";
+import {giveActions} from "../module/helpers/builder-follow-ups.mjs";
 import {nextRowId} from "../module/helpers/builder-rows.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
-import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, startsConcentration, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 const folder = new URL("../packs/_source/actions/", import.meta.url);
 const packDefinitions = readdirSync(folder).filter(name => name.endsWith(".json"))
@@ -20,7 +21,7 @@ function asForm(builder) {
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
-    longUse: builder.longUse, transform: builder.transform,
+    longUse: builder.longUse, transform: builder.transform, uses: rows(builder.uses),
     picks: rows(builder.picks.map(row => ({...row, options: rows(row.options)})))};
 }
 
@@ -966,6 +967,48 @@ test("what a transformation's fields can't show is kept: limits by class level, 
   assert.equal(submit(drawn, {transform: {into: ""}}).definition.draw, null, "the die has nothing left to choose");
 });
 
+test("what it uses right after is a row: a weapon picked at use, another action, at whom and when", () => {
+  const base = {schemaVersion: 1, id: "action:lunge", label: "Lunge", costs: {allOf: [{capability: "action", amount: 1}]}};
+  let definition = addBuilderRow(base, "uses");
+  assert.deepEqual(definition.uses, [{action: "{{weapon}}", target: "pick"}]);
+  assert.deepEqual([definition.configuration.map(({id}) => id), validateActionDefinition(definition).ok, builderGaps(definition), definitionToBuilder(definition).picks], [["weapon"], true, [], []]);
+  // Another action needs no choice of a weapon; naming one again asks for it.
+  const changed = submit(definition, {uses: {0: {action: "common:shove", target: "other", missed: true, anyRange: true}}}).definition;
+  assert.deepEqual([changed.uses, changed.configuration], [[{action: "common:shove", target: "other", when: "missed", anyRange: true}], []]);
+  assert.equal(submit(changed, {uses: {0: {action: "{{weapon}}", missed: false, anyRange: false}}}).definition.configuration.length, 1);
+  const plain = submit(changed, {uses: {0: {missed: false, anyRange: false}}}).definition;
+  assert.deepEqual(plain.uses, [{action: "common:shove", target: "other"}]);
+  assert.equal("uses" in removeBuilderRow(plain, "uses", 0), false);
+  // What a use changes on the action it uses has no field, and stays.
+  definition = {...definition, uses: [{...definition.uses[0], with: {attack: {ability: "spellcasting"}}}]};
+  assert.deepEqual(builderGaps(definition), ["uses.with"]);
+  assert.deepEqual(submit(definition, {uses: {0: {target: "same"}}}).definition.uses[0], {action: "{{weapon}}", target: "same", with: {attack: {ability: "spellcasting"}}});
+  // Another part that reads the picked weapon keeps the choice when the use goes.
+  const shared = {...definition, effects: [{id: "effect-1", type: "effect", name: "Edge", magicWeapon: "{{weapon}}"}]};
+  assert.equal(removeBuilderRow(shared, "uses", 0).configuration.length, 1);
+});
+
+test("a custom effect gives its creature Actions to use later; a spell that goes on keeps its concentration", () => {
+  const breath = {name: "Fire Breath", type: "action", img: "breath.svg", system: {definition: {schemaVersion: 1, id: "action:breath", label: "Fire Breath", costs: {allOf: []}}}};
+  const base = {schemaVersion: 1, id: "action:gift", label: "Gift", costs: {allOf: []}, targeting: {type: "self"},
+    effects: [{id: "effect-1", type: "effect", name: "Gift", duration: {value: 1, units: "minutes"}, ruleElements: []}, {id: "effect-2", type: "condition", conditionId: "prone"}]};
+  const given = giveActions(base, 0, [breath, {...breath, name: "Ice Breath"}]);
+  assert.deepEqual(definitionToBuilder(given).effects[0].actions.map(({name}) => name), ["Fire Breath", "Ice Breath"]);
+  assert.deepEqual([validateActionDefinition(given).ok, builderGaps(given), giveActions(base, 1, [breath])], [true, [], base]);
+  const one = removeBuilderRow(given, "effects", 0, 0);
+  assert.deepEqual(one.effects[0].grantedActions.map(({name}) => name), ["Ice Breath"]);
+  assert.deepEqual(removeBuilderRow(one, "effects", 0, 0), base);
+  // A condition gives none.
+  assert.equal("grantedActions" in submit(given, {effects: {0: {kind: "condition", conditionId: "prone"}}}).definition.effects[0], false);
+  // What a given Action itself could not show is a gap of the one that gives it.
+  assert.deepEqual(builderGaps(giveActions(base, 0, [{...breath, system: {definition: {...breath.system.definition, moveArea: {distance: 30}}}}])), ["effects.grantedActions.moveArea"]);
+
+  const spell = {...base, tags: ["spell"], metadata: {spellLevel: 2}, effects: [{...base.effects[0], concentration: true}]};
+  const goesOn = submit(spell, {basics: {followUp: true}}).definition;
+  assert.deepEqual([startsConcentration(spell), startsConcentration(goesOn), goesOn.metadata], [true, false, {spellLevel: 2, followUp: true}]);
+  assert.deepEqual(submit(goesOn, {basics: {followUp: false}}).definition.metadata, {spellLevel: 2});
+});
+
 test("every word the Builder tab uses is in the language file", () => {
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
   const template = readFileSync(new URL("../templates/item/builder.hbs", import.meta.url), "utf8");
@@ -973,7 +1016,7 @@ test("every word the Builder tab uses is in the language file", () => {
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
   for ( const [group, words] of Object.entries({"Transform.Into": ["NotSet", "form", "target", "revert"], "Transform.Limits": ["NotSet", "self", "number"],
-    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoLabel", "NoForm", "NeedsOneTarget"], Section: ["transform", "picks"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
+    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], "Uses.Target": ["same", "pick", "other"], Issue: ["NoLabel", "NoForm", "NeedsOneTarget"], Section: ["transform", "picks", "uses"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
     "Summon.End": SUMMON_ENDINGS, "Summon.Bonus": SUMMON_BONUSES}) ) {
     for ( const word of words ) keys.add(`WILDPATH.BUILDER.${group}.${word}`);
   }

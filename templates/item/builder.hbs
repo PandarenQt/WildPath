@@ -3,7 +3,7 @@
 {{#*inline "choice"}}<label>{{localize label}} <select name="{{name}}">{{selectOptions from selected=selected localize=true}}</select></label> {{/inline}}
 {{!-- A row's remove button. --}}
 {{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}" data-option="{{option}}"
-  data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
+  data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}{{#if of}}: {{of}}{{/if}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
 {{!-- Documents (a type) dropped here or picked from a list, by UUID. --}}
 {{#*inline "documents"}}<div class="documents">
       <span class="label">{{localize label}}</span>
@@ -77,6 +77,8 @@
     {{/if}}
     <label>{{localize "WILDPATH.BUILDER.Basics.Tags"}}
       <input type="text" name="wildpath.builder.basics.tags" value="{{b.values.basics.tags}}" data-tooltip="WILDPATH.BUILDER.Basics.TagsHint"></label>
+    {{#if b.showFollowUp}}<label class="checkbox" data-tooltip="WILDPATH.BUILDER.Basics.FollowUpHint"><input type="checkbox" name="wildpath.builder.basics.followUp" {{checked b.values.basics.followUp}}>
+      {{localize "WILDPATH.BUILDER.Basics.FollowUp"}}</label>{{/if}}
     {{> checkbox name="wildpath.builder.sustain.concentration" on=b.values.sustain.concentration label="WILDPATH.BUILDER.Basics.Concentration"}}
     {{#if b.values.sustain.concentration}}
     <label>{{localize "WILDPATH.BUILDER.Effects.Duration"}}
@@ -526,6 +528,18 @@
         <div class="effect-rules">
           <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>
           {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=row.r.rows ctx=row.r.ctx path=""}}
+          <p class="hint">{{localize "WILDPATH.BUILDER.Effects.EachTurn"}}</p>
+        </div>
+        <div class="effect-rules granted-actions" data-gives="{{@index}}">
+          <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Gives"}}</span>
+          <ul class="builder-rows">
+            {{#each row.actions as |action|}}
+            <li><img src="{{action.img}}" alt="" width="24" height="24"> <span>{{action.name}}</span>
+              {{#if @root.b.editable}}{{> rowRemove section="effects" index=@../index option=@index of=action.name}}{{/if}}</li>
+            {{/each}}
+          </ul>
+          {{#if @root.b.editable}}<button type="button" data-action="builderGive">{{localize "WILDPATH.BUILDER.Effects.Give"}}</button>
+          <span class="hint">{{localize "WILDPATH.BUILDER.Effects.GiveHint"}}</span>{{/if}}
         </div>
         {{/unless}}
       </li>
@@ -579,6 +593,23 @@
       {{/each}}
     </ol>
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="picks">{{localize "WILDPATH.BUILDER.Picks.Add"}}</button>{{/if}}
+  </fieldset>
+
+  <fieldset>
+    <legend>{{localize "WILDPATH.BUILDER.Uses.Legend"}}</legend>
+    <p class="hint">{{localize "WILDPATH.BUILDER.Uses.Hint"}}</p>
+    <ol class="builder-rows">
+      {{#each b.values.uses as |row|}}
+      <li>
+        {{> choice name=(concat "wildpath.builder.uses." @index ".action") from=@root.b.choices.usable selected=row.action label="WILDPATH.BUILDER.Uses.Action"}}
+        {{> choice name=(concat "wildpath.builder.uses." @index ".target") from=@root.b.choices.useTargets selected=row.target label="WILDPATH.BUILDER.Uses.Target.Label"}}
+        {{> checkbox name=(concat "wildpath.builder.uses." @index ".missed") on=row.missed label="WILDPATH.BUILDER.Uses.Missed"}}
+        {{> checkbox name=(concat "wildpath.builder.uses." @index ".anyRange") on=row.anyRange label="WILDPATH.BUILDER.Uses.AnyRange"}}
+        {{#if @root.b.editable}}{{> rowRemove section="uses" index=@index}}{{/if}}
+      </li>
+      {{/each}}
+    </ol>
+    {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="uses">{{localize "WILDPATH.BUILDER.Uses.Add"}}</button>{{/if}}
   </fieldset>
 
   <fieldset>

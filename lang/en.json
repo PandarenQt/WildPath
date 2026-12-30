@@ -2470,6 +2470,7 @@
         "summon": "Summon",
         "transform": "Transform",
         "picks": "Choices",
+        "uses": "What it uses next",
         "charges": "Charges"
       },
       "Summary": {
@@ -2518,6 +2519,7 @@
       },
       "Gap": {
         "configuration": "choices",
+        "uses_with": "what it changes on an action it uses",
         "configuration_upcast": "how it grows with a higher slot",
         "configuration_scaleTargets": "more targets with a higher slot",
         "configuration_scaleHealing": "more healing with a higher slot",
@@ -2595,7 +2597,9 @@
         "SpellListsHint": "The classes that can learn it: each one's Identifier, as on the class's sheet, separated by commas.",
         "Tags": "Other tags",
         "TagsHint": "Words that rules can look for, separated by commas.",
-        "Concentration": "The user concentrates on it"
+        "Concentration": "The user concentrates on it",
+        "FollowUp": "It goes on with a spell already cast",
+        "FollowUpHint": "Using it casts nothing, so the user keeps the concentration of the spell it belongs to."
       },
       "Costs": {
         "Legend": "What does it cost to use?",
@@ -2715,6 +2719,23 @@
           "healing": "Its healing"
         },
         "Rules": "Each creature it summons has:"
+      },
+      "Uses": {
+        "Legend": "Does the user do something else right after?",
+        "Hint": "Once this action is over, the user uses each of these without paying for it. The user must have the action.",
+        "Action": "Uses",
+        "AnyWeapon": "An attack with a weapon picked at use",
+        "Weapon": "Weapon",
+        "Answered": "The attack or action it reacts to, again",
+        "Target": {
+          "Label": "On",
+          "same": "the same targets",
+          "pick": "a creature picked then",
+          "other": "another creature"
+        },
+        "Missed": "Only if the attack it reacts to missed",
+        "AnyRange": "At any range",
+        "Add": "Add an action"
       },
       "Grants": {
         "Legend": "Does it give its user Items?",
@@ -3019,6 +3040,10 @@
         "RepeatOnDamage": "Save again when it takes damage",
         "Separate": "Several add up",
         "Toggle": "Using it again ends it",
+        "Gives": "Actions its creature can use while it lasts:",
+        "Give": "Add Actions",
+        "GiveHint": "Or drop an Action here. It gets a copy: later changes to the first one do not reach it.",
+        "EachTurn": "For something that happens each turn, add \"Something happens when...\" to these rules.",
         "ToggleHint": "Only for an effect on the user, on an action without an attack, a save, damage or its own concentration. While the effect lasts, the action only ends it, for its action cost but no resources.",
         "Tags": "Tags"
       },

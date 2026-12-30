@@ -109,3 +109,24 @@ test("gear leaving a creature takes the Actions it brought, on the client that d
   await settled();
   assert.deepEqual(actor.items.map(({name}) => name), ["Zap"]);
 });
+
+test("an Action dropped on a custom effect of the Builder comes with that effect, not with the Item", async () => {
+  const definition = {schemaVersion: 1, id: "action:gift", label: "Gift", costs: {allOf: []}, effects: [{id: "effect-1", type: "effect", name: "Gift", duration: {value: 1, units: "minutes"}, ruleElements: []}]};
+  const saved = [];
+  const gift = {id: "gift", type: "action", system: {definition, schema: {fields: {definition: {getInitialValue: () => ({})}}}}, flags: {}, toObject: () => structuredClone({system: {definition}}), update: async changes => saved.push(changes)};
+  const sheet = Object.assign(sheetOf(gift), {form: {}, render: async () => {}});
+  const {applications, utils} = globalThis.foundry;
+  applications.ux = {FormDataExtended: class { object = {}; }};
+  utils.expandObject = () => ({wildpath: {builder: {}}});
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, CONDITIONS: {}}};
+  foundry.data ??= {operators: {ForcedReplacement: {create: value => value}}};
+  const event = {target: {closest: () => ({dataset: {gives: "0"}})}};
+  await sheet._onDropDocument(event, action("Breath"));
+  assert.deepEqual(saved[0].system.definition.effects[0].grantedActions.map(({name, system}) => [name, system.definition.id]), [["Breath", "action:Breath"]]);
+  warned.length = 0;
+  await sheet._onDropDocument(event, {documentName: "Item", type: "gear", name: "Rope"});
+  assert.deepEqual([saved.length, warned.length], [1, 1], "gear is no Action");
+  // Nobody who may not edit it adds one.
+  await Object.assign(sheet, {isEditable: false})._onDropDocument(event, action("Breath"));
+  assert.equal(saved.length, 1);
+});

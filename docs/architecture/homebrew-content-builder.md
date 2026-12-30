@@ -791,3 +791,13 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   - One made here has an id `choice-N`, which is never taken for "apply one of these effects".
   - A removed row leaves every option that listed it (`forgetPart`). A label that is a language key shows its words, and
     stays a key until it is typed over (`localize`).
+- **Follow-ups** (`module/helpers/builder-follow-ups.mts`).
+  - A custom effect's `grantedActions` are listed on its row by name. One is added by dropping an Action Item on it or from
+    the list ("Add Actions"), as a copy like gear's (`carriedAction`), and removed there. A copy is not edited in place:
+    change its first Action and give it again. What the given Action's own Builder could not show counts as a gap here.
+  - "Does the user do something else right after?" is `uses`: the Action (a common one, the creature's own, the world's while
+    no creature has it, the one a reaction answers, or an attack with a weapon picked at use), at whom, and only after a
+    miss. The weapon one makes and removes its `weapons` choice (`{{weapon}}`), kept while another part reads it. What a use
+    changes on that Action (`with`) stays, and is Advanced only.
+  - "It goes on with a spell already cast" is `metadata.followUp`, shown for a spell and for anything concentrated on.
+  - What happens each turn is a Trigger row among the effect's rules, as before.
