@@ -2162,13 +2162,16 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   }
   // What it suits: a weapon (`restrictions.type`, or a weapon's own template); a magic Shield's a Shield and a magic armor's
   // armor, by its name or `restrictions.type` (Shield +1, Armor +1, Armor of Resistance, Dragon Scale Mail); else armor and
-  // Shields when it gives AC (an infusion's Enhanced Defense); else any Item. The weapons its subtitle names (`bases`), and melee ones alone for
+  // Shields when it gives AC (an infusion's Enhanced Defense); magic ammunition and what coats it (Oil of
+  // Sharpness: `restrictions.categories`) a stack of ammunition; a ring, wand or rod no weapon or armor; else any Item. The weapons its subtitle names (`bases`), and melee ones alone for
   // "Any Melee Weapon", narrow it.
   const named = (document.type === "equipment") ? (/\bshield\b/iu.test(document.name) ? ["shield"]
     : (/\b(?:armor|mail)\b/iu.test(document.name) || (activity.restrictions?.type === "equipment"))
       ? (armorCategories(document, activity.restrictions) ?? ["armor"]) : null) : null;
+  const ammunition = AMMO_ENCHANT(document) || (activity.restrictions?.categories ?? []).includes("ammo");
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
-    : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
+    : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"]
+      : ammunition ? ["ammunition"] : ["ring", "wand", "rod"].includes(document.system?.type?.value) ? ["other"] : []);
   const notBases = named ? exceptedArmor(document) : null;
   const bases = ["equipment", "weapon"].includes(document.type) ? namedBases(document) : null;
   const melee = kinds.includes("weapon") && /^\s*Weapon \(Any Melee Weapon\)|\bone Melee weapon\b/iu.test(plainText(document));
@@ -3937,6 +3940,24 @@ export function isSrd2024(document) {
   return (source.license === "CC-BY-4.0") && (source.rules === "2024");
 }
 
+/** `name` with the ability it ends in as this system calls it ("Hexed Strength", "Infected (Wisdom)"); a thing's own name ("Giant Strength", "of Strength") is kept. */
+export function ownAbilityName(name) {
+  return String(name).replace(new RegExp(String.raw`(?<!\b(?:of|Giant) )\b(${ABILITY_NAME})(?=\)?$)`, "u"), found => capitalize(ABILITY_NAMES[found.toLowerCase()]));
+}
+
+/** ownAbilityName on what a converted document shows of dnd5e's effects and activities: effect names, option labels, and "(Activate Sword: Dexterity)". */
+function withOwnAbilities(document) {
+  const walk = node => {
+    if ( !node || (typeof node !== "object") ) return;
+    for ( const entry of (Array.isArray(node.effects) ? node.effects : []) ) if ( typeof entry?.name === "string" ) entry.name = ownAbilityName(entry.name);
+    for ( const entry of (Array.isArray(node.options) ? node.options : []) ) if ( typeof entry?.label === "string" ) entry.label = ownAbilityName(entry.label);
+    for ( const value of Object.values(node) ) walk(value);
+  };
+  walk(document?.system);
+  if ( /: \w+\)$/u.test(document?.name ?? "") ) document.name = ownAbilityName(document.name);
+  if ( /: \w+\)$/u.test(document?.system?.definition?.label ?? "") ) document.system.definition.label = ownAbilityName(document.system.definition.label);
+}
+
 const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-economy cost$/;
 
 /**
@@ -3944,9 +3965,11 @@ const LONG_ACTIVATION = /activation: (\d+) (minute|hour|day) is not an action-ec
  * refused in a started combat) instead of noting it, in the SRD's run and a module's. An Action with several such times, or one paid from the action economy, keeps its notes, and
  * so does a spell's damage or attack beside another of its Actions that has neither: that one is the cast, this what the
  * spell does later (a rune that goes off), which takes no such time. A follow-up with only its cast's own time (dnd5e's
- * default: Instant Summons' Recall Object) keeps its note too.
+ * default: Instant Summons' Recall Object) keeps its note too. The names dnd5e gave its effects and activities get this
+ * system's ability names (withOwnAbilities).
  */
 export function withLongUses(result) {
+  for ( const document of [result.actor, ...(result.actor?.items ?? result.items ?? [])] ) withOwnAbilities(document);
   const economy = new Set(Object.values(ACTIVATION_COST));
   const items = result.actor?.items ?? result.items ?? [];
   const conversions = [...items, ...(result.actor ? [result.actor] : [])].map(document => document.flags?.wildpath?.conversion).filter(Boolean);
@@ -4378,9 +4401,9 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
       const text = plainText({system});
       // How high it reaches: a Cylinder's, a wall's or a ring's height, else its text's ("40-foot-tall ... Cylinder": Sleet
       // Storm, Ice Storm, Moonbeam); a circle lies on the ground only where its text says so (Earthquake), else it is a
-      // Sphere (a cloud's "each creature under", a Lich's "within 10 ft.").
+      // Sphere (a cloud's "each creature under", a Lich's "within 10 ft."); and so does what LIES_ON_GROUND.
       const written = ["cylinder", "wall", "ring"].includes(template.type) ? number(template.height) : null;
-      const height = ((template.type === "circle") && ON_THE_GROUND.test(text)) ? 0
+      const height = (((template.type === "circle") && ON_THE_GROUND.test(text)) || (GROUND_SHAPES.has(template.type) && LIES_ON_GROUND.test(text))) ? 0
         : (written ?? ((shape === "radial") ? number(CYLINDER_HEIGHT.exec(text)?.[1]) : null));
       // "Each creature of your choice in" it: its user leaves creatures it covers out of its targets (target refinement,
       // Q105 (b)), "up to six" at most that many; a plain "each creature" stays every creature (Q74).
@@ -5438,13 +5461,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document),
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...(hazard?.own.includes(listed) ? hazard.at : {hidden: true, finding: trapFinding(document), flat: SPRUNG_UNDERFOOT.test(plainText(document)),
       rubble: /\bRubble from the collapse turns the trapped area into\b/iu.test(plainText(document))}), ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
       definition = trapDefinition(definition, itemName, {costs: {allOf: [{capability: setTrap.capability, amount: 1},
-        ...(pool ? [{capability: pool.id, amount: 1}] : [])]}, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, once: "area"});
+        ...(pool ? [{capability: pool.id, amount: 1}] : [])]}, range: {type: "ranged", normal: {value: 5, unit: "ft"}}, once: "area",
+        flat: SPRUNG_UNDERFOOT.test(plainText(document))});
       notes.push(SET_TRAP_NOTE);
     }
     // A slot given back by level spends as many levels of its stored energy ("use 3 levels stored in the rod as a level 3
@@ -7386,10 +7410,10 @@ export const burnsOil = text => (/\bburns for \d+ hours? on 1 pint of oil\b/iu.t
 /** A light source's lighting activity: its "Light", or (2014 data) its one unnamed utility. */
 const lightActivity = activity => (activity.name === "Light") || ((activity.type === "utility") && !activity.name);
 
-/** Lighting a light source (LIGHT_SOURCES): its user sheds its light for its hours. */
+/** Lighting a light source (LIGHT_SOURCES): its user sheds its light for its hours, and a weapon can be dipped in its flame. */
 function lightDefinition(definition, light, document, img) {
   return {...definition, range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect",
-    name: `${document.name} (lit)`, img, duration: {value: light.hours, units: "hours"}, ruleElements: [{schemaVersion: 1, id: "light",
+    name: `${document.name} (lit)`, img, duration: {value: light.hours, units: "hours"}, metadata: {dip: "fire"}, ruleElements: [{schemaVersion: 1, id: "light",
       type: "GrantLight", data: {bright: light.bright, dim: light.dim, ...(light.angle ? {angle: light.angle} : {})}}]}]};
 }
 
@@ -7398,7 +7422,8 @@ function lightDefinition(definition, light, document, img) {
  * (Flame Blade, Produce Flame, a Gem of Brightness, a Lantern of Revealing, a Magmin): its user sheds that light
  * (`GrantLight`), for its spell's duration and concentration, else as long as its text says it "burns" ("for 6 hours"),
  * else until removed. Not "emits" (an Energy Bow's arrow: the light of what it makes). Null for anything else.
- * shortcut: putting it out early (a second command word, extinguishing a Magmin) is removing its effect.
+ * What burns fuel is a flame to dip a weapon in. shortcut: putting it out early (a second command word, extinguishing a
+ * Magmin) is removing its effect.
  */
 const SHEDS_LIGHT_TEXT = /\b(?:sheds|shedding) Bright Light in an? (\d+)-foot radius and Dim Light for an additional (\d+) feet/iu;
 function shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img}) {
@@ -7413,7 +7438,7 @@ function shedsLightDefinition({document, activity, system, spell, level, pool, n
   const reveals = /\bInvisible\b[^.]*\bvisible\b[^.]*\bBright Light\b/iu.test(plainText(document));
   return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}), range: {type: "self"},
     targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, ...(img ? {img} : {}),
-      ...(duration ? {duration} : {}), ...(concentration ? {concentration: true} : {}), ruleElements: [{schemaVersion: 1, id: "light",
+      ...(duration ? {duration} : {}), ...(concentration ? {concentration: true} : {}), ...((burns && !spell) ? {metadata: {dip: "fire"}} : {}), ruleElements: [{schemaVersion: 1, id: "light",
         type: "GrantLight", data: {bright: Number(light[1]), dim: Number(light[1]) + Number(light[2])}},
       ...(reveals ? [{schemaVersion: 1, id: "reveals", type: "GrantSense", data: {sense: "seeInvisibility", range: Number(light[1])}}] : [])]}]};
 }
@@ -10394,6 +10419,15 @@ const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (
  */
 const CASTER_TURN_WORDING = /\bat the (start|end) of each of your turns\b[^.]*?\beach creature\b[^.]*?\bin the area makes? an? \w+ saving throw\b/iu;
 /** "each creature on the ground in the area": the area reaches only those on its ground (an elevation band of 0 to 0). */
+/**
+ * An area its text puts on the ground, which so lies flat (`area.height` 0): "covers the ground in a 10-foot square"
+ * (Grease), "turn the ground in the area into Difficult Terrain" (Entangle, Black Tentacles), "The ground in a
+ * 20-foot-radius Sphere ... sprouts" (Spike Growth). Who flies or jumps over it is not in it.
+ */
+const LIES_ON_GROUND = /\bcovers the ground in an? \d|\bturns? the ground in (?:the|that) area into\b|\bThe ground in an? \d+-foot\b[^.]*\bsprouts?\b/iu;
+const GROUND_SHAPES = new Set(["circle", "sphere", "square", "cube"]);
+/** A trap sprung by a step on it ("A creature moves onto a pressure plate", "the pit's lid") or a wire near the ground, not by touch. */
+const SPRUNG_UNDERFOOT = /\b(?:moves|steps|walks) (?:on|onto|across) [^.]*\b(?:pressure plate|lid|trap)\b|\btrip wire is \d+ inch(?:es)? off the ground\b/iu;
 const ON_THE_GROUND = /\bcreatures? on the ground in the area\b/iu;
 
 /** Its text with each inline roll as its formula ("[[/r 1d10 * 10]]": "1d10 * 10"; "[[/damage 50 type=bludgeoning]]": "50 bludgeoning"). */
@@ -13431,10 +13465,11 @@ function withPitFall(definition, text) {
  * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
  * action (`costs`), is placed within reach (`range`) and springs once (`once: "area"`). `hidden`: seen by GMs only until it
  * springs or is found, so not one a player sets; `finding` is how it is found and disarmed (trapFinding).
- * shortcut: a DMG trap tier re-arms.
+ * `flat`: sprung by a step on it (SPRUNG_UNDERFOOT), so who flies or jumps over it springs nothing. shortcut: a DMG trap tier re-arms.
  */
 function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cube", size: {value: 5, unit: "ft"}}, terrain=null,
-  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}, rubble=false}={}) {
+  costs={allOf: []}, range={type: "special"}, once=null, eligible=null, hidden=false, finding={}, rubble=false, flat=false}={}) {
+  if ( flat ) area = {...area, height: {value: 0, unit: "ft"}};
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
     ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])

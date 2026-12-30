@@ -261,8 +261,8 @@ With the `bonusActionJump` world setting (Baldur's Gate 3, off by default) the A
 of 15 feet and 1 m for every 2 points of Might above 10 (`bonusJumpDistance`) until the creature moves; its player's client waits
 for that effect, then jumps. As a leap is once a turn, a second jump past 10 feet that turn goes only its 2024 length, and the click
 says so before the Bonus Action is spent. A drag by `jump` keeps the 2024 length.
-shortcut: high jumps are not judged, nor a drag's landing in Difficult Terrain; areas such as Grease or Spike Growth are converted
-without a height, so they act on a creature that jumps over them.
+Grease, Spike Growth and other areas their text puts on the ground are converted lying flat (areas.md, "Elevation").
+shortcut: high jumps are not judged, nor a drag's landing in Difficult Terrain.
 Not checked live.
 
 Live (two browsers, 14.369): Player1's flyer (a 60-ft fly Speed from a Wings feature) flew 35 ft and then

@@ -309,7 +309,7 @@ function aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn}: {foo
 
 /**
  * How high an area reaches, in feet. On a grid, 2024's 3D areas count cubes as distance does: a Sphere reaches its
- * radius above and below its point, a Cylinder its `area.height` up from it (down when negative; a circle, height 0, lies on the ground), a Cube
+ * radius above and below its point, a Cylinder its `area.height` up from it (down when negative; one of height 0 lies on the ground, a circle or a square), a Cube
  * its side up from it. From its caster (a cone, a line, an emanation, a Cube "originating from you") it is level with
  * the caster. A point is as high as the creature standing on it (`pointHeight`), else the ground or the caster's floor.
  * A cone or line aimed up or down tilts (aimedTilt).
@@ -324,12 +324,12 @@ export function areaHeights({definition, sourceToken, pointHeight=0, gridDistanc
   if ( shape === AREA_SHAPES.LINE ) return {bottom: caster, top: casterTop};
   if ( (shape === AREA_SHAPES.CONE) ) return {bottom: caster - (size / 2), top: casterTop + (size / 2)};
   if ( shape === AREA_SHAPES.EMANATION ) return {bottom: caster - size, top: casterTop + size};
+  // What lies on the ground (height 0: Earthquake's circle, Grease's square), even aimed at a flying creature's field.
+  if ( (height != null) && (Number(height) === 0) ) return {bottom: ground, top: ground};
   if ( shape === AREA_SHAPES.CUBE ) {
     const base = (definition.range?.type === "self") ? caster : pointHeight;
     return {bottom: base, top: base + size};
   }
-  // A circle (height 0) lies on the ground, even aimed at a flying creature's field (Earthquake).
-  if ( (height != null) && (Number(height) === 0) ) return {bottom: ground, top: ground};
   // shortcut: a negative height reaches down from its point (Control Water's whirlpool, 25 feet deep), no rule settles it;
   // upgrade if an owner ruling says otherwise.
   if ( height != null ) return {bottom: pointHeight + Math.min(0, Number(height)), top: pointHeight + Math.max(0, Number(height))};

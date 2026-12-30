@@ -96,7 +96,7 @@
         {
           "id": "effect-2",
           "type": "effect",
-          "name": "Infected (Strength)",
+          "name": "Infected (Might)",
           "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
@@ -149,7 +149,7 @@
         {
           "id": "effect-4",
           "type": "effect",
-          "name": "Infected (Dexterity)",
+          "name": "Infected (Agility)",
           "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
@@ -202,7 +202,7 @@
         {
           "id": "effect-6",
           "type": "effect",
-          "name": "Infected (Constitution)",
+          "name": "Infected (Fortitude)",
           "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
@@ -255,7 +255,7 @@
         {
           "id": "effect-8",
           "type": "effect",
-          "name": "Infected (Intelligence)",
+          "name": "Infected (Intellect)",
           "img": "icons/svg/book.svg",
           "ruleElements": [
             {
@@ -308,7 +308,7 @@
         {
           "id": "effect-10",
           "type": "effect",
-          "name": "Infected (Wisdom)",
+          "name": "Infected (Wits)",
           "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
@@ -361,7 +361,7 @@
         {
           "id": "effect-12",
           "type": "effect",
-          "name": "Infected (Charisma)",
+          "name": "Infected (Presence)",
           "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
@@ -451,32 +451,32 @@
           "options": [
             {
               "id": "effect-option-1",
-              "label": "Infected (Strength)",
+              "label": "Infected (Might)",
               "value": "effect-option-1"
             },
             {
               "id": "effect-option-2",
-              "label": "Infected (Dexterity)",
+              "label": "Infected (Agility)",
               "value": "effect-option-2"
             },
             {
               "id": "effect-option-3",
-              "label": "Infected (Constitution)",
+              "label": "Infected (Fortitude)",
               "value": "effect-option-3"
             },
             {
               "id": "effect-option-4",
-              "label": "Infected (Intelligence)",
+              "label": "Infected (Intellect)",
               "value": "effect-option-4"
             },
             {
               "id": "effect-option-5",
-              "label": "Infected (Wisdom)",
+              "label": "Infected (Wits)",
               "value": "effect-option-5"
             },
             {
               "id": "effect-option-6",
-              "label": "Infected (Charisma)",
+              "label": "Infected (Presence)",
               "value": "effect-option-6"
             }
           ],

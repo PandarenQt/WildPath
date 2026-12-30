@@ -374,7 +374,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dancing Light (Medium) | actors24 | Dancing Light (Medium) (0 items) | — |
 | Dancing Light (Tiny) | actors24 | Dancing Light (Tiny) (0 items) | — |
 | Dancing Lights | spells24 | Dancing Lights (Create Lights) (automated), Dancing Lights (Move Lights) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Dancing Sword | equipment24 | Dancing Sword (Activate Sword: Stength) (automated), Dancing Sword (Activate Sword: Dexterity) (automated) | — |
+| Dancing Sword | equipment24 | Dancing Sword (Activate Sword: Stength) (automated), Dancing Sword (Activate Sword: Agility) (automated) | — |
 | Dancing Sword | actors24 | Dancing Sword (6 items) | — |
 | Danger Sense | classes24 | Danger Sense (feature) | — |
 | Dark One's Blessing | classes24 | Dark One's Blessing (feature) | — |

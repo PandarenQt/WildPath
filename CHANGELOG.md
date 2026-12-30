@@ -165,6 +165,11 @@
 - A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it with its Multiattack as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
+- Fixed: Ammunition +1, +2 or +3, Ammunition of Slaying and Oil of Sharpness go on ammunition only, and a Ring of Resistance or Wand of the War Mage on no weapon or armor. They offered everything you carry. Use Refresh items.
+- Fixed: Grease, Entangle, Black Tentacles, Spike Growth and traps sprung by a step lie on the ground, so a creature that flies or jumps over them is not in them.
+- A lit torch, candle, lamp or lantern counts as fire for Dip.
+- Hex, Bestow Curse, Contagion, Enhance Ability and a Shadow's Draining Swipe name abilities as your sheet does, such as Might for Strength.
+
 **For homebrew**
 
 - Custom effects have a Slug field in the Builder, under More: the name that Held by the effect asks for.

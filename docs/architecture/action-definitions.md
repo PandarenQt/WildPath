@@ -1387,7 +1387,7 @@ Help covers the 2024 attack assist; Help (a check) the other half. Live (two bro
 (the advantage cancelled Prone's disadvantage) and Distracted ended.
 
 **Dip** (Baldur's Gate 3, `dipWeapons`, off by default). `dipsNear` (`adapters/foundry-v14-dip.mts`) lists the damage types to dip
-in within 10 feet: a lasting area's `persistence.dip` (without it, fire or poison its triggers deal; none hidden from players), a
+in within 10 feet (lit Torches, Candles, Lamps and Lanterns are converted with it): a lasting area's `persistence.dip` (without it, fire or poison its triggers deal; none hidden from players), a
 condition's `dip` (Burning) or an effect's `metadata.dip` on a creature there, and the creature's own equipped gear with
 `system.dip`. No name is read. The bar and the authority both look, so the client names only the weapon and, of several sources,
 which. The effect is an `ExtraDamage` on `weapon:{{weapon}}` for the rounds `WILDPATH.DIPS` gives the type (fire 1d4 for 3,

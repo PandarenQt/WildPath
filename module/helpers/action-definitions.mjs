@@ -1000,11 +1000,14 @@ function withGrantedRarity(raw, item) {
     ? {...choice, options: choice.options.filter(option => option.rarity === rarity)} : choice))};
 }
 
+/** The kinds of ammunition a weapon fires (a stack's `flags.wildpath.source.subtype`); the Builder offers them as suggestions. */
+export const AMMUNITION_KINDS = Object.freeze(["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"]);
+
 /**
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
  * Dagger is), once for its several attacks (weaponForms); `armor`, or armor of a category (`light`, `medium`, `heavy`: its
- * `system.armor`); `shield`; none: any of
+ * `system.armor`); `shield`; `ammunition`, a stack of one of its kinds; `other`, gear that is no weapon, armor or Shield (ammunition too); none: any of
  * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
  * (Mithral Armor's `["hide-armor"]`). `bases`: only those (Elven Chain's Chain Mail or Chain Shirt), and any without one; a
  * weapon's is its attack's (`weapon.base`). `melee`: of the weapons, only those with a melee attack (Flame Tongue).
@@ -1021,8 +1024,10 @@ function ownGear(items, attacks, {kinds=[], notBases=[], bases=[], melee=false}=
     weaponBases.set(id, weapon.base);
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
+  const ammunition = item => AMMUNITION_KINDS.includes(item.flags?.wildpath?.source?.subtype);
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
-    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
+    .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor))
+      || (kinds.includes("ammunition") && ammunition(item)))
     .filter(item => {
       const base = weaponBases.get(item.id) ?? item.flags?.wildpath?.source?.identifier;
       return !notBases?.includes(base) && (!base || !bases?.length || bases.includes(base));

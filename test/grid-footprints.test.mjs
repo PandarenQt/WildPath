@@ -198,6 +198,8 @@ test("an area's heights: a Sphere both ways from its point, a Cylinder up, cones
     "a 40-foot-high Cylinder");
   assert.deepEqual(areaHeights({definition: area("radial", 20, {height: {value: 0}}), sourceToken: caster}), {bottom: 0, top: 0},
     "a circle on the ground");
+  assert.deepEqual(areaHeights({definition: area("cube", 10, {height: {value: 0}}), sourceToken: caster, pointHeight: 40}), {bottom: 0, top: 0},
+    "a square on the ground, under a flying creature too");
   assert.deepEqual(areaHeights({definition: area("cone", 30), sourceToken: caster}), {bottom: 15, top: 50});
   assert.deepEqual(areaHeights({definition: area("line", 100), sourceToken: caster}), {bottom: 30, top: 35});
   assert.deepEqual(areaHeights({definition: {...area("cube", 15), range: {type: "self"}}, sourceToken: caster}), {bottom: 30, top: 45},

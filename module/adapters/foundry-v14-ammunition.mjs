@@ -18,12 +18,12 @@
  *   the stack's next shot is the magic piece again rather than waiting for its recovery; upgrade when recovery can move
  *   pieces between stacks.
  */
+import {AMMUNITION_KINDS} from "../helpers/action-definitions.mjs";
 import {isCombatantOf, startedCombats} from "../helpers/combat.mjs";
 import {attackTags} from "../helpers/combat-statistics.mjs";
 import {unidentifiedName} from "../helpers/effect-sources.mjs";
 
-/** The kinds of ammunition a weapon fires; the Builder offers them as suggestions. */
-export const AMMUNITION_KINDS = Object.freeze(["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"]);
+export {AMMUNITION_KINDS};
 
 /**
  * Whether `item` is a stack of magic ammunition (a binding on it, or rules of its own) that is not equipped, so that its

@@ -462,7 +462,8 @@
           "Label": "Goes on",
           "item": "one of your items",
           "weapon": "one of your weapons",
-          "melee": "one of your melee weapons"
+          "melee": "one of your melee weapons",
+          "ammunition": "a stack of your ammunition"
         },
         "Range": {
           "Label": "Range",

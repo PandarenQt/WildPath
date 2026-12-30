@@ -36,7 +36,9 @@
           "options": [],
           "optionsFrom": {
             "type": "gear",
-            "kinds": []
+            "kinds": [
+              "ammunition"
+            ]
           }
         }
       ],

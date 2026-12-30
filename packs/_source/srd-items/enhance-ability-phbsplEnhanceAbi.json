@@ -42,7 +42,7 @@
         {
           "id": "effect-1",
           "type": "effect",
-          "name": "Enhanced Strength",
+          "name": "Enhanced Might",
           "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
@@ -67,7 +67,7 @@
         {
           "id": "effect-2",
           "type": "effect",
-          "name": "Enhanced Dexterity",
+          "name": "Enhanced Agility",
           "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
@@ -92,7 +92,7 @@
         {
           "id": "effect-3",
           "type": "effect",
-          "name": "Enhanced Intelligence",
+          "name": "Enhanced Intellect",
           "img": "icons/svg/book.svg",
           "ruleElements": [
             {
@@ -117,7 +117,7 @@
         {
           "id": "effect-4",
           "type": "effect",
-          "name": "Enhanced Wisdom",
+          "name": "Enhanced Wits",
           "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
@@ -142,7 +142,7 @@
         {
           "id": "effect-5",
           "type": "effect",
-          "name": "Enhanced Charisma",
+          "name": "Enhanced Presence",
           "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
@@ -250,27 +250,27 @@
           "options": [
             {
               "id": "effect-option-1",
-              "label": "Enhanced Strength",
+              "label": "Enhanced Might",
               "value": "effect-option-1"
             },
             {
               "id": "effect-option-2",
-              "label": "Enhanced Dexterity",
+              "label": "Enhanced Agility",
               "value": "effect-option-2"
             },
             {
               "id": "effect-option-3",
-              "label": "Enhanced Intelligence",
+              "label": "Enhanced Intellect",
               "value": "effect-option-3"
             },
             {
               "id": "effect-option-4",
-              "label": "Enhanced Wisdom",
+              "label": "Enhanced Wits",
               "value": "effect-option-4"
             },
             {
               "id": "effect-option-5",
-              "label": "Enhanced Charisma",
+              "label": "Enhanced Presence",
               "value": "effect-option-5"
             }
           ],

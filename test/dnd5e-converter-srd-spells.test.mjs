@@ -1,11 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, damageTypeLimit, targetTypesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, damageTypeLimit, ownAbilityName, targetTypesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {raisedMaximum} from "../module/resolvers/action-resolver.mjs";
 import {assertReads, SRD, id, spellActivity, valid} from "./fixtures/converter-reads.mjs";
+import {packDocuments, packed, srdItem} from "./fixtures/packed.mjs";
 
 // SRD spell and stat-block wording read into rules. Synthetic documents in dnd5e 6.x's shape (mechanics only).
 const effect = (_id, name, data={}) => ({_id, name, statuses: [], changes: [], duration: {}, transfer: false, ...data});
@@ -187,4 +188,29 @@ test("an attack's half damage on a miss, and a spell dnd5e leaves unmarked as Co
   const sealed = identifier => definitionOf(spell("Test Sphere", "An unwilling creature must succeed on a Dexterity saving throw or be enclosed for the duration.",
     {a: spellActivity("act1", "save", {save, effects: [{_id: "eff1"}]})}, [effect("eff1", "Enclosed")], {identifier}));
   assert.deepEqual([sealed("resilient-sphere").effects[0].concentration, sealed("other-sphere").effects[0].concentration], [true, undefined]);
+});
+
+test("areas the text puts on the ground lie flat, traps sprung by a step too; what has height keeps it", () => {
+  const height = prefix => srdItem(prefix).system.definition.area.height?.value ?? null;
+  assert.deepEqual(["grease-", "spike-growth-", "entangle-", "black-tentacles-", "hunting-trap-set-", "poisoned-darts-trigger-1-4-", "falling-net-trigger-1-4-"].map(height),
+    [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(["web-phb", "sleet-storm-", "fog-cloud-", "poisoned-needle-trigger-1-4-", "insect-plague-"].map(height), [null, 40, null, null, null]);
+});
+
+test("gear that burns is a flame to dip a weapon in while it is lit", () => {
+  const dip = prefix => srdItem(prefix).system.definition.effects?.find(effect => effect.ruleElements?.some(rule => rule.type === "GrantLight"))?.metadata?.dip;
+  assert.deepEqual(["torch-light-", "candle-phb", "lamp-phb", "lantern-hooded-phb", "lantern-bullseye-phb", "lantern-of-revealing-dmg"].map(dip), Array(6).fill("fire"));
+  assert.deepEqual(["gem-of-brightness-first", "flame-blade-evoke-", "starry-wisp-"].map(dip), Array(3).fill(undefined), "light without fuel");
+});
+
+test("template Items say what they go on, and dnd5e's effect names use this system's ability names", () => {
+  const kinds = prefix => srdItem(prefix).system.definition.configuration.find(choice => choice.optionsFrom?.type === "gear").optionsFrom.kinds;
+  assert.deepEqual(["ammunition-1-2-or-3-", "ammunition-of-slaying-", "oil-of-sharpness-apply-oil-to-ammunition-", "ring-of-resistance-dmg", "wand-of-the-war-mage-1-2-or-3-dmg"].map(kinds),
+    [["ammunition"], ["ammunition"], ["ammunition"], ["other"], ["other"]]);
+  for ( const document of packDocuments("srd-items") ) for ( const choice of document.system.definition?.configuration ?? [] ) {
+    if ( choice.optionsFrom?.type === "gear" ) assert.ok(choice.optionsFrom.kinds?.length, `${document.name} offers everything carried`);
+  }
+  assert.deepEqual(["Hexed Strength", "Infected (Wisdom)", "Potion of Giant Strength", "Ioun Stone of Strength", "Strength of Clouds"].map(ownAbilityName),
+    ["Hexed Might", "Infected (Wits)", "Potion of Giant Strength", "Ioun Stone of Strength", "Strength of Clouds"]);
+  assert.equal(packed("srd-creatures", "shadow-").items.flatMap(item => item.system.definition?.effects ?? []).some(effect => effect.name === "Draining Swipe (Might)"), true);
 });

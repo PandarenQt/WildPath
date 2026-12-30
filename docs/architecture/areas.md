@@ -1817,10 +1817,11 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
   footprint without levels (a movement path's) measures flat, as before.
 - **Areas** (`areaHeights`, foundry-v14-area-placement.mts) reach a band of heights, and cover the creatures in it:
   - a Sphere its radius above and below its point; a Cylinder its `area.height` up from it (down from it when
-    negative: Control Water's whirlpool); a circle (height 0) the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
+    negative: Control Water's whirlpool); one of height 0, a circle or a square, the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
     normalization keeps `area.height` (0 included), so the cast's own definition reaches the same band. The converter
     writes a dnd5e circle as height 0 only for "creatures on the ground in the area" (Earthquake), else it is a
-    Sphere, and a Cylinder with no dnd5e height takes its text's ("40-foot-tall ... Cylinder");
+    Sphere; any area its text puts on the ground (Grease, Entangle, Black Tentacles, Spike Growth: `LIES_ON_GROUND`) and a
+    trap sprung by a step or a low wire (`SPRUNG_UNDERFOOT`) are height 0 too, so a flier and a jump pass over them; and a Cylinder with no dnd5e height takes its text's ("40-foot-tall ... Cylinder");
   - from the caster, level with it: a cone half its length above and below, a line the caster's own height, an
     emanation its size around the caster, a Cube "originating from you" up from the caster's feet;
   - a point is as high as the creature standing on it, else the ground. Aiming a Fireball at a flying creature's

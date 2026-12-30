@@ -344,7 +344,9 @@ An Action with `enchant` puts an effect on one of its creature's Items: an Artif
 the local book module.
 - **Choosing the Item.** Its configuration has a `gear` choice (`optionsFrom: {type: "gear", kinds}`). It lists the
   creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor
-  (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these. `notBases` (a list of base item
+  (or armor of a category: `light`, `medium`, `heavy`), Shields, stacks of ammunition (`ammunition`), gear that is no weapon,
+  armor or Shield (`other`, ammunition too: what a ring's or a wand's template goes on), or any of these with no kind. Magic ammunition and Oil of Sharpness's ammunition
+  offer only ammunition: an empty list let them take, and use up, any Item (2026-12-30). `notBases` (a list of base item
   identifiers, the Item's `flags.wildpath.source.identifier`) leaves those out: Mithral Armor's `["hide-armor"]`. `bases` offers
   only those: Elven Chain's `["chain-mail", "chain-shirt"]`, and `melee: true` only weapons with a melee attack (Flame Tongue's "Any Melee Weapon").
   An Item with no base identifier (one made in the world) is
