@@ -45,8 +45,14 @@
   One change applies with the setting off too: a Combatant write that moves nobody no longer sends the turn's place. Left: an End
   Turn that lands just before a takeover gives the first creature its turn back; an Initiative changed by hand after a takeover can
   pass over those still waiting. Not tried live: touch, two GMs, no GM, lasting areas and forced turns while waiting.
-- **Next (owner, 2026-12-30), one at a time:** fights that start themselves (surprise, joining); damage
-  for each target and "this would kill" before the click.
+- **Fights that start themselves** (world settings `suggestSurprise`, `joinFights` and `offerFights`, on; `joinAlliesRadius`, 0;
+  `docs/architecture/combat-timeline.md`) are in and tried live with a GM and two players (5,363 tests and 115 Quench cases, 0 failed).
+  Left: a creature that joins from round two on has no first turn for first-round rules; creatures added after the surprise window
+  are not judged; an Action used while the offer is open adds nobody to it; a player who rolls Initiative by hand for their own summoned
+  creature is probably refused by the server (read, not tried; older). Not tried live: 2014 rules, vehicles, two GMs, no GM, touch.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Damage for each target and "could kill" before the
+  click is built and waits for its live check; then faults in auras and turns, SRD rules still done by hand, the action bar, rolls on the
+  card, the turn order, small BG3 settings, a party frame, surfaces, area leftovers, weapon actions, tooltips, builder editors.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
