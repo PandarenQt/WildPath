@@ -1371,6 +1371,31 @@ test("the GM cancels an Action a Player's client left waiting: nothing applies, 
   assert.equal(gm.getRecord(again.resolutionId)?.state?.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL, "the creature can act again");
 });
 
+test("an Action run with runActionIntent is over only once its creature can act again; a refused one ends at once", async t => {
+  let follow;
+  const {gm, sourceActor, action, targetToken} = strandedSaveFixture(t, {afterCompleted: () => new Promise(resolve => { follow = resolve; })});
+  let over = false;
+  const {intent} = buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set([{document: targetToken}])}}});
+  const running = gm.runActionIntent(intent).then(declared => { over = true; return declared; });
+  await settled();
+  assert.equal(over, false, "a save is awaited");
+  assert.equal((await gm.runActionIntent(intent)).ok, true, "refused, as its creature is busy");
+  assert.equal(gm.errors.at(-1)?.error?.reason, "This creature is still resolving another Action.");
+  const [{resolutionId}] = gm.waitingRequests();
+  void gm.answerForUsers(resolutionId);
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  assert.deepEqual([gm.getRecord(resolutionId).state.status, over], [RESOLUTION_STATE_STATUS.COMPLETED, false], "its follow-ups still run");
+  follow();
+  assert.equal((await running).resolutionId, resolutionId);
+  assert.equal(gm.isActing(sourceActor), false);
+  // Its next Action, cancelled while it waits.
+  sourceActor.system.resources.action.value = 1;
+  const cancelled = gm.runActionIntent(intent);
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  await gm.cancelResolution(gm.waitingRequests()[0].resolutionId);
+  await cancelled;
+});
+
 /** The target's Player (player-a) with a roll prompt that stays open until told to close, and the attacker's (player-b). */
 function waitingTable(t, options={}) {
   const told = {};

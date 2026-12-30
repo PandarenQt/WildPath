@@ -86,6 +86,8 @@ export function createMultiplayerActionCoordinator({
   // result cache, which then releases its record (and the live Documents the record holds).
   const records = new Map();
   const reservedResolutionIds = createBoundedIdCache({limit: duplicateCacheLimit});
+  // Those `runActionIntent` waits for, by resolution, with what lets it go on.
+  const awaitedIntents = new Map();
   const completedResults = createBoundedIdCache({limit: duplicateCacheLimit, onEvict: id => records.delete(id)});
   const notifications = [];
   const errors = [];
@@ -288,6 +290,18 @@ export function createMultiplayerActionCoordinator({
         envelope
       };
     },
+    /**
+     * Declares an intent and, where this client runs it, waits until it is over and its creature may act again (`actingHere`):
+     * done with its follow-ups, refused or cancelled. For Actions one creature makes one after another (a forced Multiattack).
+     */
+    async runActionIntent(intent={}) {
+      const resolutionId = createResolutionId("resolution:multiplayer");
+      const over = new Promise(resolve => { awaitedIntents.set(resolutionId, resolve); });
+      const declared = await api.declareActionIntent({...intent, resolutionId});
+      if ( declared.ok && (declared.authorityUserId === localUserId) ) await over;
+      awaitedIntents.delete(resolutionId);
+      return declared;
+    },
     async handleEnvelope(envelope) {
       return handleEnvelope(envelope);
     },
@@ -319,7 +333,8 @@ export function createMultiplayerActionCoordinator({
 
     switch ( data.messageType ) {
       case MULTIPLAYER_MESSAGE_TYPES.ACTION_INTENT:
-        return receiveActionIntent(data);
+        // One refused leaves no record to end it.
+        return receiveActionIntent(data).finally(() => { if ( !records.has(data.resolutionId) ) awaitedIntents.get(data.resolutionId)?.(); });
       case MULTIPLAYER_MESSAGE_TYPES.PENDING_REQUEST:
         return receivePendingRequest(data);
       case MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE:
@@ -1276,6 +1291,7 @@ export function createMultiplayerActionCoordinator({
       return await publishResolutionResult(record, result);
     } finally {
       record.followingUp = false;
+      if ( !record.held ) awaitedIntents.get(record.resolutionId)?.();
       if ( takeBack ) keepForTakeBack(() => takeBack.settled(record));
     }
   }
@@ -1346,7 +1362,10 @@ export function createMultiplayerActionCoordinator({
         // creature held until it settles; set before `followingUp` clears, so there is no gap.
         if ( typeof after?.holdUntil?.then === "function" ) {
           record.held = true;
-          const release = () => { record.held = false; };
+          const release = () => {
+            record.held = false;
+            awaitedIntents.get(record.resolutionId)?.();
+          };
           after.holdUntil.then(release, release);
         }
       } catch (error) {

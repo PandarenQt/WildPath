@@ -106,7 +106,7 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
 }
 
 export function createFoundryForcedTurns({game, coordinator, logger = console, ask = askGM, use = async () => null, repeatSaves = async () => null}: {game: ForcedGame;
-  coordinator: {declareActionIntent(intent: Data): Promise<{ok?: boolean} | null | undefined>}; logger?: Pick<Console, "warn">;
+  coordinator: {runActionIntent(intent: Data): Promise<{ok?: boolean} | null | undefined>}; logger?: Pick<Console, "warn">;
   /** Whether the GM lets it happen. */
   ask?: (question: Question) => Promise<boolean>;
   /** Runs an Action of its creature on itself, its costs paid, and waits for it (Dash; Ready's move). */
@@ -230,9 +230,9 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     if ( multiattack ) await use(token, multiattack.action as UsedAction);
     const actor = token.actor!;
     const sceneId = token.parent?.id ?? null;
-    const declared = await coordinator.declareActionIntent({actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
+    const declared = await coordinator.runActionIntent({actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
       source: {tokenId: token.id, tokenRef: token.uuid ?? null, sceneId}, targetRefs: [{actorRef: target.actor?.uuid ?? null, actorId: target.actor?.id ?? null, tokenId: target.id, sceneId}]});
-    // The rest of its Multiattack, each on whoever is the one to attack by then.
+    // The rest of its Multiattack, one at a time (a creature resolves one Action at a time), each on whoever is the one to attack by then.
     for ( let more = (multiattack?.count ?? 1) - 1; (more > 0) && holds(); more-- ) if ( !await attack(token, effect, rule, holds, false) ) break;
     return declared?.ok !== false;
   }

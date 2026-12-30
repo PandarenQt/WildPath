@@ -51,7 +51,7 @@ async function turn(t, data, {others={witch: 4}, answer=true, gm=true, lands=fal
   setGlobals(t, {game, ui: {notifications: {warn: text => notices.push(text.split(" ")[0])}}, fromUuidSync: uuid => scene.tokens.map(({actor}) => actor).find(actor => actor.uuid === uuid) ?? null,
     foundry: {utils: {escapeHTML: text => text, randomID: () => "roll"}, dice: {Roll: {fromData: data => data}}},
     ChatMessage: {getSpeaker: ({token}) => token.id, create: async (message, options) => told.push([message.content, options.messageMode ?? "public"])}});
-  const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {declareActionIntent: async intent => {
+  const turns = createFoundryForcedTurns({game, logger: {warn: () => {}}, coordinator: {runActionIntent: async intent => {
     did.push([intent.actionRef, intent.targetRefs[0].tokenId]);
     return {ok: true};
   }}, use: async (token, action) => {

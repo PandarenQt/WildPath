@@ -208,9 +208,9 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
             await use(token, multiattack.action);
         const actor = token.actor;
         const sceneId = token.parent?.id ?? null;
-        const declared = await coordinator.declareActionIntent({ actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
+        const declared = await coordinator.runActionIntent({ actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
             source: { tokenId: token.id, tokenRef: token.uuid ?? null, sceneId }, targetRefs: [{ actorRef: target.actor?.uuid ?? null, actorId: target.actor?.id ?? null, tokenId: target.id, sceneId }] });
-        // The rest of its Multiattack, each on whoever is the one to attack by then.
+        // The rest of its Multiattack, one at a time (a creature resolves one Action at a time), each on whoever is the one to attack by then.
         for (let more = (multiattack?.count ?? 1) - 1; (more > 0) && holds(); more--)
             if (!await attack(token, effect, rule, holds, false))
                 break;
