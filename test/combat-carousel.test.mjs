@@ -119,6 +119,9 @@ test("an Item that gives its creature a sense, or a Token come or gone, draws bo
   globalThis.game.combat.goNext = async id => { asked = id; };
   await WildPathCombatCarousel.DEFAULT_OPTIONS.actions.goNext({}, {closest: () => ({dataset: {combatantId: "hero"}})});
   assert.equal(asked, "hero", "Go next asks for its tile's creature");
+  globalThis.game.combat.takeTurn = async id => { asked = `now ${id}`; };
+  await WildPathCombatCarousel.DEFAULT_OPTIONS.actions.takeTurn({}, {closest: () => ({dataset: {combatantId: "hero"}})});
+  assert.equal(asked, "now hero");
 });
 
 test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {

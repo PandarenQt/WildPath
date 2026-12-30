@@ -533,9 +533,10 @@ test("a removal naming its instance (an Escape's hold) ends that one, and none o
 // Where V14 ends an effect: at its start Combatant's boundary, once `round - start.round` reaches its rounds
 // (ActiveEffect#_prepareCombatBasedDuration, #isExpiryEvent); any expiry it does not know never ends one. A custom effect's
 // plan has its duration only in its definition, as EffectResolver makes it. Three creatures, in turn order caster, foe, late.
-async function endsAt({expiry, by, on, round=2, turn, custom=true, viewed="own"}) {
+async function endsAt({expiry, by, on, round=2, turn, custom=true, viewed="own", held=null}) {
   const order = ["caster", "foe", "late"];
-  const combatants = order.map((id, index) => ({id: `c-${id}`, tokenId: `t-${id}`, actorId: `a-${id}`, initiative: 20 - index}));
+  const combatants = order.map((id, index) => ({id: `c-${id}`, tokenId: `t-${id}`, actorId: `a-${id}`, initiative: 20 - index,
+    flags: {wildpath: {turnHeld: (id === held) ? round : 0}}}));
   const previous = globalThis.game;
   const own = {id: "combat-1", started: true, round, turn, turns: combatants, combatants, combatant: combatants[turn]};
   // Another fight, one of its Tokens an unlinked one of the same Actor.
@@ -566,6 +567,9 @@ test("an effect until a creature's next turn ends on that creature's next turn, 
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0}), [2, "late", "turnEnd"], "the target's own, still to come");
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "late", on: "caster", turn: 2}), [3, "caster", "turnEnd"], "the target's own, next round");
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0, custom: false}), [2, "late", "turnEnd"], "a condition too");
+  // Its turn began, and an ally took over: no second start this round, but its end is still to come.
+  assert.deepEqual(await endsAt({expiry: "sourceTurnStart", by: "foe", on: "foe", turn: 0, held: "foe"}), [3, "foe", "turnStart"], "a waiting creature's reaction");
+  assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "foe", turn: 0, held: "foe"}), [2, "foe", "turnEnd"]);
   // The GM looks at another fight, or at none.
   for ( const viewed of ["other", "none"] ) {
     assert.deepEqual(await endsAt({expiry: "sourceTurnEnd", by: "late", on: "foe", turn: 0, viewed}), [2, "late", "turnEnd"], viewed);

@@ -55,7 +55,11 @@ With the setting **Allies next to each other choose who goes next** on, this is 
 await game.combat.goNext(combatant.id);
 ```
 
-It gives `true` when the order has changed.
+It gives `true` when the order has changed. For **Go now**, which takes over from a creature that has done nothing on its turn yet:
+
+```
+await game.combat.takeTurn(combatant.id);
+```
 
 ## React to movement
 

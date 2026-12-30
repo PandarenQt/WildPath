@@ -11,7 +11,7 @@
 - Gear whose effect counts only the first time you put it on or attune to it works that first time.
 - An effect that ends when its creature is hit no longer ends when the same attack hit only somebody else.
 - Mounting a creature on your turn no longer gives you your once-a-turn features again that turn.
-- New world setting, off by default: allies next to each other in the turn order choose who goes next, as in Baldur's Gate 3. Their tiles have a joined frame and a Go next button. It works for the GM's monsters too.
+- New world setting, off by default: allies next to each other in the turn order choose who goes next, as in Baldur's Gate 3. Their tiles have a joined frame and a Go next button, or Go now while the current creature has done nothing on its turn: it then waits and goes on after. It works for the GM's monsters too.
 - A creature joining the turn order ahead of you on your turn no longer lets a lasting area hurt you twice that turn.
 - Regions have a Teleport Destination field in their settings, under Appearance.
 - Place an Object can lock a door or chest: a DC to pick it, a DC to force it, a key, and a magical seal.

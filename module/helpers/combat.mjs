@@ -44,6 +44,9 @@ export function encounterTurnKey(actor, {game=globalThis.game}={}) {
  */
 export const turnKeyOf = combat => `${combat.id}:${combat.round}:${combat.combatant?.id ?? combat.turn ?? 0}`;
 
+/** Whether a Combatant's turn began in `round` and waits, an ally having taken over (Combat#takeTurn): it goes on with no second start. */
+export const heldTurn = (combatant, round) => Boolean(round) && (combatant?.flags?.wildpath?.turnHeld === round);
+
 /**
  * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
  * preparing one asks whose turn it is, so as a world loads with a combat under way it would make itself again, without end.
@@ -174,7 +177,8 @@ export function tooFarGone(definition, actor) {
  * outside combat, where no turn exists (Q104's default: usable right after the cast). `at` (`{round, turn, combatantId}`) is a
  * turn that has ended, which the combat has already passed on from.
  * shortcut: V14's effect `start` tells a turn's place only, so an effect given before a Combatant joins or leaves ahead of the
- * running one no longer counts as begun in that turn; record the running Combatant on the effect if that shows in play.
+ * running one no longer counts as begun in that turn, and one given in a turn an ally then took over (Combat#takeTurn) counts as
+ * begun in the ally's; record the running Combatant on the effect if that shows in play.
  */
 export function turnFacts(actor, {game=globalThis.game, at=null}={}) {
   const fight = fightOf(actor, game);

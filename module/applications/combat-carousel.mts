@@ -4,7 +4,7 @@ import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
-  started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
+  started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; takeTurn(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
@@ -36,7 +36,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     classes: ["wildpath", "combat-carousel"],
     tag: "aside",
     window: {frame: false, positioned: false},
-    actions: {next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, pan: WildPathCombatCarousel.#onPan}
+    actions: {next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, takeTurn: WildPathCombatCarousel.#onTakeTurn,
+      pan: WildPathCombatCarousel.#onPan}
   };
 
   static PARTS = {carousel: {template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"]}};
@@ -113,6 +114,11 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   static async #onGoNext(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
     if ( id ) await globals.game.combat?.goNext(id);
+  }
+
+  static async #onTakeTurn(this: WildPathCombatCarousel, _event: Event, target: HTMLElement) {
+    const id = target.closest<HTMLElement>("[data-combatant-id]")?.dataset.combatantId;
+    if ( id ) await globals.game.combat?.takeTurn(id);
   }
 
   static async #onPan(this: WildPathCombatCarousel, event: Event, target: HTMLElement) {

@@ -173,7 +173,7 @@ test("goNext: the active GM's client judges and writes it, a player's asks there
   globalThis.game.user = PLAYER;
   globalThis.game.users.activeGM = {isSelf: false, query: async (name, data) => { asked.push(data); return CONFIG.queries[name](data, {user: sender}); }};
   assert.equal(await combat.goNext("bo"), true);
-  assert.deepEqual([order(combat), asked, told], ["ann bo c", [{combatId: "fight", id: "bo"}], []]);
+  assert.deepEqual([order(combat), asked, told], ["ann bo c", [{combatId: "fight", id: "bo", turn: null}], []]);
   sender = {id: "cy"};
   assert.equal(await combat.goNext("c"), false, "judged for the user Foundry says asked");
   sender = PLAYER;

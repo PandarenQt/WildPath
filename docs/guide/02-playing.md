@@ -54,8 +54,10 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 **Choosing who goes next.** If the GM has turned on **Allies next to each other choose who goes next**, allies who stand next to each other in the turn order share a frame at the top of the screen. Press **Go next** under one of them, and that creature takes its turn before the others in the frame who haven't had theirs.
 
 - You can press it for your own creature at any time, and for an ally in your frame while it is your turn.
-- Each creature still takes one whole turn a round, and a turn that has begun is finished first. A mount and its rider go together.
-- The order you choose stays for the next rounds, and you can change it again. Whoever stands first in the round starts it.
+- While the creature whose turn it is has done nothing yet, the button is **Go now**: the other creature takes its turn at once. The first one waits, marked with an hourglass, and goes on right after. It loses nothing, and its turn doesn't start a second time.
+- Once a creature has moved or used anything on its turn, it finishes that turn first.
+- Each creature still takes one whole turn a round. A mount and its rider go together.
+- The order you choose stays for the next rounds, and you can change it again.
 - A creature that is neither side's, or an enemy between you, parts the group.
 
 **Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.

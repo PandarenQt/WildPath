@@ -16,7 +16,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         classes: ["wildpath", "combat-carousel"],
         tag: "aside",
         window: { frame: false, positioned: false },
-        actions: { next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, pan: WildPathCombatCarousel.#onPan }
+        actions: { next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, takeTurn: WildPathCombatCarousel.#onTakeTurn,
+            pan: WildPathCombatCarousel.#onPan }
     };
     static PARTS = { carousel: { template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"] } };
     async _prepareContext() {
@@ -90,6 +91,11 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         const id = target.closest("[data-combatant-id]")?.dataset.combatantId;
         if (id)
             await globals.game.combat?.goNext(id);
+    }
+    static async #onTakeTurn(_event, target) {
+        const id = target.closest("[data-combatant-id]")?.dataset.combatantId;
+        if (id)
+            await globals.game.combat?.takeTurn(id);
     }
     static async #onPan(event, target) {
         const id = target.closest("[data-combatant-id]")?.dataset.combatantId;

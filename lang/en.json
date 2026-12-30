@@ -42,7 +42,7 @@
       },
       "SharedTurns": {
         "Name": "Allies next to each other choose who goes next",
-        "Hint": "On: creatures of one side that stand next to each other in the turn order, players' or monsters', have a joined frame and a Go next button there, as in Baldur's Gate 3. Each still takes one whole turn a round. Off: the order stays as rolled."
+        "Hint": "On: creatures of one side that stand next to each other in the turn order, players' or monsters', have a joined frame and a Go next button there, as in Baldur's Gate 3. While the current creature has done nothing on its turn, another can go now, before it. Each still takes one whole turn a round. Off: the order stays as rolled."
       },
       "ExhaustionAtZero": {
         "Name": "Exhaustion at 0 Hit Points",
@@ -752,6 +752,11 @@
       "EndTurn": "End Turn",
       "GoNext": "Go next",
       "GoNextFor": "Go next: {name}",
+      "GoNow": "Go now",
+      "GoNowFor": "Go now: {name}",
+      "GoNowHint": "Takes its turn before the current creature, which has not done anything yet and goes on after it.",
+      "Waiting": "Waiting",
+      "WaitingHint": "Its turn has begun and goes on after its ally's.",
       "EndTurnAsk": "Action unspent. End turn?",
       "Unspent": "Unspent: {list}",
       "MovementLeft": "{feet} ft of movement"
@@ -3314,6 +3319,7 @@
       "CutTurnEnd": "The end of {name}'s turn was cut off when the GM's page reloaded or closed, or it never ran because no GM was connected. Nothing is run again. Check by hand what is missing: areas it stands in, repeated saves and other effects at the end of its turn.",
       "MissedTurnStart": "The start of {name}'s turn did not run when the turn passed to it. It runs now.",
       "GoNextRefused": "The turn order has not changed: that creature can't go next now.",
+      "TakeTurnRefused": "The turn has not changed: that creature can't go now.",
       "GoNextNeedsGM": "The turn order has not changed: a GM must be connected.",
       "TurnNeedsGM": "The turn has not passed: a GM must be connected to run it.",
       "InitiativeMissingTitle": "Initiative not rolled",

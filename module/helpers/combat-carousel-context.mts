@@ -1,4 +1,5 @@
-import {goNext, turnFrames} from "../adapters/foundry-v14-turn-groups.mjs";
+import {goNext, turnFrames, turnGroup} from "../adapters/foundry-v14-turn-groups.mjs";
+import {heldTurn} from "./combat.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 
 /**
@@ -75,6 +76,9 @@ export function combatCarouselContext({combat, isGM=false, conditions=[], shared
       hidden: !!combatant.hidden,
       frame: frames?.get(combatant.id) ?? null,
       canGoNext: sharedFor ? (goNext(combat as never, combatant.id, sharedFor) !== null) : false,
+      canGoNow: sharedFor ? (goNext(combat as never, combatant.id, sharedFor, {now: true}) !== null) : false,
+      // Its turn began, and an ally took over: it goes on after.
+      waiting: (index !== current) && heldTurn(combatant, combat.round),
       health: owned && health && Number(health.max) > 0 ? {value: Number(health.value) || 0, max: Number(health.max),
         percent: Math.round(Math.min(Math.max((Number(health.value) || 0) / Number(health.max), 0), 1) * 100)} : null,
       conditions: activeEffectViews(actor?.effects ?? [], conditions)

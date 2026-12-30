@@ -944,6 +944,10 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .carousel-turn > .turn-next { border: 1px solid var(--wp-hud-muted); border-radius: 4px; font-size: 0.65rem; line-height: 1.4;
   white-space: nowrap; }
 #wildpath-combat-carousel .carousel-turn > .turn-next:hover { border-color: var(--wp-hud-accent); }
+/* Its turn waits while an ally's goes first: a mark on the corner of its portrait. */
+#wildpath-combat-carousel .carousel-turn:has(.turn-waiting) > button { position: relative; }
+#wildpath-combat-carousel .turn-waiting { position: absolute; top: 2px; right: 2px; padding: 2px 3px; border-radius: 3px; line-height: 1;
+  background: var(--wp-hud-bg); color: var(--wp-hud-text); }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }
