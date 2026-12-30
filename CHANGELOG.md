@@ -221,15 +221,15 @@
 - A Sphere of Annihilation is controlled with an Arcana check, and only its controller can send it into a creature.
 - A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it with its Multiattack as its turns start. The GM is asked first.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
-- Fixed: when nobody answers a reaction prompt in 10 minutes, the move it held ends and says so, and the prompt closes. Before, the GM was told that a GM must be connected.
-- Fixed: a move may start by changing height. Changing only a Token's height also counts for areas: coming straight down into Grease or Spike Growth is entering it, and going up out of it is leaving it.
+- Fixed: when nobody answers a reaction prompt in 10 minutes, the move it held ends and says so, and the prompt closes. Before, the GM was told that a GM must be connected. The time also runs for a prompt the GM must answer.
+- Fixed: a move may start by changing height. Changing only a Token's height also counts for areas: coming straight down into Grease or Spike Growth is entering it, and going up out of it is leaving it. Walking onto it and then rising counts too. The ruler no longer counts feet straight up or down, which cost nothing, and warns only of areas the path really goes through.
 - Fixed: a step that ends above Difficult Terrain costs the normal amount, also when it starts on the ground.
 - Fixed: End Turn asks again about an unspent Action after an ally took the turn and gave it back.
 - Fixed: choosing the Bonus Action on the action bar also hides a weapon's small buttons that don't spend it.
 - The chat says which form a creature takes with Wild Shape, Polymorph and the like.
 - In the Builder, the summary names a teleport, the setting for attunement says it is about the Action's item, and a choice that must be made says it opens on its first option.
 - Fixed: the burning part of a Web is named for the fire on the map.
-- Fixed: an effect that is suppressed or switched off as a fight ends keeps only the time it has left.
+- Fixed: an effect that is suppressed or switched off as a fight ends keeps only the time it has left. One that works again after an Antimagic Field ends in its time too. Before, it could last for ever.
 
 - Fixed: Ammunition +1, +2 or +3, Ammunition of Slaying and Oil of Sharpness go on ammunition only, and a Ring of Resistance or Wand of the War Mage on no weapon or armor. They offered everything you carry. Use Refresh items.
 - Fixed: Grease, Entangle, Black Tentacles, Spike Growth and traps sprung by a step lie on the ground, so a creature that flies or jumps over them is not in them.

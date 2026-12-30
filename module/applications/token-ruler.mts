@@ -26,7 +26,7 @@ type Data = Record<string, unknown>;
 interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}; getStatistic?(domain: string): {applied?: {domains?: string[]; value?: unknown}[]} | null} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
-interface Waypoint {x: number; y: number; action?: string; userId?: string; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
+interface Waypoint {x: number; y: number; elevation?: number; action?: string; userId?: string; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
 interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; from?: Observer["token"]; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
 interface SpaceCost {to: object; cost: number}
 interface Globals {
@@ -61,8 +61,10 @@ function pathPositions(token: TokenLike, last: Waypoint): Data[] {
     const from = waypoints[index - 1] ?? waypoint;
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x), Math.abs(waypoint.y - from.y)) / size));
     // In the air over all but a jump's last place (areaCovers).
+    const height = (at: Waypoint) => Number(at.elevation ?? source["elevation"]) || 0;
     const over = (step: number) => (index > 0) && (waypoint.action === "jump") && canJump(token.document.actor as never) && ((step < steps) || overGround(waypoints, index + 1));
     return Array.from({length: steps + (index ? 0 : 1)}, (_, offset) => offset + (index ? 1 : 0)).map(step => ({...source, airborne: over(step),
+      elevation: height(from) + ((height(waypoint) - height(from)) * step / steps),
       ...token.getSnappedPosition({x: from.x + ((waypoint.x - from.x) * step / steps), y: from.y + ((waypoint.y - from.y) * step / steps)})}));
   });
 }
@@ -246,6 +248,9 @@ export function registerTokenRuler() {
         return terrain?.({...place, elevation, defaultAmount: distance, movementMode: mode})?.amount ?? distance;
       };
       return (cost, from, to, distance) => {
+        const [a, b] = [from, to] as {i: number; j: number; k?: number}[];
+        // Straight up or down is free, as the authority charges it.
+        if ( (a!.i === b!.i) && (a!.j === b!.j) && (a!.k !== b!.k) ) return 0;
         const pulled = (drags && dragged(to)) ? distance : 0;
         drag.set(to as object, pulled); // `to` is the aggregator's own entry
         return own(cost, from, to, distance) + (distance * extra) + pulled;

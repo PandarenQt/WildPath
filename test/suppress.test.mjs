@@ -245,3 +245,21 @@ test("the pieces of a set share one pool: the same GrantResource, id and pool, o
   const own = gear("ember-mask", {ruleElements: [{...charges, id: "ember-mask", data: {...charges.data, maximum: 1}}]});
   assert.deepEqual(maxima(ring, own), [["embers", 3], ["embers", 1]], "another rule id adds to it");
 });
+
+test("an effect that works again once its suppression ends is one Foundry ends in its time", () => {
+  Object.getPrototypeOf(WildPathActor.prototype)._onEmbeddedDocumentChange = () => {};
+  const registry = new Set();
+  globalThis.foundry.documents = {ActiveEffect: {registry}};
+  const blessed = tagged("Blessed", {tags: ["spell"]});
+  const permanent = effectDoc({name: "Permanent"});
+  Object.defineProperty(blessed, "isExpiryTrackable", {get() { return !this.isSuppressed; }});
+  const field = antimagic();
+  const mage = creature({effects: [blessed, permanent, field]});
+  invalidateRules();
+  mage._onEmbeddedDocumentChange();
+  assert.deepEqual([...registry], [], "not while it is suppressed");
+  mage.effects.splice(2, 1);
+  invalidateRules();
+  mage._onEmbeddedDocumentChange();
+  assert.deepEqual([...registry], [blessed]);
+});

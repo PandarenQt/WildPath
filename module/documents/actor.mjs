@@ -1062,6 +1062,20 @@ export default class WildPathActor extends Actor {
   }
 
   /**
+   * V14 drops an effect written while it is suppressed from the registry that ends effects, and takes it back only when it is
+   * written again: without this, a Bless outliving an Antimagic Field would never end. What suppresses one (an effect, an Item) is
+   * on this creature. shortcut: not an aura's immunity (Aura of Courage), which changes no document here; watch it if one lingers.
+   * @inheritDoc
+   */
+  _onEmbeddedDocumentChange() {
+    super._onEmbeddedDocumentChange();
+    const {registry} = globalThis.foundry.documents.ActiveEffect;
+    for ( const effect of [...this.effects, ...[...this.items].flatMap(item => [...item.effects])] ) {
+      if ( effect.isExpiryTrackable && !registry.has(effect) ) registry.add(effect);
+    }
+  }
+
+  /**
    * Make this creature a companion, summon or sidekick of `controllers` (Actors or their uuids). Every Player
    * who owns one of them controls it; an empty list frees it. A Player's change is made by the active GM.
    * @param {{controllers: Array<Actor|string>, kind?: "companion"|"summon"|"sidekick"}} options

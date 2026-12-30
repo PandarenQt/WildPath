@@ -18,6 +18,9 @@ export interface ReactionStageOptions {
 }
 const STAGE = "event.reactions";
 
+/** The id of the resolution that hosts an event. */
+export const eventHostId = (eventId: string) => `event-host:${eventId}`;
+
 /** An event has no Action cost, targeting, or commit. Its children are ordinary staged Actions. */
 export function createTriggeredEventHost({event, services = {}}: {event: AutomationEvent; services?: Services}) {
   if ( !event.id ) throw new Error("A triggered event host requires a canonical event ID.");
@@ -37,7 +40,7 @@ export function createTriggeredEventHost({event, services = {}}: {event: Automat
     createChildState: createActionReactionChildState
   })];
   return {
-    state: createResolutionState({id: `event-host:${event.id}`, sourceEvent: event, source: event.source,
+    state: createResolutionState({id: eventHostId(event.id), sourceEvent: event, source: event.source,
       metadata: {host: "triggered-event"}}),
     services,
     plan: ({state, services: current = services}: {state: State; services?: Services}) =>

@@ -685,7 +685,8 @@ segment, before that segment plays, and holds the Token while the call is pendin
    `RESOLUTION_UNANSWERED`, so every prompt of it closes, and mover and reactor are each told why. The initiator waits
    15 s longer than the authority, so that answer comes before its own "no GM".
    A change of height alone crosses no field, so it is no checkpoint: it goes with the step after it, or at the end of
-   the route with the step before.
+   the route with the step before. The areas of such a segment are judged part by part
+   (`areaCrossings`): Grease walked onto before rising is entered, and left once it has answered.
 2. In each segment's approval the authority builds the step's `movement.transition-proposed` event.
    The event carries the approved `previous`/`proposed` footprints and the relations to every
    observer's reach (`foundryBeforeStepReaction`). The authority hosts the event through the Action
@@ -746,7 +747,8 @@ A gridless Scene has no fields, so a move there has no path to judge (`authorize
   Token's centre at every foot). `movement.spent` holds whole feet, so the sum is rounded down, as the ruler's "left" is. More than
   the mode's remaining movement is refused (`MOVEMENT_UNAFFORDABLE`); it is always counted in feet, never in fields.
 - Of a route with waypoints each step is approved and paid by itself, once the whole of what remains is affordable.
-- A change of height alone is free, as on a grid (`gridlessMoveFeet`): a height typed in the Token HUD.
+- A change of height alone is free, as on a grid (`gridlessMoveFeet`): a height typed in the Token HUD. The ruler counts none
+  of a route's feet straight up or down either (`getCostFunction`).
 - A Player's own Ctrl+Z takes back the last step and its feet. The steps of a route keep an undo each, since each is a move of
   its own to the authority: the next Ctrl+Z takes back the step before.
 - An Action at another creature is measured between their spaces (`feetApart`: tactical-grid.md); an area is refused (`NoGrid`).

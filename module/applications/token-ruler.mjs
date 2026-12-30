@@ -33,8 +33,10 @@ function pathPositions(token, last) {
         const from = waypoints[index - 1] ?? waypoint;
         const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x), Math.abs(waypoint.y - from.y)) / size));
         // In the air over all but a jump's last place (areaCovers).
+        const height = (at) => Number(at.elevation ?? source["elevation"]) || 0;
         const over = (step) => (index > 0) && (waypoint.action === "jump") && canJump(token.document.actor) && ((step < steps) || overGround(waypoints, index + 1));
         return Array.from({ length: steps + (index ? 0 : 1) }, (_, offset) => offset + (index ? 1 : 0)).map(step => ({ ...source, airborne: over(step),
+            elevation: height(from) + ((height(waypoint) - height(from)) * step / steps),
             ...token.getSnappedPosition({ x: from.x + ((waypoint.x - from.x) * step / steps), y: from.y + ((waypoint.y - from.y) * step / steps) }) }));
     });
 }
@@ -216,6 +218,10 @@ export function registerTokenRuler() {
                     return terrain?.({ ...place, elevation, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
                 };
                 return (cost, from, to, distance) => {
+                    const [a, b] = [from, to];
+                    // Straight up or down is free, as the authority charges it.
+                    if ((a.i === b.i) && (a.j === b.j) && (a.k !== b.k))
+                        return 0;
                     const pulled = (drags && dragged(to)) ? distance : 0;
                     drag.set(to, pulled); // `to` is the aggregator's own entry
                     return own(cost, from, to, distance) + (distance * extra) + pulled;

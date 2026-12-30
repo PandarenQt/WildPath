@@ -232,7 +232,8 @@ the running effects of world and synthetic Actors, and settles those the fight c
 
 V14's registry leaves out an effect that does nothing now. One suppressed (Antimagic Field) or switched off as the fight ends
 is therefore read from the fight's creatures (`restingEffects`): it keeps what is left, and is never deleted here. One switched off
-that did not begin in that fight, or on an Item, is left alone: it may be kept to switch on again.
+that did not begin in that fight, or on an Item, is left alone: it may be kept to switch on again. V14 takes back one switched on
+again, but not one whose suppression ends, so `WildPathActor#_onEmbeddedDocumentChange` registers those.
 
 A combat that never started settles nothing. Effects "until combat ends" (`combatEnd`) stay V14's and the lifecycle's.
 

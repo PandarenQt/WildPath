@@ -52,6 +52,7 @@ import {resolveFoundryMovementDocuments,
   sanitizeMovementIntent
 } from "../adapters/foundry-v14-movement-adapter.mjs";
 import {stringOrNull} from "../helpers/values.mjs";
+import {eventHostId} from "./triggered-event-host.mjs";
 
 const DEFAULT_APPROVAL_TIMEOUT_MS = 15000;
 // A step held while its reactions resolve (prompts included) waits at most this long. A Player who disconnects
@@ -477,7 +478,7 @@ export function createMultiplayerMovementAuthority({
     let reactionTriggers = [];
     let afterStepReactions = false;
     let stepReactions = null;
-    let crossing = {areaEntries: [], areaExits: [], areaExitPosition: null, areaMoves: {}, auraSweeps: [], areaPresses: [],
+    let crossing = {areaEntries: [], areaExits: [], areaPasses: [], areaExitPosition: null, areaMoves: {}, auraSweeps: [], areaPresses: [],
       airborne: false, airborneAt: null};
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
       movementMode: record.approval.path.movementMode} : intent;
@@ -603,27 +604,45 @@ export function createMultiplayerMovementAuthority({
     return clonePlainData(approval, "movementApproval");
   }
 
-  /** What the step an operation commits does with the Scene's lasting areas: those it enters, leaves, moves in, sweeps or presses. */
-  function areaCrossings({documents, record, intent, movementKind}) {
+  /**
+   * What the step an operation commits does with the Scene's lasting areas: those it enters, leaves, moves in, sweeps or
+   * presses. Judged leg by leg where it turns between going along, straight up and straight down, so ground a route walks onto
+   * before it rises is entered. `areaPasses`: those entered that it left again, which it leaves once they answered.
+   */
+  function areaCrossings({documents, intent, record, movementKind}) {
+    const crossing = {areaEntries: [], areaExits: [], areaPasses: [], areaExitPosition: null, areaMoves: {}, auraSweeps: [],
+      areaPresses: [], airborne: false, airborneAt: null};
+    const add = (list, regions) => list.push(...regions.map(({region}) => region.id).filter(id => !list.includes(id)));
+    const passed = (intent.foundry?.passedWaypoints ?? []).map(point => ({...intent.origin, ...point}));
+    // Up (1), down (-1), or along (null).
+    const climb = (from, to) => (((from.x === to.x) && (from.y === to.y)) ? Math.sign((to.elevation ?? 0) - (from.elevation ?? 0)) : null);
+    const jumps = canJump(documents.token.actor);
+    let previous = {...intent.origin, airborne: record?.operations.at(-1)?.airborne === true};
     // The step ends at the last passed waypoint: Foundry puts intermediate ones (a Region boundary) before it.
     // `airborne`: a jump goes on over that place (areaCovers), as it did where the step before this one ended.
-    const passedCount = intent.foundry?.passedWaypoints?.length ?? 0;
-    const airborne = canJump(documents.token.actor) && overGround(intent.waypoints ?? [], passedCount);
-    const step = {previous: {...intent.origin, airborne: record?.operations.at(-1)?.airborne === true},
-      position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {}), airborne}};
-    const areaEntries = areas.entered(documents.token, step).map(({region}) => region.id);
-    const areaExits = (areas.exited?.(documents.token, step) ?? []).map(({region}) => region.id);
-    // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
-    const areaExitPosition = areaExits.length ? clonePlainData(step.position, "areaExitPosition") : null;
-    // How far the step moved in each area answering moving in it (Spike Growth); a teleport moves through none.
-    const areaMoves = (movementKind === MOVEMENT_KINDS.TELEPORT) ? {}
-      : Object.fromEntries((areas.moved?.(documents.token, step) ?? []).map(({region, feet}) => [region.id, feet]));
-    const auraSweeps = (areas.swept?.(documents.token, step) ?? [])
-      .map(({region, tokens, event}) => ({regionId: region.id, tokenIds: tokens.map(token => token.id), event}));
-    // Its own areas this step carries across a creature they bar end once it commits (Antilife Shell).
-    const areaPresses = (areas.pressed?.(documents.token, step) ?? []).map(region => region.id);
-    return {areaEntries, areaExits, areaExitPosition, areaMoves, auraSweeps, areaPresses, airborne,
-      airborneAt: airborne ? {x: step.position.x, y: step.position.y} : null};
+    for ( const [index, point] of (passed.length ? passed : [intent.origin]).entries() ) {
+      const next = passed[index + 1];
+      if ( next && (climb(passed[index - 1] ?? intent.origin, point) === climb(point, next)) ) continue;
+      const position = {...point, airborne: jumps && overGround(intent.waypoints ?? [], index + 1)};
+      const step = {previous, position};
+      const left = areas.exited?.(documents.token, step) ?? [];
+      add(crossing.areaPasses, left.filter(({region}) => crossing.areaEntries.includes(region.id)));
+      add(crossing.areaExits, left.filter(({region}) => !crossing.areaEntries.includes(region.id)));
+      // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
+      if ( left.length ) crossing.areaExitPosition = clonePlainData(position, "areaExitPosition");
+      add(crossing.areaEntries, areas.entered(documents.token, step));
+      // How far the step moved in each area answering moving in it (Spike Growth); a teleport moves through none.
+      for ( const {region, feet} of (movementKind === MOVEMENT_KINDS.TELEPORT) ? [] : areas.moved?.(documents.token, step) ?? [] ) {
+        crossing.areaMoves[region.id] = (crossing.areaMoves[region.id] ?? 0) + feet;
+      }
+      crossing.auraSweeps.push(...(areas.swept?.(documents.token, step) ?? [])
+        .map(({region, tokens, event}) => ({regionId: region.id, tokenIds: tokens.map(token => token.id), event})));
+      // Its own areas this step carries across a creature they bar end once it commits (Antilife Shell).
+      add(crossing.areaPresses, (areas.pressed?.(documents.token, step) ?? []).map(region => ({region})));
+      Object.assign(crossing, {airborne: position.airborne, airborneAt: position.airborne ? {x: position.x, y: position.y} : null});
+      previous = position;
+    }
+    return crossing;
   }
 
   function sentByPlayer(userId) {
@@ -952,6 +971,7 @@ export function createMultiplayerMovementAuthority({
       if ( operation.areaEntries?.length ) {
         // A voluntary move stops where a lasting area affected the mover; the rest of the move stays unspent.
         const stoppedBy = await resolveAreaCrossings(operation, operation.areaEntries, "area.entered");
+        await resolveAreaCrossings(operation, operation.areaPasses, "area.exited", {}, operation.areaExitPosition);
         const stop = stoppedBy && ((record.approval.path?.movementKind ?? "voluntary") === "voluntary");
         await closeMovementReaction(record, boundary, {status: stop ? "cancelled" : "completed", metadata: {}},
           stop ? {reason: "entered-area", stoppedBy} : {});
@@ -1175,24 +1195,28 @@ export function createMultiplayerMovementAuthority({
     let timer = null;
     let unanswered = false;
     const finished = new Promise(resolve => { finish = resolve; });
-    const hosted = await actionCoordinator.resolveTriggeredEvent({event: prepared.event, services,
-      options: {persistencePort, targetActors: services.targetActors}, onComplete: ({state}) => finish(state)});
-    // Without a GM nobody can run the reactions: the step waits for one, and nothing "stopped" it.
-    if ( hosted.code === MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY ) return {ok: false, eventId, usedTriggerIds: [],
-      reason: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE};
-    // A terminal host has already called onComplete; a failure short of terminal never will.
-    const terminal = ["completed", "failed", "cancelled"].includes(hosted.state?.status);
-    const state = (hosted.duplicate || (!hosted.ok && !terminal)) ? (hosted.state ?? {status: "failed"})
-      : await Promise.race([finished, new Promise(resolve => {
-        timer = globalThis.setTimeout(() => {
-          unanswered = true;
-          resolve({status: "failed"});
-          // Its prompts close where they are open, and a late answer changes nothing.
-          void actionCoordinator.cancelResolution(hosted.state.id, {code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED,
-            reason: "Nobody answered in time."});
-        }, REACTION_APPROVAL_TIMEOUT_MS);
-      })]);
-    if ( timer ) globalThis.clearTimeout(timer);
+    // Counted from before the host asks: it returns only once this client's own prompts (a GM's monster's) are answered.
+    const timeUp = new Promise(resolve => {
+      timer = globalThis.setTimeout(() => {
+        unanswered = true;
+        resolve({ok: false, state: {status: "failed"}});
+        // Its prompts close where they are open, and a late answer changes nothing.
+        void actionCoordinator.cancelResolution(eventHostId(prepared.event.id), {
+          code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_UNANSWERED, reason: "Nobody answered in time."});
+      }, REACTION_APPROVAL_TIMEOUT_MS);
+    });
+    let state;
+    try {
+      const hosted = await Promise.race([timeUp, actionCoordinator.resolveTriggeredEvent({event: prepared.event, services,
+        options: {persistencePort, targetActors: services.targetActors}, onComplete: ({state: ended}) => finish(ended)})]);
+      // Without a GM nobody can run the reactions: the step waits for one, and nothing "stopped" it.
+      if ( hosted.code === MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY ) return {ok: false, eventId, usedTriggerIds: [],
+        reason: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE};
+      // A terminal host has already called onComplete; a failure short of terminal never will.
+      const terminal = ["completed", "failed", "cancelled"].includes(hosted.state?.status);
+      state = (hosted.duplicate || (!hosted.ok && !terminal)) ? (hosted.state ?? {status: "failed"})
+        : await Promise.race([finished, timeUp.then(({state: ended}) => ended)]);
+    } finally { globalThis.clearTimeout(timer); }
     const used = (state.metadata?.reactionWindows ?? []).flatMap(window => window.candidates
       .filter(candidate => window.resolvedCandidateIds.includes(candidate.id)).map(candidate => candidate.triggerId));
     if ( state.status !== "completed" ) return {ok: false, eventId, usedTriggerIds: used,

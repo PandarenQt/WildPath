@@ -2,6 +2,8 @@ import { createResolutionState, runResolutionPipeline, resumeResolutionPipeline,
 import { createReactionWindowStage, completeReactionChildResolution } from "./reaction-resolver.mjs";
 import { createActionReactionChildState } from "./action-pipeline-resolver.mjs";
 const STAGE = "event.reactions";
+/** The id of the resolution that hosts an event. */
+export const eventHostId = (eventId) => `event-host:${eventId}`;
 /** An event has no Action cost, targeting, or commit. Its children are ordinary staged Actions. */
 export function createTriggeredEventHost({ event, services = {} }) {
     if (!event.id)
@@ -22,7 +24,7 @@ export function createTriggeredEventHost({ event, services = {} }) {
             createChildState: createActionReactionChildState
         })];
     return {
-        state: createResolutionState({ id: `event-host:${event.id}`, sourceEvent: event, source: event.source,
+        state: createResolutionState({ id: eventHostId(event.id), sourceEvent: event, source: event.source,
             metadata: { host: "triggered-event" } }),
         services,
         plan: ({ state, services: current = services }) => runResolutionPipeline({ state, stages, services: current }),

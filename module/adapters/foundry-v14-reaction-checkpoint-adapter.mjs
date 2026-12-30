@@ -25,7 +25,7 @@ export async function prepareFoundryReactionCheckpoints(token, changed, operatio
     const teleport = "movementKind" in built.intent && built.intent.movementKind === "teleport";
     const full = teleport ? [origin, ...waypoints] : token.getCompleteMovementPath([origin, ...waypoints]);
     // A change of height alone crosses no field: it goes with the step after it (the last ones with the step before), so
-    // each segment has one step. shortcut: an area met only between the two is missed; upgrade when anchors carry height.
+    // each segment has one step. The authority judges the areas of each part (areaCrossings).
     const steps = full.slice(1).map((point, index) => (point.x !== full[index].x) || (point.y !== full[index].y));
     const last = steps.lastIndexOf(true);
     operation.movement ??= {};

@@ -56,6 +56,7 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   scene.regions[0].testPoint = ({elevation}) => elevation === 0;
   scene.grid.getTopLeftPoint = ({k}) => ({elevation: k * 5});
   assert.deepEqual([0, 1].map(k => actions.walk.getCostFunction(ogre)(20, {i: 0, j: 3, k: 0}, {i: 0, j: 2, k}, 5)), [15, 5], "as high as the step ends");
+  assert.equal(actions.walk.getCostFunction(ogre)(5, {i: 0, j: 2, k: 0}, {i: 0, j: 2, k: 1}, 5), 0, "straight up is free");
   scene.regions[0].testPoint = ({x}) => x < 300;
   ogre.actor.system.abilities = {might: {value: 16}};
   assert.equal(actions.jump.getCostFunction(ogre)(20, {i: 0, j: 3}, {i: 0, j: 2}, 5), 5, "a jump goes over it");
@@ -112,6 +113,11 @@ test("a second drag in a turn: only the planned part is charged and warned of, a
   Object.assign(last, {previous: origin});
   assert.deepEqual(ruler._getWaypointLabelContext(last, {}).wildpath, {left: 10, over: false, threats: []});
   assert.equal(ruler._getWaypointLabelContext(walked, {}).wildpath, undefined);
+  // Ground the path rises over is not walked into.
+  const {area} = scene.regions[0].flags.wildpath;
+  Object.assign(area, {fields: [{x: 3, y: 0}, {x: 4, y: 0}], band: {bottom: 0, top: 0}});
+  const threats = elevation => ruler._getWaypointLabelContext(Object.assign(last, {elevation}), {}).wildpath.threats;
+  assert.deepEqual([threats(0), threats(10)], [["Fire"], []]);
   // On another creature's turn a player's creature has only the feet an effect gives it (a readied move), beside its Speed on its own.
   const {actor} = ruler.token;
   scene.regions = [];
