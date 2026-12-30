@@ -84,10 +84,11 @@ When something moves the mount against its will, or knocks it or you Prone, you 
 
 ## Reactions
 
-Each reaction on the bar has a toggle that cycles through three policies:
+Each reaction on the bar has a toggle that cycles through four policies:
 
-- **Ask** (the default): you are asked when it could be used.
-- **Always**: it is used for you, without asking.
+- **When it matters** (the default): you are asked when it could change the result. If a hit would land even with Shield's bonus, you are not asked and you keep your Reaction. When only two creatures' reactions together could stop it, the first is asked, and the second once it could finish the job. A reaction that does something else too, such as dealing damage, always asks.
+- **Ask**: you are asked every time it could be used.
+- **Always**: it is used for you, without asking, even when it changes nothing.
 - **Never**: it is never offered.
 
 A reaction is offered only when you can pay for it. Its prompt has one button for each option, with its cost, so one click answers. A spell you can cast at several levels has a button for each slot. **No reaction** (**Don't use** when the choice costs no Reaction, such as Divine Smite) is last and is the default: Enter, Escape or closing the prompt spends nothing. The Tab key goes from it to the first reaction. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."

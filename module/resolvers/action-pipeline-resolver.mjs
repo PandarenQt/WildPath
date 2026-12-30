@@ -633,8 +633,18 @@ function checkOutcomeReactionEvent(state) {
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), check.ability, check.skill].filter(Boolean)),
     data: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       total: Number(check.roll?.total) || 0, dc: opponent ? {value: result.total} : (input.check.dc ?? null),
-      ...(failed ? {margin: result.margin ?? null} : {}), timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
+      ...(failed ? {margin: result.margin ?? null} : {}),
+      // What a lower roll could change (reactionMatters): nothing once it is `settled` without its roll; a tie of a contest;
+      // a success's total that is kept (Hide's `foundDC`).
+      ...((!failed && (input.check.outcome || result.succeededInstead)) ? {settled: true} : {}), ...(input.check.contest ? {contest: true} : {}),
+      ...((!failed && !opponent && keepsCheckTotal(state)) ? {keepsTotal: true} : {}), timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
   });
+}
+
+/** Whether a successful check's total is kept as a number of its own (Hide's: the DC to find it), so more or less of it counts. */
+function keepsCheckTotal(state) {
+  return normalizeArray((state.configuration?.effectiveDefinition ?? state.actionDefinition)?.effects)
+    .some(effect => effect?.metadata?.foundDC === "check");
 }
 
 /** Whether a contest's rolled opponent held out (a tie too, unless it is nobody's), so things stay as they were. */
@@ -698,7 +708,8 @@ function damageComingReactionEvent(state, services={}) {
 /**
  * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
  * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
- * up does: a save against dropping is not known yet), and `saveSuccess` when it saved against the Action.
+ * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted), and `saveSuccess` when it saved
+ * against the Action.
  */
 function comingOutcomes(state, input, services, damageResolution) {
   const durability = zeroHpRulesNow(preparePlanningDurabilityOptions(input.durability, services.targetActors, services.snapshotActor,
@@ -713,7 +724,14 @@ function comingOutcomes(state, input, services, damageResolution) {
   const among = (entries, target) => entries.some(entry => sameTargetRefs(targetLookupRefs(entry.target), targetLookupRefs(target)));
   return target => {
     const health = damagedHealth({mutationPlans: plans}, target);
-    return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0)} : {}),
+    const refs = targetLookupRefs(target);
+    const takes = {};
+    for ( const {plan} of plans.filter(entry => (entry?.type === "durabilityDamage") && sameTargetRefs(targetLookupRefs(entry.target), refs)) ) {
+      // With what a ward or pool of its takes for it, which less damage would spare.
+      for ( const {damageType, amount, metadata} of plan?.metadata?.damageResult?.components ?? [] ) takes[damageType] = (takes[damageType] ?? 0)
+        + (Number(amount) || 0) + normalizeArray(metadata?.damageAdjustments).reduce((sum, entry) => sum + (Number(entry.absorbedAmount) || 0), 0);
+    }
+    return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0), takes} : {}),
       ...(among(successes, target) ? {saveSuccess: true} : among(failures, target) ? {saveSuccess: false} : {})};
   };
 }
@@ -1825,7 +1843,16 @@ function createCheckOutcomeStage() {
       const settled = [];
       for ( const key of order ) {
         const side = (key === "check") ? input.check : opponent;
-        const common = {key, stageId, rollKind: "check", targets: side.roller ? [side.roller] : []};
+        // What the test comes to with another roll on this side; a success's total counts too where it is kept.
+        const judged = roll => {
+          const rolled = rolls[key];
+          rolls[key] = roll;
+          const result = judge();
+          rolls[key] = rolled;
+          if ( !instead && tiedForNobody(input.check.contest, result) ) return "tied";
+          return result.success ? `success:${keepsCheckTotal(state) ? result.total : ""}` : "failure";
+        };
+        const common = {key, stageId, rollKind: "check", targets: side.roller ? [side.roller] : [], judge: judged};
         // Portent may replace its d20 with a foretelling roll.
         const portent = portentReplace(state, input, {...common, offer: side.portent, roll: rolls[key], used});
         if ( portent.wait || portent.fail ) return portent.wait ?? portent.fail;
@@ -2061,9 +2088,11 @@ function createAttackOutcomeStage() {
       // `roll` is the first hit's when each hit rolls its own (`attack.rolls`): Portent and Heroic Inspiration replace it.
       const resolveAttack = roll => resolveAttackRoll({state, input, attack, actionContext, roll});
       let attackResolution = resolveAttack(attack.roll);
+      // What a roll comes to, against each creature; a natural 20 is told apart, as some hits do more on one.
+      const judge = roll => normalizeArray(resolveAttack(roll).results).map(result => `${result.outcome}:${result.roll?.die === 20}`).join();
       // Portent may replace its d20 with a foretelling roll.
       const portent = attackResolution.ok ? portentReplace(state, input, {offer: attack.portent, roll: attack.roll, key: "attack",
-        stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME, rollKind: "attack", targets: input.targets ?? []}) : {};
+        stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME, rollKind: "attack", targets: input.targets ?? [], judge}) : {};
       if ( portent.wait || portent.fail ) return portent.wait ?? portent.fail;
       if ( portent.roll ) {
         input = {...input, attack: withAttackRoll(attack, 0, portent.roll)};
@@ -2072,7 +2101,7 @@ function createAttackOutcomeStage() {
       // Heroic Inspiration may reroll it (a miss of a player's character, or a monster's attack by the GM's choice).
       // A foe's: its critical hit made normal (Guardian Emblem), or dice taken off unless its d20 hits anyway.
       const attackPolicy = {...ATTACK_DEFAULT_POLICY, ...(input.policies?.attack ?? {}), ...(attack.policy ?? {})};
-      const reroll = attackResolution.ok ? inspirationReroll(state, input, {offer: attack.inspiration, roll: input.attack.roll,
+      const reroll = attackResolution.ok ? inspirationReroll(state, input, {offer: attack.inspiration, roll: input.attack.roll, judge,
         judged: judgedTest([...attackResolution.hits, ...attackResolution.misses], input.attack.roll),
         critical: attackResolution.hits.some(hit => hit.critical),
         naturalCritical: attackResolution.hits.some(hit => isNaturalCriticalHit(hit.roll?.die, attackPolicy)),
@@ -2567,8 +2596,48 @@ function paysBesideAction(state, input, {payerRef=null, plan=null}) {
 /** The kind of test a roll is: a save its target makes as an ability check (`save.check`) is a check. */
 const testKind = (input, rollKind) => (((rollKind === "save") && input?.save?.check) ? "check" : rollKind);
 
+/**
+ * The roll an option leaves, its dice at their highest (lowest for a foe's, taken off): a number added, or the d20 turned
+ * into another. Null when what it does isn't told by a number (a reroll, a success instead).
+ */
+function rollWithOption(option, original) {
+  const total = Number(original?.total) || 0;
+  const changed = (value, id, d20={}) => ({...(original ?? {}), ...d20, total: total + value,
+    modifiers: [...(original?.modifiers ?? []), {id, value, label: option.label ?? null}]});
+  if ( option.addDice ) {
+    const {number, faces, plus, subtract} = option.addDice;
+    return changed((subtract ? -1 : 1) * (((Number(number) || 1) * (Number(faces) || 6)) + (Number(plus) || 0)), "added-die");
+  }
+  if ( (option.addFlat != null) && Number.isFinite(Number(option.addFlat)) ) return changed(Number(option.addFlat), "added");
+  if ( !(Number(option.setNatural) > 0) ) return null;
+  const natural = Number(option.setNatural);
+  // Its total counted the d20 at its floor (Trance of Order), and counts the new one at it too.
+  const floor = Number(original?.naturalMinimum) || 0;
+  const before = Math.max(Number(original?.natural ?? original?.die) || 0, floor);
+  return changed(Math.max(natural, floor) - before, "set-natural", {natural, die: natural, d20: natural});
+}
+
+/**
+ * The options that could change the test, as the reaction policy "When it matters" (reactionMatters): `judge` says what a
+ * roll comes to, and one whose number leaves that as it is (Bardic Inspiration's highest face still short of the DC) isn't
+ * asked about. One for any result of a check (`anyResult`: Ambush) is, as a check's total may be read for more than its DC.
+ * Options of one `group` (how many charges, which foretelling roll) stay together while one of them could.
+ */
+function optionsThatMatter(options, original, judge, test) {
+  if ( !judge ) return options;
+  const now = judge(original);
+  // Not judged (no such result): nothing is known to change nothing.
+  if ( !now ) return options;
+  const groupOf = option => option.group ?? option.value;
+  const matter = new Set(options.filter(option => {
+    const roll = rollWithOption(option, original);
+    return !roll || (option.anyResult && (test === "check")) || (judge(roll) !== now);
+  }).map(groupOf));
+  return options.filter(option => matter.has(groupOf(option)));
+}
+
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
-  id="heroic-inspiration", judged=null, automatic=false, critical=false, naturalCritical=false, paid=new Set()}) {
+  id="heroic-inspiration", judged=null, automatic=false, critical=false, naturalCritical=false, paid=new Set(), judge=null}) {
   const test = testKind(input, rollKind);
   // An option only for one natural (Halfling Luck's 1) is offered only when the d20 shows it.
   const natural = Number(original?.natural ?? original?.die) || 0;
@@ -2584,6 +2653,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path))
     && !spentAround(state, option) && paysBesideAction(state, input, option))}
     : offered;
+  if ( offer ) offer.options = optionsThatMatter(offer.options, original, judge, test);
   if ( !offer?.options?.length ) return {};
   // Each decider is asked in turn, and the first option taken is used: the offer's chooser for its own options, then
   // each ally for the options it pays for (`option.authority`: its controller, else the GM; owner's decision, 2026-10-30).
@@ -2627,8 +2697,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
   if ( Number.isFinite(Number(option.addFlat)) && (option.addFlat != null) ) {
     const added = Number(option.addFlat);
-    const roll = {...(original ?? {}), total: (Number(original?.total) || 0) + added,
-      modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
+    const roll = rollWithOption(option, original);
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
       payment: optionPayment(option, test)};
@@ -2644,13 +2713,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
-    const natural = Number(option.setNatural);
-    // Its total counted the d20 at its floor (Trance of Order), and counts the new one at it too.
-    const floor = Number(original?.naturalMinimum) || 0;
-    const before = Math.max(Number(original?.natural ?? original?.die) || 0, floor);
-    const change = Math.max(natural, floor) - before;
-    const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) + change,
-      modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: change, label: option.label ?? null}]};
+    const roll = rollWithOption(option, original);
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
@@ -2826,15 +2889,17 @@ function judgedTest(results, roll) {
  * already used a die in this resolution (or in `used`, filled as it goes) isn't asked again. Returns what
  * inspirationReroll returns; its `rollResult.portent` is the die to spend.
  */
-function portentReplace(state, input, {offer, roll, key, stageId, rollKind, targets=[], used=new Set()}) {
+function portentReplace(state, input, {offer, roll, key, stageId, rollKind, targets=[], used=new Set(), judge=null}) {
   const spent = new Set([...used, ...normalizeArray(state.rollResults).map(result => result?.portent?.holderRef).filter(Boolean)]);
   for ( const [index, holder] of normalizeArray(offer?.holders).entries() ) {
     if ( !holder?.dice?.length || spent.has(holder.holderRef) ) continue;
     const result = inspirationReroll(state, input, {id: `portent:${index}`, key, stageId, rollKind, targets, roll, failed: true,
+      // Its feature set to Ask asks every time.
+      judge: holder.asks ? null : judge,
       makeRollRequest: () => null, offer: {own: false, chooser: holder.authority?.kind ?? ROLL_AUTHORITY.GM, authority: holder.authority,
         label: holder.label ?? "WILDPATH.PORTENT.Title", title: "WILDPATH.PORTENT.Title",
         // Its die is spent by the Diviner in the Action's transaction (`die.plan`).
-        options: holder.dice.map(die => ({value: `use:${die.slot}`, label: die.label ?? String(die.value), setNatural: Number(die.value),
+        options: holder.dice.map(die => ({value: `use:${die.slot}`, label: die.label ?? String(die.value), setNatural: Number(die.value), group: "portent",
           ...(die.plan ? {plan: die.plan, payerRef: holder.holderRef} : {}),
           portent: {holderRef: holder.holderRef, slot: die.slot, value: Number(die.value)}}))}});
     if ( result.wait || result.fail ) return result;
@@ -2859,6 +2924,13 @@ function withRerolls(state, rerolls) {
 /** Whose roll a save is: by Token first, since unlinked Tokens of one Actor (a pack of goblins) share its id. */
 function saveTargetKey(target) {
   return String(target?.tokenId ?? target?.target?.tokenId ?? target?.id ?? target?.actorRef ?? target?.uuid ?? "");
+}
+
+/** The margins at which failing its save does something else ("by 5 or more"): an effect's, or its push's. */
+function failedBySteps(state, input) {
+  const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
+  return [...normalizeArray(definition?.effects).map(effect => (effect?.application?.saveOutcomePolicy ?? effect?.saveOutcomePolicy)?.failedBy),
+    definition?.push?.failedBy?.by, input.riderPush?.failedBy?.by].map(Number).filter(by => by > 0);
 }
 
 /** Hand each target the save it rolled itself (per-target fan-out); others keep the shared roll. */
@@ -2895,11 +2967,11 @@ function createSaveOutcomeStage() {
           .map(entry => drewSave(entry) ? entry : {...entry, selected: false}), rollsByTarget), input.save.outcomesByTarget),
         input.save.evasionByTarget), succeeded);
       let targetContexts = contextsFor(input.save.rollsByTarget);
-      const resolveSaves = contexts => resolveSaveTargets({
+      const resolveSaves = (contexts, rolls=input.save.rollsByTarget) => resolveSaveTargets({
         roll: input.save.roll,
         targetContexts: contexts,
         targets: withTargetSaveRolls(normalizeArray(input.save.targets ?? (state.results?.targetResolution ? [] : actionContext.targets))
-          .filter(drewSave), input.save.rollsByTarget),
+          .filter(drewSave), rolls),
         dc: input.save.dc ?? null,
         dcKey: input.save.dcKey ?? "save",
         saveKey: input.save.saveKey ?? input.save.ability ?? null,
@@ -2916,13 +2988,22 @@ function createSaveOutcomeStage() {
       // Portent: each target's d20 may be replaced with a foretelling roll, each Diviner's once.
       const rerolls = [];
       const foretelling = new Set();
+      // What a save comes to with another roll of its target's: its outcome, and each "failed by 5 or more" it fails by.
+      const failedBy = failedBySteps(state, input);
+      const judgeOf = target => roll => {
+        const key = saveTargetKey(target);
+        const rolls = {...(input.save.rollsByTarget ?? {}), [key]: roll};
+        const results = resolveSaves(contextsFor(rolls), rolls).results ?? [];
+        const result = results.find(entry => saveTargetKey(entry.targetContext?.target ?? entry.target) === key);
+        return result?.outcome ? `${result.outcome}:${failedBy.filter(by => result.margin <= -by).length}` : null;
+      };
       for ( const result of saveResolution.ok ? [...saveResolution.failures, ...saveResolution.successes] : [] ) {
         // An automatic result rolls no d20 to replace.
         if ( result.automatic ) continue;
         const target = result.targetContext?.target ?? result.target;
         const portent = portentReplace(state, input, {offer: input.save.portentByTarget?.[rollModeTargetKey(result.target)],
           roll: result.roll ?? input.save.rollsByTarget?.[saveTargetKey(target)] ?? null, key: saveTargetKey(target),
-          stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME, rollKind: "save", targets: [target], used: foretelling});
+          stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME, rollKind: "save", targets: [target], used: foretelling, judge: judgeOf(target)});
         if ( portent.wait || portent.fail ) return portent.wait ?? portent.fail;
         if ( portent.roll ) rerolls.push({...portent, rollKey: saveTargetKey(target)});
       }
@@ -2945,7 +3026,7 @@ function createSaveOutcomeStage() {
         const key = rollModeTargetKey(result.target);
         const reroll = inspirationReroll(state, asked, {offer: input.save.inspirationByTarget?.[key], failed: !result.success, key,
           roll: result.roll ?? input.save.rollsByTarget?.[saveTargetKey(target)] ?? null, judged: judgedTest([result], result.roll),
-          automatic: result.automatic === true, paid,
+          automatic: result.automatic === true, paid, judge: judgeOf(target),
           stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME, rollKind: "save", targets: [target],
           makeRollRequest: (suffix, bonus=0, rollMode=null) => saveRollRequestForState(state, input, {target, suffix, bonus, rollMode})});
         if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
@@ -4293,7 +4374,7 @@ function createConcentrationStage() {
         const roll = rollResultToResolverRoll(result);
         const offer = concentration.offersBySource?.[check.sourceRef];
         const reroll = offer ? inspirationReroll(current, {...input, concentration: {...concentration, rolled}}, {offer,
-          failed: concentrationBroken(check, roll), judged: {against: check.dc}, key: `concentration:${index + 1}`, roll, paid,
+          failed: concentrationBroken(check, roll), judged: {against: check.dc}, key: `concentration:${index + 1}`, roll, paid, judge: tried => String(concentrationBroken(check, tried)),
           stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION, rollKind: "concentration", targets: [check.target],
           makeRollRequest: (suffix, extra=0, rollMode=null) => concentrationRollRequest(current, check, requestIdFor(current, suffix),
             {extra, rollMode})}) : {};
@@ -5551,6 +5632,7 @@ function attackOutcomeReactionEvent(state) {
       attackTotal: first?.roll?.total ?? null,
       defense: first?.defense ?? null,
       defenseValue: first?.defense?.value ?? null,
+      attackPolicy: {...(input.policies?.attack ?? {}), ...(input.attack.policy ?? {})},
       ...targetRelations(input, eachCreatureOnce(attackResults.map(result => result.target))),
       timing: REACTION_WINDOW_TIMINGS.AFTER_OUTCOME
     }

@@ -126,7 +126,7 @@ test("the action bar lists the common actions last, in their own group", () => {
   assert.deepEqual(groups.at(-1).actions.map(action => [action.label, action.enabled]).slice(0, 3),
     [["Dash", true], ["Disengage", true], ["Dodge", true]]);
   const opportunity = groups.at(-1).actions.at(-1);
-  assert.deepEqual([opportunity.label, opportunity.policy?.id], ["OpportunityAttack", "ask"], "a reaction, with its setting");
+  assert.deepEqual([opportunity.label, opportunity.policy?.id], ["OpportunityAttack", "matters"], "a reaction, with its setting");
 
   actor.system.resources.action.value = 0;
   const spent = actionBarContext({actor, common}).groups.at(-1).actions;

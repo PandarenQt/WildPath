@@ -85,7 +85,7 @@ by the `WildPathCombat#nextTurn` override, on the client ending the turn (the ca
 it), before Foundry's advance: for the ending creature, each such Action that is active, usable now as its action bar
 says (`actionUnavailableReason`) and payable as written (an Action standing in for a spent Bonus Action does not count)
 is asked of the user ending the turn when they own the creature: its player, or the GM for anyone, an absent player's
-creature included (Q119 (b) default). Its Always / Ask / Never setting is a reaction's (`flags.wildpath.reactionPolicy`,
+creature included (Q119 (b) default). Its setting is a reaction's (`flags.wildpath.reactionPolicy`; When it matters asks, as Ask does;
 toggled on the action bar): Never is not offered, Always is used without asking. A yes uses it as the bar does
 (`Item#use`: choices, targets, payment, card) and holds the turn: `Item#use` only declares the Action, and the authority
 asks its targets and spends its cost after that returns, so the user ends the turn again once it is done (a notice says

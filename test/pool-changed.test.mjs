@@ -65,7 +65,7 @@ test("identical Triggers on several Items answer once; another rule id, other da
   const optional = rule => ({...rule, data: {...rule.data, action: {...rule.data.action, configuration: [{id: "use"}]}}});
   const never = actionItem("never", [optional(lastCharge())], {flags: {wildpath: {reactionPolicy: "never"}}});
   assert.deepEqual(automationTriggers(holder([never, actionItem("ask", [optional(lastCharge())])]), emptied)
-    .map(entry => [entry.runsFor.id, entry.policy]), [["never", "never"], ["ask", "ask"]]);
+    .map(entry => [entry.runsFor.id, entry.policy]), [["never", "never"], ["ask", "matters"]]);
 });
 
 test("a completed Action's restore reads as committed: rebased on the pool then, so its overfill counts (pool.changed)", async () => {

@@ -3619,8 +3619,8 @@ function damageTypeFacts(actor, kind, token) {
 
 /**
  * A creature's Legendary Resistance for one save: one use of its `legendary-resistance` pool, paid by it, and its
- * policy (`flags.wildpath.commonPolicies["legendary-resistance"]`: always, ask (the default) or never). Null when it
- * has no use left.
+ * policy (`flags.wildpath.commonPolicies["legendary-resistance"]`: always, never, else asked: it always turns the failure
+ * into a success, so "When it matters" is each one). Null when it has no use left.
  */
 function legendaryResistanceFor(actor, actorSystem, game) {
   const policy = actor.flags?.wildpath?.commonPolicies?.["legendary-resistance"] ?? "ask";
@@ -3807,7 +3807,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
       // Only when the d20 shows this number (Halfling Luck's 1), whatever it changes.
       const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
-      const push = option => options.push({value, payerRef: bearer.uuid, offer: true, ...option,
+      const push = option => options.push({value, group: offerValue, payerRef: bearer.uuid, offer: true, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
         ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
@@ -4020,7 +4020,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         const {added, faces, number} = adds;
         const push = (kind, key, option) => {
           const label = format(`WILDPATH.INSPIRATION.${key}`, {name: bearer.name ?? "", feature: name, value: added, number, faces, natural: setNatural});
-          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
+          options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, group: `${kind}:${bearer.uuid}:${id}`, name, payerRef: bearer.uuid, offer: true, plan, ...authority, ...option,
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
         // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).

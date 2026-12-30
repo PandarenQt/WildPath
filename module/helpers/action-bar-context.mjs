@@ -16,6 +16,7 @@ const viewModel = createActionBarViewModel;
 const policyOf = reactionPolicyOf;
 /** How each reaction setting shows on its toggle. */
 const POLICY_VIEWS = {
+    matters: { icon: "fa-scale-unbalanced", label: "WILDPATH.ACTIONBAR.Policy.Matters" },
     ask: { icon: "fa-circle-question", label: "WILDPATH.ACTIONBAR.Policy.Ask" },
     always: { icon: "fa-bolt", label: "WILDPATH.ACTIONBAR.Policy.Always" },
     never: { icon: "fa-ban", label: "WILDPATH.ACTIONBAR.Policy.Never" }
@@ -135,7 +136,7 @@ export function defenseParts(entry, { damage, condition, format }) {
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
         .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
 }
-/** A creature's Legendary Resistance setting (Ask by default), as its toggle shows it. */
+/** A creature's Legendary Resistance setting (When it matters by default), as its toggle shows it. */
 function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;
     const id = policyOf({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });

@@ -200,8 +200,8 @@ test("Persistent Rage: its Trigger answers initiative while Rage is spent and it
   assert.deepEqual([effective("use").restores.length > 0, effective("decline").restores ?? [], effective("decline").costs.allOf], [true, [], []]);
   const asked = ({id, flags}) => automationTriggers({...actorWith(0, 1), items: [{id, type: "feature", name: feature.name,
     system: feature.system, flags}]}, event)[0].policy;
-  assert.deepEqual([asked({id: "a"}), asked({id: "b", flags: {wildpath: {reactionPolicy: "always"}}})], ["ask", "always"],
-    "its Item's reaction setting answers it (Ask by default)");
+  assert.deepEqual([asked({id: "a"}), asked({id: "b", flags: {wildpath: {reactionPolicy: "always"}}})], ["matters", "always"],
+    "its Item's reaction setting answers it (When it matters by default, which asks here)");
 });
 
 test("Survivor's Heroic Rally answers its turn's start while Bloodied and above 0 Hit Points", () => {

@@ -643,7 +643,7 @@ test("a given test offer (Protection of the Talisman, Q34): its wearer's failed 
     givenStatus: "talisman", pool: "protection-of-the-talisman", faces: {type: "constant", value: 4}}}}}];
   const wearing = actor => actor.effects.push({id: "talisman", name: "Talisman", statuses: new Set(["talisman"]),
     flags: {wildpath: {conditionEffect: {conditionId: "talisman", sourceRef: `actor:${warlock.id}`}}}});
-  const asked = await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 5, natural: 5, die: 5}, prepareTarget: wearing,
+  const asked = await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 10, natural: 10, die: 10}, prepareTarget: wearing,
     extraActors: [warlock]});
   const [request] = asked.state.pendingRequests;
   assert.deepEqual([request.authority.kind, request.payload.options.map(option => option.value)],
@@ -652,7 +652,7 @@ test("a given test offer (Protection of the Talisman, Q34): its wearer's failed 
     type: request.type, value: {choices: {[request.payload.id]: `given-offer:${warlock.uuid}:protection`}}}}).state;
   assert.equal(taken.pendingRequests[0]?.payload?.rollRequest?.formula, "1d4");
   assert.equal(asked.targetActors?.[warlock.uuid], warlock, "its warlock is committed on");
-  assert.equal((await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 5, natural: 5, die: 5}, extraActors: [warlock]}))
+  assert.equal((await plannedWithConditions(fortitudeBlast("agility"), {saveRoll: {total: 10, natural: 10, die: 10}, extraActors: [warlock]}))
     .state.pendingRequests.length, 0, "not without the talisman");
   // Pact of the Talisman on the wearer's own check: the warlock is committed on there too.
   warlock.items.push({id: "pact", name: "Pact of the Talisman", system: {active: true}, flags: {wildpath: {testOffer: {tests: ["check"],
@@ -663,7 +663,7 @@ test("a given test offer (Protection of the Talisman, Q34): its wearer's failed 
   const check = checking.state.pendingRequests[0];
   const failed = resumeStagedActionResolution({state: checking.state, response: {resolutionId: checking.state.id, requestId: check.id,
     type: check.type, value: {requestId: check.payload.rollRequest.id, resolutionId: checking.state.id, type: check.payload.rollRequest.type,
-      natural: 2, total: 2}}}).state;
+      natural: 2, total: 12}}}).state;
   assert.deepEqual(failed.pendingRequests[0]?.payload?.options?.map(option => option.value), [`given-offer:${warlock.uuid}:pact`, "keep"]);
   assert.equal(checking.targetActors?.[warlock.uuid], warlock, "its warlock is committed on for a check");
 });
@@ -3827,7 +3827,7 @@ test("an own attack test offer's `predicate` reads the attack's context (its tar
       system: {active: true}, flags: {wildpath: {testOffer: {tests: ["attack"], reroll: true, pool: "hunt",
         predicate: {equals: {path: "attack.targetType", value: "undead"}}}}}}]]);
   }, prepareTarget: actor => { actor.system.details = {...(actor.system.details ?? {}), type}; }});
-  const miss = {total: 5, natural: 2, die: 2};
+  const miss = {total: 12, natural: 2, die: 2};
   const offered = async type => (await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: miss, ...hunter(type)}))
     .state.pendingRequests[0]?.payload?.options?.map(option => option.value) ?? [];
   assert.deepEqual(await offered("undead"), ["test-offer:hunt", "keep"], "against an Undead");
@@ -3887,7 +3887,7 @@ test("an own test offer's `predicate` reads its Action's Item (`identifier`) and
   }});
   // Homing Strikes: only a miss with its Psychic Blade.
   const homing = {tests: ["attack"], predicate: {oneOf: {path: "identifier", values: ["psychic-blade"]}}};
-  const miss = {total: 5, natural: 2, die: 2};
+  const miss = {total: 12, natural: 2, die: 2};
   const attackOptions = async identifier => (await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: miss, ...offerOn(homing),
     actionFlags: {wildpath: {source: {identifier}}}})).state.pendingRequests[0]?.payload?.options ?? [];
   assert.deepEqual((await attackOptions("psychic-blade")).map(option => option.value), ["test-offer:psi", "keep"], "a Psychic Blade's miss");
@@ -3899,7 +3899,7 @@ test("an own test offer's `predicate` reads its Action's Item (`identifier`) and
       targeting: {type: "self"}, check: {ability: "agility", skill, dc: {value: 15}}}, offerOn(knack));
     const [request] = planned.state.pendingRequests;
     return resumeStagedActionResolution({state: planned.state, response: {resolutionId: planned.state.id, requestId: request.id, type: request.type,
-      value: {requestId: request.payload.rollRequest.id, resolutionId: planned.state.id, type: request.payload.rollRequest.type, natural: 2, total: 2}}})
+      value: {requestId: request.payload.rollRequest.id, resolutionId: planned.state.id, type: request.payload.rollRequest.type, natural: 2, total: 12}}})
       .state.pendingRequests[0]?.payload?.options?.map(option => option.value) ?? [];
   };
   assert.deepEqual(await failedCheck("stealth"), ["test-offer:psi", "keep"], "a proficient Stealth check");

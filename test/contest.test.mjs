@@ -132,12 +132,12 @@ test("a contest's two rolls are told apart: on the card, in the prompt, and in t
   const [request] = play(["contest-skill", "acrobatics"], ["check-roll", 12]).pendingRequests;
   const view = createPromptViewModel({...request, payload: projectPendingRequestPayloadForChooser(request.type, request.payload)});
   assert.deepEqual([view.title, view.titleData.name], ["WILDPATH.PROMPT.Title.Draw", "holder"]);
-  const done = play(["contest-skill", "acrobatics"], ["check-roll", 12], ["contest-roll", 5], ["heroic-inspiration:contest", "add:inspired-holder"],
+  const done = play(["contest-skill", "acrobatics"], ["check-roll", 12], ["contest-roll", 12], ["heroic-inspiration:contest", "add:inspired-holder"],
     ["check-roll:added:contest", {total: 1}]);
   const {rolls} = sanitizeResolutionResultForTransport({state: done});
   assert.deepEqual(rolls.slice(0, 2).map(roll => roll.label.key), ["WILDPATH.CHAT.Roll.Check", "WILDPATH.CHAT.Roll.Opposed"]);
   assert.deepEqual(resolvedTests(done).map(({target, data}) => [target?.tokenId ?? null, data.skill, data.success, data.total, data.margin]),
-    [[null, "athletics", true, 17, 8], ["holder-token", "acrobatics", false, 9, -8]]);
+    [[null, "athletics", true, 17, 1], ["holder-token", "acrobatics", false, 16, -1]]);
 });
 
 test("an opponent named by the Action (`by`) contests it, whoever it targets; one skill asks nothing", async t => {

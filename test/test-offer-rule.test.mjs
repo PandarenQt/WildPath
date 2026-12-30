@@ -28,7 +28,7 @@ test("a TestOffer rule offers what the same keys in an Item's testOffer flag off
   for ( const spec of [{tests: ["save"], pool: "embers", faces: 6}, {tests: ["save"], pool: "embers", reroll: true, amount: 2},
     {tests: ["save"], pool: "embers", setNatural: 20, anyResult: true}, {tests: ["save"], pool: "embers", succeed: true, reaction: true}] ) {
     const flagged = {id: "charm", name: "Charm", type: "feature", system: {active: true}, flags: {wildpath: {testOffer: spec}}};
-    const bare = ({value: _value, ...option}) => option;
+    const bare = ({value: _value, group: _group, ...option}) => option;
     const [converted] = own({uuid: "Actor.hero", name: "Hero", items: [flagged]}, "save");
     const [authored] = own(hero([offerRule(spec)]), "save");
     assert.deepEqual(bare(authored), bare(converted), JSON.stringify(spec));

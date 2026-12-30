@@ -94,7 +94,7 @@ one switched off or set to Never):
 - **Only in an encounter (2026-10-20, maintainer).** A mover that is not a combatant of a started combat
   (`movementTracked`) provokes nothing: no Opportunity Attack, and no Item reaction to movement. The token ruler's
   threat labels follow, since they ask the same provider.
-- **The setting.** Its Always, Ask or Never setting is the creature's own:
+- **The setting.** Its When it matters, Ask, Always or Never setting is the creature's own:
   `flags.wildpath.commonPolicies.opportunity`, set from the Common group on the action bar.
 
 A reaction's attack now rolls with the same advantage, disadvantage and forced critical hits as any attack:
@@ -114,12 +114,50 @@ Live (two browsers): the GM set the Bandit Captain's Opportunity Attack to Alway
 its reach, the Captain struck with its Scimitar, rolling 2d20kh + 5, with no prompt. Moving towards it provoked
 nothing. After Disengage, leaving provoked nothing.
 
-**Always, Ask or Never (2026-10-14, after Baldur's Gate 3).** Each reaction's Action Item may store
+**When it matters, Ask, Always or Never (2026-10-14, after Baldur's Gate 3; the first since 2026-12-30).** Each reaction's Action Item may store
 `flags.wildpath.reactionPolicy`:
-- `ask`, the default: the reactor's controller is prompted, as above;
+- `matters`, the default (nothing stored): the reactor's controller is prompted, as above, but only when the reaction could
+  change what it answers;
+- `ask`: prompted each time. A stored `ask` (also a Trigger's or a rider's own `policy: "ask"` in rule data) keeps this;
 - `always`: when its reactor's group is offered, the first such reaction is used at once. The stage answers
   its own request, so no one is prompted. This also applies after an earlier reactor declines;
 - `never`: the production reaction provider leaves it out, so its creature does not even watch movement for it.
+
+`always` is never held back by the test below: it uses the reaction as told, useful or not.
+
+**When it matters (2026-12-30).** `reactionMatters` (resolvers/reaction-relevance.mjs, after Baldur's Gate 3's
+`Is*InterruptInteresting`) reads the reaction's Action and the event, never a name, and says no only when nothing can
+change. `planReactionWindow` asks it for each `matters` candidate. One held back stays in the window's `candidates`, unoffered:
+nothing is paid, no once-key is used, no log is written, and it is judged again on the new numbers each time the window
+is offered again (`siblingReoffer`). Its rules:
+- **Only parts it knows.** Every part of the Action must be on its lists: a `defense.*` Modifier, `GrantResistance`,
+  `Unaffected` for other Actions, the riders `attackPenalty`, `damagePenalty`, `reduceDamage`, `protects`, and a `uses`
+  entry `when: "missed"`. Any other part (damage, a condition, a push, a new kind of rider or rule) is worth asking about by itself.
+  A new rider is therefore asked about until it is added there.
+- **`attack.hit`.** Each hit is resolved again (`resolveAttackAgainstDefense`, the event's `attackPolicy`) with the bonus on
+  the helped creature's defense and the penalty off the roll. Offered when any outcome changes. A margin equal to
+  the bonus still hits; a natural 20 hits. A penalty counts on the first hit's roll, the one the pipeline lowers.
+- **`check.succeeded`.** The penalty must bring the total under the DC, or to a tie in a contest (`contest`). A total that is
+  kept (`keepsTotal`: Hide's) always counts; a success that isn't the roll's (`settled`) never does.
+- **`damage.applied`, before.** Damage of a type it lowers must be coming to the creature, after its defenses
+  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked. Damage not told counts as
+  coming.
+- **Dice and tables** count at their highest (`largestValue`), at the most any payable slot gives. An amount that can't be
+  worked out here, or that this may read as less than it is (a table whose key can't be read, an ability its gear raises), is asked
+  about. The slot choices in the prompt are not filtered.
+- **Two that only together do** (`reactionsMatterTogether`). When nothing else is offered, reactions that each change nothing
+  alone are asked about if together they could: one of each creature, on one hit or one check. Those taking a die off are
+  asked first; the window then judges the rest on what was rolled.
+- Every other event (Counterspell, Opportunity Attacks, Hellish Rebuke) is asked about as before.
+
+The test offers after a d20 (`inspirationReroll`, `portentReplace`) use the same idea, with no setting of their own: an
+option that adds a number (`addDice`, `addFlat`) or sets the d20 (`setNatural`) is left out when the outcome with its highest number
+is the outcome already there (`optionsThatMatter`); failing a save by less than an effect's or a push's `failedBy` is another outcome. A reroll, or a success instead, always stays. Options of one `group`
+(charges to spend, a Diviner's dice) stay or go together. Portent's feature set to Ask asks on every d20.
+
+shortcuts: an offer after a d20 is judged without the reactions that may follow it; a homebrew
+Trigger on another reaction's result is not looked ahead to; a creature already resistant to the damage is still
+offered a resistance. Tests: `test/reaction-relevance.test.mjs`.
 
 **Answered at once at no cost (2026-11-07).** An `always` reaction that pays nothing (`automaticReaction`: a stat
 block attack's own save such as a Ghoul's Claw, a retaliation such as Fire Shield's or a Black Pudding's) is no
@@ -637,12 +675,12 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   - It is offered only for a type its creature is about to take (`atLeast` on
     `event.data.relations.{self}.damageByType.<type>`), so two types are two options and a static tag is none.
   - Durability reads resistances after that window, so the grant halves the triggering damage: no reduction beside it.
-  - A Trigger's carried Action without a `policy` of its own follows its Item's Always, Ask or Never.
+  - A Trigger's carried Action without a `policy` of its own follows its Item's setting.
 - **Retaliation, Stone's Endurance, Countercharm (2026-10-20):**
   - **Retaliation** (barbarian): `damage.applied` on itself from another creature. Its Trigger names a common Action
     (`commonAction: "opportunity"`), so the provider reacts with its creature's first melee attack or Unarmed Strike at
-    the damage source, for its Reaction, offered under the Item's name ("Retaliation (Dagger)") and at the Item's Always,
-    Ask or Never setting, only when the damager is within 5 ft (`atMost` on `event.data.relations.{self}.distance`).
+    the damage source, for its Reaction, offered under the Item's name ("Retaliation (Dagger)") and at the Item's own
+    setting, only when the damager is within 5 ft (`atMost` on `event.data.relations.{self}.distance`).
   - **Stone's Endurance** (Goliath): "when you take damage", from anything. It answers `damage.applied` in its
     `before` phase on itself (the before-damage window below). Its rider `reduceDamage: {dice, bonus}` (1d12 + its
     Fortitude modifier) is rolled when it is paid (`riderRoll`, as Cutting Words' die), and that much comes off the
@@ -995,7 +1033,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     - `eachAction`: a predicate over each of its creature's usable Action Items (`tags`: `actionTags`; `action`: the
       definition itself, `action.targeting.count`, a level-scaled count read at its creature's level), one option per
       match (its trigger id ends with the Action Item's id),
-      labelled "<feature> (<Action>)", at its feature's own setting (Ask, Always, Never); each still passes the per-option
+      labelled "<feature> (<Action>)", at its feature's own setting; each still passes the per-option
       gates (`Forbid`: a Silenced caster's verbal spells, `whileStatus`, `once`...). An Action from a magic item needs it
       equipped and attuned, as using it does, and a spell its creature has not prepared (`isUnprepared`) is offered as no
       reaction at all, this one or its own (an unprepared Shield).
@@ -1202,7 +1240,7 @@ falling allies uses the same rider.
 Built since this list was first written (2026-10-21): reaction windows after an action is declared, after an attack's
 and a check's outcome, and before and after damage, with staged movement's before-transition windows
 ([staged-movement.md](staged-movement.md)); production reaction content (Counterspell, Shield, Parry, Cutting Words,
-Protective Bond); Opportunity Attacks for every creature (above); and each reaction's Ask/Always/Never setting on the
+Protective Bond); Opportunity Attacks for every creature (above); and each reaction's setting (When it matters, Ask, Always, Never) on the
 action bar.
 
 Not yet implemented:

@@ -1502,9 +1502,10 @@
         "SpellsNinth": "9th level"
       },
       "Policy": {
-        "Ask": "Ask before using this when it is offered (click to use it automatically)",
+        "Matters": "Ask before using this, only when it could change the result (click to ask every time)",
+        "Ask": "Ask every time this is offered (click to use it automatically)",
         "Always": "Use this automatically when it is offered (click to never use it)",
-        "Never": "Never use this when it is offered (click to ask again)"
+        "Never": "Never use this when it is offered (click to ask only when it matters)"
       }
     },
     "ITEMSHEET": {
