@@ -24,6 +24,10 @@ test("the dark HUD keeps its light button text under Foundry's light theme", () 
     assert.match(read(`module/applications/${file}.mjs`), /classes: \["wildpath", "[a-z-]+", "themed", "theme-dark"\]/u, file);
 });
 
+test("a list to pick several from shows its lines: Foundry gives every select the height of one", () => {
+  assert.match(bodyOf(".wildpath.dialog select[multiple]"), /height: auto/u);
+});
+
 test("windows are flat: Foundry's shadows are reset and none is added", () => {
   assert.match(bodyOf(".window-content *"), /box-shadow: none;\s*text-shadow: none;/u);
   assert.doesNotMatch(css, /(?:box|text)-shadow: (?!none)/u);

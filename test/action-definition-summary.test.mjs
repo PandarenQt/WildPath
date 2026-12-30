@@ -46,6 +46,9 @@ test("the summary speaks the Builder's words, and names every cost: a spell's sl
   assert.equal(said({save: {ability: "wits", dc: {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "constant", value: 4}]}}}}).Save, "Wits DC 12");
   assert.equal(said({damage: [{expression: {type: "context", path: "summon.mod"}, damageType: "force"}]}).Damage, "a formula on the Advanced tab Force");
   assert.equal(said({summon: {actorRef: "Actor.wolf"}}, {creatureName: () => "Wolf"}).Summon, "Wolf ×1");
+  const castLevel = {type: "context", path: "castLevel"};
+  assert.equal(said({summon: {choiceId: "pick", count: 1, counts: [{actorRef: "a", count: castLevel}, {actorRef: "b", count: castLevel}]}}).Summon, "chosen when used ×spell level");
+  assert.equal(said({summon: {choiceId: "pick", count: 1, counts: [{actorRef: "a", count: 4}, {actorRef: "b", count: 1}]}}).Summon, "chosen when used ×4 / 1");
 });
 
 test("the summary keeps two ways to pay apart from what is always paid, and names a later choice's cost and a pool in a formula", () => {

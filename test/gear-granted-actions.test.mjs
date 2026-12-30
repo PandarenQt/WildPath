@@ -12,7 +12,7 @@ globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => b
 }}};
 globalThis.game = {user: {id: "gm", isGM: true}, i18n: {format: key => key, localize: key => key}};
 globalThis.ui = {notifications: {warn: text => warned.push(text)}};
-globalThis.Item = class { constructor(data) { Object.assign(this, data); } _onCreate() {} _onDelete() {} };
+globalThis.Item = class { constructor(data) { Object.assign(this, data); } _onCreate() {} _onDelete() {} async _preUpdate() {} };
 const {default: WildPathItem} = await import("../module/documents/item.mjs");
 const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
 
@@ -145,4 +145,19 @@ test("an Action dropped on a custom effect of the Builder comes with that effect
   // Nobody who may not edit it adds one.
   await Object.assign(sheet, {isEditable: false})._onDropDocument(event, action("Breath"));
   assert.equal(saved.length, 1);
+});
+
+test("an Action given a new name says it on its cards too, unless they say something else on purpose", async () => {
+  const parts = path => path.split(".");
+  Object.assign(foundry.utils, {getProperty: (object, path) => parts(path).reduce((node, key) => node?.[key], object),
+    setProperty: (object, path, value) => { const keys = parts(path), last = keys.pop(); keys.reduce((node, key) => node[key] ??= {}, object)[last] = value; }});
+  const renamed = async (name, label, changes) => {
+    await new WildPathItem({type: "action", _source: {name, system: {definition: {label}}}})._preUpdate(changes, {}, {isGM: true});
+    return changes.system?.definition?.label;
+  };
+  assert.equal(await renamed("New Action", "New Action", {name: "Beast Shape"}), "Beast Shape");
+  assert.equal(await renamed("Fireball (Copy)", "Fireball", {name: "Iceball"}), "Iceball", "a copy still has the first one's");
+  assert.equal(await renamed("New Action", "New Action", {name: "Beast Shape", system: {definition: {label: "New Action", id: "a"}}}), "Beast Shape", "saved with the Builder's fields");
+  assert.equal(await renamed("Ring: Gust of Wind", "Gust of Wind", {name: "Ring of Air"}), undefined);
+  assert.equal(await renamed("Longsword", undefined, {name: "Foehammer"}), undefined, "what has no definition gets none");
 });

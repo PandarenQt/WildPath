@@ -41,6 +41,8 @@ test("its owner ends it on every creature, through the active GM; anyone else is
   assert.deepEqual(ally.deleted, []);
   assert.deepEqual(await endConcentration(cleric.uuid, {id: "cleric"}, game), {ok: true});
   assert.deepEqual(ally.deleted, ["Blessed"]);
+  ally.effects = [];
+  assert.deepEqual(await endConcentration(cleric.uuid, {id: "cleric"}, game), {ok: true}, "over meanwhile: nothing failed");
   assert.deepEqual(await endConcentration(cleric.uuid, {id: "cleric"}, {...game, user: {id: "cleric"}}), {ok: true});
   assert.deepEqual(asked, [["wildpath.endConcentration", {actorUuid: cleric.uuid}, {timeout: 15000}]]);
 });

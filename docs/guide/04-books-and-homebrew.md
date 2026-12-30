@@ -55,7 +55,7 @@ A lasting area can be **Hidden from players until it goes off**, for a trap or a
 
 With two or more effects, **Which of these apply** says whether all of them do, the user picks one, or a die roll picks one. Each effect is one number on the die, in the order listed.
 
-**What does the user choose when using it?** asks a question each time the Action is used. Click **Add a choice**, write the question and name each option. Under **Applies**, pick the damage, healing and effect rows that come only with that option; a row under no option always applies. An option can also cost or refill something, or change the damage type.
+**What does the user choose when using it?** asks a question each time the Action is used. Click **Add a choice**, write the question and name each option. Under **Applies**, pick the damage, healing and effect rows that come only with that option; a row under no option always applies. An option can also cost or refill something, or change the damage type. With **Must be answered** on, the Action waits until something is picked; without it, the user can pick nothing.
 
 **Something to do later** is an Action of its own. Build it first, then drop it on a custom effect of the first Action, under **Actions its creature can use while it lasts**, or click **Add Actions**. The creature has a copy of it until the effect ends. For a spell's later Action, tick **It goes on with a spell already cast** under **What is it?**, so using it does not end the spell's concentration. For something that happens each turn, add **Something happens when...** to the effect's rules.
 

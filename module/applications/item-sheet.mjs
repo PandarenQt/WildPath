@@ -120,6 +120,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
    * SPELL_TABLES (`{text, errors}`), and `builder` and `rules` (rows, `{values, errors, issues}`).
    */
   #drafts = {};
+  /** Whether the sheet was last drawn with a draft. */
+  #drafted = false;
 
   /** The Test tab's sample target and d20, and its last preview (`previewAction`). */
   #test = {ac: 13, health: 30, saveBonus: 0, d20: 10, result: null};
@@ -360,10 +362,10 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       ?.map(entry => `${entry.path}: ${entry.reason}`) ?? []);
   }
 
-  /** A rejected draft changes nothing, so no update re-renders the sheet: render it to show the errors. */
+  /** A rejected draft changes nothing, so no update re-renders the sheet: render it to show the errors, and once more when it is set back to what is stored. */
   async _processSubmitData(event, form, submitData, options) {
     const result = await super._processSubmitData(event, form, submitData, options);
-    if ( Object.keys(this.#drafts).length ) await this.render();
+    if ( Object.keys(this.#drafts).length || this.#drafted ) await this.render();
     return result;
   }
 
@@ -661,6 +663,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    this.#drafted = Object.keys(this.#drafts).length > 0;
     const source = this.item.toObject(true).system;
     context.item = this.item;
     context.system = this.item.system;

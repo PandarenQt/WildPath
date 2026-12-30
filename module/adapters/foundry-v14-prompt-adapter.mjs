@@ -652,6 +652,8 @@ function renderControl(control) {
 }
 
 function renderSelectOneControl(control) {
+  // One an Action's user may leave unanswered.
+  const none = control.optional ? `<option value="">${escapeHtml(localize("WILDPATH.PROMPT.PickNothing"))}</option>` : "";
   const options = control.options.map(option => {
     const selected = valuesEqual(control.defaultValue, option.value) ? " selected" : "";
     return `<option value="${escapeHtml(option.id)}"${selected}>${escapeHtml(option.label)}</option>`;
@@ -660,7 +662,7 @@ function renderSelectOneControl(control) {
     <div class="form-group${control.stacked ? " stacked" : ""}">
       <label for="wildpath-${escapeHtml(control.id)}">${escapeHtml(control.label)}</label>
       <select id="wildpath-${escapeHtml(control.id)}" name="choice:${escapeHtml(control.choiceId ?? control.id)}"${control.required ? " required" : ""}>
-        ${options}
+        ${none}${options}
       </select>
     </div>
   `;
@@ -714,23 +716,28 @@ function renderSelectManyControl(control) {
       <span>${escapeHtml(option.label)}</span>
     </label>
   `).join("");
+  const bounds = [["min", "WILDPATH.PROMPT.PickAtLeast"], ["max", "WILDPATH.PROMPT.PickAtMost"]].filter(([bound]) => Number.isFinite(control[bound]));
   return `
-    <fieldset class="form-group">
+    <fieldset class="form-group"${bounds.map(([bound]) => ` data-${bound}="${control[bound]}"`).join("")}>
       <legend>${escapeHtml(control.label)}</legend>
       ${options}
+      ${bounds.length ? `<p class="hint">${bounds.map(([bound, key]) => escapeHtml(localize(key, {count: control[bound]}))).join(" ")}</p>` : ""}
     </fieldset>
   `;
 }
 
 /**
- * Confirm waits while more boxes are ticked than a list's limit (Slow's "up to six"), or a budget's numbers add up to more
+ * Confirm waits while fewer or more boxes are ticked than a list takes (Slow's "up to six"), or a budget's numbers add up to more
  * than its total (shown as they change) or one is outside its bounds (DialogV2 submits on the click, so the browser never
  * checks them), rather than losing the Action to a refusal.
  */
 export function limitTicks(root) {
-  const lists = [...(root?.querySelectorAll?.("fieldset[data-max], fieldset[data-total]") ?? [])];
+  const lists = [...(root?.querySelectorAll?.("fieldset[data-min], fieldset[data-max], fieldset[data-total]") ?? [])];
   const over = list => {
-    if ( list.dataset.total == null ) return list.querySelectorAll("input:checked").length > Number(list.dataset.max);
+    if ( list.dataset.total == null ) {
+      const ticked = list.querySelectorAll("input:checked").length;
+      return (ticked > Number(list.dataset.max ?? Infinity)) || (ticked < Number(list.dataset.min ?? 0));
+    }
     const inputs = [...list.querySelectorAll("input[data-worth]")];
     const spent = inputs.reduce((sum, input) => sum + ((Number(input.value) || 0) * Number(input.dataset.worth)), 0);
     const shown = list.querySelector("output");
@@ -893,7 +900,7 @@ function actionConfigurationChoicesFromForm(viewModel, response) {
       case ACTION_CHOICE_TYPES.SELECT_ONE:
       case ACTION_CHOICE_TYPES.OPTION:
       default:
-        choices[control.choiceId] = {optionId: formValue(response, name)};
+        if ( formValue(response, name) !== "" ) choices[control.choiceId] = {optionId: formValue(response, name)};
         break;
     }
   }

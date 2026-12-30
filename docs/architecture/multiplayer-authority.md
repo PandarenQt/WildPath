@@ -393,7 +393,7 @@ target first, `WILDPATH.REFUSAL.TargetFirst`) instead of opening an empty "Choos
 
 **No confirmed target (2026-12-28, B13, Q167 (c)).** An Action that rolls an attack, damage or healing for creatures picked
 one by one (`rollsWithoutTarget`) may be used on nobody: the creature may be invisible, or there is no map. `Item#use` asks
-first and sends `intent.untargeted` (`true`, or `"unseen"`: an attack with Disadvantage). The authority judges the Action again
+first (its words also name the lasting areas when it offers them) and sends `intent.untargeted` (`true`, or `"unseen"`: an attack with Disadvantage). The authority judges the Action again
 and keeps `context.untargeted: {dc}` (its save DC, only for a creature a player owns). The targeting stage then resolves to
 nobody, only the attack, damage and healing roll stages run, and the payment and what follows any use (ammunition, an effect an
 attack ends) stay as ever. A natural critical hit doubles the dice. Damage on some targets, rolls or turns only (`onEveryHit`) is

@@ -18,14 +18,15 @@ const EVENT_DAMAGE = "event.data.damage";
 /** The words a field has for its own context paths while `formatFormula` writes it (`variables`, as parseFormula reads them). */
 let fieldWords = {};
 class FormulaFailure extends Error {
-    key;
     data;
     at;
+    key;
     constructor(key, data, at) {
         super(key);
-        this.key = key;
         this.data = data;
         this.at = at;
+        // Nothing there to call unexpected: the text ended too early.
+        this.key = ((key === "Unexpected") && !data.token) ? "Incomplete" : key;
     }
 }
 function tokenize(text) {

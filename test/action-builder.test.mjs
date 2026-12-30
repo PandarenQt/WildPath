@@ -899,6 +899,10 @@ test("a choice is built on the Builder: each option applies parts of the Action,
   // More than one may be picked: each picked option's parts come.
   const several = built(glow, {picks: {0: {many: true, max: "2"}}});
   assert.deepEqual([several.configuration[0].type, several.configuration[0].max, use(several, {"choice-1": ["option-1", "option-2"]})], ["select-many", 2, ["damage-1", "healing-1", "effect-1", "effect-2"]]);
+  // Nothing picked: one that must be answered is refused, and one that need not leaves out what its options list.
+  assert.equal(resolveActionConfiguration({definition: several, choices: {"choice-1": {values: []}}, actorSystem: {pools: [{id: "action", value: 1, max: 1}]}}).code, "MISSING_REQUIRED_CHOICE");
+  const free = built(several, {picks: {0: {required: false}}});
+  assert.deepEqual([use(free, {"choice-1": {values: []}}), use(free, {}), use(built(glow, {picks: {0: {required: false}}}), {})], [["effect-2"], ["effect-2"], ["effect-2"]]);
   // A removed row leaves its options; a removed option frees what only it applied, and the last option takes the choice along.
   const calm = removeBuilderRow(glow, "effects", 0);
   assert.deepEqual(calm.configuration[0].effects[0].keep, {"option-1": ["damage-1"], "option-2": ["healing-1"]});

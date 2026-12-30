@@ -4,6 +4,7 @@ import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, p
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaChoiceNames, areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
+import {summonedCount} from "../adapters/foundry-v14-summons.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
 import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.mjs";
@@ -120,9 +121,10 @@ async function chooseActingOrigin(from, sourceToken, name) {
 async function askUntargeted(definition, name, areas, sourceToken) {
   const names = areas.length ? areaChoiceNames(sourceToken, areas) : null;
   const rolls = rollsWithoutTarget(definition);
+  const text = rolls ? (areas.length ? "TextAreas" : "Text") : "AreaText";
   return foundry.applications.api.DialogV2.wait({classes: ["wildpath", "themed", "theme-light", "stacked-buttons"], rejectClose: false,
     window: {title: game.i18n.localize("WILDPATH.UNTARGETED.Title")}, position: {width: 400},
-    content: `<p>${foundry.utils.escapeHTML(game.i18n.format(rolls ? "WILDPATH.UNTARGETED.Text" : "WILDPATH.UNTARGETED.AreaText", {name}))}</p>`,
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format(`WILDPATH.UNTARGETED.${text}`, {name}))}</p>`,
     buttons: [
       ...areas.map(({region}) => ({action: `area-${region.id}`, label: game.i18n.format("WILDPATH.UNTARGETED.Area", {label: names.get(region.id)}), callback: () => `area:${region.id}`})),
       {action: "roll", label: rolls ? "WILDPATH.UNTARGETED.Roll" : "WILDPATH.UNTARGETED.Elsewhere", callback: () => true},
@@ -249,6 +251,9 @@ export default class WildPathItem extends Item {
     if ( refusePlayerMechanics(this, changes, user) || refuseRemoval(this, user, {changes}) ) return false;
     if ( refuseBrokenRules(this, foundry.utils.getProperty(changes, "system.ruleElements")) ) return false;
     if ( refuseBrokenSpellChoice(this, foundry.utils.getProperty(changes, "flags.wildpath.spellChoice")) ) return false;
+    // An Action's chat cards and windows say its label: a new name brings it along, unless it says something else on purpose.
+    const label = foundry.utils.getProperty(changes, "system.definition.label") ?? this._source.system.definition?.label;
+    if ( changes.name && label && this._source.name.startsWith(label) ) foundry.utils.setProperty(changes, "system.definition.label", changes.name);
     return super._preUpdate(changes, options, user);
   }
 
@@ -596,8 +601,13 @@ export default class WildPathItem extends Item {
     const summon = (definition.ok && !definition.definition?.summon?.fromKilled) ? definition.definition?.summon : null;
     const summoner = summon ? sourceToken : null;
     if ( summoner && globalThis.canvas?.ready && (summoner.parent === globalThis.canvas.scene) ) {
-      const placed = await placeFoundrySummons({definition: definition.definition, sourceToken: summoner,
-        count: Math.max(1, Math.min(Number(summon.count) || 1, 20))});
+      // One click for each that comes with what was chosen: the creature, and the slot (Animate Dead's two more a level).
+      const {choices} = built.intent.configuration ?? {};
+      const {configuration} = choices ? resolveActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor), choices}) : {};
+      const placing = configuration?.effectiveDefinition ?? definition.definition;
+      const picked = configuration?.choices?.find(({id}) => id === summon.choiceId);
+      const count = summonedCount({definition: placing, ref: summon.actorRef ?? picked?.value ?? picked?.optionId, castingLevel: configuration?.castingLevel, caster: this.actor});
+      const placed = await placeFoundrySummons({definition: placing, sourceToken: summoner, count: Math.max(1, Math.min(count, 20))});
       if ( !placed ) return false;
       built.intent.summon = placed;
       // Placed around this Token, so it is the Action's source too: the authority does not resolve it from another.

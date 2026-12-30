@@ -176,6 +176,8 @@ test("a redraw gives the keyboard back to a button with no name, known by what i
   };
   assert.equal(focusOf(1), 'button[data-action="builderAdd"][data-section="picks"]');
   assert.deepEqual([focusOf(2), focusOf(0), focusOf(1, {focus: "#own"})], [undefined, undefined, "#own"]);
+  button.dataset = {section: "picks"};
+  assert.equal(focusOf(0), 'button[data-action="builderAdd"][data-section="picks"]', "a removed last row leaves it on the button that adds one");
 });
 
 test("a redraw leaves the caret where it was in the box being typed in", () => {

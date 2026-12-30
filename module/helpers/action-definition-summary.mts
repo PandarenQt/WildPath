@@ -2,6 +2,7 @@
  * A short, plain summary of what an ActionDefinition does, for the item sheet's Builder: each line names one part of
  * the definition as the engine reads it, in the words of the Builder's own fields.
  */
+import {CAST_LEVEL} from "./action-builder.mjs";
 import {pickLabel} from "./combat-statistics.mjs";
 import {damageTypeLabel} from "./damage-type-label.mjs";
 import {formatFormula} from "./formula.mjs";
@@ -64,8 +65,8 @@ const oneOf = (ways: string[]) => new Intl.ListFormat(gameLanguage(), {type: "di
 /** A formula's terms as a reader says them: "2d8 + spellcasting modifier". `pools` names a creature's pools by id. */
 export function wordedFormula(formula: string, localize: Localize, pools: ReadonlyMap<string, string> = new Map()): string {
   const term = (key: string, data: Record<string, unknown> = {}) => fill(localize, `WILDPATH.PROMPT.Configure.Term.${key}`, data);
-  return formula.replace(/\b(mod|score|level|resource|resourcemax|enemies|allies|creatures)\(([^()]+)\)|\b(spellmod|prof|level|party)\b/gu, (_, call: string | undefined, id: string, word: string) => {
-    if ( !call ) return term({spellmod: "Spellcasting", prof: "Proficiency", party: "Party"}[word] ?? "Level");
+  return formula.replace(/\b(mod|score|level|resource|resourcemax|enemies|allies|creatures)\(([^()]+)\)|\b(spellmod|castlevel|prof|level|party)\b/gu, (_, call: string | undefined, id: string, word: string) => {
+    if ( !call ) return term({spellmod: "Spellcasting", castlevel: "CastLevel", prof: "Proficiency", party: "Party"}[word] ?? "Level");
     if ( call === "level" ) return term("ClassLevel", {class: capitalized(id)});
     if ( ["enemies", "allies", "creatures"].includes(call) ) return term(`Near.${call}`, {feet: id});
     if ( call.startsWith("resource") ) return term((call === "resource") ? "PoolLeft" : "PoolMaximum", {pool: pools.get(id) || id});
@@ -75,7 +76,7 @@ export function wordedFormula(formula: string, localize: Localize, pools: Readon
 
 /** The builder's formula in words, each row of a table by level included; one only Advanced can show is said to be there. */
 function amountText(expression: DiceLike | undefined | null, localize: Localize, pools: ReadonlyMap<string, string>): string {
-  const text = formatFormula(expression);
+  const text = formatFormula(expression, {variables: CAST_LEVEL});
   if ( text === null ) return localize("WILDPATH.BUILDER.Summary.AdvancedFormula");
   // Numbers alone are worked out: "8 - 8 + 15" is 15.
   if ( /\d [-+*/] /u.test(text) && !/[a-z]/iu.test(text) ) {
@@ -117,7 +118,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     check?: {ability?: string; skill?: string; tool?: string; dc?: {against?: string; value?: number; valueExpression?: DiceLike}; contest?: unknown};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
     effects?: Array<{type?: string; item?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
-    summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number; concentration?: boolean};
+    summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number | DiceLike; counts?: Array<{count?: number | DiceLike}>; concentration?: boolean};
     configuration?: Array<{id?: string; label?: string; cost?: Costs; dependsOn?: unknown; dependencies?: unknown; predicate?: unknown}>; stabilize?: boolean};
   const say = (key: string) => localize(`WILDPATH.BUILDER.Summary.${key}`);
   const word = (group: string, id: string) => wordFor(localize, group, id);
@@ -164,7 +165,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined, l
     ["WILDPATH.BUILDER.Summary.Transform", transform ? (transform.revert ? say("Revert") : transform.formRef ? creature(transform.formRef)
       : say(transform.formFrom ? "TargetBody" : "Chosen")) : null],
     ["WILDPATH.BUILDER.Summary.Summon", summon ? `${summon.actorRef ? creature(summon.actorRef) : say((summon.copyTarget != null) ? "TargetCopy" : "Chosen")} ×${
-      number(summon.count ?? 1)}${summon.concentration ? `, ${say("Concentration")}` : ""}` : null],
+      [...new Set((summon.counts ?? [summon]).map(({count}) => number(count ?? 1)))].join(" / ")}${summon.concentration ? `, ${say("Concentration")}` : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Stabilize", d.stabilize ? say("Dying") : null]
   ];
   return lines.filter((line): line is [string, string] => line[1] !== null).map(([label, text]) => [localize(label), text]);

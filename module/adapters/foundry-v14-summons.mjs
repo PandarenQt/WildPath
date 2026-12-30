@@ -23,6 +23,19 @@ const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
 /** An expression at the spell's cast level: its `castLevel` put in, and each dice count worked out to a number. */
 const atLevel = (expression, level) => fillContextPaths(expression, { castLevel: level });
+const summonSpellLevel = (definition) => [definition?.summon?.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
+/** The level a summon is cast at: its slot's, else the spell's own. */
+const summonLevel = (definition, castingLevel) => Number(castingLevel ?? summonSpellLevel(definition)) || 0;
+/**
+ * How many creatures a configured summon brings: the creature's own count (`counts`, worked out at the cast level for its
+ * caster: Animate Dead's slot, Animate Objects' spellcasting modifier), else `count`. `ref` is the creature's reference.
+ */
+export function summonedCount({ definition, ref, castingLevel, caster }) {
+    const own = definition?.summon?.counts?.find(entry => entry.actorRef === ref)?.count;
+    if (own == null)
+        return Number(definition?.summon?.count) || 1;
+    return Math.floor(Number((typeof own === "object") ? evaluate(atLevel(own, summonLevel(definition, castingLevel)), { actor: caster, actorSystem: caster.system }).value : own) || 0);
+}
 /**
  * An expression with a summoned spirit's numbers written in (`summon.level`: the level it was summoned at; `summon.mod`:
  * its summoner's spellcasting modifier), each dice count worked out; the same object when it has none.
@@ -735,16 +748,11 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         };
         const allowed = (offset) => onScene(offset) && (!beside || isBeside(offset)) && foundryPointInRange({ definition: definition ?? {}, sourceToken: casterToken,
             point: centre(offset) }) && [centre(offset), ...parts(offset)].every(seen);
-        // Its count: the chosen creature's own (`counts`, worked out at the cast level for its caster: Animate Dead's
-        // slot, Animate Objects' spellcasting modifier), else `count`. Below 1, nothing comes. Its level is what it gains with
-        // the spell's level too: the slot it was cast with, else the spell's own level.
+        // Below 1, nothing comes. Its level is what it gains with the spell's level too.
         const castingLevel = state?.configuration?.castingLevel;
-        const spellLevel = [spec.spellLevel, definition?.metadata?.spellLevel].find(Number.isFinite);
-        const level = Number(castingLevel ?? spellLevel) || 0;
-        const byOption = spec.counts?.find(entry => entry.actorRef === ref)?.count;
-        const counted = killed ? killed.length : (byOption == null) ? (Number(spec.count) || 1)
-            : Math.floor(Number((typeof byOption === "object") ? evaluate(atLevel(byOption, level), { actor: caster, actorSystem: caster.system }).value
-                : byOption) || 0);
+        const spellLevel = summonSpellLevel(definition);
+        const level = summonLevel(definition, castingLevel);
+        const counted = killed ? killed.length : summonedCount({ definition, ref, castingLevel, caster });
         if (counted < 1) {
             gmNotice("WILDPATH.NOTICE.SummonNone", { name: definition?.label ?? "" }, undefined, { logger });
             return [];

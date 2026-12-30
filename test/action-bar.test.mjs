@@ -1373,6 +1373,26 @@ test("every setting that is read has a button: on its Action, else on its own am
   assert.deepEqual([shown("saves").id, shown("saves").label], ["saves", "WILDPATH.ROLLASK.saves.Set"]);
 });
 
+test("a second click on End concentration while it asks opens no second window", async t => {
+  barGlobals(t);
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  let asked = 0, answer = null;
+  globalThis.foundry.applications.api.DialogV2 = {confirm: () => { asked++; return new Promise(resolve => { answer = resolve; }); }};
+  const actor = {id: "a", uuid: "Actor.a", items: [], effects: [{id: "m", name: "Bless", uuid: "E.m",
+    flags: {wildpath: {conditionEffect: {concentration: {sourceRef: "uuid:Actor.a"}}}}}]};
+  globalThis.game.actors = [actor];
+  globalThis.game.scenes = [];
+  const bar = Object.assign(new WildPathActionBar(), {actor});
+  const click = () => WildPathActionBar.DEFAULT_OPTIONS.actions.endConcentration.call(bar, {}, {dataset: {cast: ""}});
+  const first = click();
+  await click();
+  assert.equal(asked, 1);
+  answer(false);
+  await first;
+  void click();
+  assert.equal(asked, 2, "asked again once the first is answered");
+});
+
 test("the whole bar folds to its creature and the turn's counters, beside the groups already folded, and back", async t => {
   barGlobals(t);
   let folded = ["common"];

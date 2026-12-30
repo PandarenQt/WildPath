@@ -94,6 +94,7 @@ test("bad formulas name what is wrong and where", () => {
   assert.equal(error("2d6 + 3", {dice: false}), "DiceNotAllowed", "a DC cannot roll dice");
   assert.equal(error("1 + + 2"), "Unexpected");
   assert.equal(error("2 $ 3"), "Unexpected");
+  assert.deepEqual([error("1 +"), error("mod("), error("table(level, 1: 1,")], ["Incomplete", "Incomplete", "Incomplete"], "it names no empty word");
 });
 
 test("min, max and caller-supplied variables", () => {

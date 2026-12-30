@@ -514,6 +514,37 @@ test("Item#use casts an unprepared Ritual only with Ritual Adept, outside combat
   assert.deepEqual([warned, declared.length], [["WILDPATH.ITEM.NotPrepared"], 1]);
 });
 
+test("a summon asks for one click for each creature its chosen slot brings", async t => {
+  const {hero} = table(t);
+  const {heard, event} = board(t);
+  restoreGlobals(t, "Item");
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const declared = [];
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}});
+  game.user.targets = new Set();
+  Object.assign(canvas.grid, {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})});
+  hero.system.pools = [3, 4].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}));
+  hero.toObject = () => ({system: hero.system});
+  const definition = {...srdItem("animate-dead-phbsplAnimateDea").system.definition, longUse: null, range: {type: "ranged", distance: {value: 500, unit: "ft"}}};
+  const spell = new WildPathItem({type: "action", name: "Raise", id: "raise", uuid: "Actor.hero.Item.raise", actor: hero,
+    system: {active: true, prepared: true, definition, ruleElements: [], getActivationCost: () => definition.costs}});
+  const requests = discoverActionConfigurationChoices({definition, actorSystem: hero.system}).requests;
+  const creatures = requests.find(({id}) => id === definition.summon.choiceId), slots = requests.find(({id}) => id === "spell-slot");
+  const placed = async level => {
+    const used = spell.use({configuration: {choices: {[creatures.id]: {optionId: creatures.options[0].id},
+      "spell-slot": {paymentOptionId: slots.options.find(option => JSON.stringify(option).includes(`spell-slot.${level}`)).id}}}});
+    for ( let x = 50; !declared.length && (x < 1000); x += 100 ) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      heard.pointerdown?.(event({clientX: x, clientY: 50}));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    await used;
+    return declared.pop().summon.points.length;
+  };
+  assert.deepEqual([await placed(3), await placed(4)], [1, 3]);
+});
+
 test("Item#use aims with the chosen slot's count and sends each creature's darts; with targets already it aims at nothing", async t => {
   const {me, foe, hero} = table(t);
   const {heard, event} = board(t);

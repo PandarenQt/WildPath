@@ -377,7 +377,7 @@ function transformFields(d: Data, forms: string[] | null) {
 }
 
 /** What a summon's formulas may also name: the level it is cast at. */
-const CAST_LEVEL: Data = {castlevel: {type: "context", path: "castLevel"}};
+export const CAST_LEVEL: Data = {castlevel: {type: "context", path: "castLevel"}};
 const summonFormula = (value: unknown) => (isExpression(value) ? formatFormula(value, {variables: CAST_LEVEL}) : (value == null) ? "" : String(value));
 /** What its summoner's numbers add to each creature, by field. */
 export const SUMMON_BONUSES = ["hp", "ac", "attackDamage", "saveDamage", "healing"] as const;

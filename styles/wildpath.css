@@ -1198,6 +1198,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.item .progression-tables label { display: grid; grid-template-columns: 10em minmax(0, 1fr); align-items: center; gap: 8px; }
 .wildpath.item .progression-tables :is(.hint, .field-error) { margin: 0; }
 
+/* Foundry gives every select the height of one line. */
+.wildpath.dialog select[multiple] { height: auto; }
 /* A label's wrapped lines keep text spacing, not an input's height. */
 .wildpath.dialog .form-group > label { line-height: 1.4; }
 /* A large fight's creatures side by side, so the window's button stays in view on a small screen. */

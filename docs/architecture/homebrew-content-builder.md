@@ -776,14 +776,16 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   and rule rows for each creature (`rules`).
   - A formula for how many is written to `counts`, the same for each creature on the list; counts that differ are read-only.
   - These formulas know one more word, `castlevel` (`CAST_LEVEL`, given to parseFormula and formatFormula as `variables`),
-    the level the summons adapter writes in: the slot's, else the summon's or the Action's own `metadata.spellLevel` (a scroll). A damage formula has no such word: its slot scaling is a field.
+    the level the summons adapter writes in (`summonedCount`, which the clicks for their spaces count with too): the slot's, else the summon's or the Action's own `metadata.spellLevel` (a scroll). A damage formula has no such word: its slot scaling is a field.
   - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
     `system` are kept and Advanced only.
 - **"What does the user choose when using it?"** (`configuration`, the rows `picks`): a question with options, one or several
   picked (`select-one`, `select-many` with `max`), and one picked at first (`defaultValue`).
   - Each option applies damage, healing and effect rows (`keepEffect`, whose `effectIds` are all the parts any option
     lists), may cost (`add-cost`), refill (`restore`) or make all damage one type (`replaceDamageType`, no `componentIds`).
-    With several picked, `keepEffect` keeps what each lists.
+    With several picked, `keepEffect` keeps what each lists; with none picked, what the options list is left out.
+  - A required choice needs a pick (a `select-many` at least one, `MISSING_REQUIRED_CHOICE`); one that is not required has an
+    empty first option, and its answer is then not sent.
   - `picksOf` says which choices the rows show: only those they show whole. A slot, charges, a row's damage type, "apply
     one of these effects" and a creature list have sections of their own. One that another part reads (any
     of its `…ChoiceId` keys: an enchantment's, `variantChoiceId`, a `draw`'s), that binds a value (`bindChoice`) or searches (`optionsFrom`), a number and a yes or no

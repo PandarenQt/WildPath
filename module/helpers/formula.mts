@@ -27,7 +27,12 @@ const EVENT_DAMAGE = "event.data.damage";
 let fieldWords: Readonly<Record<string, Expression>> = {};
 
 class FormulaFailure extends Error {
-  constructor(readonly key: string, readonly data: Record<string, string>, readonly at: number) { super(key); }
+  readonly key: string;
+  constructor(key: string, readonly data: Record<string, string>, readonly at: number) {
+    super(key);
+    // Nothing there to call unexpected: the text ended too early.
+    this.key = ((key === "Unexpected") && !data.token) ? "Incomplete" : key;
+  }
 }
 
 function tokenize(text: string): Token[] {

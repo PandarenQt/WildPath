@@ -287,3 +287,19 @@ test("the GM's sheet writes an object's stages, recipe and harvest, only when ch
   assert.deepEqual(post({harvest: {skill: "nature", ability: "", tool: "", dc: 12}}), {});
   assert.deepEqual(post({harvest: {skill: "", ability: "", tool: "", dc: 12}}), {"system.harvest": null});
 });
+
+test("a mistake set back to what is stored is gone from the sheet too", async t => {
+  const WildPathItemSheet = await itemSheet(t, {utils: {setProperty}});
+  let drawn = 0;
+  const system = {ruleElements: [], modifiers: []};
+  const sheet = Object.assign(new WildPathItemSheet(), {render: async () => { drawn++; await sheet._prepareContext({}); }, item: {type: "gear", id: "x", name: "Seed", system, toObject: () => ({system})}});
+  const send = async ruleElementsJson => {
+    const {system: changes, ...rest} = sheet._processFormData(null, null, {object: {wildpath: {ruleElementsJson}}});
+    await sheet._processSubmitData(null, null, {system: changes, ...rest}, {});
+    return drawn;
+  };
+  assert.equal(await send("[]"), 0, "nothing wrong, nothing changed");
+  assert.equal(await send("["), 1);
+  assert.equal(await send("[]"), 2);
+  assert.equal(await send("[]"), 2, "once");
+});

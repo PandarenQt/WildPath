@@ -282,6 +282,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     }
     /** The vehicles the shown creature is aboard and the creatures it controls, on the viewed Scene (their Actions' buttons name them). */
     #hosts = [];
+    #ending = false;
     #aboard(actor) {
         const found = new Map();
         for (const token of globals.canvas?.tokens?.placeables ?? []) {
@@ -405,10 +406,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const { game: { i18n, user }, foundry: { applications: { api: { DialogV2 } }, utils: { escapeHTML } }, ui } = globals;
         const held = actor ? concentrationViews(actor, sustainedEffects(actor, globals.game), i18n) : [];
         const { name, cast } = held.find(each => each.cast === (target.dataset.cast ?? "")) ?? {};
-        if (!actor || !name)
+        // A second click while it asks opens no second window.
+        if (!actor || !name || this.#ending)
             return;
+        this.#ending = true;
         const yes = await DialogV2.confirm({ classes: ["wildpath", "themed", "theme-light"], window: { title: i18n.localize("WILDPATH.CONCENTRATION.End") },
-            content: `<p>${escapeHTML(i18n.format("WILDPATH.CONCENTRATION.EndAsk", { name }))}</p>`, rejectClose: false });
+            content: `<p>${escapeHTML(i18n.format("WILDPATH.CONCENTRATION.EndAsk", { name }))}</p>`, rejectClose: false }).finally(() => { this.#ending = false; });
         if (yes && !(await endConcentration(actor.uuid, user, globals.game, (held.length > 1) ? cast : null)).ok)
             ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
     }

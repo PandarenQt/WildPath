@@ -111,6 +111,7 @@ function actionConfigurationControls(requests) {
     label: stringOrDefault(choice.label, labelFromId(choice.id ?? "choice")),
     description: stringOrNull(choice.description),
     required: choice.required === true,
+    optional: choice.required !== true,
     min: clonePromptData(choice.min ?? null, "choice.min"),
     max: clonePromptData(choice.max ?? null, "choice.max"),
     ...((choice.budgetTotal != null) ? {budgetTotal: finiteNumber(choice.budgetTotal)} : {}),

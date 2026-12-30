@@ -24,8 +24,8 @@ const ACTION_PATTERNS = Object.freeze([
   [/out of range|beyond (?:its )?range/i, "WILDPATH.REFUSAL.OutOfRange"],
   [/more than one canvas Token/i, "WILDPATH.REFUSAL.SeveralTokens"],
   [/^Areas need a square or hex grid/, "WILDPATH.AREA.NoGrid"],
-  [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied/i, "WILDPATH.REFUSAL.ChoiceMissing"],
-  [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"],
+  [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied|^Choice requires at least /i, "WILDPATH.REFUSAL.ChoiceMissing"],
+  [/^Choice (?:value is (?:below|above)|allows) /, "WILDPATH.REFUSAL.InvalidChoice"],
   [/^Not at level /, "WILDPATH.REFUSAL.SlotLevel"],
   [/^SUMMONS_NOTHING$/, "WILDPATH.REFUSAL.SummonsNothing"],
   // A reaction chosen after a creature it needs went away (foundry-v14-reaction-services).

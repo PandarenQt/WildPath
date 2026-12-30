@@ -9,6 +9,7 @@ import {
 import {
   actionDefinitionActivationCost,
   configuredAreaPersistences,
+  isKeepEffect,
   normalizeActionDefinition,
   picksNumber,
   validateActionDefinition
@@ -174,6 +175,8 @@ export function resolveActionConfiguration({definition=null, actorSystem=null, r
   const applied = applySelectionsToDefinition({
     baseDefinition: discovery.actionDefinition,
     selections,
+    // What nothing was picked for: the parts its options list are left out.
+    unanswered: discovery.requests.filter(({id}) => !selections.some(selection => (selection.id === id) && selection.active)),
     context: {...context, actorSystem}
   });
   if ( applied.errors.length ) return configurationFailure({
@@ -354,7 +357,8 @@ function normalizeChoiceDefinition(choice={}, index=0) {
     required: choice.required === true,
     options: normalizeChoiceOptions(choice.options ?? choice.choices),
     allowedDamageTypes: normalizeStrings(choice.allowedDamageTypes ?? choice.damageTypes),
-    min: choice.min ?? choice.minimum ?? null,
+    // A select-many that must be answered takes one pick at least.
+    min: choice.min ?? choice.minimum ?? (((choice.required === true) && (type === ACTION_CHOICE_TYPES.SELECT_MANY)) ? 1 : null),
     max: choice.max ?? choice.maximum ?? null,
     // A select-many's limit on the sum of its picks' values (Arcane Recovery: slot levels up to half its wizard level).
     budget: clonePlain(choice.budget ?? null),
@@ -762,7 +766,8 @@ function resolveManySelection(request, rawResponse, {actorSystem=null, choices={
   if ( [request.min, request.max].some((bound, index) => (bound != null) && ([min, max][index] == null)) ) {
     return invalidSelection(request.id, "Choice bound cannot be worked out.");
   }
-  if ( selectedOptions.length < (min ?? 0) ) return invalidSelection(request.id, `Choice requires at least ${min} selections.`);
+  if ( selectedOptions.length < (min ?? 0) ) return {ok: false, errors: [choiceError(ACTION_CONFIGURATION_CODES.MISSING_REQUIRED_CHOICE,
+    request.id, `Choice requires at least ${min} selections.`)]};
   const budget = evaluateMaybeExpression(request.budget, {choice: request, actorSystem, choices});
   const spent = selectedOptions.reduce((total, option) => total + (finiteNumber(option.value) ?? 0), 0);
   // One it can't work out allows nothing, never anything.
@@ -896,12 +901,17 @@ function validateChoiceConflicts(selections) {
   return errors;
 }
 
-function applySelectionsToDefinition({baseDefinition, selections, context}) {
+function applySelectionsToDefinition({baseDefinition, selections, unanswered=[], context}) {
   let definition = clonePlain(baseDefinition);
   let declined = false;
   const selectionsById = new Map(selections.map(selection => [selection.id, selection]));
   const trace = [];
   const errors = [];
+
+  for ( const {id, choiceDefinition} of unanswered ) {
+    for ( const effect of normalizeArray(choiceDefinition?.effects).filter(isKeepEffect) )
+      trace.push(...applyKeepEffectEffect({definition, effect, selection: {value: [], ...selectionsById.get(id)}}).trace);
+  }
 
   for ( const selection of selections ) {
     if ( !selection.active ) continue;

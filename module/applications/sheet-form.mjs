@@ -80,7 +80,10 @@ export const KeepsTyping = Base => class extends Base {
       // Foundry finds it again by an id or a name; one with neither is known by what it does, unless others do the same.
       // Only the keyboard's: one clicked would be pressed again by the next space.
       const same = `button${[...prior.attributes].filter(({name}) => /^data-(?!tooltip)/.test(name)).map(({name, value}) => `[${name}="${CSS.escape(value)}"]`).join("")}`;
-      if ( !state.focus && (newElement.querySelectorAll(same).length === 1) ) state.focus = same;
+      const alike = newElement.querySelectorAll(same).length;
+      if ( !state.focus && (alike === 1) ) state.focus = same;
+      // The last row's own Remove went with it: on to the button that adds one.
+      else if ( !state.focus && !alike && prior.dataset?.section ) state.focus = `button[data-action="builderAdd"][data-section="${CSS.escape(prior.dataset.section)}"]`;
       return;
     }
     prior.onblur = null;

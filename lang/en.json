@@ -500,6 +500,7 @@
           "Spellcasting": "spellcasting modifier",
           "Proficiency": "proficiency bonus",
           "Level": "character level",
+          "CastLevel": "spell level",
           "Party": "number of characters in the party",
           "Near": {
             "enemies": "number of enemies within {feet} feet",
@@ -555,6 +556,9 @@
       "PickUpTo": "{label} (up to {count})",
       "PickTotal": "Combined total at most {total}. Chosen:",
       "PickNone": "Nothing to choose from.",
+      "PickNothing": "Nothing",
+      "PickAtLeast": "Pick at least {count}.",
+      "PickAtMost": "Pick at most {count}.",
       "TargetShares": "Share {count} among these targets: at least 1 each, {count} in all (0 leaves one out)",
       "TargetNumber": "Target {number}",
       "HealingShares": "Divide {total} among these creatures: {total} at most in all (0 leaves one out)",
@@ -1683,6 +1687,7 @@
     "UNTARGETED": {
       "Title": "No confirmed target",
       "Text": "No creature is targeted. {name} still spends its cost and rolls its dice, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
+      "TextAreas": "No creature is targeted. Aim {name} at a lasting area within range, or roll without a target: it still spends its cost and rolls its dice, but nothing is applied to anyone. To use it on a creature you can see, cancel and target it first.",
       "AreaText": "Use {name} on a lasting area within range?",
       "Area": "Aim at {label}",
       "Elsewhere": "Use it elsewhere",
@@ -2587,6 +2592,7 @@
       "Formula": {
         "Empty": "Enter a formula.",
         "Unexpected": "Unexpected \"{token}\".",
+        "Incomplete": "The formula is not finished.",
         "Unbalanced": "Unbalanced parentheses.",
         "DiceNotAllowed": "No dice here ({token}).",
         "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), stage, party, enemies(feet), allies(feet), creatures(feet), floor(), ceil() or table(level, 1: 1, 5: 2). In what a \"when\" rule does, damage is the damage just dealt.",

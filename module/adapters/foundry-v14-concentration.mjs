@@ -77,7 +77,7 @@ export function concentrationName(actor, game = globals().game) {
         return null;
     return concentrationView(actor, sustainedEffects(actor, game), game.i18n)?.name ?? null;
 }
-/** End what the creature at `actorUuid` sustains (only the `cast` named, when one is; "": those that name none), for `user`: `{ok}`, false for one who does not own it. */
+/** End what the creature at `actorUuid` sustains (only the `cast` named, when one is; "": those that name none), for `user`: `{ok}`, false for one who does not own it. One already over is ended too. */
 export async function endConcentration(actorUuid, user, game = globals().game, cast = null) {
     const activeGM = game.users?.activeGM;
     if (activeGM?.id !== game.user?.id) {
@@ -86,7 +86,8 @@ export async function endConcentration(actorUuid, user, game = globals().game, c
     const actor = await globals().fromUuid(actorUuid);
     if (!user || !actor?.testUserPermission?.(user, "OWNER"))
         return { ok: false };
-    return { ok: (await endSustained(actor, game, cast)).length > 0 };
+    await endSustained(actor, game, cast);
+    return { ok: true };
 }
 /** The active GM's answer to a player's request. Called at `init`. */
 export function registerConcentration() {

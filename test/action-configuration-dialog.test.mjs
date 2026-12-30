@@ -1,9 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {fittingSlots, promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {fittingSlots, limitTicks, promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {atCastLevel} from "../module/helpers/spellcasting.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
@@ -169,6 +170,31 @@ test("a pick-several choice's unticked boxes (V14's FormDataExtended gives them 
       .map(value => ({id: value, value, label: value}))}]};
   const DialogV2 = {input: async () => ({"choice:conditions": ["blinded", null, null]})};
   assert.deepEqual(await promptActionConfiguration({definition: pick, actorSystem, DialogV2}), {conditions: {values: ["blinded"]}});
+});
+
+test("a choice says how many to pick, and one that need not be answered can be left at nothing", async () => {
+  const definition = more => ({schemaVersion: 1, id: "action:pick", label: "Pick", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"},
+    configuration: [{id: "pick", label: "Pick", options: ["a", "b", "c"].map(value => ({id: value, value, label: value})), ...more}]});
+  let shown = "";
+  const ask = (more, answer) => promptActionConfiguration({definition: definition(more), actorSystem, DialogV2: {input: async ({content}) => { shown = content; return answer; }}});
+  await ask({type: "select-many", required: true, max: 2}, {"choice:pick": ["a", null, null]});
+  assert.match(shown, /data-min="1" data-max="2"[\s\S]*PickAtLeast[\s\S]*PickAtMost/u);
+  assert.deepEqual(await ask({type: "select-one"}, {"choice:pick": ""}), {});
+  assert.match(shown, /<option value="">/u);
+  assert.deepEqual(await ask({type: "select-one", required: true}, {"choice:pick": "b"}), {pick: {optionId: "b"}});
+  assert.doesNotMatch(shown, /<option value="">/u);
+  const none = more => renderConfigurationPreview({definition: definition({type: "select-many", ...more}), actorSystem, choices: {pick: {values: more.required ? [] : ["a", "b"]}}});
+  const player = {i18n: {localize: key => key}};
+  assert.equal(refusalMessage({reason: none({required: true}).replace(/<[^>]+>/gu, "")}, player), "WILDPATH.REFUSAL.ChoiceMissing");
+  assert.equal(refusalMessage({reason: none({max: 1}).replace(/<[^>]+>/gu, "")}, player), "WILDPATH.REFUSAL.InvalidChoice");
+  // Confirm waits for the first tick.
+  let ticked = 0, changed = null;
+  const shut = [];
+  const list = {dataset: {min: "1"}, querySelectorAll: () => ({length: ticked}), addEventListener: (_type, listener) => { changed = listener; }};
+  limitTicks({querySelectorAll: () => [list], querySelector: () => ({toggleAttribute: (_name, on) => shut.push(on)})});
+  ticked = 1;
+  changed();
+  assert.deepEqual(shut, [true, false]);
 });
 
 test("a number choice's bound written as an expression is not printed as an attribute; a plain number is (live QA round 1)", async () => {
