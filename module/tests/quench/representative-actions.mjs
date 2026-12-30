@@ -77,7 +77,11 @@ export function registerRepresentativeActionTests(quench) {
         await target.actor.update({"system.defenses.ac.value":ac});
         const prepared = prepare ? await prepare({scene,target,size}) : null;
         // An Action stays spent only in an encounter.
-        await (await fixtures.createCombat(scene,[source])).startCombat({askInitiative:false});
+        const combat = await fixtures.createCombat(scene,[source]);
+        await combat.startCombat({askInitiative:false});
+        // Foundry doesn't wait for the turn's start, which would give back what was spent before it ran.
+        const begun = () => { const {turnStarted,turnStartedOpen} = combat.combatant.flags.wildpath ?? {}; return (turnStarted === 1) && !turnStartedOpen; };
+        for (let i = 0; i < 50 && !begun(); i++) await new Promise(resolve => setTimeout(resolve,20));
         const [action] = await source.actor.createEmbeddedDocuments("Item",[{name:definition.label,type:"action",
           system:{active:true,modifiers:[structuredClone(ATTACK_MODIFIER)],definition}}]);
         const built = buildFoundryActionUseIntent({actor:source.actor,action,game});
