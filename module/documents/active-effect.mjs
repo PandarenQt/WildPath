@@ -1,5 +1,5 @@
 import {WILDPATH} from "../config.mjs";
-import {durationSeconds} from "../helpers/combat-timeline.mjs";
+import {durationSeconds, fightSeconds} from "../helpers/combat-timeline.mjs";
 import {combatTurnKey} from "../helpers/combat.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
 import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
@@ -103,6 +103,18 @@ export default class WildPathActiveEffect extends ActiveEffect {
       return super._prepareCombatBasedDuration.call(there, prepared, (fight === context?.combat) ? context : undefined);
     }
     return this._prepareTimeBasedDuration({...prepared, units: "seconds", value: durationSeconds(prepared)}, context);
+  }
+
+  /**
+   * A minute is ten rounds: turns move no world time, so an effect timed in seconds or longer and begun in a running fight
+   * counts 6 seconds for each round of it too, as a lasting area does (settleRoundEffects keeps them once the fight is over).
+   * shortcut: one begun before the fight counts world time only; upgrade by counting from its creature joining.
+   * @inheritDoc
+   */
+  _prepareTimeBasedDuration(duration, context) {
+    const seconds = fightSeconds(this.start, this.start?.combat, context);
+    const counted = seconds ? Object.create(this, {start: {value: {...this.start, time: this.start.time - seconds}}}) : this;
+    return super._prepareTimeBasedDuration.call(counted, duration, context);
   }
 
   /**

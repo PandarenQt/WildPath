@@ -77,7 +77,8 @@ test("a wind's ground slows only a step closer to its caster (toward: source; Gu
   const wind = {...region({from: 11, to: 14}), flags: {wildpath: {area: {difficultTerrain: {types: [], toward: "source"}, sourceTokenId: "caster"}}}};
   const mover = {...hero([wind]), id: "mover"};
   mover.parent.tokens = new Map([["caster", {id: "caster", getCenterPoint: () => ({x: 1050, y: 1050})}]]);
-  const cost = (from, to) => difficultTerrainPolicy(mover)(step(to, {fromFootprint: {fields: [{x: from, y: 10}]}}))?.amount ?? 5;
+  // As the path evaluator asks: `from` is the anchor field, not a point.
+  const cost = (from, to) => difficultTerrainPolicy(mover)(step(to, {from: {x: from, y: 10}, fromFootprint: {fields: [{x: from, y: 10}]}}))?.amount ?? 5;
   assert.deepEqual([cost(13, 12), cost(12, 13), cost(15, 14)], [10, 5, 10], "closer, away, and into it from its far end");
   const point = (from, to) => difficultTerrainPolicy(mover)({from: [{x: from, y: 1050}], points: [{x: to, y: 1050}], defaultAmount: 1})?.amount ?? 1;
   assert.deepEqual([point(1300, 1299), point(1299, 1300)], [2, 1], "a Scene without fields");

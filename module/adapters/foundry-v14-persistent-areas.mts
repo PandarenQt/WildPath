@@ -885,7 +885,7 @@ function reachingFacts(definition: Data, castLevel: number | null, types=((defin
  * The lasting areas an Action with no area of its own ends when aimed at one in place of a creature (Disintegrate at a Wall
  * of Force): within its range of the Token it is used from; with `hidden` those only the GM sees too.
  * One whose range is a special one (a smite's damage on whom its weapon hit) is aimed at none.
- * shortcut: a definition with no range (a converted Passwall) reaches any distance; upgrade when it keeps its range.
+ * A definition with no range reaches any distance.
  */
 export function areasEndedBy(token: AreaToken | null | undefined, definition: Data, {hidden=false}: {hidden?: boolean}={}) {
   const range = definition.range as {normal?: {value?: number}; distance?: {value?: number}} | undefined;
@@ -898,6 +898,31 @@ export function areasEndedBy(token: AreaToken | null | undefined, definition: Da
 /** Every lasting area that reaches within `feet` of a Token's space. */
 export function areasWithin(token: AreaToken, feet: number) {
   return sceneAreas(token.parent).filter(({flag}) => (feetToArea(token, flag) ?? Infinity) <= feet);
+}
+
+const HEADINGS = Object.freeze(["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"]);
+
+/**
+ * What to call each of these areas in a choice made from a Token, by Region id: its name, and where two share one, how far
+ * off and which way each lies too, numbered when that is the same as well.
+ */
+export function areaChoiceNames(token: AreaToken & PushToken, areas: ReturnType<typeof sceneAreas>) {
+  const i18n = (globalThis as {game?: {i18n?: {localize(key: string): string; format(key: string, data: Data): string}}}).game?.i18n;
+  const alike = (names: readonly string[], name: string) => names.filter(other => other === name).length;
+  const labels = areas.map(({flag}) => flag.label);
+  const placed = areas.map(({flag}) => {
+    if ( !i18n || (alike(labels, flag.label) < 2) ) return flag.label;
+    const from = token.getCenterPoint();
+    const to = areaFieldsCenter(areaFields(flag, token.parent), token.parent);
+    const distance = Math.round(feetToArea(token, flag) ?? 0);
+    // One it stands in lies in no direction.
+    if ( !to || !distance ) return flag.label;
+    const eighth = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / (Math.PI / 4));
+    return i18n.format("WILDPATH.AREA.ChoiceName", {label: flag.label, distance,
+      heading: i18n.localize(`WILDPATH.AREA.Heading.${HEADINGS[(eighth + 8) % 8]}`)});
+  });
+  return new Map(placed.map((name, index) => [areas[index]?.region.id ?? "",
+    (alike(placed, name) > 1) ? `${name} (${alike(placed.slice(0, index + 1), name)})` : name]));
 }
 
 /** Whether it was set to lie in wait or stays for good (a trap, a glyph, a mold): nothing of its own ends it, and it goes with no creature. */
@@ -2790,8 +2815,9 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       "flags.wildpath.area.attached": false, "flags.wildpath.area.anchorTokenId": null, "flags.wildpath.area.persistence.clock": null,
       ...(duration ? {"flags.wildpath.area.persistence.duration": duration, "flags.wildpath.area.createdAt": combat?.round ? combatStart(combat) : null,
         "flags.wildpath.area.lasted": {at: worldTimeOf(game), seconds: 0}} : {}),
-      // Seen by everyone, as a placed area is: it no longer goes hidden with its creature (ownAreas).
-      "attachment.token": null, visibility: regionVisibility(null), shapes: gridShapes(fields, scene)}, {wildpath: {areaMove: true}});
+      // Seen by everyone, as a placed area is: it no longer goes hidden with its creature (ownAreas, and
+      // Foundry itself, which marks the Region of a hidden Token `hidden` and leaves it so).
+      "attachment.token": null, hidden: false, visibility: regionVisibility(null), shapes: gridShapes(fields, scene)}, {wildpath: {areaMove: true}});
     return rehome(region, before, {...flag, fields, floor, shape, attached: false, anchorTokenId: null});
   }
 

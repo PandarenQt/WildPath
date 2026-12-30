@@ -1081,7 +1081,7 @@ const orcStrikesHero = (id, attack) => planStagedActionResolution({id, actorSyst
   action: actionItem({schemaVersion: 1, id: "action:longsword", label: "Longsword", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
   source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
-    {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
+    {name: "Hero", defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
 const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
 const HEROIC_REROLL = {own: true, chooser: "source-controller", label: "x", options: [{value: "heroic", payerRef: "Actor.orc",
   plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}, label: "Reroll"}]};
@@ -1107,7 +1107,9 @@ test("a roll-mode offer before the d20 (Restore Balance, Q72): asked first, the 
     asked.payload.options.map(option => option.value)],
   [RESOLUTION_REQUEST_TYPES.CHOICE, "action.attack-roll", sorcerer, "WILDPATH.ROLLMODEOFFER.Advantage", {name: "Orc"},
     "WILDPATH.ROLLMODEOFFER.Title", [balance.value, "keep"]]);
-  assert.deepEqual(projectPendingRequestPayloadForChooser(asked.type, asked.payload).labelData, {name: "Orc"}, "the question reaches its chooser");
+  const told = projectPendingRequestPayloadForChooser(asked.type, asked.payload);
+  assert.deepEqual(told.labelData, {name: "Orc"}, "the question reaches its chooser");
+  assert.deepEqual([told.roll.kind, told.roll.target], ["attack", "Hero"], "and which roll it is about");
   assert.deepEqual([state.pendingRequests[0].type, state.pendingRequests[0].payload.rollRequest.rollMode], [RESOLUTION_REQUEST_TYPES.ROLL, "normal"]);
   // It misses; Heroic Inspiration's reroll keeps the attack's own Advantage (the cancel was for that roll only).
   answer(roll(9));

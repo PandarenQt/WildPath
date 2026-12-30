@@ -7,7 +7,7 @@ import {combatOf, combatTurnContext, creatureToken, creatureTokens, deadCreature
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
 import {carriesRules} from "../adapters/foundry-v14-place-rules.mjs";
 import {WILDPATH} from "../config.mjs";
-import {durationSeconds} from "../helpers/combat-timeline.mjs";
+import {durationSeconds, fightSeconds} from "../helpers/combat-timeline.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements, situationsFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
@@ -29,8 +29,8 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
-import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag, areasEndedBy, areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
 import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
@@ -249,6 +249,7 @@ export function registerFoundryV14MultiplayerResolution({
       if ( names.length ) gmNotice("WILDPATH.NOTICE.WaitingOnReaction", {users, names: [...new Set(names)].join(", ")});
       else gmNotice("WILDPATH.NOTICE.WaitingOn", {users});
     },
+    onOwnWaiting: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.NOTICE.OwnWaiting")),
     promptPorts,
     rollProviders,
     rollContext,
@@ -1168,13 +1169,14 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const sourceTokenResolution = resolveFoundrySourceToken({actor, source: intent.source ?? {}, game});
   const placeToken = definition?.requires ? (sourceTokenResolution.token ?? null) : null;
   const place = placeContext(placeToken);
-  const requiresMet = controllerActor => !definition?.requires || evaluatePredicate(definition.requires,
+  const requiresMet = (controllerActor, requires=definition?.requires) => !requires || evaluatePredicate(requires,
     {...requiresContext(actor, {game, controller: controllerActor}), ...place, actorSystem, tags: definition.tags ?? [],
       get eligibleTargetInRange() { return eligibleTargetInRange(definition, placeToken); }}).ok;
   // A companion's Action may also cost the controller commanding it; the sender must own that controller.
   const controller = await foundryActionController({action, actor, intent, sender, game, accepts: requiresMet});
   if ( !controller.ok ) return {ok: false, code: controller.code, reason: controller.reason};
-  if ( !authorityAction && !requiresMet(controller.actor) ) return refused(definition?.metadata?.requiresReason ?? "WILDPATH.ITEM.CannotUse", {name: shownName(action)});
+  if ( !authorityAction && !requiresMet(controller.actor) ) return refused(requiresReason(definition, part => requiresMet(controller.actor, part))
+    ?? "WILDPATH.ITEM.CannotUse", {name: shownName(action)});
   if ( !authorityAction && waitsForTurn(action.system?.definition ?? definition, actor, {game, user: sender, controller: controller.actor}) ) {
     return refused("WILDPATH.REFUSAL.OwnTurn", {name: shownName(action)});
   }
@@ -1747,8 +1749,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),
         ...(unaffected.length ? {unaffected} : {}),
-        // Its save DC for its table to roll against, a player's creature's alone.
-        ...(untargeted ? {untargeted: {dc: (definition.save && actor.hasPlayerOwner) ? actionNumbers(actor, definition, action).dc : null}} : {}),
+        // Its save DC for its table to roll against, a player's creature's alone. Aimed at a lasting area, that area's name
+        // instead, unless only the GM sees it.
+        ...(untargeted ? {untargeted: {dc: (definition.save && actor.hasPlayerOwner && !aimedArea) ? actionNumbers(actor, definition, action).dc : null,
+          ...((aimedArea && !areaHiddenFromPlayers(aimedArea)) ? {area: aimedArea.flag.label} : {})}} : {}),
         ...(askWilling.length ? {askWilling: askWilling.map(target => ({...target}))} : {}),
         ...(reflected.length ? {reflected} : {}),
         // Its area's placement (sanitized and range-checked), which action.declared reports (`toArea`, wave E B14).
@@ -2166,6 +2170,7 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
  * - its creature still fights, here or in another started combat: the rounds left go on from its own Combatant there;
  * - at most a round is left (Dodging, Shield, "this turn"): it ends, a deletion as V14's own when it runs out;
  * - else the rounds left pass by world time from now (WildPathActiveEffect#_prepareCombatBasedDuration).
+ * One timed in seconds or longer, begun in it, keeps its length: the fight's rounds are taken off its start (fightSeconds).
  * V14's registry holds every world and synthetic Actor's running effects. The active GM writes.
  */
 export async function settleRoundEffects(combat, {removed=null, game=globalThis.game,
@@ -2177,9 +2182,10 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   for ( const effect of [...registry] ) {
     const {start, duration} = effect._source;
     const actor = effect.actor;
-    if ( !actor || !["rounds", "turns"].includes(duration.units) || !Number.isFinite(duration.value)
-      || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
+    if ( !actor || !Number.isFinite(duration.value) || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
     const here = start?.combat === combat.id;
+    const timed = !["rounds", "turns"].includes(duration.units);
+    if ( timed && !here ) continue;
     const own = leaving.find(combatant => isCombatantOf(combatant, actor));
     if ( here ? (removed && combat.combatants.get(start.combatant)) : (!own || game.combats.get(start?.combat)) ) continue;
     const rounds = (duration.units === "turns") ? Math.ceil(duration.value / Math.max(combat.turns.length, 1)) : duration.value;
@@ -2188,12 +2194,14 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
       .find(([, other]) => other) ?? [];
     if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
     const {ended, updates} = holders.get(effect.parent);
-    if ( !combatant && (left <= 1) ) {
+    const from = {combat: fight?.id ?? null, combatant: combatant?.id ?? null, initiative: combatant?.initiative ?? null,
+      round: fight?.round ?? null, turn: fight?.turn ?? null};
+    if ( timed ) updates.push({_id: effect.id, start: {time: start.time - fightSeconds(start, combat), ...from}});
+    else if ( !combatant && (left <= 1) ) {
       registry.delete(effect); // As V14's own expiry: no second hook ends it again.
       ended.push(effect.id);
     }
-    else updates.push({_id: effect.id, duration: {value: left, units: "rounds"}, start: {time: game.time.worldTime, combat: fight?.id ?? null,
-      combatant: combatant?.id ?? null, initiative: combatant?.initiative ?? null, round: fight?.round ?? null, turn: fight?.turn ?? null}});
+    else updates.push({_id: effect.id, duration: {value: left, units: "rounds"}, start: {time: game.time.worldTime, ...from}});
   }
   await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
     ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,

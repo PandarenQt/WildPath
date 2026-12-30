@@ -285,6 +285,7 @@
         "SomeHit": "{count} of {total} hit",
         "Untargeted": "No confirmed target: nothing applied",
         "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}",
+        "AimedArea": "Aimed at {area}",
         "PoolGained": "+{amount} {name}",
         "PoolLost": "−{amount} {name}"
       }
@@ -576,6 +577,10 @@
         "SaveAgainst": "{name}: {ability} saving throw against {cause}",
         "Draw": "{label}: {name}",
         "Attack": "Attack against {name}",
+        "BeforeAttack": "Before the attack roll",
+        "BeforeAttackOn": "Before the attack roll against {name}",
+        "BeforeSave": "Before the {ability} saving throw",
+        "BeforeCheck": "Before the {ability} check",
         "TargetSelection": "Choose targets",
         "TargetRefinement": "Adjust targets",
         "ReactionChoice": "Reaction",
@@ -628,6 +633,17 @@
     },
     "AREA": {
       "Concentrating": "Concentrating: {area}",
+      "ChoiceName": "{label}, {distance} ft. {heading}",
+      "Heading": {
+        "north": "north",
+        "northeast": "northeast",
+        "east": "east",
+        "southeast": "southeast",
+        "south": "south",
+        "southwest": "southwest",
+        "west": "west",
+        "northwest": "northwest"
+      },
       "LayerGone": "{name}: the {layer} layer is gone.",
       "LastLayerGone": "{name}: the {layer} layer is gone, and the area with it.",
       "Section": "{area}: section {number}",
@@ -1703,6 +1719,8 @@
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
         "Requires": "Can't be used now",
+        "BrightLight": "Not in Bright Light",
+        "NeedsSunlight": "Only in sunlight",
         "HidingPlace": "Needs a Heavily Obscured place, or Three-Quarters or Total Cover from every foe",
         "Cramped": "Needs a space big enough to grow into",
         "OwnTurn": "Only on its own turn",
@@ -3442,6 +3460,7 @@
       "StepFailed": "Wild Path: {step} failed. The console has the details.",
       "WaitingOnReaction": "Waiting for {users} to answer for {names}. Press Shift+I to answer for them.",
       "WaitingOn": "Waiting for {users} to answer. Press Shift+I to answer for them.",
+      "OwnWaiting": "Your Action is waiting for someone else to answer.",
       "ItemOutcomeFailed": "Wild Path: {action} couldn't destroy, drop, hand over, wear down or change the stage of {item} (no Item to act on, an Item without stages, or no GM connected). Do it by hand.",
       "GrantedActionRefused": "Wild Path: {effect} couldn't give {name} ({reason}).",
       "GrantedActionNoGiver": "the creature that gave it is gone",

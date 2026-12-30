@@ -89,7 +89,9 @@ function optionButtons(viewModel) {
     const label = globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[resourceId]?.label
       ?? slotCost(resourceId) ?? pools(option).find(pool => pool.id === resourceId)?.label;
     return label ? `${localize(label)}${amount > 1 ? ` ×${amount}` : ""}` : null;
-  }), option.metadata?.slot ? slotText(option.metadata.slot) : null].filter(Boolean).join(", ");
+  }), option.metadata?.slot ? slotText(option.metadata.slot) : null]
+    // A pool named as its feature says nothing more (Paladin's Smite).
+    .filter(paid => paid && (paid !== option.label)).join(", ");
   const text = option => {
     const spent = cost(option);
     return spent ? localize("WILDPATH.PROMPT.OptionCost", {name: option.label, cost: spent}) : option.label;

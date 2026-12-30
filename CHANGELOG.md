@@ -7,6 +7,14 @@
 - Tooltips have two levels. They open with what matters at a glance; hold X for the rest, such as the description and duration. The setting Tooltips show first shows everything at once.
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
+- Fixed: an effect that lasts a minute now ends after ten rounds of a fight, or keeps what is left of it when the fight ends. Before, a fight never used up its time.
+- The window that asks before a d20 says which roll it is for: the attack and its target, or which save or check.
+- When your Action waits for someone else's answer, such as a reaction, you are told that it waits after about 5 seconds.
+- An Action that Bright Light forbids says so on its button.
+- Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.
+- Fixed: Gust of Wind makes movement cost double only toward its caster.
+- Fixed: spells whose effect the GM carries out by hand, such as Passwall, now have their range.
+- Fixed: a button no longer repeats its name as its cost, such as "Paladin's Smite (Paladin's Smite)".
 - Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
 - Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
 - New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).

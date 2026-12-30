@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {areasEndedBy, createFoundryPersistentAreas, persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {areaChoiceNames, areasEndedBy, createFoundryPersistentAreas, persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {areaEndings, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
@@ -239,6 +239,22 @@ test("fire that hits a creature in webs burns those under it; a miss, a creature
   assert.equal(await struck("held", {options: {parentArea: {}}}), 4, "a lasting area's own trigger");
 });
 
+test("two areas of one name are told apart in a choice by how far off and which way each lies, and numbered when that is the same too", t => {
+  t.after(() => { delete globalThis.game; });
+  globalThis.game = {i18n: {localize: key => key.split(".").at(-1), format: (key, {label, distance, heading}) => `${label}, ${distance} ft. ${heading}`}};
+  const scene = world([["caster", 500, 500]]);
+  const areas = [["web", block(8, 5)], ["other", block(5, 1)], ["again", block(5, 1)], ["fog", block(1, 1)]].map(([id, fields]) => {
+    const made = placed(scene, id, fields, {});
+    made.flags.wildpath.area.label = (id === "fog") ? "Fog" : "Web";
+    return {region: made, flag: made.flags.wildpath.area};
+  });
+  const names = [...areaChoiceNames(scene.tokens.get("caster"), areas).values()];
+  assert.equal(new Set(names).size, 4, names.join());
+  assert.equal(names[3], "Fog", "one of its name needs no more");
+  assert.deepEqual(names[1].replace("(1)", ""), names[2].replace("(2)", ""));
+  assert.match(names[0], /^Web, \d+ ft\. (north|south|east|west)+$/);
+});
+
 test("an area aimed at in place of a creature ends by anything it names, or loses the field nearest its user (Disintegrate at a Wall of Force)", async () => {
   const scene = world([["caster", 0, 0]]);
   const force = placed(scene, "force", block(4, 4), {endsWhenReached: [{actions: {tagsAny: ["spell:disintegrate"]}}]});
@@ -251,7 +267,7 @@ test("an area aimed at in place of a creature ends by anything it names, or lose
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {range: {type: "ranged", normal: {value: 10, unit: "ft"}}})), [], "out of range");
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force", {targeting: {type: "area"}})), [], "an area Action reaches with its own area");
   assert.deepEqual(offered(ray([], "fire", {range: {type: "special"}})), [], "a smite's damage, whose range is its weapon's hit, is aimed at no web across the map");
-  assert.deepEqual(offered(ray(["spell:disintegrate"], null, {range: undefined})), ["force"], "one with no range (Passwall) reaches any");
+  assert.deepEqual(offered(ray(["spell:disintegrate"], null, {range: undefined})), ["force"], "one with no range reaches any");
   force.visibility = 1;
   assert.deepEqual(offered(ray(["spell:disintegrate"], "force")), [], "one only the GM sees is not told");
   assert.deepEqual(areasEndedBy(caster, ray(["spell:disintegrate"], "force"), {hidden: true}).length, 1);
@@ -328,11 +344,11 @@ test("an emanation left where it is stands there from then on, its creature in i
   const scene = world([["caster", 400, 400]]);
   const smoke = placed(scene, "smoke", [], {obscures: "heavily", clock: {every: {value: 1, units: "minutes"}, resize: {size: 10, max: 120}}},
     {attached: true, shape: "emanation", size: 5});
-  smoke.visibility = 1;
+  Object.assign(smoke, {visibility: 1, hidden: true});
   await adapter(scene).move({options: {areaMove: {sceneId: "scene", regionId: "smoke", fields: [], detach: {duration: {unit: "round", value: 100}}}}});
   const {area} = smoke.flags.wildpath;
   assert.deepEqual([area.attached, area.shape, area.persistence.clock, area.persistence.duration, smoke.attachment], [false, "radial", null, {unit: "round", value: 100}, {token: null}]);
-  assert.equal(smoke.visibility, 2, "seen by everyone, though its creature was hidden");
+  assert.deepEqual([smoke.visibility, smoke.hidden], [2, false], "seen by everyone, though its creature was hidden");
   assert.deepEqual(fieldsOf(smoke).sort(), block(3, 3, 3).sort(), "around where its creature stood, that space too");
   Object.assign(scene.tokens.get("caster"), {x: 900, y: 900});
   assert.equal(fieldsOf(smoke).length, 9, "walking off leaves it");

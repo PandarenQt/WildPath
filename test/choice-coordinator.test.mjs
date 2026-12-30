@@ -811,3 +811,13 @@ test("generic target selection can be rendered as a list prompt without targetin
   assert.deepEqual(result.value.targetIds, ["orc"]);
   assert.deepEqual(result.value.targets, [target("orc")]);
 });
+
+test("a question before a d20 names the roll it is about, as far as it may", () => {
+  const titled = roll => { const {title, titleData=null} = createPromptViewModel({id: "q", type: "choice", metadata: {title: "WILDPATH.SITUATION.Title"},
+    payload: {options: [], ...(roll ? {roll} : {})}}); return [title, titleData]; };
+  assert.deepEqual(titled({kind: "attack", target: "Orc"}), ["WILDPATH.PROMPT.Title.BeforeAttackOn", {name: "Orc"}]);
+  assert.deepEqual(titled({kind: "attack", target: null}), ["WILDPATH.PROMPT.Title.BeforeAttack", null], "a hidden target is not named");
+  assert.equal(titled({kind: "save", ability: "agility"})[0], "WILDPATH.PROMPT.Title.BeforeSave");
+  assert.equal(titled({kind: "check", ability: "stealth"})[0], "WILDPATH.PROMPT.Title.BeforeCheck");
+  assert.deepEqual([titled({kind: "save", ability: "death"})[0], titled(null)[0]], ["WILDPATH.SITUATION.Title", "WILDPATH.SITUATION.Title"]);
+});

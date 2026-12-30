@@ -190,6 +190,21 @@ export function turnFacts(actor, {game=globalThis.game, at=null}={}) {
       .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true])))};
 }
 
+/** Why the light a `requires` asks for is wrong, by the test it makes of it. */
+const LIGHT_REASONS = {"not inBrightLight": "WILDPATH.ACTIONBAR.Reason.BrightLight", inSunlight: "WILDPATH.ACTIONBAR.Reason.NeedsSunlight"};
+/**
+ * Why what an Action `requires` does not hold, as a lang key: its own words (`metadata.requiresReason`), else the light, when
+ * that part of it fails (`holds` tests a part); null for neither.
+ */
+export function requiresReason(definition, holds) {
+  if ( definition?.metadata?.requiresReason ) return String(definition.metadata.requiresReason);
+  for ( const part of definition?.requires?.all ?? [definition?.requires] ) {
+    const reason = LIGHT_REASONS[part?.not ? `not ${part.not.equals?.path}` : part?.equals?.path];
+    if ( reason && !holds(part) ) return reason;
+  }
+  return null;
+}
+
 /**
  * What an Action's `requires` predicate sees of its creature: its data (`actorSystem`), and whether it already made an
  * attack roll this combat turn (`attackedThisTurn`: Reckless Attack, "your first attack roll on your turn";

@@ -77,6 +77,7 @@ export function createMultiplayerActionCoordinator({
   afterCancelled=null,
   onClientReady=null,
   onWaiting=null,
+  onOwnWaiting=null,
   takeBack=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId);
@@ -281,6 +282,7 @@ export function createMultiplayerActionCoordinator({
         return sent;
       }
       initiatedAuthorities.add(resolutionId, authority.userId);
+      if ( onOwnWaiting ) noticeOwnWaiting(resolutionId);
       return {
         ok: true,
         code: MULTIPLAYER_AUTHORITY_CODES.OK,
@@ -667,6 +669,19 @@ export function createMultiplayerActionCoordinator({
         if ( open.length ) onWaiting([...new Set(open.map(expectation => expectation.expectedUserId))], reactors);
       }, wait);
     }
+  }
+
+  /**
+   * Told once to the user whose Action another authority runs (`onOwnWaiting`): it has neither ended nor asked them anything
+   * for two looks in a row (`quiet`: the last one's). Never whom it waits for: that may be a hidden creature.
+   */
+  function noticeOwnWaiting(resolutionId, quiet=false) {
+    setTimeout(() => {
+      if ( !unfinishedIntents.has(resolutionId) ) return;
+      const idle = !openRequests.size;
+      if ( idle && quiet ) onOwnWaiting();
+      else noticeOwnWaiting(resolutionId, idle);
+    }, REACTION_NOTICE_MS / 2);
   }
 
   async function routePendingRequests(record, execution=activeResolutionExecution(record.state)) {

@@ -15,7 +15,7 @@ import {
 import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
-import {WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
+import {REACTION_NOTICE_MS, WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createFoundryV14DocumentPersistenceAdapter} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
@@ -1307,6 +1307,26 @@ test("one Player still loading holds up neither another Player's save nor the GM
   await gm.answerForUsers(resolutionId);
   assert.equal(gm.getRecord(resolutionId).state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.deepEqual(tokens.map(token => token.actor.system.resources.health.value), [16, 16], "neither answer was lost to the other");
+});
+
+test("a player is told once that their Action waits for someone else, never for whom, and not once it is over", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  let told = 0;
+  const player = createMultiplayerActionCoordinator({userId: "player-a", activeGMUserId: () => "gm-a", canCommitLocally: () => false,
+    users: () => [{id: "player-a", active: true}, {id: "gm-a", active: true, isGM: true}],
+    transport: {userId: "player-a", send: async () => ({ok: true}), register() {}}, onOwnWaiting: (...given) => { told += 1; assert.deepEqual(given, []); }});
+  const declared = await player.declareActionIntent({actionId: "strike", source: {actorId: "hero"}});
+  assert.equal(declared.ok, true, declared.reason);
+  t.mock.timers.tick(REACTION_NOTICE_MS / 2);
+  assert.equal(told, 0);
+  t.mock.timers.tick(REACTION_NOTICE_MS / 2);
+  t.mock.timers.tick(60_000);
+  assert.equal(told, 1);
+  const over = await player.declareActionIntent({actionId: "strike", source: {actorId: "hero"}});
+  await player.handleEnvelope(createResolutionSocketEnvelope({messageType: "RESOLUTION_ERROR", senderUserId: "gm-a", recipientUserId: "player-a",
+    resolutionId: over.resolutionId, payload: {code: "X", reason: "refused"}}));
+  t.mock.timers.tick(60_000);
+  assert.equal(told, 1);
 });
 
 test("the GM is told once whom an Action waits on; not once it was answered, released or cancelled", async t => {
@@ -3220,6 +3240,8 @@ test("an Action aimed at a lasting area it ends reaches the authority as that ar
   const chosen = await use(60, aimed);
   assert.equal(chosen.ok, true, JSON.stringify(chosen.reason));
   assert.deepEqual([chosen.options.aimedArea, chosen.options.dispelArea], [{sceneId: "scene-models", regionId: "wall"}, undefined]);
+  const untargeted = createResolutionCardViewModel(projectResolutionResultForCard({outcomes: {untargeted: chosen.options.context.untargeted}})).untargeted;
+  assert.deepEqual(untargeted, {dc: null, area: "Wall", label: "WILDPATH.CHAT.Outcome.AimedArea"}, "its card names the wall, not \"nothing applied\"");
   for ( const [refused, why] of [[await use(0, aimed), "beyond its range"], [await use(60, aimed, {ends: "wind"}), "an area it does not end"],
     [await use(60, aimed, {visibility: 1}), "one its player can't know of"], [await use(60, {dispelArea: {regionId: "wall"}}), "with a creature targeted"]] ) {
     assert.match(refused.reason ?? "", /DISPEL.OutOfRange|out of range/, why);

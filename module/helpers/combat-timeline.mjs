@@ -28,6 +28,16 @@ export function durationSeconds(duration) {
   return (Number(duration?.value) || 0) * (SECONDS[String(duration?.units ?? "")] ?? 0);
 }
 
+/**
+ * The seconds a running fight counts for what began in it (V14's `start`): 6 for each round since, as turns move no world
+ * time. 0 where they do (CONFIG.time). `context` is V14's expiry context, whose round may be ahead of the combat's.
+ */
+export function fightSeconds(start, combat, context=null, time=globalThis.CONFIG?.time) {
+  if ( !combat?.started || !Number.isFinite(start?.round) || time?.roundTime || time?.turnTime ) return 0;
+  const round = ((context?.combat?.id === combat.id) ? context.round : null) ?? combat.round;
+  return Math.max(round - start.round, 0) * SECONDS.round;
+}
+
 export const DURATION_TICK_TIMING = Object.freeze({
   TURN_START: "turnStart",
   TURN_END: "turnEnd",

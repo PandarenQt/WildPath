@@ -410,7 +410,13 @@ test("an Action's unavailability is the reason its bar button gives: spent, forb
   // What it requires of where its Token stands is read there, both ways.
   const bask = {...action("Bask", "action"), system: {...action("Bask", "action").system, definition: {requires: {equals: {path: "inSunlight", value: true}}}}};
   const basking = place => actionUnavailableReason({actor: {...creature(), items: [bask]}, action: bask, place})?.key ?? null;
-  assert.deepEqual([basking({inSunlight: true}), basking({inSunlight: false})], [null, "WILDPATH.ACTIONBAR.Reason.Requires"]);
+  assert.deepEqual([basking({inSunlight: true}), basking({inSunlight: false})], [null, "WILDPATH.ACTIONBAR.Reason.NeedsSunlight"]);
+  // The light is named only where it is the part that fails.
+  const lurk = {...bask, name: "Lurk", system: {...bask.system, definition: {requires: {all: [{equals: {path: "obscured", value: "heavily"}},
+    {not: {equals: {path: "inBrightLight", value: true}}}]}}}};
+  const lurking = place => actionUnavailableReason({actor: {...creature(), items: [lurk]}, action: lurk, place})?.key ?? null;
+  assert.deepEqual([lurking({obscured: "heavily", inBrightLight: false}), lurking({obscured: "heavily", inBrightLight: true}), lurking({inBrightLight: false})],
+    [null, "WILDPATH.ACTIONBAR.Reason.BrightLight", "WILDPATH.ACTIONBAR.Reason.Requires"]);
   const transformed = {...hero, forbiddingRule: () => ({reason: "WILDPATH.REFUSAL.Transformed", name: "Polymorph"})};
   assert.deepEqual(actionUnavailableReason({actor: transformed, action: strike}),
     {key: "WILDPATH.REFUSAL.Transformed", name: "Hero", by: "Polymorph"});

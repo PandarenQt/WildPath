@@ -10,7 +10,7 @@ import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared, switchedOffReason } from "./cast-options.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
-import { requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
+import { requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
 import { WILDPATH } from "../config.mjs";
 /** The Actor's own name of each built-in economy resource (`economy.bonus-action`: `bonus`), as its caps name it. */
 const CAP_IDS = Object.fromEntries(Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID).map(([own, id]) => [id, own]));
@@ -214,9 +214,10 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     const requiresMet = (action) => {
         if (forbidden(action) || tooLongForCombat(rawDefinition(action), actor) || waitsForTurn(rawDefinition(action), actor, { controller }))
             return false;
-        const requires = rawDefinition(action)?.requires;
-        return !requires || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
+        return meets(action)(rawDefinition(action)?.requires);
     };
+    const meets = (action) => (requires) => !requires
+        || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
     // A vehicle's Action at its crew member's own cost (`controllerCosts`, their Action): what that creature lacks, as the
     // authority pays it from them (foundryActionController); none without a controller or such a cost.
     const controllerPayment = (action) => {
@@ -320,7 +321,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             return { key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: "" };
         if (!requiresMet(action))
             return {
-                key: String(rawDefinition(action)?.metadata?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""
+                key: requiresReason(rawDefinition(action), meets(action)) ?? "WILDPATH.ACTIONBAR.Reason.Requires", name: ""
             };
         if (action.payment?.unpaidReason && action.payment.failures?.length)
             return { key: action.payment.unpaidReason, name: "" };

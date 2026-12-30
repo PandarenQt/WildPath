@@ -38,7 +38,7 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
   const attacked = payload.attacked ?? attackedName(payload);
   const named = saver ? saveTitle(saver, payload)
     : drawer ? {title: "WILDPATH.PROMPT.Title.Draw", titleData: {label: payload.label || "WILDPATH.PROMPT.Title.Roll", name: drawer}}
-      : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : configurationTitle(normalized) ?? {title: promptTitle(normalized)};
+      : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : configurationTitle(normalized) ?? beforeRollTitle(payload.roll) ?? {title: promptTitle(normalized)};
   const base = {
     schemaVersion: PROMPT_VIEW_SCHEMA_VERSION,
     id: `prompt-view:${normalized.resolutionId ?? "resolution"}:${normalized.id ?? "request"}`,
@@ -328,6 +328,13 @@ function configurationTitle({type, payload}) {
   if ( (type !== RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION) || !payload?.user || !payload.actionLabel ) return null;
   const {user: name, actionLabel: label, onto: target} = payload;
   return {title: `WILDPATH.PROMPT.Title.${(target && (target !== name)) ? "ActionOnto" : "ActionBy"}`, titleData: {name, label, target}};
+}
+
+/** "Before the attack roll against Orc": which d20 a question before it is about (`payload.roll`); null for one it can't name. */
+function beforeRollTitle(roll) {
+  if ( roll?.kind === "attack" ) return roll.target ? {title: "WILDPATH.PROMPT.Title.BeforeAttackOn", titleData: {name: roll.target}} : {title: "WILDPATH.PROMPT.Title.BeforeAttack"};
+  const ability = roll?.ability ? pickLabel(roll.ability) : null;
+  return ability ? {title: `WILDPATH.PROMPT.Title.${(roll.kind === "save") ? "BeforeSave" : "BeforeCheck"}`, titleData: {ability}} : null;
 }
 
 function promptTitle(request) {

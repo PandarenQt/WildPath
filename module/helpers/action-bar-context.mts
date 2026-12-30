@@ -10,7 +10,7 @@ import {deathSavesView, savesForDeath} from "./death-saves.mjs";
 import {barredUnprepared, switchedOffReason} from "./cast-options.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
-import {requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "./combat.mjs";
+import {requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "./combat.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -271,10 +271,11 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   };
   const requiresMet = (action: ActionView) => {
     if ( forbidden(action) || tooLongForCombat(rawDefinition(action), actor) || waitsForTurn(rawDefinition(action), actor, {controller}) ) return false;
-    const requires = rawDefinition(action)?.requires;
-    return !requires || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
-      {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
+    return meets(action)(rawDefinition(action)?.requires);
   };
+  const meets = (action: ActionView) => (requires: unknown): boolean => !requires
+    || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
+      {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
   // A vehicle's Action at its crew member's own cost (`controllerCosts`, their Action): what that creature lacks, as the
   // authority pays it from them (foundryActionController); none without a controller or such a cost.
   const controllerPayment = (action: ActionView): Data | null => {
@@ -368,7 +369,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     if ( tooLongForCombat(rawDefinition(action), actor) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
     if ( waitsForTurn(rawDefinition(action), actor, {controller}) ) return {key: "WILDPATH.ACTIONBAR.Reason.OwnTurn", name: ""};
     if ( !requiresMet(action) ) return {
-      key: String((rawDefinition(action)?.metadata as Data | undefined)?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""};
+      key: requiresReason(rawDefinition(action), meets(action)) ?? "WILDPATH.ACTIONBAR.Reason.Requires", name: ""};
     if ( action.payment?.unpaidReason && action.payment.failures?.length ) return {key: action.payment.unpaidReason, name: ""};
     const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     const why = unpaid(failures);

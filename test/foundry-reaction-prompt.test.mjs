@@ -47,16 +47,16 @@ test("Foundry reaction prompt rejects missing, unoffered, and JSON form selectio
   }
 });
 
-test("a reaction's button answers at once and says what it costs, a pool by its creature's name for it, a spell slot as one slot; an unknown one is left out", async t => {
+test("a reaction's button answers at once and says what it costs, a pool by its creature's name for it, a spell slot as one slot; one of its own name or unknown is left out", async t => {
   const saved = {game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => Object.assign(globalThis, saved));
   globalThis.CONFIG = {WILDPATH: {ECONOMY_RESOURCES: {"economy.reaction": {label: "Reaction"}}}};
   globalThis.game = {i18n: {localize: key => key, format: (key, data) => key.endsWith("SlotCost") ? `Level ${data.level} spell slot` : data.cost ? `${data.name} (${data.cost})` : `${data.name}'s ${key.endsWith("ChoiceOf") ? "choice" : "reaction"}`},
-    actors: new Map([["hero", {name: "Hero", system: {pools: [{id: "spell-slot.1", label: "Level 1 spell slots"}, {id: "ki", label: "Focus Points"}]}}]])};
+    actors: new Map([["hero", {name: "Hero", system: {pools: [{id: "spell-slot.1", label: "Level 1 spell slots"}, {id: "ki", label: "Focus Points"}, {id: "own", label: "Shield"}]}}]])};
   const request = reactionRequest();
   const [option, decline] = request.payload.options;
   Object.assign(option, {label: "Shield", metadata: {reactor: {actorId: "hero"}}, resources: [{resourceId: "economy.reaction", amount: 1},
-    {resourceId: "spell-slot.1", amount: 1}, {resourceId: "ki", amount: 2}, {resourceId: "unknown", amount: 1}]});
+    {resourceId: "spell-slot.1", amount: 1}, {resourceId: "ki", amount: 2}, {resourceId: "own", amount: 1}, {resourceId: "unknown", amount: 1}]});
   // Divine Smite costs a Bonus Action: it is no reaction.
   let title = null;
   const smite = {...option, resources: [{resourceId: "economy.bonusAction", amount: 1}]};
