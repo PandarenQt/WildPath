@@ -298,6 +298,11 @@ read it as the predicate `{itemStage: {atLeast?, atMost?}}` and the value `{type
 written in as the Item is prepared (`WildPathItem#prepareBaseData`, helpers/item-stages.mjs), so every reader sees plain
 numbers. An Item without stages is at 0. shortcut: a rule on an ActiveEffect the Item carries reads 0; put it on the Item.
 
+**The ability a feat raised (2026-12-30).** `{type: "max", onlyIncreased: true, terms: [...]}` in an Item's rules or Actions keeps
+only its terms of the abilities that Item raised (`flags.wildpath.increases`, recorded at level-up), or the Item that brought
+the Action: "the ability increased by this feat". Written in as the Item is prepared, like a stage. With none recorded
+(raised by hand), it is the highest of them all.
+
 **Time of day (2026-12-25).** `{timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}}` reads the hour of Foundry's
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
@@ -496,7 +501,7 @@ included, also has:
 - **More roll facts (2026-12-29)**, all read live:
   - an attack: `attack.attackerSize`, `attack.targetSize` and `attack.targetLargerBy` (sizes the target is larger than its attacker,
     below 0 smaller); `attack.targetConcentrating`; `attack.attackedThisTurn` (its attacker made an attack roll before this one
-    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`);
+    this combat turn; `false` is "its first attack this turn"), `attack.firstInOrder` (first in the Initiative order; `firstInOrder` in `requires`, which also has `acted`: it has had a turn in this combat, the running one included);
   - a save: `save.resists.<type>` and `save.immuneTo.<type>` (the saver's Resistance and Immunity to that damage type; one it has
     only `from` some causes is left out) and `save.fromSaver.<condition>` (what the Action's user bears from the saver);
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
@@ -754,6 +759,10 @@ text names ("with disadvantage if the tarrasque is within line of sight") is a b
 is one instance of damage: an Action plans one per hit on a creature, all its damage types together, so a creature two
 of one Action's attacks hit (Scorching Ray) repeats the save twice. A condition's damage at turn start (Bleeding) is an
 authority Action (`turnDamage`) and repeats it too. The Builder's rows do not edit it. Not yet checked in live Foundry.
+With `metadata.repeatSave.damageFrom: "others"` (2026-12-30) damage its giver dealt repeats nothing (a Harpy's song), with `"giver"` only that damage does (Sympathy); the dying
+adapter names who dealt it (`event.data.damagerRef`, an actor's uuid, absent for damage of nobody's Action).
+An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
+save (`Compel`'s `saves`, `ends.instead`).
 
 A repeat may also deal damage on a failure (2026-11-12): an effect row's `repeatDamage` (damage components, only beside
 `repeatSave`: a save its damage repeated would repeat on that damage again) is stored as `metadata.repeatSave.damage`
@@ -1818,6 +1827,11 @@ grant's, does not count.
   with an Action that puts a lit effect on their user for their hours. A Torch, which dnd5e gives only its attack,
   gets a "Torch (Light)" Action; a Torch or Candle is lit with a Bonus Action (a Tinderbox, 2024), a Lamp or Lantern
   with its own cost and fuel. A Tinderbox's own use is narrative.
+- Spells and magic items whose text gives a light (2026-12-30): Fire Shield (either shield), Shining Smite (on the creature
+  hit), Sunbeam's mote (sunlight, `shiningMote`), a Mace of Disruption while held (its own gear now). A Flame Tongue's
+  binding gives a Bonus Action that lights its flames (their damage and light) and puts them out again; they end as the
+  weapon is put away or dropped (`itemGone`). A Frost Brand's gives a free toggle for its light in the cold; a Rod of
+  Lordly Might has a Button 1 Action, ended by an attack in another button's form (`withWeaponLight`).
 - Live (14.369): lighting a Torch gave its character's Token Bright 20 ft and Dim 40 ft on a dark Scene.
 - A converted creature's passive trait that "sheds Bright Light in an N-foot radius and Dim Light for an additional M
   feet" (a Fire Elemental's Illumination) is a `GrantLight` on that feature, so a creature transformed into it sheds it
@@ -3107,7 +3121,11 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 | `attack: "anchor"` | while it can see an anchor, its attacks may target only that (`WILDPATH.REFUSAL.CompelledAnchor`) | homebrew |
 | `anchor: "nearest"` | measured from the nearest creature it can see, not the giver | homebrew |
 | `anchor: {condition}` | measured from the creatures (or object Tokens) with that condition or custom status from the giver; from anyone, for an effect with no giver | homebrew |
-| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | homebrew |
+| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | a Harpy's Luring Song (`within` 5) |
+| `dash: true` | having somewhere to go, it Dashes first (its action) | Fear, Wand of Fear, Mace of Terror |
+| `heading: "north"` and the seven others, in place of `move` | as far that way as it can go on this turn; no limit on its other moves | Compulsion |
+| `reaction: true` | at once, as the effect lands, with its Reaction and up to its Speed; not on its turns | Dissonant Whispers |
+| `saves: "<condition>"` | having moved, it repeats the save of its giver's effects with that condition | Compulsion |
 
 - The movement half is the movement authority's `directedMovementPolicy` (movement-paths.md); forced movement is not
   willing. The attack half is checked as its creature's own Action is (not for an Action the authority runs).
@@ -3123,14 +3141,21 @@ creature's turn starts, after its turn-start triggers, saves and death save, so 
 table can give the effect that forces this very turn.
 - The GM is asked first, each time; Skip spends nothing, and the rule's limits on its own turn still hold. A public chat line
   then says what forces whom (to the GM alone for a hidden Token), never which creature it is measured from. A dead or
-  Incapacitated creature is not asked about, nor one whose turn passed or whose effect ended meanwhile.
+  Incapacitated creature is not asked about (one Incapacitated that can still move is, for a rule without an attack: a Harpy's
+  song), nor one whose turn passed or whose effect ended meanwhile.
 - The move is an ordinary one: its own Speed, terrain, walls, Opportunity Attacks and areas. On a grid it goes to the best
   place it can reach (`walkBest`); a random direction is a die by the dice policy, as a random push's, and it stops at the
   first thing in its way.
 - The attack is the plain weapon attack (or Unarmed Strike) a click on the target would make, paid as usual, so a creature
   without an action left makes none. A rule with no `move` walks into range first. `"random"` picks by a die among those it
   can attack where it stands, else among those it can walk to. Creatures the GM hid are left out.
+- A Prone creature stands up first; one that can't (another's turn, too little movement) crawls. With a Speed of 0 or nowhere
+  to go it takes no Dash, does not stand up and keeps its Reaction. shortcut: one on a mount leaves it without paying half its Speed.
 - The GM is told when it could not move or attack.
+- `reaction` (2026-12-30) is `onEffectCreated`: the active GM asks, then Ready's move is run for the creature's Reaction
+  (`reactionMove`) and it walks within the feet that gives. With no Reaction left nothing is asked. shortcut: taking back the
+  Action that gave the effect leaves the move.
+- shortcut: "the safest route" is the shortest one to the best place, as nothing tells an area's harm beforehand; the GM is asked first.
 - shortcut: one attack, never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
   it walks in a straight line only.
 - shortcut: an effect does not know its lasting area, so a compulsion from a place needs an object Token with a status as

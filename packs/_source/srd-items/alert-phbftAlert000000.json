@@ -10,6 +10,55 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "initiative-swap",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "initiative.rolled",
+          "predicate": {
+            "all": [
+              {
+                "poolBelowMax": "initiative-swap"
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-initiative-swap",
+            "label": "Initiative Swap",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "restores": [
+              {
+                "resourceId": "initiative-swap",
+                "amount": 0,
+                "amountExpression": {
+                  "type": "subtract",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 1
+                    },
+                    {
+                      "type": "resource-current",
+                      "resource": "initiative-swap"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "alert-1",
         "type": "Modifier",
         "data": {
@@ -39,10 +88,11 @@
         "feat": "origin"
       },
       "conversion": {
-        "notes": [
-          "unread: its Initiative swap, which its text names, is by hand"
-        ]
-      }
+        "notes": []
+      },
+      "grants": [
+        "y4j5ey1p9n4os000"
+      ]
     }
   }
 }

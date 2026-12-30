@@ -1409,6 +1409,14 @@ test("a poisoner's dose applied to a weapon is a coat spending a dose, its save 
     + "Constitution saving throw or take 2d8 Poison damage and have the Poisoned condition until the end of your next turn.</p>";
   const fixed = "<p>The DC adds the modifier of the ability increased by this feat.</p>";
   const venom = convertItem(feat(potent + words + fixed));
+  // Its increase known, the DC is of the ability the owner raised, and nothing is picked.
+  const raising = feat(potent + words + fixed);
+  raising.system.type = {value: "feat"};
+  raising.system.advancement = {a: {type: "AbilityScoreImprovement", configuration: {points: 1, cap: 1, locked: ["str", "con", "wis", "cha"]}}};
+  const known = actions(convertItem(raising)).find(item => item.name === "Test Venomcraft (Apply Dose)").system.definition;
+  assert.equal(known.configuration, undefined);
+  assert.deepEqual(known.effects[0].ruleElements[0].data.action.save.dc.valueExpression.terms.at(-1),
+    {type: "max", onlyIncreased: true, terms: ["agility", "intellect"].map(ability => ({type: "ability-modifier", ability}))});
   const picked = "coat: picking the save DC of the ability this feat increased is by hand";
   assert.ok(venom.notes.includes(picked), "the feat's own ability is the player's pick");
   assert.equal(convertItem(feat(potent + words)).notes.includes(picked), false, "no note when the options are free");
@@ -1612,10 +1620,10 @@ test("dnd5e's critical damage bonus is extra damage on a 20 when its text says \
   }
 });
 
-test("Boon of Irresistible Offense's Overwhelming Strike: the higher of Strength and Dexterity on a 20, of the attack's type (Q85)", () => {
+test("Boon of Irresistible Offense's Overwhelming Strike: the higher of Strength and Dexterity on a 20, only the one it raised once recorded, of the attack's type (Q85)", () => {
   const boon = convertItem(doc("feat", "Boon of Irresistible Offense", "boon-of-irresistible-offense", {type: {value: "feat", subtype: "epicBoon"}}));
   const strike = boon.items.flatMap(item => item.system.ruleElements ?? []).find(rule => rule.id === "overwhelming-strike");
-  assert.deepEqual(strike?.data, {domains: ["damage"], natural: 20, expression: {type: "max", terms: [{type: "ability-score", ability: "might"},
+  assert.deepEqual(strike?.data, {domains: ["damage"], natural: 20, expression: {type: "max", onlyIncreased: true, terms: [{type: "ability-score", ability: "might"},
     {type: "ability-score", ability: "agility"}]}});
   assert.equal(boon.notes.some(note => note.startsWith("Overwhelming Strike")), false);
 });

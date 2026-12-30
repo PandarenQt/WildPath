@@ -289,7 +289,7 @@ function format(expression: unknown, parent: number): string {
       return `${e.type}(${inner})`;
     }
     case "min":
-    case "max": if ( terms.length < 1 ) throw new Error("not a formula");
+    case "max": if ( (terms.length < 1) || e.onlyIncreased ) throw new Error("not a formula");
       return `${e.type}(${terms.map(term => format(term, 0)).join(", ")})`;
     case "table": {
       const rows = Object.entries((e.rows ?? {}) as Record<string, unknown>);

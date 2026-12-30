@@ -13,6 +13,7 @@
 
 import {CLASS_ICON, creatureIcon, progressionIcon} from "./default-icons.mjs";
 import {parseFormula} from "../../module/helpers/formula.mjs";
+import {COMPEL_HEADINGS} from "../../module/helpers/rule-elements.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {HELP_CHECK, commonAction} from "../../module/helpers/common-actions.mjs";
@@ -1182,11 +1183,13 @@ function repeatSaveFields(document, damage=[]) {
   // Only out of its giver's sight (Fear).
   const unseen = /\bIf the creature ends its turn in a space where it doesn[’']t have line of sight to you, the creature makes an? \w+ saving throw\. On a successful save, the spell ends\b/iu.exec(text);
   if ( !found && unseen ) return {repeatSave: "turnEnd", wording: unseen[0], metadata: {repeatSave: {when: {equals: {path: "sourceOutOfSight", value: true}}}}};
+  // "whenever it takes damage from a source other than the harpy, the target repeats the save" (its song).
+  const byOthers = /\bwhenever it takes damage from a source other than the [\w ]+, the target repeats the save\b/i.test(text);
   const qualifier = found && /\bwith (dis)?advantage if ([^,.]+)/i.exec(found[0]);
   const timing = (found ?? (repeatDamage.length ? hurts : null))?.[1].toLowerCase();
   return {...(timing ? {repeatSave: timing === "end" ? "turnEnd" : "turnStart", wording: (found ?? hurts)[0]} : {}),
     ...(repeatDamage.length ? {repeatDamage} : {}),
-    ...(onDamage ? {repeatOnDamage: true} : {}),
+    ...((onDamage || byOthers) ? {repeatOnDamage: true} : {}), ...(byOthers ? {metadata: {repeatSave: {damageFrom: "others"}}} : {}),
     ...(qualifier ? {qualifier: `${qualifier[1] ? "Disadvantage" : "Advantage"} if ${qualifier[2]}`} : {})};
 }
 /**
@@ -2069,9 +2072,8 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   // Only when each has one (Ammunition of Slaying names a rarity on its first option alone).
   const tiered = (new Set(rarities).size > 1) && rarities.every(Boolean);
   // Or set by an enchantment restating the document itself (Flame Tongue's template, beside its Engulf in Flames): the item
-  // converted is that magic item, so this binding stands for it and carries its attunement. shortcut: each new binding
-  // starts unattuned (Q107 (a)), so a Flame Tongue is attuned again after every ignition; upgrade when an Item can keep
-  // a binding's attunement after the binding ends.
+  // converted is that magic item, so this binding stands for it and carries its attunement (withWeaponLight: it stays while
+  // the flames come and go).
   const restated = activities.some(other => (other !== activity) && restatesItself(document, other)
     && (other.effects ?? []).some(ref => byId(ref._id) && (changed(byId(ref._id), "system.attunement") === "required")));
   const attunement = !GEAR_TYPES.has(document.type) && (restated || kept.some(({source}) => changed(source, "system.attunement") === "required"));
@@ -5484,9 +5486,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const costs = (pool && !own.costs.allOf.some(cost => cost.capability === pool.id))
         ? {allOf: [...own.costs.allOf, {capability: pool.id, amount: 1}]} : own.costs;
       definition = coatDefinition({...poisons[0], id: own.id, costs}, document, img,
-        (poisons.length > 1) ? poisons.map((poison, index) => ({poison, label: coated[index].name || poison.label})) : null);
-      // Its DC's ability fixed by the feat's increase (as Fey Touched's spells' ability): no part records it, so the pick is the player's.
-      if ( (poisons.length > 1) && /\bability (?:you )?increased (?:by|with) this feat\b/iu.test(plainText(document)) ) {
+        ((poisons.length > 1) && !raisedAbilities(document).length) ? poisons.map((poison, index) => ({poison, label: coated[index].name || poison.label})) : null);
+      // Its DC's ability fixed by an increase its data does not say: the pick is the player's.
+      if ( (poisons.length > 1) && INCREASED_ABILITY.test(plainText(document)) && !raisedAbilities(document).length ) {
         notes.push("coat: picking the save DC of the ability this feat increased is by hand");
       }
     }
@@ -5611,7 +5613,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const carrying = carried ? (definition.effects ?? []).filter(effect => (effect.type === "effect") && carried.ruleFor(effect)) : [];
     if ( carrying.length ) {
       definition = bindSlot({...definition, effects: definition.effects.map(effect => (carrying.includes(effect)
-        ? {...effect, ruleElements: [...(effect.ruleElements ?? []), carried.ruleFor(effect)]} : effect))});
+        ? {...effect, ruleElements: [...(effect.ruleElements ?? []), carried.ruleFor(effect), ...lightRule(wreathingLight(plainText(document)))]} : effect))});
       if ( carried.activity ) folded.add(carried.activity);
       notes.push(...carried.notes);
       carried = null;
@@ -6772,7 +6774,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       costs: {allOf: featureAction.costs ?? (featureAction.free ? [] : [{capability: pool.id, amount: 1}])},
       range: structuredClone(featureAction.range ?? {type: "self"}), targeting: structuredClone(featureAction.targeting ?? {type: "self"}),
       effects: structuredClone(featureAction.effects ?? []),
-      ...Object.fromEntries(["damage", "retarget", "healing", "targetChoice", "configuration", "teleport", "requires", "restores"]
+      ...Object.fromEntries(["damage", "retarget", "healing", "targetChoice", "configuration", "teleport", "requires", "restores", "swapInitiative"]
         .filter(key => featureAction[key]).map(key => [key, structuredClone(featureAction[key])]))};
     if ( exceptsMagicAction(plainText(document)) ) for ( const effect of definition.effects ) {
       if ( effect.ruleElements?.some(rule => rule.data?.domains?.includes("resources.action.max")) ) effect.ruleElements.push(structuredClone(ONE_MAGIC_ACTION));
@@ -6812,6 +6814,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( granted.length ) for ( const effect of bindingEnchant.effects ) effect.grantedActions = [...(effect.grantedActions ?? []), ...structuredClone(granted)];
     items.splice(0, items.length, ...items.filter(item => !moved.includes(item)));
   }
+  withWeaponLight(document, items, bindingEnchant, {img, description, source});
   // What it carries otherwise is used only while its binding gives its benefits: requiresContext's `enchantments.<key>`
   // (Q43 (c)), as is what a weapon whose binding needs attunement carries (an Oathbow's Swear Oath). Gear's own Item gates
   // its granted Actions already.
@@ -7074,11 +7077,20 @@ export const exceptsMagicAction = text => /\badditional action, except the Magic
 const ONE_MAGIC_ACTION = Object.freeze({schemaVersion: 1, id: "one-magic-action", type: "Forbid",
   predicate: {equals: {path: "magicActionThisTurn", value: true}}, data: {actions: {tagsAll: ["spell", "cost:action"]}}});
 
+/** The pool Alert's swap is paid from, back whenever its creature rolls Initiative (its TRAITS refill). */
+const ALERT_SWAP = "initiative-swap";
 /**
  * Features dnd5e gives no usable activity that are used on their creature's turn, as an Action of their own (2024 Action
  * Surge: "you can take one additional action", no Action itself: one more Action this turn).
  */
 const FEATURE_ACTIONS = Object.freeze({
+  // 2024 Alert: "Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally
+  // in the same combat", neither Incapacitated: once for each Initiative it rolls (ALERT_SWAP's refill), until its first turn,
+  // so its ally has time to roll too. shortcut: its ally's owner isn't asked; upgrade as Heightened Focus.
+  alert: {name: "Initiative Swap", costs: [{capability: ALERT_SWAP, amount: 1}],
+    pool: {schemaVersion: 1, id: ALERT_SWAP, type: "GrantResource", data: {resourceId: ALERT_SWAP, label: "Initiative Swap", maximum: 1, recovery: "none"}},
+    range: {type: "special"}, targeting: {type: "single", required: true, count: 1, notHostile: true, eligible: {missingCondition: "incapacitated"}},
+    requires: {all: [{equals: {path: "acted", value: false}}, {missingCondition: "incapacitated"}]}, swapInitiative: true},
   "inspiring-help": [inspiringHelp("Help", "attack", "attacks", [{schemaVersion: 1, id: "inspiring-help-attack", type: "RollMode",
     predicate: structuredClone(ALLY_NEAR_TARGET), data: {domains: ["attack"], mode: "advantage"}},
   {schemaVersion: 1, id: "inspiring-help-damage", type: "ExtraDamage", predicate: structuredClone(ALLY_NEAR_TARGET),
@@ -9062,6 +9074,7 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // 2024 Perfect Focus (monk 15) and Superior Inspiration (bard 18): when it rolls Initiative, its pool comes back up to
   // 4 Focus Points, or 2 Bardic Inspiration dice. shortcut: Perfect Focus doesn't check that Uncanny Metabolism wasn't used.
   "perfect-focus": () => ({rules: [refillOnInitiative("perfect-focus", "monk-s-focus", "Perfect Focus", 4)], notes: []}),
+  alert: () => ({rules: [refillOnInitiative(ALERT_SWAP, ALERT_SWAP, "Initiative Swap", 1)], notes: []}),
   "superior-inspiration": () => ({rules: [refillOnInitiative("superior-inspiration", "bardic-inspiration", "Superior Inspiration", 2)],
     notes: []}),
   // Two-Weapon Fighting: "when you make an extra attack as a result of using a weapon that has the Light property, you can
@@ -9142,10 +9155,9 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
     data: {resourceId: "boon-of-combat-prowess", label: "Peerless Aim", maximum: 1, recovery: "turn"}}], notes: []}),
   // 2024 Boon of Irresistible Offense: its Overcome Defenses is IGNORES_RESISTANCE's. Overwhelming Strike: "When you roll
   // a 20 on the d20 for an attack roll, you can deal extra damage to the target equal to the ability score increased by
-  // this feat", of the attack's type (no type of its own). shortcut: the higher of Strength and Dexterity, dealt every time
-  // (owner question Q85); upgrade when feat ability increases are recorded.
+  // this feat", of the attack's type (no type of its own): the one its Item records, else the higher of the two (Q85).
   "boon-of-irresistible-offense": () => ({rules: [{schemaVersion: 1, id: "overwhelming-strike", type: "ExtraDamage",
-    data: {domains: ["damage"], natural: 20, expression: {type: "max", terms: [{type: "ability-score", ability: "might"},
+    data: {domains: ["damage"], natural: 20, expression: {type: "max", onlyIncreased: true, terms: [{type: "ability-score", ability: "might"},
       {type: "ability-score", ability: "agility"}]}}}], notes: []}),
   // Magical Ambush: while its rogue is Invisible, a creature saving against its spell has Disadvantage (`imposed.save`,
   // read while that spell resolves, so "this turn" needs nothing more). shortcut: a later save the same spell forces
@@ -11731,6 +11743,8 @@ const EFFECTS_BY_HAND = Object.freeze({
   // One per caster (`replacesEarlier`): another's cast on the same creature leaves this one's.
   "hunters-mark": {slug: "hunters-mark", replacesEarlier: true, bonusDamage: "Bonus Mark Damage", ruleElements: [markDamage("hunters-mark", "force", 6,
     structuredClone(HUNTERS_MARK_DIE))]},
+  // "Until the spell ends, the target sheds Bright Light in a 5-foot radius", beside dnd5e's changes.
+  "shining-smite": {extraRules: [{schemaVersion: 1, id: "shining-smite-light", type: "GrantLight", data: {bright: 5, dim: 5}}]},
   // A Stars druid's form is the `starry-form` status (Full of Stars reads it).
   "starry-form": {slug: "starry-form"},
   // Rage's effect is the `raging` status (Frenzy reads it).
@@ -11782,11 +11796,34 @@ const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "C
 /**
  * A Frightened creature that runs: "takes the Dash action and moves away from you ... on each of its turns" (Fear), "For its
  * action, it can use only the Dash action or try to escape" (Mace of Terror). Its action is held to those while it is
- * Frightened, so one Immune to that is free to act; the move itself is not made for it.
+ * Frightened, so one Immune to that is free to act, and it Dashes and moves away as its turn starts (`Compel`, `dash`).
  */
 const FLEES = /\bA Frightened creature takes the (?:&(?:amp;)?Reference\[)?dash\]? action and moves away from you\b|\bFor its action, it can use only the (?:&(?:amp;)?Reference\[)?Dash\]? action\b/iu;
 const FLEEING = Object.freeze({schemaVersion: 1, id: "fleeing", type: "Forbid", predicate: {hasCondition: "frightened"},
   data: {reason: "WILDPATH.REFUSAL.Fleeing", actions: {all: [{tagsAny: ["cost:action"]}, {notTagsAny: ["id:common:dash", "id:common:escape", "id:common:free"]}]}}});
+const FLEES_ON_ITS_TURNS = Object.freeze({schemaVersion: 1, id: "flees-on-its-turns", type: "Compel", predicate: {hasCondition: "frightened"},
+  data: {move: "away", forced: true, dash: true}});
+// "If it has nowhere it can move, the creature can take the Dodge action" (Mace of Terror). shortcut: at any time, as nothing says when it has nowhere.
+const DODGES_CORNERED = /\bIf it has nowhere it can move, the creature can take the (?:&(?:amp;)?Reference\[)?Dodge\b/iu;
+
+/**
+ * A Bonus Action sending each creature the spell has Charmed one way on its next turn, after which it repeats the save
+ * (Compulsion: "designate a direction that is horizontal to you"), as its caster's effect while the spell lasts gives it.
+ * shortcut: its caster targets them, and a direction is one of eight.
+ */
+function directedMove(document, definition, {duration, concentration}) {
+  const effects = Object.keys(COMPEL_HEADINGS).map((heading, index) => ({id: `effect-${index + 1}`, type: "effect", name: document.name, slug: "directed", img: "icons/svg/direction.svg",
+    ruleElements: [{schemaVersion: 1, id: `directed-${heading}`, type: "Compel", data: {heading, forced: true, saves: "charmed"}}],
+    duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}, metadata: {endsWhen: {when: "statusEnds", status: "charmed"}}}));
+  const name = `${document.name} (Direct)`;
+  return {id: "directs", type: "effect", name: document.name, slug: slugify(document.name), img: document.img, appliesTo: "source", ruleElements: [],
+    ...(duration ? {duration: structuredClone(duration)} : {}), ...(concentration ? {concentration: true} : {}),
+    grantedActions: [{name, type: "action", img: document.img, system: {description: describe(document), ruleElements: [],
+      definition: {schemaVersion: 1, id: `${definition.id}-direct`, label: name, tags: ["magical"], costs: {allOf: [{capability: "bonus-action", amount: 1}]},
+        range: {type: "special"}, targeting: {type: "multiple", required: true, count: 20, refinementPolicy: {minSelections: 1}, sourceCondition: definition.id},
+        configuration: [effectChoice(Object.keys(COMPEL_HEADINGS).map((heading, index) => ({label: capitalize(heading), ids: [effects[index].id]})),
+          effects.map(effect => effect.id), "Direction")], effects}}}]};
+}
 
 /**
  * Options an Action's effect is chosen from when it is used, by its 2024 text (Command's five commands). Each option is
@@ -12499,6 +12536,8 @@ const IN_A_HOST = "magic-jar-possessing";
 // More than 100 feet away: a possession's `form.distance`, or the distance `form.dropped` carries. Unmeasured (null: no
 // Token, a gridless Scene) is not far, the distance's own shortcut.
 const BEYOND_100_FEET = path => ({atLeast: {path, value: 101}});
+// A repeated save asked only more than 120 feet from what gave its effect (Antipathy/Sympathy; the same shortcut).
+const FAR_FROM_GIVER = Object.freeze({atLeast: {path: "giverDistance", value: 121}});
 
 /**
  * Actions whose 2024 text the converter writes, by `<identifier>/<activity name>`: the definition dnd5e's activity
@@ -12676,6 +12715,40 @@ const ACTIONS_BY_HAND = Object.freeze({
   // Magic action carries no `magical` tag (as for Befuddled), a creature that appears in the field gets nothing until it
   // enters, and an aura's rules cross its edge; all are in the note, until a Magic action is tagged and a Token's
   // creation counts as entering.
+  // 2024 Antipathy/Sympathy (its two saves are passive activities): the effect chosen lies on the target and carries a
+  // 120-foot area around it, so the target gives whatever it does. A creature of the chosen type coming within it saves:
+  // Frightened and driven away, or Charmed and drawn in, the save repeated as its turn ends farther than that away (and as
+  // the target damages it: Sympathy), until the spell ends on its target. A success, then or later, is a minute's immunity;
+  // one already affected is not asked again. shortcut: the kind is a creature type; upgrade when a choice can name a kind.
+  "antipathy-sympathy/Cast": {folds: ["Antipathy Save", "Sympathy Save"], dropNotes: / marks its creature only; its rules are by hand$/u,
+    definition: definition => {
+      const laid = (slug, conditionId, move, name, asks={}) => {
+        const id = `${definition.id}:${slug}`;
+        const unaffected = {schemaVersion: 1, id: "immune", type: "Unaffected", data: {actions: {tagsAll: [`id:${id}`]}}};
+        const immune = {id: "effect-1", type: "effect", name: `${capitalize(slug)}: immune`, duration: {value: 1, units: "minutes"}, ruleElements: [unaffected]};
+        const lasting = endings => ({saveOutcomePolicy: "failure", repeatSave: "turnEnd", ...(asks.damageFrom ? {repeatOnDamage: true} : {}),
+          metadata: {endsWhen: [{when: "statusEnds", of: "source", status: slug}, ...endings],
+            repeatSave: {when: asks.when ?? FAR_FROM_GIVER, ...(asks.damageFrom ? {damageFrom: asks.damageFrom} : {})}}});
+        return {slug, ruleElements: [{schemaVersion: 1, id: slug, type: "CarriedArea", data: {label: capitalize(slug), area: {shape: "emanation",
+          size: {value: 120, unit: "ft"}, persistence: {triggers: [{on: ["area.entered"], action: {schemaVersion: 1, id, label: capitalize(slug),
+            costs: {allOf: []}, tags: structuredClone(definition.tags), targeting: {type: "single", required: true, count: 1,
+              eligible: {equals: {path: "actor.system.details.type", value: "{{creature-type}}"}}},
+            save: {ability: "wits", dc: {valueExpression: structuredClone(SPELL_DC), fromSource: true}},
+            effects: [{id: "effect-1", type: "condition", conditionId, ...lasting([])},
+              {id: "effect-2", type: "effect", name, slug: slugify(name), img: "icons/svg/wingfoot.svg", ...lasting([{when: "statusEnds", status: conditionId}]),
+                ruleElements: [{schemaVersion: 1, id: "moves", type: "Compel", predicate: {hasCondition: conditionId}, data: {move, forced: true}}, unaffected,
+                  {schemaVersion: 1, id: "immune-once-saved", type: "Trigger", data: {kind: "automation", event: "effect.ended",
+                    triggerPredicate: {equals: {path: "event.data.endedBy", value: "repeatSave"}},
+                    action: {schemaVersion: 1, id: `${id}:immune`, label: capitalize(slug), costs: {allOf: []}, effects: [immune]}}}]},
+              {...immune, id: "effect-3", saveOutcomePolicy: "success"}]}}]}}}}]};
+      };
+      const rules = {Antipathy: laid("antipathy", "frightened", "away", "Driven Away"),
+        Sympathy: laid("sympathy", "charmed", "toward", "Drawn In",
+          {when: {any: [{equals: {path: "damagedByGiver", value: true}}, FAR_FROM_GIVER]}, damageFrom: "giver"})};
+      return {...definition, effects: definition.effects.map(effect => ({...effect, ...rules[effect.name]})),
+        configuration: [...definition.configuration, {id: "creature-type", type: "select-one", label: "WILDPATH.PROMPT.CreatureType", required: true,
+          options: CREATURE_TYPES.map(type => ({id: type, label: `WILDPATH.CREATURE_TYPES.${capitalize(type)}`, value: type})), effects: [{type: "bindChoice"}]}]};
+    }, notes: ["Cast: a kind narrower than a creature type (red dragons, goblins) is by hand"]},
   "antimagic-field/": {folds: [], definition: definition => {
     const held = (id, name, slug, img, ruleElements) => ({id: "effect-1", type: "effect", name, slug, img,
       metadata: {endsWhen: "leavesArea"}, ruleElements: ruleElements.map(([rule, type, data]) => ({schemaVersion: 1, id: `${id}.${rule}`, type, data}))});
@@ -12897,8 +12970,69 @@ function stormChoice(document, damage) {
  * its later turns' use (laterTurnUse) requires, not begun this combat turn (`startedThisTurn`), as Telekinesis (Again)'s.
  */
 function laterTurnMarker(document, duration) {
+  const light = shiningMote(plainText(document));
   return {type: "effect", name: document.name, slug: identifierOf(document), ...(document.img ? {img: document.img} : {}),
-    appliesTo: "source", ...(duration ? {duration} : {}), concentration: true, ruleElements: []};
+    appliesTo: "source", ...(duration ? {duration} : {}), concentration: true,
+    ruleElements: lightRule(light)};
+}
+/**
+ * What its light (boundLight, buttonLight) adds to a magic weapon's Items:
+ * - A Flame Tongue's binding stays on its weapon, attuned once, and gives the Bonus Action that lights the flames (its extra
+ *   damage and their light) or puts them out; they go out when the weapon is put away, dropped or handed over.
+ * - A Frost Brand's binding gives a free toggle for its light, as nothing says how cold a place is.
+ * - A Rod of Lordly Might's Button 1 is a Bonus Action used again to end it; an attack in another button's form ends it too.
+ */
+function withWeaponLight(document, items, binding, {img, description, source}) {
+  if ( document.type !== "weapon" ) return;
+  const slug = slugify(document.name);
+  const made = (key, name, definition) => ({name: `${document.name} (${name})`, type: "action", img, system: {description, ruleElements: [],
+    definition: {schemaVersion: 1, id: `action:srd-${slug}-${key}`, tags: ["magical"], range: {type: "self"}, targeting: {type: "self"}, ...definition,
+      label: `${document.name} (${name})`}}});
+  const lit = (name, light, rest) => ({effects: [{id: "effect-1", type: "effect", name, slug: `${slug}-light`, img, toggle: true, ruleElements: lightRule(light), ...rest}]});
+  const bonus = {allOf: [{capability: "bonus-action", amount: 1}]};
+  const bound = binding ? boundLight(plainText(document)) : null;
+  for ( const effect of bound ? binding.effects : [] ) {
+    const lights = bound.cold ? made("light", "Light in the Cold", {costs: {allOf: []}, ...lit(document.name, bound.light, {endsWhen: "itemGone"})})
+      : made("flames", effect.name, {costs: bonus, ...lit(effect.name, bound.light, {endsWhen: "itemGone",
+        ruleElements: [...effect.ruleElements, ...lightRule(bound.light)]})});
+    effect.grantedActions = [...(effect.grantedActions ?? []), lights];
+    if ( !bound.cold ) Object.assign(effect, {name: document.name, ruleElements: []});
+  }
+  // The template then only makes a weapon into this one, which is free (Q43 (a)).
+  const template = (bound && !bound.cold) ? items.find(item => item.system.definition?.enchant === binding) : null;
+  if ( template ) {
+    template.name = template.system.definition.label = document.name;
+    template.system.definition.costs = {allOf: []};
+  }
+  const button = buttonLight(plainText(document));
+  if ( !button ) return;
+  const forms = items.filter(item => /\bButton [2-9]\b/u.test(item.name)).map(item => `id:${item.system.definition.id}`);
+  const id = stableId(`${document._id}:button-1`);
+  const action = made("button-1", "Button 1", {costs: bonus, ...lit("Fiery Blade", button, {endsWhen: ["itemGone", {when: "acts", actions: {tagsAny: forms}}]})});
+  items.push({_id: id, _key: `!items!${id}`, ...action, system: {active: true, ...action.system}, flags: {wildpath: {source, conversion: {notes: []}}}});
+}
+const lightRule = data => (data ? [{schemaVersion: 1, id: "light", type: "GrantLight", data}] : []);
+/** The light the words `before` lead to: "<before> Bright Light in a 10-foot radius and Dim Light for an additional 10 feet", else null. */
+const lightAfter = (before, text) => {
+  const [found, bright, more] = new RegExp(`${before} Bright Light in an? (\\d+)-foot radius and Dim Light for an additional (\\d+) feet\\b`, "iu").exec(text) ?? [];
+  return found ? {bright: Number(bright), dim: Number(bright) + Number(more)} : null;
+};
+/** "flames wreathe your body for the duration, shedding ..." (Fire Shield): the light of whichever shield its caster has. */
+export const wreathingLight = text => lightAfter("\\bwreathe your body for the duration, shedding", text);
+/**
+ * A weapon's light while its command lasts, `{light, cold?}`: "a command word to cause flames to engulf ... These flames shed
+ * ..." (Flame Tongue: its flames'), or `cold` "In freezing temperatures, the weapon sheds ..." (Frost Brand).
+ */
+export function boundLight(text) {
+  const [flames, cold] = [lightAfter("\\bcommand word to cause flames\\b[^.]*\\. These flames shed", text), lightAfter("\\bIn freezing temperatures, the weapon sheds", text)];
+  return flames ? {light: flames} : (cold ? {light: cold, cold: true} : null);
+}
+/** "Button 1. A fiery blade sprouts ... The flames shed ..." (Rod of Lordly Might): the light of that button's blade, else null. */
+export const buttonLight = text => lightAfter("\\bButton 1\\. A fiery blade sprouts\\b[^.]*\\. The flames shed", text);
+/** "a mote of brilliant radiance shines above you. It sheds Bright Light in a 30-foot radius ... This light is sunlight" (Sunbeam): its caster's light, else null. */
+export function shiningMote(text) {
+  const [found, bright, more, sunlight] = /\bshines (?:above you|in your hand)\. It sheds Bright Light in an? (\d+)-foot radius and Dim Light for an additional (\d+) feet\.?( This light is sunlight\b)?/iu.exec(text) ?? [];
+  return found ? {bright: Number(bright), dim: Number(bright) + Number(more), ...(sunlight ? {sunlight: true} : {})} : null;
 }
 /**
  * "you descend at a rate of 30 feet per round until you land" (Winged Boots), "the target descends 60 feet per round ... until
@@ -17260,8 +17394,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const dc = activity.save?.dc ?? {};
     // An ability calculation wins (dnd5e keeps a stale `formula` beside it): a creature's is fixed from its numbers, a
     // character's is 8 + proficiency + that ability's modifier. Else a written formula ("@attributes.spell.dc + 2").
+    // A feat's "ability increased by this feat" is the one its Item records, else the highest it offers.
+    const raised = raisedAbilities(document);
     const fromAbility = ABILITY_MAP[dc.calculation] ? (saveDC?.(dc.calculation) ?? {valueExpression: {type: "add", terms: [
-      {type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "ability-modifier", ability: ABILITY_MAP[dc.calculation]}]}}) : null;
+      {type: "constant", value: 8}, {type: "proficiency-bonus"}, raised.length
+        ? {type: "max", onlyIncreased: true, terms: raised.map(ability => ({type: "ability-modifier", ability}))}
+        : {type: "ability-modifier", ability: ABILITY_MAP[dc.calculation]}]}}) : null;
     // A fixed spell save DC: a magic item's own, else a creature's.
     const fixed = spellDC ?? creature?.spellDC;
     const written = dc.formula ? formulaExpression(dc.formula, {spell, ability: ABILITY_MAP[saveModAbility(activity)] ?? null, scales, spellDC: fixed,
@@ -17773,16 +17911,25 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const flees = definition.save ? effects.find(effect => (effect.conditionId === "frightened") && FLEES.test(plainText(document))) : null;
   if ( flees ) {
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Fleeing", slug: "fleeing", img: "icons/svg/wingfoot.svg",
-      ruleElements: [structuredClone(FLEEING)], saveOutcomePolicy: "failure", ...(flees.duration ? {duration: structuredClone(flees.duration)} : {}),
+      ruleElements: [structuredClone(FLEEING), structuredClone(FLEES_ON_ITS_TURNS)], saveOutcomePolicy: "failure", ...(flees.duration ? {duration: structuredClone(flees.duration)} : {}),
       ...(flees.concentration ? {concentration: true} : {}), metadata: {endsWhen: {when: "statusEnds", status: "frightened"}}});
-    notes.push("effect: the move away on its turns is by hand");
+    if ( DODGES_CORNERED.test(plainText(document)) ) effects.at(-1).ruleElements[0].data.actions.all[1].notTagsAny.push("id:common:dodge");
   }
-  // "must immediately use its Reaction, if available, to move as far away from you as it can" (Dissonant Whispers): the
-  // Reaction is gone until its turn, as one spent is.
+  // "must immediately use its Reaction, if available, to move as far away from you as it can" (Dissonant Whispers): at
+  // once, as the effect lands (`Compel`, `reaction`).
   if ( definition.save && /\bOn a failed save, it [^.]*\bmust immediately use its Reaction, if available, to move\b/u.test(plainText(document)) ) {
-    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Reaction Used", slug: "reaction-used", img: "icons/svg/wingfoot.svg",
-      ruleElements: [turnCap("no-reaction", ["reaction"])], saveOutcomePolicy: "failure", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}});
-    notes.push("effect: the move away with its Reaction is by hand");
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Must Flee", slug: "must-flee", img: "icons/svg/wingfoot.svg",
+      ruleElements: [{schemaVersion: 1, id: "flees-at-once", type: "Compel", data: {move: "away", forced: true, reaction: true}}], saveOutcomePolicy: "failure",
+      duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, metadata: {endsWhen: {when: "moves"}}});
+  }
+  // "the target moves on its turn toward the harpy by the most direct route, trying to get within 5 feet of the harpy" (its
+  // song): it only moves, so Incapacitated or not.
+  const lured = (sung && definition.save) ? /\bthe target moves on its turn toward the [^.]*\bwithin (\d+) feet\b/u.exec(plainText(ownText)) : null;
+  if ( lured ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "Lured", slug: "lured", img: "icons/svg/sound.svg", ruleElements: [{schemaVersion: 1,
+      id: "moves-toward", type: "Compel", predicate: {hasCondition: "charmed"}, data: {move: "within", feet: Number(lured[1]), forced: true}}], saveOutcomePolicy: "failure", concentration: true,
+      metadata: {endsWhen: {when: "statusEnds", status: "charmed"}}});
+    notes.push("save: repeating it before moving into damaging terrain is by hand");
   }
   gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
@@ -17816,10 +17963,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
         ends: {statuses: [carrier.slug], on: "success"}}}}];
   } else if ( bySelf ) notes.push("save: repeating it with an action is by hand");
   if ( definition.save && /\bAfter moving in this way, a target repeats the save\b/u.test(plainText(ownText)) ) {
-    notes.push("save: the directed move, and the save repeated after it, are by hand");
-  }
-  if ( sung && definition.save && /\bthe target moves on its turn toward the\b/u.test(plainText(ownText)) ) {
-    notes.push("save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand");
+    const charm = effects.find(effect => effect.conditionId === "charmed");
+    charm.metadata = {...charm.metadata, repeatSave: {}};
+    effects.push(directedMove(document, definition, charm));
   }
   const restored = definition.save ? /\bThe effect also ends on any creature targeted by an? (?:@UUID\[[^\]]*\]\{)?([\w ]+)\}? spell\b/u.exec(plainText(ownText))?.[1] : null;
   if ( restored ) notes.push(`effect: ${restored} ending it is by hand`);
@@ -19078,6 +19224,13 @@ function featSteps(document) {
       fixed: Object.fromEntries(Object.entries(config.fixed ?? {}).filter(([, value]) => Number(value)).map(([key, value]) => [ABILITY_MAP[key], Number(value)]))};
   }).filter(step => step.points || Object.keys(step.fixed).length)];
 }
+const INCREASED_ABILITY = /\bability (?:score )?(?:you )?increased (?:by|with) this feat\b/iu;
+/** The abilities a feat lets its owner choose among for "the ability increased by this feat"; none when it names no such ability or offers one alone. */
+function raisedAbilities(document) {
+  if ( !INCREASED_ABILITY.test(plainText(document)) ) return [];
+  const step = featSteps(document).find(entry => entry.type === "improvement");
+  return (step?.abilities?.length > 1) ? step.abilities : [];
+}
 /** The classes with a spell list of their own. */
 const SPELL_CLASSES = ["artificer", "bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"];
 const FEAT_ADVANCEMENT = Object.freeze({
@@ -19988,7 +20141,7 @@ const FLAG_RULES = Object.freeze({
   "flags.dnd5e.jackOfAllTrades": [["Modifier", {domains: ["check.unproficient"], modifierType: "untyped", valueExpression: {type: "floor",
     value: {type: "divide", numerator: {type: "proficiency-bonus"}, denominator: {type: "constant", value: 2}}}}]],
   "flags.dnd5e.initiativeAdv": [["RollMode", {domains: ["initiative"], mode: "advantage"}]],
-  // 2024 Alert: its Proficiency Bonus on Initiative. shortcut: swapping Initiative with an ally is by hand.
+  // 2024 Alert: its Proficiency Bonus on Initiative; the swap is its Action (FEATURE_ACTIONS).
   "flags.dnd5e.initiativeAlert": [["Modifier", {domains: ["initiative"], modifierType: "untyped", valueExpression: {type: "proficiency-bonus"}}]],
   // 2024 Powerful Build: Advantage on a check to end the Grappled condition, and one size larger for carrying.
   "flags.dnd5e.powerfulBuild": [["RollMode", {domains: ["check"], mode: "advantage"}, {equals: {path: "check.escapes", value: "grappled"}}],

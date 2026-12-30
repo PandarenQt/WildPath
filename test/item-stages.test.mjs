@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {isStageChange, itemStage, nextStage, stageNames, withItemStage} from "../module/helpers/item-stages.mjs";
+import {increasedAbilities, isStageChange, itemStage, nextStage, stageNames, withIncreasedAbility, withItemStage} from "../module/helpers/item-stages.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -94,4 +94,25 @@ test("the Builder and formulas offer the stage, and a refresh fills in a compend
   const gear = system => ({type: "gear", system, flags: {}});
   assert.deepEqual(refreshChanges(gear({stages: []}), gear({stages: names, recipe: {days: 2}}))?.system, {stages: names, recipe: {days: 2}});
   assert.equal(refreshChanges(gear({stages: ["Mine"], recipe: {days: 9}}), gear({stages: names, recipe: {days: 2}})), null);
+});
+
+test("the ability a feat raised is the one its rules and the Actions it brought use; unrecorded, the highest", async t => {
+  restoreGlobals(t, ["Item", "foundry", "game", "CONFIG"]);
+  globalThis.Item ??= class { prepareBaseData() {} };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  Object.getPrototypeOf(WildPathItem.prototype).prepareBaseData ??= () => {};
+  const value = {type: "max", onlyIncreased: true, terms: ["might", "agility"].map(ability => ({type: "ability-score", ability}))};
+  const context = {actorSystem: {abilities: {might: {value: 18}, agility: {value: 12}}}};
+  const feat = {id: "feat", flags: {wildpath: {}}}, stored = {definition: {bonus: value}, ruleElements: []};
+  const item = {type: "action", _source: {system: stored}, system: structuredClone(stored), flags: {wildpath: {grantedBy: "feat"}}, parent: {items: new Map([["feat", feat]])}};
+  const score = increases => {
+    feat.flags.wildpath.increases = increases;
+    item.system = structuredClone(stored);
+    WildPathItem.prototype.prepareBaseData.call(item);
+    return evaluateValueExpression(item.system.definition.bonus, context).value;
+  };
+  assert.deepEqual([score(null), score({agility: 1}), score({might: 1}), score({wits: 1})], [18, 12, 18, 18]);
+  assert.deepEqual(increasedAbilities({flags: {wildpath: {increases: {might: 0, agility: 2}}}}), ["agility"]);
+  const plain = [{data: {value: 1}}];
+  assert.equal(withIncreasedAbility(plain, ["might"]), plain);
 });

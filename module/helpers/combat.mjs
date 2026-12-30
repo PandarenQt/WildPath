@@ -231,6 +231,9 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     movementTurn: movementTurn(actor, {game}),
     // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
     firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
+    // Whether it has had a turn in that combat, the running one included (2024 Alert's swap comes before it).
+    acted: Boolean(fight) && ((fight.round > 1) || (fight.turns ?? []).slice(0, (fight.turn ?? 0) + 1)
+      .some(entry => combatantActorUuid(entry) === actor?.uuid)),
     // Whether it is first in that combat's Initiative order.
     firstInOrder: Boolean(fight?.turns?.[0]) && (combatantActorUuid(fight.turns[0]) === actor?.uuid),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one

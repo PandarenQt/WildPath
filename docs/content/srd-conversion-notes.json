@@ -20,9 +20,6 @@
   "Alarm [phbsplAlarm00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Alert [phbftAlert000000]": [
-    "unread: its Initiative swap, which its text names, is by hand"
-  ],
   "Alter Self [phbsplAlterSelf0]": [
     "effect: \"Altered Appearance\" marks its creature (narrative)",
     "effect: \"Natural Weapon\" marks its creature (narrative)"
@@ -52,10 +49,7 @@
     "Antimagic Field: a class or species feature's Magic action used in it or on a creature in it, teleporting into it, planar travel and portals, a creature that appears in it until it enters it again, a magic weapon used from outside against a creature in it, an aura's rules crossing its edge (in from outside, or out from a creature in it), transformations, worn magic armor's and a magic Shield's own rules, and a lasting area's light, obscurement and terrain in it are by hand"
   ],
   "Antipathy/Sympathy [phbsplAntipathyS]": [
-    "effect: \"Antipathy\" marks its creature only; its rules are by hand",
-    "effect: \"Sympathy\" marks its creature only; its rules are by hand",
-    "\"Antipathy Save\" is passive or triggered: not automated",
-    "\"Sympathy Save\" is passive or triggered: not automated"
+    "Cast: a kind narrower than a creature type (red dragons, goblins) is by hand"
   ],
   "Apparatus of the Crab [dmgApparatusOfKw]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -178,9 +172,6 @@
   "Commune with Nature [phbsplCommunewit]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Compulsion [phbsplCompulsion]": [
-    "save: the directed move, and the save repeated after it, are by hand"
-  ],
   "Confusion [phbsplConfusion0]": [
     "draw: what else its result's text says is by hand"
   ],
@@ -286,9 +277,6 @@
   "Dispel Evil and Good [phbsplDispelEvil]": [
     "save: a failure marks its creature (narrative)"
   ],
-  "Dissonant Whispers [phbsplDissonantW]": [
-    "effect: the move away with its Reaction is by hand"
-  ],
   "Divination [phbsplDivination]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -357,9 +345,6 @@
   "Fates [dmgDmtFates00000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
-  "Fear [phbsplFear000000]": [
-    "effect: the move away on its turns is by hand"
-  ],
   "Feather Token (Fan) [dmgFanQuaalsFeat]": [
     "effect: \"Feather Token: Fan\" marks its creature (narrative)"
   ],
@@ -385,14 +370,8 @@
   "Fire Elemental [mmFireElemental0]": [
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
-  "Fire Shield [phbsplFireShield]": [
-    "unread: its light, which its text names, is by hand"
-  ],
   "Fire Storm [phbsplFireStorm0]": [
     "area: each of its Cubes touching another is by hand"
-  ],
-  "Flame Tongue [dmgFlameTongue00]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Flames [dmgDmtFlames0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
@@ -416,9 +395,6 @@
   "Freezing Sphere [phbsplOtilukesFr]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "\"Freeze Water\" is passive or triggered: not automated"
-  ],
-  "Frost Brand [dmgFrostBrand000]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Gaseous Form [phbsplGaseousFor]": [
     "effect: \"Gaseous Form\" change img (override) not converted"
@@ -502,7 +478,7 @@
     "\"Handy Haversack\" is passive or triggered (narrative): not automated"
   ],
   "Harpy [mmHarpy000000000]": [
-    "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+    "Luring Song: save: repeating it before moving into damaging terrain is by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
     "unknown spell: the spell cast on a success is by hand, and on a failure what its table's result says beside a condition"
@@ -603,12 +579,6 @@
   "Locate Object [phbsplLocateObje]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
-  ],
-  "Mace of Disruption [dmgMaceOfDisrupt]": [
-    "unread: its light, which its text names, is by hand"
-  ],
-  "Mace of Terror [dmgMaceOfTerror0]": [
-    "effect: the move away on its turns is by hand"
   ],
   "Magic Circle [phbsplMagicCircl]": [
     "area: what else its description says is by hand"
@@ -849,9 +819,6 @@
   "Rod of Alertness [dmgRodOfAlertnes]": [
     "area: what else its description says is by hand"
   ],
-  "Rod of Lordly Might [dmgRodOfLordlyMi]": [
-    "unread: its light, which its text names, is by hand"
-  ],
   "Rod of Rulership [dmgRodOfRulershi]": [
     "effect: its end if \"commanded to do something contrary to its nature\" is by hand"
   ],
@@ -910,9 +877,6 @@
   ],
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"
-  ],
-  "Shining Smite [phbsplShiningSmi]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Shrieker Fungus [mmShriekerFungus]": [
     "Shriek: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -991,9 +955,6 @@
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
-  ],
-  "Sunbeam [phbsplSunbeam000]": [
-    "unread: its light, which its text names, is by hand"
   ],
   "Supreme Sneak [phbrgeSupremeSne]": [
     "silent: its text names a rule that is not converted (by hand)"

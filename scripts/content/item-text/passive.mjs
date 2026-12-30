@@ -196,7 +196,7 @@ const light = {
     const area = "(?:in a (\\d+)-foot radius|out to (\\d+) feet)";
     const found = whole(`${W.THING} (?:also )?(?:sheds?|emits?|casts?|gives? off) (?:bright light ${area} and )?dim light (?:${area}|for (?:an additional|another) (\\d+) feet)`, clause);
     if ( !found || /\b(?:lit|flames?|fire|candles?|light|gem|runes?|creature|target)\b(?=.*\b(?:sheds?|emits?|casts?|gives?)\b)/i.test(clause.text.split(/ (?:sheds?|emits?|casts?|gives?) /i)[0] + " sheds") ) return null;
-    if ( /\b(?:extinguish|snuff|douse|ignite|while (?:it(?:'s| is) )?lit|command word|(?:light|unlight|turn) (?:it|the \w+)|if (?:it|the))/i.test(textOf(context)) ) return null;
+    if ( /\b(?:extinguish|snuff|douse|ignite|while (?:it(?:'s| is) )?lit|command word|(?:light|unlight|turn) (?:it|the \w+)|if (?:it|the(?! (?:target|creature)\b)))/i.test(textOf(context)) ) return null;
     const bright = Number(found[1] ?? found[2] ?? 0), dim = Number(found[3] ?? found[4] ?? 0), more = Number(found[5] ?? 0);
     if ( more && !bright ) return null;
     return rules(rule("GrantLight", {bright, dim: dim || (bright + more), ...(/\bthe light is sunlight\b/i.test(textOf(context)) ? {sunlight: true} : {})}));

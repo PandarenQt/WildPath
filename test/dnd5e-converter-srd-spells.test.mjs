@@ -123,13 +123,13 @@ test("Fear holds its creature's action to running and is saved against again onl
   valid(item.system.definition);
 });
 
-test("a failed save that makes its creature use its Reaction to flee takes that Reaction", () => {
+test("a failed save that makes its creature use its Reaction to flee has it flee at once for that Reaction", () => {
   const definition = definitionOf(spell("Test Whispers", "The target makes a Wisdom saving throw. On a failed save, it takes 3d6 Psychic damage and must "
     + "immediately use its Reaction, if available, to move as far away from you as it can.",
   {a: spellActivity("act1", "save", {save, damage: {onSave: "half", parts: [{number: 3, denomination: 6, types: ["psychic"]}]}})}));
   const [spent] = definition.effects;
   assert.deepEqual([spent.saveOutcomePolicy, spent.ruleElements[0].type, spent.ruleElements[0].data, spent.duration.expiry],
-    ["failure", "ResourceCap", {resources: ["reaction"], maximum: 0}, "targetTurnStart"]);
+    ["failure", "Compel", {move: "away", forced: true, reaction: true}, "targetTurnStart"]);
   valid(definition);
 });
 

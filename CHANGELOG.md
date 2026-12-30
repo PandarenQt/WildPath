@@ -80,6 +80,14 @@
 - A reaction you choose that turns out to be impossible, such as an Opportunity Attack from the space of a creature that is gone, now tells you why. Nothing is spent.
 - The GM is told when an automatic rule's Action is refused or fails: which rule, whose, and why, once a session for each reason.
 - A creature that is dead or Unconscious can't use any Action, also not a free one or outside a fight. What happens by itself, such as death saves, still does.
+- Fire Shield, Shining Smite, Sunbeam, Flame Tongue, Mace of Disruption and Rod of Lordly Might shed their light while they are active or held. Flame Tongue is attuned once and has a Bonus Action that lights its flames or puts them out; they also go out when you put it away. Use Refresh items, then use its Action on your weapon again. The rod has one for its fiery blade, and Frost Brand has one for its light in the cold.
+- The Alert feat has an Action to swap your Initiative with an ally's, once after you roll it and before your first turn.
+- Fear, Wand of Fear and Mace of Terror make a Frightened creature Dash and run away at the start of its turns. A Prone one stands up first, or crawls. The GM is asked first.
+- Dissonant Whispers makes the target run away at once with its Reaction, if it has one. The GM is asked first.
+- Compulsion gives its caster a Bonus Action that sends the Charmed creatures in one of eight directions. Each moves on its next turn and then repeats the save.
+- A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.
+- Antipathy/Sympathy works by itself: you choose a creature type as you cast it, and creatures of that type that come within 120 feet of the target save or are driven away or drawn in on their turns. Those that save are immune for 1 minute. Import the spell again, or use Refresh items.
+- Boon of Irresistible Offense deals extra damage equal to the score you raised with it, not the higher of Strength and Dexterity. For a feat you took before this was recorded, it is still the higher one.
 
 **For homebrew**
 

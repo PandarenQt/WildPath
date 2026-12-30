@@ -528,6 +528,7 @@
       "UpcastDamage": "Higher slot adds damage to",
       "InStorm": "Outdoors in a storm",
       "CreatureTypes": "Creature types",
+      "CreatureType": "Creature type",
       "HitPointDice": "Hit Point Dice",
       "HoursRead": "Hours read"
     },
@@ -1140,6 +1141,8 @@
     "FORCED": {
       "Title": "Forced turn",
       "Ask": "{effect} forces {name} to act as its turn starts:",
+      "AskReaction": "{effect} forces {name} to use its Reaction now:",
+      "Dash": "It takes the Dash action.",
       "Yes": "Do it",
       "No": "Skip",
       "Told": "{effect} forces {name} to act.",
@@ -1149,7 +1152,8 @@
         "toward": "It moves closer.",
         "within": "It moves back in range.",
         "outside": "It moves out of range.",
-        "random": "It moves in a random direction."
+        "random": "It moves in a random direction.",
+        "heading": "It moves in the direction it was given."
       },
       "Attack": {
         "nearest": "It attacks the nearest creature it can see.",

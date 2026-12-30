@@ -1837,6 +1837,9 @@ function companionLimitRuleElement({data}, context) {
 
 /** The ways a `Compel` directs its creature's own movement, measured from its anchor (foundry-v14-fear.mts), or a rolled way. */
 export const COMPEL_MOVES = Object.freeze(["away", "toward", "within", "outside", "random"]);
+/** The ways a `Compel`'s `heading` sends its creature, whatever it is measured from: right and down the Scene, in steps. */
+export const COMPEL_HEADINGS = Object.freeze({north: [0, -1], northeast: [1, -1], east: [1, 0], southeast: [1, 1], south: [0, 1],
+  southwest: [-1, 1], west: [-1, 0], northwest: [-1, -1]});
 /** The creatures a `Compel` lets its creature attack: only the nearest it can see, its anchor, or one at random. */
 export const COMPEL_ATTACKS = Object.freeze(["nearest", "anchor", "random"]);
 
@@ -1848,11 +1851,23 @@ export const COMPEL_ATTACKS = Object.freeze(["nearest", "anchor", "random"]);
  * nearest creature it can see, `"anchor"` only its anchor while it can see it. `anchor` is what both are measured from
  * instead of the giver: `"nearest"` (the nearest creature it can see) or `{condition}` (the creatures with that condition
  * or mark from the giver). `forced`: it does so as its turn starts (foundry-v14-forced-turns.mts), and only then may
- * `move` or `attack` be `"random"`. Read from effects only, where its giver is known.
+ * `move` or `attack` be `"random"`. With a forced move: `heading` (a COMPEL_HEADINGS way) in place of `move`; `dash`, it Dashes
+ * first; `reaction`, it moves at once with its Reaction instead, up to its Speed; `saves`, having moved it repeats the save of
+ * its giver's effects with that condition. Read from effects only, where its giver is known.
  */
 function compelRuleElement(ruleElement) {
-  const {move, feet, attack, anchor, forced} = ruleElement.data;
-  if ( (move == null) && (attack == null) ) return handlerFailure("A Compel RuleElement requires move or attack.");
+  const {move, feet, attack, anchor, forced, heading, dash, reaction, saves} = ruleElement.data;
+  if ( (move == null) && (attack == null) && (heading == null) ) return handlerFailure("A Compel RuleElement requires move, attack or heading.");
+  if ( (heading != null) && ((move != null) || !Object.hasOwn(COMPEL_HEADINGS, heading)) ) {
+    return handlerFailure(`A Compel RuleElement's heading is one of ${Object.keys(COMPEL_HEADINGS).join(", ")}, in place of move.`);
+  }
+  if ( [dash, reaction].some(value => ![undefined, true].includes(value)) || ((saves !== undefined) && (typeof saves !== "string" || !saves)) ) {
+    return handlerFailure("A Compel RuleElement's dash and reaction are true, its saves a condition.");
+  }
+  if ( ((heading != null) || dash || reaction || saves) && (!forced || !(move ?? heading)) ) {
+    return handlerFailure("A Compel RuleElement's heading, dash, reaction and saves go with a forced move.");
+  }
+  if ( reaction && (dash || attack) ) return handlerFailure("A Compel RuleElement's reaction pays for its move alone.");
   if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
     return handlerFailure(`A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
   }
@@ -1871,7 +1886,8 @@ function compelRuleElement(ruleElement) {
     if ( (!move || (move === "random")) && (attack !== "anchor") ) return handlerFailure("A Compel RuleElement's anchor goes with a move that isn't random, or attack anchor.");
   }
   return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
-    ...(anchor ? {anchor} : {}), ...(forced ? {forced} : {}), source: ruleElementSource(ruleElement)}]});
+    ...(anchor ? {anchor} : {}), ...(forced ? {forced} : {}), ...(heading ? {move: "heading", heading} : {}), ...(dash ? {dash} : {}),
+    ...(reaction ? {reaction} : {}), ...(saves ? {saves} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */

@@ -122,9 +122,12 @@ test("a Compel's anchor: the nearest creature it can see, or those with a condit
 });
 
 test("a random move bars no step, and Compel refuses shapes that say nothing", () => {
-  assert.equal(directedMovementPolicy(compelled(ruled({move: "random", forced: true})).hero), null);
+  for ( const data of [{move: "random", forced: true}, {heading: "north", forced: true}, {move: "away", forced: true, reaction: true}] ) {
+    assert.equal(directedMovementPolicy(compelled(ruled(data)).hero), null, JSON.stringify(data));
+  }
   const issue = data => ruleIssues([{schemaVersion: 1, id: "c", type: "Compel", data}]).length;
   assert.deepEqual([{move: "random"}, {attack: "random"}, {move: "away", forced: false}, {attack: "nearest", anchor: "nearest"}, {move: "random", forced: true, anchor: "nearest"},
-    {move: "away", anchor: "farthest"}, {move: "away", anchor: {condition: ""}}, {forced: true}].map(issue), [1, 1, 1, 1, 1, 1, 1, 1]);
+    {move: "away", anchor: "farthest"}, {move: "away", anchor: {condition: ""}}, {forced: true}, {heading: "north"}, {heading: "up", forced: true}, {heading: "north", move: "away", forced: true},
+    {move: "away", dash: true}, {move: "away", attack: "nearest", forced: true, reaction: true}, {move: "away", forced: true, saves: true}].map(issue), Array(14).fill(1));
   assert.deepEqual([{move: "random", attack: "random", forced: true}, {move: "toward", anchor: {condition: "lure"}}, {attack: "anchor"}, {move: "away"}].map(issue), [0, 0, 0, 0]);
 });

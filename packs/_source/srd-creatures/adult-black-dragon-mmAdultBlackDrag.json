@@ -615,6 +615,19 @@
                       ]
                     }
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "flees-on-its-turns",
+                  "type": "Compel",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
+                  "data": {
+                    "move": "away",
+                    "forced": true,
+                    "dash": true
+                  }
                 }
               ],
               "saveOutcomePolicy": "failure",
@@ -670,9 +683,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "effect: the move away on its turns is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1375,6 +1386,19 @@
                       ]
                     }
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "flees-on-its-turns",
+                  "type": "Compel",
+                  "predicate": {
+                    "hasCondition": "frightened"
+                  },
+                  "data": {
+                    "move": "away",
+                    "forced": true,
+                    "dash": true
+                  }
                 }
               ],
               "saveOutcomePolicy": "failure",
@@ -1442,9 +1466,7 @@
             "castBy": "Frightful Presence"
           },
           "conversion": {
-            "notes": [
-              "effect: the move away on its turns is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1663,9 +1685,7 @@
       "conversion": {
         "notes": [
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
-          "Spellcasting: effect: the move away on its turns is by hand",
-          "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "Frightful Presence: effect: the move away on its turns is by hand"
+          "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }
     }

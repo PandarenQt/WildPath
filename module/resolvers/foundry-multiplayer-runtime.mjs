@@ -37,7 +37,7 @@ import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, telepor
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, playerOf, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, answersEvent, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, playerOf, runAuthorityAction, tokenSource, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying, dyingConsequence} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -544,7 +544,11 @@ export function registerFoundryV14MultiplayerResolution({
   const fights = createFoundryFights({game, logger, riderOf: mount => mounts.riderControlling(mount), fromUuid: globalThis.fromUuid ?? (() => null), ask: {surprised: askSurprised, fight: askFight},
     createCombat: data => globalThis.CONFIG.Combat.documentClass.create(data)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[SURPRISE_QUERY] = fights.handleSurprise;
-  const forcedTurns = createFoundryForcedTurns({game, coordinator, logger});
+  const forcedTurns = createFoundryForcedTurns({game, coordinator, logger, repeatSaves: (actor, token, ids) => automation.repeatSaves(actor, token, ids),
+    use: (token, action) => runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
+      resolutionId: `forced:${token.id}:${foundry.utils.randomID()}`, definition: action.system.definition, label: action.name, actorRef: token.actor.uuid,
+      source: tokenSource(token), target: {actorRef: token.actor.uuid, ...tokenSource(token)}})});
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void forcedTurns.onEffectCreated(effect, options).catch(stepFailed("EffectApplied")));
   const teleports = createFoundryTeleports({game, logger});
   globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));
   // Mounts: a rider goes with its mount, falls off it, and their places in the turn order stay together (active GM).

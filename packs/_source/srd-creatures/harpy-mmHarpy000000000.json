@@ -193,7 +193,13 @@
               "conditionId": "charmed",
               "saveOutcomePolicy": "failure",
               "concentration": true,
-              "repeatSave": "turnEnd"
+              "repeatSave": "turnEnd",
+              "repeatOnDamage": true,
+              "metadata": {
+                "repeatSave": {
+                  "damageFrom": "others"
+                }
+              }
             },
             {
               "id": "effect-2",
@@ -201,10 +207,51 @@
               "conditionId": "incapacitated",
               "saveOutcomePolicy": "failure",
               "concentration": true,
-              "repeatSave": "turnEnd"
+              "repeatSave": "turnEnd",
+              "repeatOnDamage": true,
+              "metadata": {
+                "repeatSave": {
+                  "damageFrom": "others"
+                }
+              }
             },
             {
               "id": "effect-3",
+              "type": "effect",
+              "name": "Lured",
+              "slug": "lured",
+              "img": "icons/svg/sound.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "moves-toward",
+                  "type": "Compel",
+                  "predicate": {
+                    "hasCondition": "charmed"
+                  },
+                  "data": {
+                    "move": "within",
+                    "feet": 5,
+                    "forced": true
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "concentration": true,
+              "metadata": {
+                "endsWhen": {
+                  "when": "statusEnds",
+                  "status": "charmed"
+                },
+                "repeatSave": {
+                  "damageFrom": "others"
+                }
+              },
+              "repeatSave": "turnEnd",
+              "repeatOnDamage": true
+            },
+            {
+              "id": "effect-4",
               "type": "effect",
               "name": "Luring Song: immune",
               "saveOutcomePolicy": "success",
@@ -232,12 +279,18 @@
               ]
             },
             {
-              "id": "effect-4",
+              "id": "effect-5",
               "type": "effect",
               "name": "Luring Song",
               "saveOutcomePolicy": "failure",
               "concentration": true,
               "repeatSave": "turnEnd",
+              "repeatOnDamage": true,
+              "metadata": {
+                "repeatSave": {
+                  "damageFrom": "others"
+                }
+              },
               "ruleElements": [
                 {
                   "schemaVersion": 1,
@@ -316,7 +369,7 @@
           },
           "conversion": {
             "notes": [
-              "save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+              "save: repeating it before moving into damaging terrain is by hand"
             ]
           }
         }
@@ -366,7 +419,7 @@
       },
       "conversion": {
         "notes": [
-          "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+          "Luring Song: save: repeating it before moving into damaging terrain is by hand"
         ]
       }
     }

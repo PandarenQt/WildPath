@@ -77,7 +77,397 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "repeatSave": {}
+          }
+        },
+        {
+          "id": "directs",
+          "type": "effect",
+          "name": "Compulsion",
+          "slug": "compulsion",
+          "img": "icons/skills/wounds/anatomy-organ-brain-pink-red.webp",
+          "appliesTo": "source",
+          "ruleElements": [],
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "concentration": true,
+          "grantedActions": [
+            {
+              "name": "Compulsion (Direct)",
+              "type": "action",
+              "img": "icons/skills/wounds/anatomy-organ-brain-pink-red.webp",
+              "system": {
+                "description": "<p>Each creature of your choice that you can see within range must succeed on a Wisdom saving throw or have the Charmed condition until the spell ends.</p><p>For the duration, you can take a Bonus Action to designate a direction that is horizontal to you. Each Charmed target must use as much of its movement as possible to move in that direction on its next turn, taking the safest route. After moving in this way, a target repeats the save, ending the spell on itself on a success.</p>",
+                "ruleElements": [],
+                "definition": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-compulsion-direct",
+                  "label": "Compulsion (Direct)",
+                  "tags": [
+                    "magical"
+                  ],
+                  "costs": {
+                    "allOf": [
+                      {
+                        "capability": "bonus-action",
+                        "amount": 1
+                      }
+                    ]
+                  },
+                  "range": {
+                    "type": "special"
+                  },
+                  "targeting": {
+                    "type": "multiple",
+                    "required": true,
+                    "count": 20,
+                    "refinementPolicy": {
+                      "minSelections": 1
+                    },
+                    "sourceCondition": "action:srd-compulsion"
+                  },
+                  "configuration": [
+                    {
+                      "id": "effect-choice",
+                      "type": "option",
+                      "label": "Direction",
+                      "required": true,
+                      "options": [
+                        {
+                          "id": "effect-option-1",
+                          "label": "North",
+                          "value": "effect-option-1"
+                        },
+                        {
+                          "id": "effect-option-2",
+                          "label": "Northeast",
+                          "value": "effect-option-2"
+                        },
+                        {
+                          "id": "effect-option-3",
+                          "label": "East",
+                          "value": "effect-option-3"
+                        },
+                        {
+                          "id": "effect-option-4",
+                          "label": "Southeast",
+                          "value": "effect-option-4"
+                        },
+                        {
+                          "id": "effect-option-5",
+                          "label": "South",
+                          "value": "effect-option-5"
+                        },
+                        {
+                          "id": "effect-option-6",
+                          "label": "Southwest",
+                          "value": "effect-option-6"
+                        },
+                        {
+                          "id": "effect-option-7",
+                          "label": "West",
+                          "value": "effect-option-7"
+                        },
+                        {
+                          "id": "effect-option-8",
+                          "label": "Northwest",
+                          "value": "effect-option-8"
+                        }
+                      ],
+                      "effects": [
+                        {
+                          "type": "keepEffect",
+                          "effectIds": [
+                            "effect-1",
+                            "effect-2",
+                            "effect-3",
+                            "effect-4",
+                            "effect-5",
+                            "effect-6",
+                            "effect-7",
+                            "effect-8"
+                          ],
+                          "keep": {
+                            "effect-option-1": [
+                              "effect-1"
+                            ],
+                            "effect-option-2": [
+                              "effect-2"
+                            ],
+                            "effect-option-3": [
+                              "effect-3"
+                            ],
+                            "effect-option-4": [
+                              "effect-4"
+                            ],
+                            "effect-option-5": [
+                              "effect-5"
+                            ],
+                            "effect-option-6": [
+                              "effect-6"
+                            ],
+                            "effect-option-7": [
+                              "effect-7"
+                            ],
+                            "effect-option-8": [
+                              "effect-8"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "effects": [
+                    {
+                      "id": "effect-1",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-north",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "north",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-2",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-northeast",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "northeast",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-3",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-east",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "east",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-4",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-southeast",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "southeast",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-5",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-south",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "south",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-6",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-southwest",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "southwest",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-7",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-west",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "west",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    },
+                    {
+                      "id": "effect-8",
+                      "type": "effect",
+                      "name": "Compulsion",
+                      "slug": "directed",
+                      "img": "icons/svg/direction.svg",
+                      "ruleElements": [
+                        {
+                          "schemaVersion": 1,
+                          "id": "directed-northwest",
+                          "type": "Compel",
+                          "data": {
+                            "heading": "northwest",
+                            "forced": true,
+                            "saves": "charmed"
+                          }
+                        }
+                      ],
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "targetTurnEnd"
+                      },
+                      "metadata": {
+                        "endsWhen": {
+                          "when": "statusEnds",
+                          "status": "charmed"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
         }
       ],
       "configuration": [
@@ -161,9 +551,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "save: the directed move, and the save repeated after it, are by hand"
-        ]
+        "notes": []
       }
     }
   }

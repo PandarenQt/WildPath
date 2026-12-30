@@ -2732,7 +2732,7 @@ test("a weapon enchantment adds its damage dice on each hit (Flame Tongue's 2d6 
   assert.equal(enchanted("system.damage.parts", "(floor(@details.level / 6))d6"), null, "not literal dice");
   const read = prefix => packFiles("srd-items").filter(file => file.startsWith(prefix)).map(srdItem);
   assert.ok(JSON.stringify(read("frost-brand")).includes('"damageType":"cold"'), "Frost Brand's 1d6 Cold");
-  for ( const item of [...read("flame-tongue-engulf"), ...read("vicious-weapon")] ) {
+  for ( const item of [...read("flame-tongue"), ...read("vicious-weapon")] ) {
     assert.equal(item.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false, item.name);
   }
 });
@@ -5564,8 +5564,15 @@ test("Restore Balance is a roll-mode offer before the d20 (`rollModeOffer`, Q72)
 });
 
 test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerful Build", () => {
-  assert.deepEqual(srdItem("alert-phbft").system.ruleElements.map(rule => [rule.data.domains, rule.data.valueExpression]),
-    [[["initiative"], {type: "proficiency-bonus"}]]);
+  const [bonus, refill] = ["Modifier", "Trigger"].map(type => srdItem("alert-phbft").system.ruleElements.find(rule => rule.type === type));
+  assert.deepEqual([bonus.data.domains, bonus.data.valueExpression, refill.data.event, refill.data.action.restores[0].resourceId],
+    [["initiative"], {type: "proficiency-bonus"}, "initiative.rolled", "initiative-swap"]);
+  // Its swap is an Action of its own: once for each Initiative rolled, before its first turn, with a willing ally.
+  const swap = srdItem("alert-initiative-swap").system;
+  assert.deepEqual([swap.definition.swapInitiative, swap.definition.costs.allOf, swap.definition.targeting.notHostile, swap.ruleElements[0].data.maximum],
+    [true, [{capability: "initiative-swap", amount: 1}], true, 1]);
+  const may = (acted, conditions=[]) => evaluatePredicate(swap.definition.requires, {acted, conditions}).ok;
+  assert.deepEqual([may(false), may(true), may(false, ["incapacitated"])], [true, false, false]);
   const innate = srdItem("innate-sorcery-").system.definition.effects[0].ruleElements;
   assert.deepEqual(innate.map(rule => [rule.type, rule.data.domains, rule.predicate ?? null]),
     [["Modifier", ["dc.spell"], null], ["RollMode", ["attack"], {tagsAny: ["spell"]}]]);

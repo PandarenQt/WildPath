@@ -105,11 +105,25 @@
                       "notTagsAny": [
                         "id:common:dash",
                         "id:common:escape",
-                        "id:common:free"
+                        "id:common:free",
+                        "id:common:dodge"
                       ]
                     }
                   ]
                 }
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "flees-on-its-turns",
+              "type": "Compel",
+              "predicate": {
+                "hasCondition": "frightened"
+              },
+              "data": {
+                "move": "away",
+                "forced": true,
+                "dash": true
               }
             }
           ],
@@ -168,9 +182,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: the move away on its turns is by hand"
-        ]
+        "notes": []
       },
       "price": 0,
       "weight": 4,

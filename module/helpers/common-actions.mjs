@@ -388,6 +388,10 @@ export function commonActionId(ref) {
     const match = /^common:([a-z]+)$/.exec(String(ref ?? ""));
     return match && COMMON_ACTION_IDS.includes(match[1]) ? match[1] : null;
 }
+/** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
+export const reactionMove = (label) => ({ id: "common-readymove", type: "action", name: label, system: { definition: { schemaVersion: 1, id: "common:readymove", label,
+            ...COMMON.readymove.definition, effects: COMMON.readymove.definition.effects.map(effect => ({ ...structuredClone(effect), name: label })),
+            costs: { allOf: [{ capability: "reaction", amount: 1 }] } } } });
 /**
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting

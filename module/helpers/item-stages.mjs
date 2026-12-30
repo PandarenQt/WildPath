@@ -52,3 +52,33 @@ export function withItemStage(data, stage) {
   };
   return written(data);
 }
+
+/**
+ * The abilities the Item raised, as a level-up recorded it (`flags.wildpath.increases`): its own, else those of the Item
+ * that brought it (a feat's Action, the feat); none when nothing was recorded.
+ */
+export function increasedAbilities(item) {
+  const seen = new Set();
+  for ( let at = item; at && !seen.has(at); at = at.parent?.items?.get?.(at.flags?.wildpath?.grantedBy) ?? null ) {
+    const raised = Object.entries(at.flags?.wildpath?.increases ?? {}).filter(([, points]) => Number(points) > 0).map(([ability]) => ability);
+    if ( raised.length ) return raised;
+    seen.add(at);
+  }
+  return [];
+}
+
+/**
+ * `data` (rules, an Action's definition) with each `{type: "max", onlyIncreased: true, terms}` left only its terms of the
+ * abilities in `raised` ("the ability increased by this feat"), so it is that ability's. One with no such term, or an Item that
+ * records none (raised by hand), keeps the highest of them all. `data` itself when nothing asks.
+ */
+export function withIncreasedAbility(data, raised) {
+  if ( !data || !raised.length || !JSON.stringify(data).includes('"onlyIncreased"') ) return data;
+  const written = value => {
+    if ( Array.isArray(value) ) return value.map(written);
+    if ( !value || (typeof value !== "object") ) return value;
+    const own = value.onlyIncreased ? (value.terms ?? []).filter(term => raised.includes(term?.ability)) : [];
+    return Object.fromEntries(Object.entries(own.length ? {...value, terms: own} : value).map(([key, entry]) => [key, written(entry)]));
+  };
+  return written(data);
+}

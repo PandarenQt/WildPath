@@ -70,18 +70,18 @@ export function walkWithin({ token, target, feet, most, clear = () => true }) {
     return found ? { points: found.places, cost: found.cost } : null;
 }
 /**
- * The way to the place in reach with the lowest `value` of its distance from the nearest of `targets` (the cheapest of equals);
+ * The way to the place in reach with the lowest `value` of its distance from the nearest of `targets` and of itself (the cheapest of equals);
  * null when it stands as well as anywhere it could go.
  */
 export function walkBest({ token, targets, value, most }) {
     const on = walker(token, targets, most);
     if (!on)
         return null;
-    let least = value(on.distance(on.start));
+    let least = value(on.distance(on.start), on.start);
     let best = null;
     // Every place is looked at, the cheapest first; then the way to the best one is walked.
     on.way(point => {
-        const each = value(on.distance(point));
+        const each = value(on.distance(point), point);
         if ((each < least) && on.mayEnd(point))
             [least, best] = [each, on.key(point)];
         return false;

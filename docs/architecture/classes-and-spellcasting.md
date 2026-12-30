@@ -1055,10 +1055,10 @@ the Adult Red Dragon Common and Draconic.
 
 ## Small rules (2026-10-20)
 
-- **Alert:** `flags.dnd5e.initiativeAlert` is a Modifier on `initiative` of the Proficiency Bonus. Swapping
-  Initiative with an ally stays by hand (2026-12-30), though an Action's `swapInitiative` (action-definitions.md) can do it:
-  `initiative.rolled` fires as the owner's own is written, often before the ally has rolled, and the swap needs both; and
-  a Trigger's pick of a creature needs a range, which the text has none of. It wants an offer once everyone has rolled.
+- **Alert:** `flags.dnd5e.initiativeAlert` is a Modifier on `initiative` of the Proficiency Bonus. Its Initiative Swap is an
+  Action with `swapInitiative` (action-definitions.md): free, on a creature not hostile to it, neither Incapacitated. Its pool
+  of one use comes back when it rolls Initiative (`initiative.rolled`), and it is open until its first turn (`requires`
+  `acted: false`), so an ally has time to roll too. shortcut: the ally's owner isn't asked.
 - **Innate Sorcery:** its effect's +1 (`system.bonuses.spell.dc`) is a Modifier on `dc.spell`: the runtime adds its
   creature's `dc.spell` to the save DC of each spell it uses (`save.dcBonus`). Its Advantage on spell attack rolls is a
   RollMode added by hand (`tagsAny: ["spell"]`); an attack's roll mode now sees the Action's tags. Its effect's status is `innate-sorcery`, which Sorcery Incarnate and Arcane Apotheosis read ("Cast options"). shortcuts: any spell,

@@ -43,6 +43,8 @@ function compulsionsOf(effect, actor) {
 export function compelledBy(actor) {
     return [...(actor?.effects ?? [])].map(effect => ({ effect, rules: compulsionsOf(effect, actor) })).filter(entry => entry.rules.length);
 }
+/** Whether a rule directs every willing move of its creature: a random one, a heading or one made at once with its Reaction does not. */
+const directs = (rule) => Boolean(rule.move) && !["random", "heading"].includes(rule.move) && !rule.reaction;
 /** The Tokens on `token`'s Scene of the creature that gave `effect` to `token`'s creature. */
 function giversOf(token, effect) {
     return [...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.id !== token.id)
@@ -64,12 +66,12 @@ export function anchorsOf(token, effect, { anchor, forced }) {
         && (giver ? marked(other.actor, giver, anchor.condition) : [...(other.actor.statuses ?? [])].includes(anchor.condition)));
 }
 /**
- * Each compulsion directing `token`'s creature's movement, once per Token it is measured from (anchorsOf) on its Scene; a
- * `random` one keeps it from nothing. `known` is false when one such effect has none there (it then can't be measured or seen).
+ * Each compulsion directing `token`'s creature's movement, once per Token it is measured from (anchorsOf) on its Scene; one
+ * that only sends it (`directs`) keeps it from nothing. `known` is false when one such effect has none there (it then can't be measured or seen).
  */
 export function directedSources(token) {
     const actor = token?.actor;
-    const moving = compelledBy(actor).map(({ effect, rules }) => ({ effect, rules: rules.filter(rule => rule.move && (rule.move !== "random")) })).filter(entry => entry.rules.length);
+    const moving = compelledBy(actor).map(({ effect, rules }) => ({ effect, rules: rules.filter(directs) })).filter(entry => entry.rules.length);
     if (!actor || !moving.length)
         return { sources: [], known: true };
     const sources = [];

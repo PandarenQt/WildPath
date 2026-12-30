@@ -82,6 +82,56 @@
                   ]
                 }
               }
+            ],
+            "grantedActions": [
+              {
+                "name": "Frost Brand (Light in the Cold)",
+                "type": "action",
+                "img": "icons/weapons/swords/greatsword-flamberge.webp",
+                "system": {
+                  "description": "<p><em>Weapon (Glaive, Greatsword, Longsword, Rapier, Scimitar, or Shortsword), Very Rare (Requires Attunement)</em></p><p>When you hit with an attack roll using this magic weapon, the target takes an extra 1d6 Cold damage. In addition, while you hold the weapon, you have Resistance to Fire damage.</p><p>In freezing temperatures, the weapon sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet.</p><p>When you draw this weapon, you can extinguish all nonmagical flames within 30 feet of yourself. Once used, this property can't be used again for 1 hour.</p><p></p>",
+                  "ruleElements": [],
+                  "definition": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-frost-brand-light",
+                    "tags": [
+                      "magical"
+                    ],
+                    "range": {
+                      "type": "self"
+                    },
+                    "targeting": {
+                      "type": "self"
+                    },
+                    "costs": {
+                      "allOf": []
+                    },
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "effect",
+                        "name": "Frost Brand",
+                        "slug": "frost-brand-light",
+                        "img": "icons/weapons/swords/greatsword-flamberge.webp",
+                        "toggle": true,
+                        "ruleElements": [
+                          {
+                            "schemaVersion": 1,
+                            "id": "light",
+                            "type": "GrantLight",
+                            "data": {
+                              "bright": 10,
+                              "dim": 20
+                            }
+                          }
+                        ],
+                        "endsWhen": "itemGone"
+                      }
+                    ],
+                    "label": "Frost Brand (Light in the Cold)"
+                  }
+                }
+              }
             ]
           }
         ],
@@ -108,9 +158,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "unread: its light, which its text names, is by hand"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"
