@@ -1665,11 +1665,11 @@ export function armorCategories(document, restrictions) {
 const TRAINS_ITS_WEARER = /\bYou are considered trained with this armor even if you lack training\b/iu;
 
 /**
- * The base armors an armor enchantment's subtitle names, "Armor (Chain Mail or Chain Shirt), Rare" (Elven Chain): their
- * identifiers, a `gear` choice's `bases`. Null for "Armor (Any ...)" and anything else.
+ * The base armors or weapons an enchantment's subtitle names, "Armor (Chain Mail or Chain Shirt), Rare" (Elven Chain),
+ * "Weapon (Maul or Warhammer)": their identifiers, a `gear` choice's `bases`. Null for "Armor (Any ...)" and anything else.
  */
-export function namedArmor(document) {
-  const named = /^\s*Armor \((?!Any\b)([^)]+)\)/iu.exec((paragraphsOf(document)[0] ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))?.[1];
+export function namedBases(document) {
+  const named = /^\s*(?:Armor|Weapon) \((?!Any\b)([^)]+)\)/iu.exec((paragraphsOf(document)[0] ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/gu, "$1"))?.[1];
   return named ? named.split(/\s*(?:,|\bor\b)\s*/iu).filter(Boolean).map(slugify) : null;
 }
 
@@ -2139,15 +2139,16 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
   }
   // What it suits: a weapon (`restrictions.type`, or a weapon's own template); a magic Shield's a Shield and a magic armor's
   // armor, by its name or `restrictions.type` (Shield +1, Armor +1, Armor of Resistance, Dragon Scale Mail); else armor and
-  // Shields when it gives AC (an infusion's Enhanced Defense); else any Item. shortcut: a weapon's category (Vorpal Sword's
-  // martial melee) is not narrowed; upgrade when gear choices filter by category.
+  // Shields when it gives AC (an infusion's Enhanced Defense); else any Item. The weapons its subtitle names (`bases`), and melee ones alone for
+  // "Any Melee Weapon", narrow it.
   const named = (document.type === "equipment") ? (/\bshield\b/iu.test(document.name) ? ["shield"]
     : (/\b(?:armor|mail)\b/iu.test(document.name) || (activity.restrictions?.type === "equipment"))
       ? (armorCategories(document, activity.restrictions) ?? ["armor"]) : null) : null;
   const kinds = ((activity.restrictions?.type === "weapon") || (document.type === "weapon")) ? ["weapon"]
     : named ?? (effects.some(effect => effect.ruleElements.some(rule => rule.data?.domains?.includes("defense.ac"))) ? ["armor", "shield"] : []);
   const notBases = named ? exceptedArmor(document) : null;
-  const bases = (document.type === "equipment") ? namedArmor(document) : null;
+  const bases = ["equipment", "weapon"].includes(document.type) ? namedBases(document) : null;
+  const melee = kinds.includes("weapon") && /^\s*Weapon \(Any Melee Weapon\)|\bone Melee weapon\b/iu.test(plainText(document));
   // Several with no level between them are a choice of one (+1, +2 or +3; Acid or Fire Resistance), by its index.
   const choose = (effects.length > 1) && !(raised && (effects.length === 2));
   const limited = (activity.consumption?.targets ?? []).find(target => (target.type === "itemUses") && target.target);
@@ -2158,7 +2159,7 @@ function itemEnchantDefinition({document, activity, activities=[], system, spell
     // A magic piece of ammunition is one piece: binding it onto a stack uses it up (destroysOwn), so it binds once.
     ...(AMMO_ENCHANT(document) ? {effects: [...(definition.effects ?? []), destroysOwn()]} : {}),
     configuration: [...(definition.configuration ?? []), {id: "item", type: "select-one", label: "Item", required: true, options: [],
-      optionsFrom: {type: "gear", kinds, ...nonmagical(document), ...(notBases ? {notBases} : {}), ...(bases ? {bases} : {})}},
+      optionsFrom: {type: "gear", kinds, ...(melee ? {melee: true} : {}), ...nonmagical(document), ...(notBases ? {notBases} : {}), ...(bases ? {bases} : {})}},
     // Each option its tier's rarity, which the gear granting it picks once the GM sets the gear's (Q44, withGrantedRarity).
     ...(choose ? [{id: "enchantment", type: "option", label: document.name, required: true,
       options: effects.map((effect, index) => ({id: String(index), label: effect.name, value: String(index),
@@ -6351,7 +6352,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.triggerPredicate ? {triggerPredicate: structuredClone(trigger.triggerPredicate)} : {}),
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
-        ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
+        ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {}),
+        // Retaliation is no choice: it happens whenever it is hit (`policy: always`); a spell cast in its space alike.
+        ...((retaliates || reaction?.always || onHit?.always) ? {policy: "always"} : {})}});
     reacting.system.ruleElements.push(...resisting.triggers, ...shielding.triggers, ...starting.triggers);
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
@@ -6377,8 +6380,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // own note, with its creature (convertActor).
     if ( !reacting.system.definition.summon && (reacting.system.definition.costs?.allOf ?? []).some(cost => cost.capability === "reaction") && !reacting.system.ruleElements.some(rule => rule.type === "Trigger")
       && !notes.some(note => /^(?:not automated|reaction:)/u.test(note)) ) notes.push("reaction: when it is used is by hand");
-    // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`); a spell cast in its space alike.
-    if ( retaliates || reaction?.always || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     if ( reaction?.overfillsAs ) overfills.push({item: reacting, name: reaction.overfillsAs});
     items.push(reacting);
     made.set(listed._id, reacting);

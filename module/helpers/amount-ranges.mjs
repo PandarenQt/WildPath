@@ -49,8 +49,8 @@ export function outcomeLines(entry, {i18n, typeLabel}) {
   if ( damage ) {
     const full = amount(damage.full);
     const dealt = entry.save ? say("Failed", {amount: full}) : (entry.attack && !damage.full.each) ? say("Hit", {amount: full}) : full;
-    lines.push(entry.adjusted ? dealt : say("Unadjusted", {amount: dealt}));
-    if ( damage.saved ) lines.push(say("Saved", {amount: amount(damage.saved)}));
+    const all = [dealt, ...(damage.saved ? [say("Saved", {amount: amount(damage.saved)})] : [])];
+    lines.push(...all.map(text => (entry.adjusted ? text : say("Unadjusted", {amount: text}))));
   }
   if ( healing ) lines.push(say(entry.temporary ? "Temporary" : "Heals", {amount: rangesText(healing.ranges, {i18n}) ?? "0"}));
   const warnings = entry.blocked.map(({key, data}) => i18n.format(key, {...data, cause: data.cause ? i18n.localize(data.cause) : ""}));

@@ -149,6 +149,9 @@ test("an attack that always misses its target warns of no kill, and a spell a la
 test("a player is told the plain range of a creature that isn't theirs, whatever it is, and nothing of one unseen", () => {
   const plain = board({health: [90, 90]}).tell(strike(), PLAYER);
   assert.deepEqual(plain.flatMap(said), ["2~12 slashing on a hit, before its defenses"]);
+  assert.deepEqual(board({health: [90, 90]}).tell(blast({damage: [{...blast().damage[0], saveOutcomePolicy: {success: "half", failure: "full"}}]}), PLAYER).flatMap(said),
+    ["4~24 fire if it fails, before its defenses", "2~12 fire if it succeeds, before its defenses"],
+    "the half a successful save leaves, too");
   for ( const secret of [{health: [1, 20]}, {health: [90, 90], profile: {immunities: ["slashing"]}}, {health: [90, 90], profile: {resistances: ["slashing"]}},
     {health: [90, 90], conditions: ["paralyzed"]}] ) {
     assert.deepEqual(board(secret).tell(strike(), PLAYER), plain, JSON.stringify(secret));

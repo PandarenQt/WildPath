@@ -1004,19 +1004,25 @@ function withGrantedRarity(raw, item) {
  * Dagger is), once for its several attacks (weaponForms); `armor`, or armor of a category (`light`, `medium`, `heavy`: its
  * `system.armor`); `shield`; none: any of
  * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
- * (Mithral Armor's `["hide-armor"]`). `bases`: only those (Elven Chain's Chain Mail or Chain Shirt), and any without one.
+ * (Mithral Armor's `["hide-armor"]`). `bases`: only those (Elven Chain's Chain Mail or Chain Shirt), and any without one; a
+ * weapon's is its attack's (`weapon.base`). `melee`: of the weapons, only those with a melee attack (Flame Tongue).
  */
-function ownGear(items, attacks, {kinds=[], notBases=[], bases=[]}={}) {
+function ownGear(items, attacks, {kinds=[], notBases=[], bases=[], melee=false}={}) {
   const weapons = new Map();
+  const weaponBases = new Map();
   for ( const action of attacks ) {
+    const {type, weapon} = action.system.definition.attack;
+    if ( melee && (type !== "melee") ) continue;
     const id = action.flags?.wildpath?.grantedBy ?? action.id;
-    if ( !weaponForms(action, items).some(form => weapons.has(form.id)) && !weapons.has(id) ) weapons.set(id, items.find(item => item.id === id) ?? action);
+    if ( weaponForms(action, items).some(form => weapons.has(form.id)) || weapons.has(id) ) continue;
+    weapons.set(id, items.find(item => item.id === id) ?? action);
+    weaponBases.set(id, weapon.base);
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]
     .filter(item => !kinds?.length || kinds.includes(kindOf(item)) || ((kindOf(item) === "armor") && kinds.includes(item.system.armor)))
     .filter(item => {
-      const base = item.flags?.wildpath?.source?.identifier;
+      const base = weaponBases.get(item.id) ?? item.flags?.wildpath?.source?.identifier;
       return !notBases?.includes(base) && (!base || !bases?.length || bases.includes(base));
     })
     .map(item => ({id: item.id, value: item.id, label: item.name}));

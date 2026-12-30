@@ -16,6 +16,9 @@
 - Click a counter on the action bar (Bonus Action, a spell slot level, Ki) to see only the Actions that spend it. Click it again or press Escape to see all.
 - Counters with four uses or fewer show them as marks: filled is left, hollow is spent. Movement has a small bar. Hover an Action you can't pay for and the counters it lacks get a dashed edge.
 - Each button on the action bar shows what it takes of your turn, by colour and shape: a circle for an Action, a triangle for a Bonus Action, a diamond for a Reaction, a ring for free.
+- The action bar has a button, top right, that folds it to its name and this turn's counters, so you can see the map on a small screen. Click a counter to see the Actions that spend it. Your browser remembers it.
+- A magic weapon that names its kind, such as Flame Tongue (melee) or Frost Brand (swords and glaives), offers only your weapons of that kind, and its tooltip says what it goes on.
+- Another creature's damage after a successful save is also marked "before its defenses" for players.
 - Everything with a when-to-ask setting now has its toggle on the action bar: Portent and other features among your Reactions, and an Action such as Divine Smite beside its button.
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.

@@ -341,7 +341,8 @@ the local book module.
   creature's weapons (gear granting an attack, or a weapon that is its own attack Action, as an SRD Dagger is), armor
   (or armor of a category: `light`, `medium`, `heavy`), Shields, or any of these. `notBases` (a list of base item
   identifiers, the Item's `flags.wildpath.source.identifier`) leaves those out: Mithral Armor's `["hide-armor"]`. `bases` offers
-  only those: Elven Chain's `["chain-mail", "chain-shirt"]`. An Item with no base identifier (one made in the world) is
+  only those: Elven Chain's `["chain-mail", "chain-shirt"]`, and `melee: true` only weapons with a melee attack (Flame Tongue's "Any Melee Weapon").
+  An Item with no base identifier (one made in the world) is
   offered with either.
 - **The effect.** The active GM creates it on that Item once the Action completes
   (`adapters/foundry-v14-enchantments.mts`).
@@ -432,7 +433,7 @@ the local book module.
     riders (Radiant Weapon's reaction) and the new name are by hand. Its "Any Medium or Heavy" is its gear choice's
     `kinds: ["medium", "heavy"]` (`armorCategories`: an armor category a `gear` choice may name, beside `armor`); its
     "Except Hide Armor" is `notBases: ["hide-armor"]` (`exceptedArmor`, 2026-12-06). Named armor ("Armor (Chain Mail or Chain
-    Shirt)") is `bases` (`namedArmor`, 2026-12-28).
+    Shirt)") is `bases` (`namedBases`, 2026-12-28), and named weapons ("Weapon (Maul or Warhammer)") too, by their attack's `weapon.base` (2026-12-30).
     Attunement is read (below).
   - A magic item made from a base item is a template too (2026-11-14), when dnd5e leaves its enchant no activation and it
     is no restatement of the document (`restatesItself`: Dwarven Plate): one enchant whose `riders.activity` names every

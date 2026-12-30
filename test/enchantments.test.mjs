@@ -64,6 +64,11 @@ test("a gear choice's notBases leaves out armor of those base items (Mithral's E
   assert.deepEqual(options({type: "gear", kinds: ["armor"], bases: ["chain-mail", "chain-shirt"]}), ["chain", "home"],
     "only a base it names (Elven Chain), and one with no base identifier");
   assert.equal(validateActionDefinition(definition({type: "gear", kinds: ["armor"], bases: "chain-mail"})).ok, false);
+  // Weapons, by what their attack is made with.
+  const weapon = (id, type, name) => ({id, type: "action", name: id, system: {definition: {attack: {type, weapon: {base: name}}}}});
+  items.push(weapon("bow", "ranged", "longbow"), weapon("maul", "melee", "maul"), weapon("blade", "melee", "longsword"), weapon("home-club", "melee"));
+  assert.deepEqual(options({type: "gear", kinds: ["weapon"], melee: true}), ["maul", "blade", "home-club"], "Any Melee Weapon (Flame Tongue)");
+  assert.deepEqual(options({type: "gear", kinds: ["weapon"], bases: ["longsword", "rapier"]}), ["blade", "home-club"], "the weapons it names (Frost Brand)");
   for ( const notBases of ["hide-armor", [""], [3]] ) {
     const result = validateActionDefinition(definition({type: "gear", kinds: ["medium"], notBases}));
     assert.equal(result.ok, false, JSON.stringify(notBases));

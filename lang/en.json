@@ -419,6 +419,12 @@
         "ExtraAttackLight": "with another Light weapon",
         "ExtraAttackCleave": "on a second creature within 5 feet of the first",
         "ExtraAttackOther": "with another weapon",
+        "Enchants": {
+          "Label": "Goes on",
+          "item": "one of your items",
+          "weapon": "one of your weapons",
+          "melee": "one of your melee weapons"
+        },
         "Range": {
           "Label": "Range",
           "touch": "Touch",
@@ -1547,6 +1553,9 @@
       "AfterPath": "{from} → {left}",
       "OnlyHint": "Click to show only the Actions that spend this, and again to show all.",
       "NoneSpend": "No Action here spends this.",
+      "Whole": "Whole action bar",
+      "Fold": "Fold the bar",
+      "Unfold": "Show the whole bar",
       "KnockOut": "Knock out",
       "SpellSlots": "Spell slots",
       "SlotLevel": "L{level}",

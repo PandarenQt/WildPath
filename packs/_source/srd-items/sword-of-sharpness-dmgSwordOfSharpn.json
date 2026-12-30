@@ -33,6 +33,12 @@
             "type": "gear",
             "kinds": [
               "weapon"
+            ],
+            "bases": [
+              "glaive",
+              "greatsword",
+              "longsword",
+              "scimitar"
             ]
           }
         }

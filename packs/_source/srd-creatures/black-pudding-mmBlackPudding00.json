@@ -141,7 +141,8 @@
                 "tagsAny": [
                   "melee"
                 ]
-              }
+              },
+              "policy": "always"
             }
           }
         ]
@@ -161,8 +162,7 @@
           },
           "conversion": {
             "notes": []
-          },
-          "reactionPolicy": "always"
+          }
         }
       }
     },

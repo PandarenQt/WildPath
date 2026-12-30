@@ -93,7 +93,6 @@ export const LINTS = [
   {says: "a reaction never sees this event: make it kind \"automation\"", rule: value => reaction(value) && AUTOMATION_EVENTS.includes(value.data.event)},
   {says: "an automatic Trigger never sees this event: make it kind \"reaction\"", rule: value => automation(value) && REACTION_EVENTS.includes(value.data.event)},
   {says: `no Trigger sees this event, reaction or automatic: a reaction answers ${REACTION_EVENTS.join(", ")} or a movement`, rule: ({type, data}) => (type === "Trigger") && RECORDED_EVENTS.includes(data.event)},
-  {says: "data.policy is only read beside an inline data.action", rule: value => reaction(value) && value.data.policy && !value.data.action},
   {says: "an automatic Trigger does not read once, onceKey, ownTurn, whileStatus, whileFeature or policy: say it in its predicate, or spend a pool", rule: value => automation(value)
     && ["once", "onceKey", "ownTurn", "whileStatus", "whileFeature", "policy"].some(key => value.data[key] != null)},
   {says: `around.on "others" answers only another creature's ${OTHERS_EVENTS.join(", ")}`, rule: value => automation(value) && (value.data.around?.on === "others") && !OTHERS_EVENTS.includes(value.data.event)},

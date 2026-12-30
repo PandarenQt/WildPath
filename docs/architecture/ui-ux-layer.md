@@ -92,6 +92,9 @@ that may pay for an Action, usable or not: those that pay a capability of its co
 `spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature or when the bar closes. `costs`, `spends` and `lacks` are `idList`s: each id URI-encoded, as a homebrew pool's may hold a space. Escape is taken
 in the capture phase only while something is hidden and nothing is dragged, so Foundry's own Escape works otherwise.
 
+**The whole bar folded (2026-12-30).** `foldBar` keeps `bar` among `foldedBarGroups`. Folded, the pools and groups are hidden (72 px instead of
+up to 45% of a 768 px screen); a chosen counter's groups (`.bar-groups.only`) show above the header, so the counter stays under the pointer.
+
 **How a counter shows (2026-12-30).** `meterView`: up to four uses as marks (their number stays for screen readers), movement
 as a bar beside its number, anything else as a number. `lacks` names the counters an
 Action or slot can't be used for want of (`INSUFFICIENT_RESOURCE` only), which the bar marks while it is pointed at.
@@ -103,7 +106,7 @@ movement only.
 **Every reaction setting has a toggle (2026-12-30).** `holdsReactionPolicy(item, items)` (automation-events.mjs) says whether
 anything reads an Item's setting: its reaction Triggers, an automatic Trigger with a `use` choice, `turnEndOffer` or
 `portentDice`. An Action shows the toggle beside its button; any other Item has a small picture of its own at the end of the
-Reactions. A Trigger that says how it is answered (`policy`) reads no setting, so it has none. An effect's reactions have none
+Reactions. A Trigger that says how it is answered (`policy`) reads no setting, so it has none (the converter writes it for what happens on every hit: a Ghoul's Claw's save). An effect's reactions have none
 either: their setting has no Item to be kept on.
 
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A

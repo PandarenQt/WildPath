@@ -531,9 +531,10 @@ test("an Action gear carries is the table's own: not refreshed as its creature's
   assert.deepEqual(loose.stale.map(entry => entry.item.id), ["brought"], "one no gear lists is refreshed as before");
 });
 
-test("a Ghast's follow-up save takes the compendium's reaction setting only when it has none", async () => {
+test("an Item takes the compendium's reaction setting only when it has none", async () => {
   const data = await creature("ghast-mmGhast000000000");
-  const save = data.items.find(item => item.flags.wildpath.reactionPolicy === "always");
+  const [save] = structuredClone(data.items);
+  save.flags.wildpath.reactionPolicy = "always";
   const of = policy => refreshChanges({...save, flags: {wildpath: {...save.flags.wildpath, reactionPolicy: policy}}}, save);
   assert.deepEqual(of(undefined).flags, {reactionPolicy: "always"});
   for ( const policy of ["ask", "never"] ) assert.equal(of(policy), null, policy);

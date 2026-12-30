@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {bindingOf, convertItem, namedArmor, situationalCheckRules, withUseInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {bindingOf, convertItem, namedBases, situationalCheckRules, withUseInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {markedBy} from "../module/helpers/effect-sources.mjs";
@@ -86,12 +86,15 @@ test("a bonus on some of a skill's checks is the roller's to claim (onlyWhen)", 
 });
 
 test("Elven Chain trains its wearer and is made of Chain Mail or a Chain Shirt only", () => {
-  const read = text => namedArmor({system: {description: {value: `<p>${text}</p>`}}});
+  const read = text => namedBases({system: {description: {value: `<p>${text}</p>`}}});
   assertReads(read, {reads: [{text: "Armor (@UUID[Compendium.x.Item.a]{Chain Mail} or @UUID[Compendium.x.Item.b]{Chain Shirt}), Rare", expected: ["chain-mail", "chain-shirt"]}],
-    misses: [{text: "Armor (Any Medium or Heavy, Except Hide Armor), Uncommon"}, {text: "Wondrous Item, Rare (Requires Attunement)"}]});
+    misses: [{text: "Weapon (Any Melee Weapon), Rare"}, {text: "Armor (Any Medium or Heavy, Except Hide Armor), Uncommon"}, {text: "Wondrous Item, Rare (Requires Attunement)"}]});
   const {configuration, enchant} = srdItem("elven-chain-dmgElvenChain000").system.definition;
   assert.deepEqual([configuration[0].optionsFrom.bases, enchant.effects[0].trained], [["chain-mail", "chain-shirt"], true]);
   assert.equal(srdItem("elven-chain-129igeximv1lj000").flags.wildpath.trained, true);
+  const weapon = prefix => srdItem(prefix).system.definition.configuration[0].optionsFrom;
+  assert.deepEqual([weapon("hammer-of-thunderbolts").bases, weapon("flame-tongue"), weapon("oil-of-sharpness-apply-oil-to-weapon").melee],
+    [["maul", "warhammer"], {type: "gear", kinds: ["weapon"], melee: true}, true]);
 });
 
 const CHAIN = "As a Utilize action, you can wrap a Chain around an unwilling creature within 5 feet of yourself that has the &amp;Reference[Grappled] or &amp;Reference[Incapacitated] condition "
