@@ -219,8 +219,8 @@ test("every WILDPATH key in lang/en.json is shown somewhere", () => {
 test("a select showing lang keys localizes them", () => {
   // These lists are labels already (Challenge Ratings, die sizes, localized domain names, recharge rows and the shared
   // Bastions to join, named by their members, a stat block's kinds, named by its data, and an Item's
-  // stages, named by its GM).
-  const ready = new Set(["challengeOptions", "progression.hitDice", "row.appliesToChoices", "../ctx.recharge", "bastionInfo.join", "variantOptions", "made.choices"]);
+  // stages, named by its GM; a Builder choice's options and the Action's own rows, named by their words and numbers).
+  const ready = new Set(["challengeOptions", "progression.hitDice", "row.appliesToChoices", "../ctx.recharge", "bastionInfo.join", "variantOptions", "made.choices", "row.presets", "@root.b.choices.parts"]);
   const bare = sourceFiles("templates/").flatMap(file => [...readFileSync(new URL(file, root), "utf8")
     .matchAll(/\{\{selectOptions\s+([^\s}]+)([^}]*)\}\}/gu)]
     .filter(([, list, rest]) => !/localize=true/u.test(rest) && !ready.has(list)).map(([call]) => `${file}: ${call}`));
