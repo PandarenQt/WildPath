@@ -11,12 +11,14 @@ import {formatFormula, parseFormula} from "./formula.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition} from "./action-definitions.mjs";
 import {groupSlug, ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
 import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
+import {creatureChoice, creaturesOf, dropCreatureChoice, withCreatures, type NameOf} from "./builder-choices.mjs";
+import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES} from "./transformations.mjs";
 
 type Data = Record<string, any>;
 export interface BuilderError {field: string; key: string; data: Record<string, string>}
 export interface BuilderIssue {level: "error" | "warning"; section: string; path?: string; key?: string; data?: Record<string, string>; text?: string}
 export interface BuilderOptions {abilities?: readonly string[] | null; conditions?: readonly string[] | null; fallbackId?: string | null;
-  alternative?: boolean}
+  alternative?: boolean; nameOf?: NameOf}
 
 const ROW_SECTIONS = ["costs", "restores", "targetPools", "triggers", "damage", "healing", "effects"] as const;
 type RowSection = typeof ROW_SECTIONS[number];
@@ -356,6 +358,19 @@ const chargesToken = (entry: Data) => `{{${(entry.effects ?? []).find((effect: D
 const isSuccessOnly = (policy: unknown) => String(policy ?? "").toLowerCase() === "success";
 const isFailureOnly = (policy: unknown) => ["failure", "failed", "fail"].includes(String(policy ?? "").toLowerCase());
 
+/** A transformation as fields: into what, whose, what is kept, its Hit Points and how it ends. `forms` is null when only Advanced can list them. */
+function transformFields(d: Data, forms: string[] | null) {
+  const t: Data | null = d.transform ?? null;
+  const challenge = t?.limits?.challenge ?? "";
+  return {into: !t ? "" : t.revert ? "revert" : (t.formFrom === "target") ? "target" : "form", forms: forms ?? [], targets: t?.targets === true,
+    takes: [...(t?.takes ?? DEFAULT_FORM_STATISTICS)] as string[], keepItemTypes: [...(t?.keepItemTypes ?? DEFAULT_KEPT_ITEM_TYPES)] as string[],
+    copies: [...(t?.copies ?? DEFAULT_COPIED_ITEM_TYPES)] as string[], keepsSpellcasting: t?.keepsSpellcasting === true,
+    hitPoints: (t?.temporaryHealth === "form") ? ((t.untilTemporaryHealthLost === false) ? "temporaryKept" : "temporary") : t?.hitPoints ?? "",
+    value: (typeof t?.duration?.value === "number") ? t.duration.value : null, units: t?.duration?.units ?? "hours",
+    concentration: t?.concentration === true, limit: (typeof challenge === "number") ? "number" : challenge, challenge: (typeof challenge === "number") ? challenge : null,
+    status: t?.status ?? ""};
+}
+
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
 export function definitionToBuilder(definition: Data | null | undefined, {abilities=null}: BuilderOptions={}) {
   const d: Data = definition ?? {};
@@ -380,6 +395,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
   const eligible = eligibility(targeting?.eligible);
   const requires = requirement(d.requires);
   const properties: string[] = d.attack?.properties ?? [];
+  const forms = creaturesOf(d, d.transform, "formRef");
 
   return {
     basics: {spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
@@ -487,6 +503,11 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     summon: {creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: isExpression(d.summon?.rounds) ? formatFormula(d.summon.rounds) : d.summon?.rounds ?? null,
       concentration: d.summon?.concentration === true},
     summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
+    transform: transformFields(d, forms),
+    // Forms a search or a die decides, a duration by class level, and limits that grow with a class level are Advanced only.
+    formsReadOnly: forms === null,
+    transformTimeReadOnly: Boolean(d.transform?.duration?.class) || isExpression(d.transform?.duration?.value),
+    transformLimitReadOnly: Boolean(d.transform?.limits) && (d.transform.limits.challenge == null),
     // The Items it gives its user (by UUID), how many, for how long; those a choice picks are Advanced only.
     grants: {items: textOf(d.grantItems?.items), quantity: isExpression(d.grantItems?.quantity) ? formatFormula(d.grantItems.quantity) ?? "" : d.grantItems?.quantity ?? "",
       lasts: d.grantItems?.lasts?.until ?? (d.grantItems?.lasts ? "time" : ""), value: d.grantItems?.lasts?.value ?? 1, units: d.grantItems?.lasts?.units ?? "hours",
@@ -741,6 +762,53 @@ const WRITERS = {
     if ( value("concentration") ) summon.concentration = true;
     else delete summon.concentration;
     next.summon = summon;
+  },
+
+  transform({next, submitted, model, view, options}: WriteContext) {
+    const {value, changed} = fields(submitted, model);
+    const into = String(value("into") ?? "");
+    const stored: Data | null = next.transform ?? null;
+    if ( into !== "form" ) dropCreatureChoice(next, stored);
+    if ( !into || (into === "revert") ) {
+      next.transform = into ? {...(stored?.revert ? stored : {}), revert: true} : null;
+      return;
+    }
+    const {revert: _revert, formFrom: _from, ...kept} = stored ?? {};
+    let transform: Data = kept;
+    if ( into === "target" ) {
+      // It is one body: no list, no other targets and no limit to hold it to.
+      for ( const key of ["formRef", "choiceId", "targets", "limits"] ) delete transform[key];
+      transform.formFrom = "target";
+    } else {
+      // Trading places is for a target's body.
+      delete transform.inPlace;
+      if ( !view.formsReadOnly && (changed("forms") || changed("into")) ) {
+        transform = withCreatures(next, transform, "formRef", rowsOf(value("forms")).map(String), {id: "form", label: "WILDPATH.BUILDER.Transform.Choice", nameOf: options.nameOf});
+      }
+    }
+    const set = (key: string, content: unknown) => {
+      if ( content ) transform[key] = content;
+      else delete transform[key];
+    };
+    for ( const field of ["targets", "keepsSpellcasting", "concentration"] ) if ( changed(field) && !((field === "targets") && (into === "target")) ) set(field, Boolean(value(field)));
+    for ( const field of ["takes", "keepItemTypes", "copies"] ) if ( changed(field) ) transform[field] = [...rowsOf(value(field))];
+    if ( changed("status") ) set("status", String(value("status") ?? "").trim());
+    if ( changed("hitPoints") || changed("into") ) {
+      const mode = String(value("hitPoints") ?? "");
+      for ( const key of ["temporaryHealth", "untilTemporaryHealthLost", "hitPoints"] ) delete transform[key];
+      if ( into === "target" ) set("hitPoints", (mode === "form") && mode);
+      else if ( mode.startsWith("temporary") ) Object.assign(transform, {temporaryHealth: "form"}, (mode === "temporaryKept") ? {untilTemporaryHealthLost: false} : {});
+      else set("hitPoints", (mode === "fresh") && mode);
+    }
+    if ( (changed("value") || changed("units")) && !view.transformTimeReadOnly ) {
+      const time = number(value("value")) ?? 0;
+      set("duration", (time > 0) && {...(transform.duration ?? {}), value: time, units: String(value("units") || "hours")});
+    }
+    if ( (changed("limit") || changed("challenge")) && !view.transformLimitReadOnly && (into === "form") ) {
+      const limit = value("limit");
+      set("limits", limit && {...(transform.limits ?? {}), challenge: (limit === "self") ? limit : Math.max(0, number(value("challenge")) ?? 1)});
+    }
+    next.transform = transform;
   },
 
   grants({next, submitted, model, view, options, errors}: WriteContext) {
@@ -1533,7 +1601,10 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
 }
 
 const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-  save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", teleport: "teleport", push: "push", rider: "reroll"};
+  save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", teleport: "teleport", push: "push", rider: "reroll"};
+/** What the engine refuses, in the Builder's own words. */
+const PLAIN_ISSUES: ReadonlyArray<readonly [RegExp, {key: string}]> = [[/^effects\.\d+\.toggle$/, {key: "Toggle"}], [/^transform$/, {key: "NoForm"}],
+  [/^transform\.formFrom$/, {key: "NeedsOneTarget"}]];
 /** What every creature can pay with; anything else is a pool it must have. */
 const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "temporary-hit-points"];
 
@@ -1546,7 +1617,7 @@ const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement", "
 export function builderIssues(definition: Data, {pools=null, offered=true}: {pools?: readonly string[] | null; offered?: boolean}={}): BuilderIssue[] {
   const validation = validateActionDefinition(definition) as {errors?: Array<{path: string; reason: string}>};
   const issues: BuilderIssue[] = (validation.errors ?? []).map(error => ({level: "error", section: SECTION_OF_PATH[error.path.split(".")[0] ?? ""]
-    ?? "advanced", path: error.path, ...(/^effects\.\d+\.toggle$/.test(error.path) ? {key: "Toggle"} : {text: error.reason})}));
+    ?? "advanced", path: error.path, ...(PLAIN_ISSUES.find(([path]) => path.test(error.path))?.[1] ?? {text: error.reason})}));
   const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0) + (definition.targetPools?.length ?? 0);
   if ( outcomes && !definition.targeting ) issues.push({level: "warning", section: "targets", key: "NoTargets"});
   if ( (definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length && !definition.targetPools?.length ) {
@@ -1634,6 +1705,10 @@ const GAP_SPEC: GapSpec = {
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: (rounds: unknown) => gapIf(isExpression(rounds) && (formatFormula(rounds) === null)), concentration: true, spellLevel: true},
+  // Its list of forms is checked whole, below.
+  transform: {formRef: true, choiceId: true, formFrom: true, revert: true, targets: true, takes: true, keepItemTypes: true, copies: true, keepsSpellcasting: true,
+    temporaryHealth: true, untilTemporaryHealthLost: true, hitPoints: true, duration: {value: (value: unknown) => gapIf(typeof value !== "number"), units: true},
+    concentration: true, limits: {challenge: true}, status: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
       obscures: true, affects: true, difficultTerrain: {cost: true}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
@@ -1692,7 +1767,10 @@ export function builderGaps(definition: Data | null | undefined, options: Builde
   const effectChoice = effectChoiceOf(d);
   if ( d.draw && !((effectChoice?.mode === "dice") && effectChoice.simple) ) gaps.add("draw");
   const charges = chargeChoice(d.configuration);
-  const editable = (entry: Data) => (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
+  if ( view.formsReadOnly ) gaps.add("transform.choiceId");
+  // A creature whose choosing changes something else too has a list, and no field for that.
+  const lists = [d.transform].map(part => creatureChoice(d, part)).filter((entry): entry is Data => Boolean(entry) && !entry!.options?.some((option: Data) => option?.effects));
+  const editable = (entry: Data) => (lists.includes(entry) && !view.formsReadOnly) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
     || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
   if ( (d.configuration ?? []).some((entry: Data) => !editable(entry)) ) gaps.add("configuration");
   for ( const [entry, base] of [[slot?.entry, view.slot.level], [charges?.entry, charges?.min]] as Array<[Data | undefined, number]> ) {

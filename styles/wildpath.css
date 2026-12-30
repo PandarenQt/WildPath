@@ -1011,6 +1011,10 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath .builder label { display: inline-flex; align-items: center; gap: 4px; }
 .wildpath .builder label.multi { flex: 1 1 14em; }
 .wildpath .builder multi-select { flex: 1 1 auto; }
+.wildpath .builder .documents { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex-basis: 100%; }
+.wildpath .builder document-tags { flex: 1 1 14em; }
+/* A spell may offer hundreds of creatures. */
+.wildpath .builder document-tags .tags { max-height: 10rem; overflow-y: auto; }
 .wildpath .builder li > details { flex-basis: 100%; }
 .wildpath .builder button { flex: 0 0 auto; width: auto; }
 .wildpath .builder .hint { margin: 0; font-size: 0.85rem; }

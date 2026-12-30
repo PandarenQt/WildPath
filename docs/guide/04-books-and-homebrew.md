@@ -55,6 +55,8 @@ A lasting area can be **Hidden from players until it goes off**, for a trap or a
 
 With two or more effects, **Which of these apply** says whether all of them do, the user picks one, or a die roll picks one. Each effect is one number on the die, in the order listed.
 
+**Does it change a creature's form?** makes an Action like Polymorph or Wild Shape. Drop creatures on **Forms**, or click **Pick from a list**; with more than one, the user chooses when using it. Say whether the user or the targets change, what is taken from the form, what the creature keeps and how long it lasts. To let it end early, make a second Action set to **itself again, ending its form**.
+
 Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, resistances, speeds, light and more. Input that isn't valid isn't saved.
 
 Only the GM changes what an item or effect does, so a player's item sheet has none of these tabs. It shows the description, and for an Action what it costs, its range, attack bonus or save, and damage above it. A class, subclass or species shows its levels, Hit Die, spellcasting or size to read, not to change (click **What each level gives** to open that list), and so do gear (weight, price, slot and armor) and a Bastion facility (kind, level, hirelings and order). Players can still rename their items, write their descriptions, change how many they have and equip them. A player who makes a piece of gear asks the GM to fill in the rest. Levels change through **Level Up** and **Undo**, and spells by dropping, preparing or replacing them on the character sheet.

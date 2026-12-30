@@ -41,6 +41,12 @@ const listed = components => componentsText(components).replaceAll("\n", ", ");
 const recipeLines = recipe => [recipe?.components && game.i18n.format("WILDPATH.RECIPE.Components", {components: listed(recipe.components)}),
   recipe?.check && game.i18n.format("WILDPATH.RECIPE.Check", {check: checkText(recipe.check), dc: recipe.check.dc})].filter(Boolean);
 
+/** What a document's UUID is called, when it resolves here. */
+function documentName(uuid) {
+  try { return foundry.utils.fromUuidSync(uuid, {strict: false})?.name ?? null; }
+  catch { return null; } // text that is not a UUID
+}
+
 const choices = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "NotSet"}`]));
 
 /**
@@ -62,6 +68,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       builderAdd: WildPathItemSheet.#onBuilderAdd,
       builderRemove: WildPathItemSheet.#onBuilderRemove,
       builderTemplate: WildPathItemSheet.#onBuilderTemplate,
+      builderPick: WildPathItemSheet.#onBuilderPick,
       builderTest: WildPathItemSheet.#onBuilderTest,
       ruleAdd: WildPathItemSheet.#onRuleAdd,
       ruleRemove: WildPathItemSheet.#onRuleRemove,
@@ -156,7 +163,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Options the builder reads formulas and fills defaults with. */
   get #builderOptions() {
     return {abilities: Object.keys(CONFIG.WILDPATH.ABILITIES), conditions: Object.keys(CONFIG.WILDPATH.CONDITIONS),
-      fallbackId: `action:${this.item.id}`};
+      fallbackId: `action:${this.item.id}`, nameOf: documentName};
   }
 
   /* -------------------------------------------- */
@@ -560,6 +567,32 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     await this.#editDefinition(definition => removeBuilderRow(definition, target.dataset.section, Number(target.dataset.index)));
   }
 
+  /**
+   * Pick documents from a list for the field of dropped ones beside the button: those of the world, then each compendium's.
+   * The field takes them as if they were dropped there.
+   */
+  static async #onBuilderPick(event, target) {
+    const field = target.closest(".documents").querySelector("document-tags");
+    const {escapeHTML} = foundry.utils;
+    const group = (label, entries) => (entries.length ? `<optgroup label="${escapeHTML(label)}">${entries.sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang))
+      .map(({uuid, name}) => `<option value="${escapeHTML(uuid)}">${escapeHTML(name)}</option>`).join("")}</optgroup>` : "");
+    const lists = [group(game.i18n.localize("WILDPATH.BUILDER.Documents.World"), [...game.collections.get(field.type)]),
+      ...[...game.packs].filter(pack => pack.visible && (pack.documentName === field.type)).map(pack => group(pack.title, [...pack.index]))];
+    const label = target.dataset.label;
+    const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: label},
+      content: `<label>${escapeHTML(game.i18n.localize(label))}<select name="uuids" multiple size="14" autofocus>${lists.join("")}</select></label>
+        <p class="hint">${escapeHTML(game.i18n.localize("WILDPATH.BUILDER.Documents.PickHint"))}</p>`,
+      ok: {label: "WILDPATH.BUILDER.Documents.Add"}, rejectClose: false});
+    const picked = [answer?.uuids ?? []].flat();
+    if ( !picked.length || !field.isConnected ) return;
+    // One malformed UUID among those already there makes Foundry refuse the list, half emptied: show the stored one again.
+    try { field.value = [...new Set([...field.value, ...picked])]; }
+    catch ( error ) {
+      ui.notifications.error(error.message);
+      await this.render();
+    }
+  }
+
   /** Replace the definition with a template; an Action that already does something asks first. */
   static async #onBuilderTemplate() {
     const key = this.element.querySelector(".template-choice")?.value;
@@ -733,11 +766,6 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     const sectionLabel = section => game.i18n.localize(`WILDPATH.BUILDER.Section.${section}`);
     const issues = (draft?.issues ?? this.#issuesOf(definition)).map(issue => ({level: issue.level,
       text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.format(`WILDPATH.BUILDER.Issue.${issue.key}`, issue.data ?? {}) : issue.text}`}));
-    // A creature's name, when its UUID resolves here.
-    const creatureName = uuid => {
-      try { return foundry.utils.fromUuidSync(uuid, {strict: false})?.name ?? null; }
-      catch { return null; } // text that is not a UUID
-    };
     const {basics, range, targets, area, roll, slot} = values;
     const conditions = CONFIG.WILDPATH.CONDITIONS;
     // A stored value the choices do not list is still shown, as itself.
@@ -755,14 +783,14 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       editable: this.#mechanicsEditable,
       listId: this.id,
       values,
-      summary: summarizeActionDefinition(definition, key => game.i18n.localize(key), {pools: this.#poolNames, creatureName}).map(([label, text]) => ({label, text})),
+      summary: summarizeActionDefinition(definition, key => game.i18n.localize(key), {pools: this.#poolNames, creatureName: documentName}).map(([label, text]) => ({label, text})),
       issues: draft ? [{level: "error", text: game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved")}, ...issues] : issues,
       templates: Object.fromEntries(Object.keys(ACTION_TEMPLATES).map(key => [key, `WILDPATH.BUILDER.Template.${key}`])),
       capabilities: [...new Set([...this.#pools, ...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES),
         ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"])],
       damageTypes: DAMAGE_TYPES,
       weapons: [...WEAPONS.simple, ...WEAPONS.martial],
-      summonName: creatureName(values.summon.creature) ?? "",
+      summonName: documentName(values.summon.creature) ?? "",
       showSpell: basics.spell || Boolean(basics.school),
       conditionIds: Object.keys(conditions),
       ammunition: AMMUNITION_KINDS,
@@ -790,6 +818,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       scaleErrors: Object.fromEntries(["slot", "charges"].map(section => [section,
         {upcast: fieldErrors[`${section}.upcast`], healing: fieldErrors[`${section}.healing`]}])),
       rerollError: fieldErrors["reroll.count"], summonRoundsError: fieldErrors["summon.rounds"], grantsError: fieldErrors["grants.quantity"],
+      transforms: ["form", "target"].includes(values.transform.into), transformsToForm: values.transform.into === "form",
+      transformForms: values.transform.forms.join(","), transformsToNumber: values.transform.limit === "number",
       grantsForTime: values.grants.lasts === "time",
       showSlot: basics.spell || Boolean(slot.level),
       showUpcast: values.damage.length > 0,
@@ -828,6 +858,15 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
         endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
+        transformInto: choices(["", "form", "target", "revert"], "WILDPATH.BUILDER.Transform.Into."),
+        transformHitPoints: keep(choices(["", ...((values.transform.into === "target") ? ["form"] : ["temporary", "temporaryKept", "fresh"])], "WILDPATH.BUILDER.Transform.HitPoints."),
+          values.transform.hitPoints),
+        transformUnits: keep(choices(["rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."), values.transform.units),
+        transformLimits: choices(["", "self", "number"], "WILDPATH.BUILDER.Transform.Limits."),
+        itemTypes: [...values.transform.keepItemTypes, ...values.transform.copies].reduce(keep, Object.fromEntries(["feature", "action", "gear", "class", "subclass", "species",
+          "background", "facility"].map(type => [type, `TYPES.Item.${type}`]))),
+        formStatistics: values.transform.takes.reduce(keep, {...Object.fromEntries(Object.entries(abilities).map(([key, label]) => [`abilities.${key}.value`, label])),
+          "defenses.ac.value": "WILDPATH.BUILDER.Transform.ArmorClass", "resources.movement.base": "WILDPATH.BUILDER.Transform.Speed"}),
         grantLasts: choices(["", "shortRest", "longRest", "time"], "WILDPATH.BUILDER.Grants.Until."),
         grantUnits: keep(choices(["rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."), values.grants.units),
         addTimeUnits: choices(["seconds", "rounds", "minutes", "hours", "days"], "WILDPATH.BUILDER.Units."),

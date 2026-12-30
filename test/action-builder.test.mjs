@@ -18,7 +18,7 @@ function asForm(builder) {
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
-    longUse: builder.longUse};
+    longUse: builder.longUse, transform: builder.transform};
 }
 
 /** Submit `changes` (section → fields, or rows by index) over the definition's current builder values. */
@@ -248,11 +248,15 @@ test("which Actions' summons it dismisses is a field, kept by an unchanged form"
   assert.deepEqual(submit(still, {ends: {summonedBy: "id:action:bell, spell:gong"}}).definition.ends, {summons: true, summonedBy: ["id:action:bell", "spell:gong"]});
 });
 
-test("an unchanged form gives back every converted SRD Action exactly", () => {
-  const srd = new URL("../packs/_source/srd-items/", import.meta.url);
-  const definitions = readdirSync(srd).filter(name => name.endsWith(".json")).map(file => [file, JSON.parse(readFileSync(new URL(file, srd), "utf8"))])
-    .filter(([, document]) => document.type === "action").map(([file, document]) => [file, document.system.definition]);
-  assert.ok(definitions.length > 1000);
+test("an unchanged form gives back every converted SRD Action exactly, a creature's own too", () => {
+  const definitions = ["srd-items", "srd-classes", "srd-creatures"].flatMap(pack => {
+    const folder = new URL(`../packs/_source/${pack}/`, import.meta.url);
+    return readdirSync(folder).filter(name => name.endsWith(".json")).flatMap(file => {
+      const document = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+      return [document, ...(document.items ?? [])].filter(({type}) => type === "action").map(({name, system}) => [`${file}: ${name}`, system.definition]);
+    });
+  });
+  assert.ok(definitions.length > 2500);
   for ( const [file, definition] of definitions ) {
     const result = builderToDefinition(asForm(definitionToBuilder(definition)), definition);
     assert.equal(result.changed, false, file);
@@ -831,12 +835,55 @@ test("what it ends on its targets, healing its user, and targets that teleport a
   assert.equal("appliesTo" in built(both, {healing: {0: {onUser: false}}}).healing[0], false);
 });
 
+test("a transformation is built on the Builder: its forms, whose shape, what is kept and how it ends", () => {
+  const [bat, wolf] = ["Compendium.wildpath.srd-creatures.Actor.mmBat00000000000", "Actor.wolf000000000000"];
+  const start = {schemaVersion: 1, id: "action:change", label: "Change", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "self"}};
+  const write = (definition, transform) => submit(definition, {transform}, {nameOf: uuid => (uuid === wolf ? "Wolf" : null)}).definition;
+  const blank = write(start, {into: "form"});
+  assert.deepEqual(builderIssues(blank).map(({level, section, key}) => [level, section, key]), [["error", "transform", "NoForm"]], "not saved, and said in plain words");
+  const one = write(start, {into: "form", forms: [bat]});
+  assert.deepEqual([one.transform, validateActionDefinition(one).ok, builderGaps(one)], [{formRef: bat}, true, []]);
+  const two = write(one, {forms: [bat, wolf], hitPoints: "temporaryKept", value: "1", units: "hours", concentration: true, limit: "number", challenge: "0.5"});
+  assert.deepEqual(two.transform, {choiceId: "form", temporaryHealth: "form", untilTemporaryHealthLost: false, duration: {value: 1, units: "hours"}, concentration: true,
+    limits: {challenge: 0.5}});
+  assert.deepEqual(two.configuration, [{id: "form", type: "select-one", label: "WILDPATH.BUILDER.Transform.Choice", required: true,
+    options: [{id: bat, label: bat}, {id: wolf, label: "Wolf"}]}]);
+  assert.deepEqual([validateActionDefinition(two).ok, builderGaps(two), submit(two, {}).changed], [true, [], false]);
+  // A creature's name in the list stays as it is written.
+  two.configuration[0].options[1].label = "Dire Wolf (CR 1)";
+  assert.deepEqual(write(two, {forms: [wolf]}).configuration[0].options, [{id: wolf, label: "Dire Wolf (CR 1)"}]);
+  const kept = write(one, {takes: ["defenses.ac.value"], keepItemTypes: [], copies: ["action"], keepsSpellcasting: true, hitPoints: "fresh", status: "bat-form"});
+  assert.deepEqual(kept.transform, {formRef: bat, keepsSpellcasting: true, takes: ["defenses.ac.value"], keepItemTypes: [], copies: ["action"], status: "bat-form", hitPoints: "fresh"});
+  // Another kind of change takes only what it can have, and its forms' choice goes.
+  const body = write({...two, targeting: {type: "single", required: true, count: 1}}, {into: "target", hitPoints: "form"});
+  assert.deepEqual([body.transform, body.configuration, validateActionDefinition(body).ok, builderGaps(body)],
+    [{duration: {value: 1, units: "hours"}, concentration: true, formFrom: "target", hitPoints: "form"}, [], true, []]);
+  assert.deepEqual(builderIssues(write(start, {into: "target"})).map(({key}) => key), ["NeedsOneTarget"]);
+  assert.deepEqual([write(two, {into: "revert"}).transform, write(two, {into: ""}).transform, write(two, {into: ""}).configuration], [{revert: true}, null, []]);
+});
+
+test("what a transformation's fields can't show is kept: limits by class level, a drawn form, places traded", () => {
+  const limits = {class: "druid", rows: {2: {cr: 0.25}}};
+  const wild = {schemaVersion: 1, id: "action:wild", label: "Wild", costs: {allOf: []}, transform: {choiceId: "form", limits, duration: {class: "druid", perLevel: 0.5, units: "hours"}},
+    configuration: [{id: "form", type: "select-one", label: "Form", required: true, options: [{id: "Actor.a", label: "A", range: [1, 1]}, {id: "Actor.b", label: "B", range: [2, 2]}]}]};
+  assert.deepEqual(builderGaps(wild), ["transform.duration.class", "transform.duration.perLevel", "transform.limits.class", "transform.limits.rows"]);
+  assert.deepEqual(submit(wild, {transform: {value: "3", limit: "self", concentration: true}}).definition.transform, {...wild.transform, concentration: true});
+  const drawn = {...wild, transform: {choiceId: "form"}, draw: {choiceId: "form", formula: "1d2"}};
+  assert.deepEqual([definitionToBuilder(drawn).formsReadOnly, submit(drawn, {transform: {forms: ["Actor.c"], concentration: true}}).definition.configuration], [true, drawn.configuration]);
+  assert.deepEqual(builderGaps(drawn), ["configuration", "draw", "transform.choiceId"]);
+  assert.equal(submit(drawn, {transform: {into: ""}}).definition.draw, null, "the die has nothing left to choose");
+});
+
 test("every word the Builder tab uses is in the language file", () => {
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
   const template = readFileSync(new URL("../templates/item/builder.hbs", import.meta.url), "utf8");
   const keys = new Set([...template.matchAll(/WILDPATH(?:\.\w+)+/g)].map(([key]) => key));
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
+  for ( const [group, words] of Object.entries({"Transform.Into": ["NotSet", "form", "target", "revert"], "Transform.Limits": ["NotSet", "self", "number"],
+    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoForm", "NeedsOneTarget"], Section: ["transform"]}) ) {
+    for ( const word of words ) keys.add(`WILDPATH.BUILDER.${group}.${word}`);
+  }
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
 });
 

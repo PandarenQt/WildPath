@@ -88,8 +88,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
   pools). A blank id is no issue: the first save fills it.
 - **A roll that stops being a save** drops every damage and effect row's save outcome: an effect still waiting for one
   makes the Action fail.
-- **Read-only parts.** Choices, transform, summon, controller costs, stabilizing, rule elements and alternative
-  costs are named as "edited on the Advanced tab".
+- **Read-only parts.** What no field shows is named as "edited on the Advanced tab" (`builderGaps`).
 - **Templates.** Melee attack, ranged attack, spell attack, saving throw, area saving throw, healing and custom.
   Applying one over an Action that already does something asks first.
 
@@ -101,7 +100,7 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - Quench covers a builder edit that keeps hidden data, a bad formula kept as a marked draft, a template on a blank
   Action, and no raw keys on the sheet.
 
-**Not yet (later phases):** summon, transform and choice editors. Triggers are rule rows ("The Trigger row").
+Triggers are rule rows ("The Trigger row"); forms, creatures and choices came later ("Forms, creatures and choices").
 
 ## Third slice: rule rows (2026-10-14)
 
@@ -757,3 +756,17 @@ The Item sheet says when a valid row or Action has no effect:
 
 A save counts for the damage and effects beside it, whichever was added first: half damage on a success, an effect on a
 failure. A removed damage or healing row hands its slot or charge scaling to the first row left.
+
+## Forms, creatures and choices (2026-12-30)
+
+- **Creatures are dropped or picked, never only typed.** The `documents` partial (builder.hbs) is Foundry's `<document-tags>`
+  with a button beside it that lists the world's documents of its type and each compendium's (`builderPick`, item-sheet.mjs).
+  `creaturesOf` and `withCreatures` (builder-choices.mts) read and write such a list: one creature is the part's own
+  (`formRef`), more are a `select-one` choice of the Action, as the converter writes it (`form`; option ids are UUIDs).
+  A choice already there stays one, and each creature it keeps stays as stored, label and all. A list that a die or a
+  search decides (`draw`, `optionsFrom`) is read-only.
+- **"Does it change a creature's form?"** (`transform`): into another creature, its target's body (`formFrom: "target"`) or
+  itself again (`revert`). For a form: who changes, the highest Challenge Rating, the Hit Points (`temporaryHealth`,
+  `untilTemporaryHealthLost` and `hitPoints` as one question), what is taken, copied and kept (their defaults shown), how
+  long, concentration and the status it has. Limits and a duration that grow with a class level, and `inPlace`, are kept
+  and Advanced only.

@@ -27,10 +27,10 @@ export function restoreBlankNumbers(form, values) {
   }
 }
 
-/** Foundry's own rich text editors and multi-selects hold an icon button or a select with no name: it takes its element's. */
+/** Foundry's own rich text editors, multi-selects and document lists hold an icon button, a select or a text box with no name: it takes its element's. */
 export function nameInnerControls(element) {
-  for ( const control of element.querySelectorAll("prose-mirror[aria-label] > button.toggle, multi-select[aria-label] > select") ) {
-    control.setAttribute("aria-label", control.parentElement.getAttribute("aria-label"));
+  for ( const control of element.querySelectorAll("prose-mirror[aria-label] > button.toggle, multi-select[aria-label] > select, document-tags[aria-label] input") ) {
+    control.setAttribute("aria-label", control.parentElement.closest("[aria-label]").getAttribute("aria-label"));
   }
 }
 
