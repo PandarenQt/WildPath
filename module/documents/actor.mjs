@@ -26,7 +26,7 @@ import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectA
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, unseenByFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, controlLinksFromRuleElements, companionLimitsFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
+  resourceCapEntries, resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, creatureTypesFromRuleElements, controlLinksFromRuleElements, companionLimitsFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, attackOpeningsFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements, standingAuraRule
@@ -755,6 +755,11 @@ export default class WildPathActor extends Actor {
   getResourceCaps() {
     // Its conditions too: a cap may hold only while it has one ("While Poisoned, the target can't regain Hit Points").
     return resourceCapsFromRuleElements(grantOwners(this), ruleContext(this));
+  }
+
+  /** The rules that leave it none of a resource (`healing`: why it can't be healed). */
+  resourceCapSources(id) {
+    return resourceCapEntries(grantOwners(this), ruleContext(this)).filter(cap => (cap.maximum === 0) && cap.resources.includes(id));
   }
 
   /**

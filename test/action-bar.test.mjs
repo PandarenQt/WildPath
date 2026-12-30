@@ -969,3 +969,52 @@ test("an item's name with angle brackets is escaped in the bar's tooltips, and p
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
   assert.doesNotMatch(template, /data-tooltip="(?:\{\{action\.label|[^"]*condition\.name)/u);
 });
+
+test("pointing at an Action adds what it would do to each target, and a slot's button the same with the concentration it ends", async t => {
+  barGlobals(t, {escapeHTML: text => String(text).replaceAll("&", "&amp;")});
+  const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => key.split(".").reduce((value, part) => value?.[part], en) ?? key;
+  const system = {...creature().system, pools: [{id: "spell-slot.1", label: "Spell Slots", value: 2, max: 2}]};
+  const targetSystem = {resources: {health: {value: 5, max: 9}}, pools: []};
+  const target = {id: "imp", uuid: "Actor.imp", type: "npc", effects: [], items: [], system: targetSystem, toObject: () => ({system: targetSystem}),
+    getDamageProfile: () => ({resistances: ["fire"]})};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const cost = {allOf: [{capability: "action", amount: 1}]};
+  const bolt = {id: "bolt", type: "action", name: "Bolt", system: {getActivationCost: () => cost, definition: {schemaVersion: 1, id: "bolt", label: "Bolt", costs: cost,
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "agility", dc: {value: 12}},
+    damage: [{id: "b", expression: {type: "dice", number: 2, faces: 6}, damageType: "fire", saveOutcomePolicy: {success: "none", failure: "full"}}]}}};
+  const bless = {...srdItem("bless-phbsplBless00000"), id: "bless"};
+  bless.system.getActivationCost = () => bless.system.definition.costs;
+  const held = {uuid: "Actor.hero.ActiveEffect.held", id: "held", name: "Haste", flags: {wildpath: {conditionEffect: {concentration: {sourceRef: "uuid:Actor.hero"}}}}};
+  const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", isOwner: true, effects: [held], system, toObject: () => ({system}), items: withGet([bolt, bless])};
+  globalThis.game = {user: {isGM: true, targets: [{document: {id: "i", name: "Imp & Co", actor: target}}]}, actors: [hero],
+    i18n: {localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_all, name) => data?.[name]), has: () => false}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  await bar._prepareContext();
+  const listeners = {};
+  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}};
+  Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
+  await bar._onFirstRender({}, {});
+  const tooltip = (dataset, disabled=null) => {
+    const button = {dataset, getAttribute: () => disabled, closest: () => null};
+    listeners.pointerover[0]({target: {closest: selector => (selector.includes(".bar-") ? button : null)}});
+    return button.dataset.tooltip;
+  };
+  const shown = tooltip({itemId: "bolt", tooltip: "Bolt"});
+  assert.match(shown, /2~12 Fire \(2d6\)/u);
+  assert.match(shown, /<br>Imp &amp; Co: 1~6 Fire if it fails<br>Imp &amp; Co: 0 Fire if it succeeds<br><strong>Imp &amp; Co: Could kill it<\/strong>$/u);
+  assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt<br>No Action left"}, "true"), /Imp/u, "one that can't be used does nothing to anyone");
+  const [one] = game.user.targets;
+  game.user.targets = Array.from({length: 40}, (_, index) => ({document: {...one.document, id: `i${index}`}}));
+  const crowd = tooltip({itemId: "bolt", tooltip: "Bolt"});
+  assert.equal(crowd.match(/if it fails/gu).length, 12, "a crowd does not fill the screen");
+  assert.match(crowd, /<br>More targets not shown: 28$/u);
+  game.user.targets = [one];
+  game.user.isGM = false;
+  assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
+  const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
+  assert.match(slot, /^<strong>Level 1 spell slot<\/strong>.*Ends your concentration on Haste\.$/u);
+});

@@ -157,6 +157,48 @@ Area and self Actions show none. Who sees them:
 The bar refreshes when the user's targets change, when a creature moves, when a target's effects change, and when
 the house rule changes.
 
+**What an Action can roll (2026-12-30).** An Action's lines (`actionLines`: the bar's tooltip, a sheet, the choices dialog)
+lead with the least and most of its damage and healing, then the formula: "4~11 Fire (1d8 + 3)".
+- `expressionRange` (value-expressions.mjs) gives any ValueExpression's least and most; a part that can't be known gives null.
+  `rollBounds` holds a typed-in roll to the same ends.
+- `outcomeEnds` (action-pipeline-resolver.mjs) gives a whole Action's: the values its damage and healing stages read, with
+  every component at its least or its most, built from the roll requests the pipeline would make. A dice floor, a maximized
+  part and dice taken off count as they do when rolled.
+- No range is shown, only the formula, when the amount is known only as it resolves: a random draw, a share of the damage
+  dealt, Hit Point Dice, a term nobody can read yet.
+
+**What an Action would do to a target (2026-12-30).** `foundryActionOutcomes` (foundry-multiplayer-runtime.mjs) tells, for each
+target, the least and most of the damage or healing on that creature: "Goblin: 2~5 Fire if it fails".
+- **One calculation.** `previewTargetOutcome` (outcome-preview.mjs) runs the two ends of `outcomeEnds` through the resolvers a
+  roll goes through: `resolveActionDamage`, `resolveDamageDurability`, `resolveActionHealing`, `resolveHealingDurability`. So
+  Resistance, reductions, thresholds, a saved half and Evasion count as they will. It spends, rolls and writes nothing.
+- **Several hits** on one target are told in all and each: "3~18 Fire if all 3 hit (1~6 each)". Each goes through the
+  creature's defenses on its own. Without chosen shares they are shared evenly. "Each" is the least and most of any one of them,
+  as a once-a-turn extra is on the first alone.
+- **Healing** is told up to the Hit Points the creature is missing. Temporary Hit Points are told as given, with what its rules add.
+- **Where.** The bar's tooltips, slot buttons too, worked out when one is pointed at or focused; the card over an enemy a click
+  attacks, and over a creature an Action is being aimed at (token-card.mts), once for each creature pointed at; and the
+  choices dialog, for the targets already chosen (the first 12, then how many more: `namedOutcomes`).
+- **Who sees what.** The GM and the creature's owner: all of it. Another player: the plain range, marked "before its defenses",
+  the same whatever the creature is, so neither a changed range nor a missing line tells anything. A creature whose `damage` is
+  revealed: the range after the Immunities, Resistances and Vulnerabilities its player is told, never its reductions,
+  threshold or Hit Points. `playersSeeOdds` does not change this: it shows chances, not defenses. Nothing of a creature hidden or out of sight.
+- **Not told:** a critical hit's damage, damage on a miss, an area's targets, healing divided among several, and healing on
+  a creature whose own rules change it as it lands (`healing.received`), where no number is shown rather than a wrong one.
+
+**Warnings before acting (2026-12-30).** Below those lines, in bold words as well as in the warning colour on the card:
+- **At 0 Hit Points** (`fateOf`): "Could kill it" when the most reaches its Hit Points and Temporary Hit Points, "A hit kills it"
+  (or "if every hit lands", "if it fails", "Will kill it") when even the least does. A creature that makes death saves "drops to
+  0 Hit Points", unless the damage left over is its maximum or the Action kills outright; one an attack knocks out says so. The
+  dying rules judge it (`dyingConsequence`, foundry-v14-dying.mts), as they do once the damage lands. What is sure to keep it up
+  (Death Ward) takes the warning away; a rule asking for a save makes it "could".
+- **Healing that does nothing:** it is dead, a rule bars it (named, as the odds name a reason), or it is at full Hit Points. So is one that can't gain Temporary Hit Points. A creature the
+  Action leaves untouched, by its own rules or a lasting area's (`bars.unaffected`), is "Not affected by this".
+- **Concentration:** an Action or a spell slot's button that starts another says which one it ends.
+
+The first two only for the GM and the creature's owner: any other player would learn its Hit Points from them, or from their absence.
+A creature already at 0 has no warning, and a critical hit is not counted in "the most".
+
 **Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
 what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
 none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature

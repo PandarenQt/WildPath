@@ -7,7 +7,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
 - **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
   Hover an Action or a spell slot button and the counters it would spend are outlined.
-  Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. A choice is shown at its first option,
+  Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. Damage and healing lead with the least and most you can roll without a Critical Hit, then the dice: "4~11 Fire (1d8 + 3)". A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
 - **Costly materials**: a spell whose material has a price names it in its tooltip, its choices and its chat card. Wild Path takes
   nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:
@@ -110,6 +110,10 @@ A reaction is offered only when you can pay for it. Its prompt has one button fo
 Each Action posts one chat card: one row per target with its outcome (Hit, Critical hit, Miss, Saved, Failed save, Immune), and the rolls. Damage and misses also float over the Tokens. Reactions post cards of their own. If an Action can't be done, only you see why.
 
 **Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". Below it is what gives the Advantage or Disadvantage: "Advantage: Prone". Something you can't see is never named. The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
+
+**What it would do.** The same tooltip, and the card over a creature you point at while attacking or aiming, tell the least and most damage or healing on that creature: "2~5 Fire if it fails". The GM and the creature's owner see it after Resistance, Immunity and the like, and healing only up to what it is missing. For any other creature you see what the Action deals "before its defenses", the same whatever the creature is.
+
+The GM and the creature's owner also get a warning when the Action could kill it ("Could kill it", or "A hit kills it" when even the lowest roll does), or drop a character to 0 Hit Points, and when healing would do nothing, with the reason. A spell that would end your concentration says so, also on its slot buttons.
 
 ## Dice
 

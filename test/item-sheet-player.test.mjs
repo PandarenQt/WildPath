@@ -45,7 +45,7 @@ test("a player's item sheet has only its description; the GM keeps the Builder",
 
 test("above the text a player reads what the Action does: as written in a compendium, with its creature's numbers on a sheet", async () => {
   const facts = async item => Object.fromEntries((await sheetOf(item)._prepareContext({})).facts.map(({label, text}) => [label, text]));
-  assert.deepEqual(await facts(itemOf("fireball-")), {Spends: "Action", Range: "150 ft.", Area: "20 ft. radius", Damage: "8d6 Fire", Save: "Agility"});
+  assert.deepEqual(await facts(itemOf("fireball-")), {Spends: "Action", Range: "150 ft.", Area: "20 ft. radius", Damage: "8~48 Fire (8d6)", Save: "Agility"});
   assert.equal((await facts(itemOf("fire-bolt-"))).Damage, "1d10 Fire", "a table by level as its first row");
   assert.deepEqual([(await facts(itemOf("cure-wounds-"))).Healing, (await facts(itemOf("second-wind-"))).Healing],
     ["2d8 + spellcasting modifier", "1d10 + Fighter level"], "in no one's hands, its terms are named");
@@ -55,7 +55,7 @@ test("above the text a player reads what the Action does: as written in a compen
   const sword = itemOf("longsword-", actor);
   actor.items.push(sword);
   const held = await facts(sword);
-  assert.deepEqual([held.Spends, held["To hit"], held.Damage], ["Action", "+5", "1d8 + 3 Slashing"], "its Action spent, it still says what it costs");
+  assert.deepEqual([held.Spends, held["To hit"], held.Damage], ["Action", "+5", "4~11 Slashing (1d8 + 3)"], "its Action spent, it still says what it costs");
   assert.ok(itemActionLines(sword, {costs: false}).every(([label]) => label !== "Spends"), "a row of the actor sheet leaves the cost out");
   sword._source = {system: {identified: false, unidentified: {name: "Old sword"}}};
   sword.system.identified = false;

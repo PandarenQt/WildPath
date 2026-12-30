@@ -171,6 +171,29 @@ const exhaustedToDeath = (actor: DyingActor) => [...actor.effects].some(diesOfEx
 const deathSavesOf = (actor: DyingActor): DeathSaves => ({successes: Number(actor.system.deathSaves?.successes) || 0,
   failures: Number(actor.system.deathSaves?.failures) || 0});
 
+/**
+ * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
+ * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
+ * (stableAtZero) drops any creature Unconscious and stable instead, as one it `knockOut`s in 2014, which keeps 1 in 2024; massive damage still kills.
+ * The preview of an Action reads it too (foundryActionOutcomes).
+ */
+export function dyingConsequence(actor: DyingActor, change: DurabilityChange, {critical=false, kills=false, stable=false, knockOut=false, legacyRules=false}:
+  {critical?: boolean; kills?: boolean; stable?: boolean; knockOut?: boolean; legacyRules?: boolean} = {}) {
+  if ( (stable || knockOut) && !kills ) {
+    const own = dyingAfterChange({change, critical});
+    if ( own?.unconscious ) return (knockOut && !legacyRules) ? {knockedOut: true} : {unconscious: true, deathSaves: {...STABLE}, atZero: true};
+    // More of the attack that knocked it out (a smite went first): it already lies there, stable or kept at 1.
+    const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || (hitPoints(actor) > 0);
+    if ( knockOut && out && own?.deathSaves ) return null;
+  }
+  const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
+  // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
+  if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
+    return {unconscious: true};
+  }
+  return consequence;
+}
+
 /** 1d4 hours, rolled with Foundry's dice. */
 async function rollStableHours() {
   const Roll = (globalThis as {Roll?: new (formula: string) => {evaluate(): Promise<{total: number}>}}).Roll;
@@ -526,26 +549,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     return died;
   }
 
-  /**
-   * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
-   * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
-   * (stableAtZero) drops any creature Unconscious and stable instead, as one it `knockOut`s in 2014, which keeps 1 in 2024; massive damage still kills.
-   */
-  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false, stable=false, knockOut=false) {
-    if ( (stable || knockOut) && !kills ) {
-      const own = dyingAfterChange({change, critical});
-      if ( own?.unconscious ) return (knockOut && !legacyRules()) ? {knockedOut: true} : {unconscious: true, deathSaves: {...STABLE}, atZero: true};
-      // More of the attack that knocked it out (a smite went first): it already lies there, stable or kept at 1.
-      const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || (hitPoints(actor) > 0);
-      if ( knockOut && out && own?.deathSaves ) return null;
-    }
-    const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
-    // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
-    if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
-      return {unconscious: true};
-    }
-    return consequence;
-  }
+  const consequenceOf = (actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false, stable=false, knockOut=false) =>
+    dyingConsequence(actor, change, {critical, kills, stable, knockOut, legacyRules: legacyRules()});
 
   /**
    * A creature whose Hit Points are its form's (`transform.hitPoints: "form"`: a possession) dropped to 0: not its own

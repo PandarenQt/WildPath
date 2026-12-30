@@ -7,6 +7,7 @@ import {pickLabel} from "../helpers/combat-statistics.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
 import {firstTableRows, wordedFormula} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
+import {amountRanges, rangesText} from "../helpers/amount-ranges.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
@@ -20,6 +21,7 @@ import {
   CHOICE_COORDINATOR_CODES,
   PROMPT_PORT_OUTCOMES
 } from "../resolvers/choice-coordinator.mjs";
+import {outcomeEnds} from "../resolvers/action-pipeline-resolver.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {rollFlavor} from "./foundry-v14-chat-card-adapter.mjs";
 
@@ -252,10 +254,11 @@ function renderBatchContent(rows) {
  * the choices make: what it spends, its damage dice and its save. The same controls as the authority's own
  * configuration prompt, so the answer is the same `{choices}`; the authority still checks everything. Choices another
  * answer opens (`dependsOn`, a `predicate`) are asked next, in a dialog of their own, and an answer to one it closed goes.
- * `concentration`: the spell its creature concentrates on now, which the preview says this one would end.
+ * `concentration`: the spell its creature concentrates on now, which the preview says this one would end. `numbers(definition,
+ * slotLevel)`: its user's own (actionNumbers), `outcomes(definition, slotLevel)`: what it would do to each target, `{text, warning}` lines.
  * @returns {Promise<object|null|undefined>} the choices, null when cancelled, undefined when the Action asks nothing.
  */
-export async function promptActionConfiguration({definition, actorSystem, name=null, concentration=null, DialogV2=null}={}) {
+export async function promptActionConfiguration({definition, actorSystem, name=null, concentration=null, numbers=null, outcomes=null, DialogV2=null}={}) {
   // A follow-up's cast level is the authority's to answer (`fromCast`), never asked.
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
   const Dialog = resolveDialogV2({DialogV2, context: {}});
@@ -274,7 +277,7 @@ export async function promptActionConfiguration({definition, actorSystem, name=n
       answered = {...answered, ...Object.fromEntries(requests.map(({id, options}) => [id, {paymentOptionId: options[0].id}]))};
       continue;
     }
-    const choices = await askChoices({definition, actorSystem, name, concentration, requests, answered: answered ?? {}, Dialog});
+    const choices = await askChoices({definition, actorSystem, name, concentration, numbers, outcomes, requests, answered: answered ?? {}, Dialog});
     if ( !choices ) return null;
     answered = {...answered, ...choices};
   }
@@ -285,7 +288,7 @@ const freeOnly = ({type, options=[]}) => (type === ACTION_CHOICE_TYPES.RESOURCE)
   && !options[0].metadata?.freeCastAs;
 
 /** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
-async function askChoices({definition, actorSystem, name, concentration, requests, answered, Dialog}) {
+async function askChoices({definition, actorSystem, name, concentration, numbers, outcomes, requests, answered, Dialog}) {
   const viewModel = createPromptViewModel({id: "configuration", resolutionId: "use", type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
     payload: {requests}});
   const shown = localizeViewModel(viewModel);
@@ -294,7 +297,7 @@ async function askChoices({definition, actorSystem, name, concentration, request
     const box = form?.querySelector(".wildpath-configuration-preview");
     if ( !box || !FormData ) return;
     const choices = {...answered, ...actionConfigurationChoicesFromForm(viewModel, new FormData(form).object)};
-    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices, concentration});
+    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices, concentration, numbers, outcomes});
   };
   const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
     window: {title: localize("WILDPATH.PROMPT.Configure.Title", {name: name ?? definition.label ?? ""})},
@@ -336,19 +339,20 @@ export function fittingSlots({definition, actorSystem, choices, changed, request
 }
 
 /** What the chosen configuration makes, in a few plain lines, or why it can't be used. */
-export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
+export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null, numbers=null, outcomes=null}) {
   const configured = configuredAction({definition, actorSystem, choices});
   if ( !configured ) {
     const {code, errors} = createResolvedActionPreview({definition, actorSystem, choices});
     return `<p class="notes">${escapeHtml(refusalMessage({code, reason: errors[0]?.reason}))}</p>`;
   }
-  return `<dl>${previewLines(configured).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
-    (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
+  const {definition: chosen, slotLevel} = configured;
+  return `<dl>${previewLines({...configured, numbers: numbers?.(chosen, slotLevel) ?? {}}).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
+    (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}${
+    (outcomes?.(chosen, slotLevel) ?? []).map(({text, warning}) => `<p>${warning ? `<strong>${escapeHtml(text)}</strong>` : escapeHtml(text)}</p>`).join("")}`;
 }
 
-/** An answer to each of the Action's choices, its first option (the lowest slot it can pay), those one opens included. */
-function firstChoices({definition, actorSystem}) {
-  let choices = {};
+/** An answer to each of the Action's choices not already in `choices`, its first option (the lowest slot it can pay), those one opens included. */
+function firstChoices({definition, actorSystem, choices={}}) {
   // Each round answers what the last opened; one that asks nothing new ends it.
   for (;;) {
     const {ok, requests} = discoverActionConfigurationChoices({definition, actorSystem, choices});
@@ -373,12 +377,20 @@ function firstChoices({definition, actorSystem}) {
  * can't be paid now (no slot left) is read as it is written, its slot's extra dice left out. `numbers` are its user's own
  * (actionNumbers), which a definition does not hold, or a function giving them for the level of the slot its spell spends (null for none).
  */
-export function actionLines({definition, actorSystem, numbers={}}) {
-  definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
+export function actionLines({definition, actorSystem, numbers={}, choices={}}) {
+  definition = askedOnly(definition);
   const numbersAt = level => ((typeof numbers === "function") ? numbers(level) : numbers);
-  const configured = configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem})});
+  const configured = firstConfigured({definition, actorSystem, choices});
   return configured ? previewLines({...configured, numbers: numbersAt(configured.slotLevel)})
     : writtenLines({definition, actorSystem, numbers: numbersAt(null)});
+}
+
+const askedOnly = definition => ({...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)});
+
+/** An Action as actionLines reads it, its choices at their first options but those in `choices`: `{definition, slotLevel}`, or null when it can't be paid. */
+export function firstConfigured({definition, actorSystem, choices={}}) {
+  definition = askedOnly(definition);
+  return configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem, choices})});
 }
 
 const writtenLines = ({definition, ...rest}) => previewLines({definition, ...rest, preview: {...definition,
@@ -471,18 +483,29 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const plus = (text, modifier) => (modifier ? `${text} ${modifier < 0 ? "−" : "+"} ${Math.abs(modifier)}` : text);
   if ( Number.isFinite(numbers.hit) ) lines.push([localize("WILDPATH.PROMPT.Configure.ToHit"), signed(numbers.hit)]);
   const own = new Set((definition.damage ?? []).filter(entry => entry.provenance === "weapon-base").map(entry => entry.id));
+  // The least and most they can be rolled as lead, the formula after them: "5~11 Fire (2d4 + 3)". Without them, the formula alone.
+  const ends = outcomeEnds(definition, {actorSystem, ...numbers.rolled});
+  const led = (range, formula) => ((!range || (range === formula)) ? formula : /^\d+$/u.test(formula) ? range : `${range} (${formula})`);
+  const dealtRanges = amountRanges(ends.damage);
+  const dealt = rangesText(dealtRanges, {i18n, typeLabel});
+  // One type is said by the range.
+  const formulaType = type => ((dealtRanges.length === 1) ? "" : typeLabel(type));
   const damage = (preview.damageExpressions ?? [])
     .map(entry => ((numbers.baseExpression && own.has(entry.componentId)) ? {...entry, expression: numbers.baseExpression} : entry))
     .filter(entry => shown(entry) != null)
-    .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
+    .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${formulaType(typeOf.get(entry.componentId))}`.trim());
   // What its user's rules add to every hit (Radiant Strikes) or take from it (Ray of Enfeeblement).
   const extra = damage.length ? (numbers.extra ?? []).filter(entry => shown(entry) != null)
-    .map(entry => ` ${entry.less ? "−" : "+"} ${shown(entry)} ${entry.less ? "" : typeLabel(entry.damageType)}`.trimEnd()) : [];
-  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ") + extra.join("")]);
+    .map(entry => ` ${entry.less ? "−" : "+"} ${shown(entry)} ${entry.less ? "" : formulaType(entry.damageType)}`.trimEnd()) : [];
+  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), led(dealt, damage.join(" + ") + extra.join(""))]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
+  // Its targets' only: with some for its user (`appliesTo`) or of both kinds, no one number says it.
+  const healedRanges = (definition.healing ?? []).some(entry => entry.appliesTo) ? [] : amountRanges(ends.healing, "healingType");
+  const healed = (healedRanges.length === 1) ? rangesText(healedRanges, {i18n}) : null;
   const temporary = definition.healing?.every(entry => entry.healingType === "temporary");
-  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"),
+    led(healed, plus(healing.join(" + "), numbers.healing))]);
   // What its effects add to a Hit Point maximum (Aid's 5, more with a higher slot).
   const maximum = (preview.effects ?? definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => (rule.type === "Modifier") && rule.data?.domains?.includes("resources.health.max") && !rule.predicate)

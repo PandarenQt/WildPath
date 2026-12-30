@@ -613,10 +613,13 @@ export function proficienciesFromRuleElements(owners=[], {domains=null, context=
   return contributionsInDomains(owners, RULE_ELEMENT_TYPES.PROFICIENCY, "proficiencies", domains, context);
 }
 
+/** Each ceiling a creature's owners put on a resource (`ResourceCap`): `{resources, maximum, source}`. */
+export const resourceCapEntries = (owners=[], context={}) => contributionsOf(owners, [RULE_ELEMENT_TYPES.RESOURCE_CAP], "resourceCaps", context);
+
 /** The lowest ceiling each resource has from a creature's owners (`ResourceCap`), as `{resourceId: maximum}`. */
 export function resourceCapsFromRuleElements(owners=[], context={}) {
   const caps = {};
-  for ( const cap of contributionsOf(owners, [RULE_ELEMENT_TYPES.RESOURCE_CAP], "resourceCaps", context) ) {
+  for ( const cap of resourceCapEntries(owners, context) ) {
     for ( const id of cap.resources ) caps[id] = Math.min(caps[id] ?? Infinity, cap.maximum);
   }
   return caps;

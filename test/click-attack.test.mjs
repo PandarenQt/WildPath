@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
@@ -73,8 +74,8 @@ function table(t, {apart=1}={}) {
     use: async options => { used.push(options?.knockOut ? "Sword, knocking out" : "Sword"); return true; }};
   const items = [sword];
   items.get = id => items.find(item => item.id === id);
-  const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", type: "character", items, effects: [], statuses: new Set(), system: {resources}};
-  const goblin = {id: "goblin", uuid: "Actor.goblin", name: "Goblin", type: "npc", items: [], effects: [], statuses: new Set(), system: {resources}};
+  const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", type: "character", items, effects: [], statuses: new Set(), system: {resources}, toObject: () => ({system: {resources}})};
+  const goblin = {id: "goblin", uuid: "Actor.goblin", name: "Goblin", type: "npc", items: [], effects: [], statuses: new Set(), system: {resources}, toObject: () => ({system: {resources}})};
   const scene = {id: "scene", grid: new FakeSquareGrid({size: 100}), tokens: []};
   const place = (id, actor, j, disposition, isOwner) => {
     const document = {id, name: actor.name, actor, disposition, parent: scene, x: j * 100, y: 0, width: 1, height: 1, elevation: 0,
@@ -90,7 +91,7 @@ function table(t, {apart=1}={}) {
   globalThis.canvas = {ready: true, scene, tokens: {active: true, controlled: [me], placeables: [me, foe]}, controls: {ruler: {active: false}}, regions: {},
     clientCoordinatesFromCanvas: point => point};
   globalThis.game = {activeTool: "select", user: {isGM: false}, combats: [combat], combat, settings: {get: (_scope, key) => (key === "clickToAttack") || undefined},
-    i18n: {localize: key => key, format: key => key}};
+    i18n: {localize: key => key, format: key => key, has: () => false}};
   globalThis.ui = {notifications: {warn: message => warned.push(message), info: () => {}}};
   globalThis.CONFIG = {...globalThis.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
   globalThis.Hooks = {on: () => 0};
@@ -487,4 +488,38 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   assert.equal(await second, true);
   assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
   assert.deepEqual([...targets], [me]);
+});
+
+test("the card over a creature says what the attack or the aimed Action would do to it, worked out once for each, and goes with the aim", async t => {
+  const {me, foe, hero, goblin, sword} = table(t);
+  const {heard, event} = board(t);
+  const {cardOver, hideTokenCard, targetLines} = await import("../module/applications/token-card.mjs");
+  const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => key.split(".").reduce((value, part) => value?.[part], en) ?? key;
+  game.i18n = {localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_all, name) => data[name]), has: () => false};
+  goblin.system = {...goblin.system, defenses: {ac: {value: 10}}, resources: {...goblin.system.resources, health: {value: 2, max: 7}}};
+  goblin.toObject = () => ({system: goblin.system});
+  const used = {actor: hero, action: sword, sourceToken: me.document};
+  assert.deepEqual(targetLines(used, foe.document), [{kind: "detail", text: "3 Slashing on a hit, before its defenses"}], "a player");
+  game.user.isGM = true;
+  assert.deepEqual(targetLines(used, foe.document).slice(-2), [{kind: "detail", text: "3 Slashing on a hit"}, {kind: "warning", text: "A hit kills it"}], "the GM");
+  // Aiming: pointed at, moved over, moved off, and cancelled.
+  const moved = {};
+  canvas.app.view.addEventListener = (name, handler) => { moved[name] = handler; };
+  const asked = [];
+  const point = x => moved.pointermove(event({clientX: x, clientY: 50}));
+  const aim = pickFoundryTargets({definition: {range: sword.system.definition.range, attack: {}}, sourceToken: me.document, tokens: () => canvas.tokens.placeables,
+    count: 3, min: 1, repeatable: true, card: (token, hits) => { asked.push([token.document.id, hits]); return [{kind: "detail", text: "x"}]; }});
+  point(150); point(160);
+  assert.deepEqual([asked, cardOver()], [[["foe", 1]], foe]);
+  heard.pointerdown(event({clientX: 150, clientY: 50}));
+  assert.deepEqual(asked.at(-1), ["foe", 2], "another of its hits");
+  point(50);
+  assert.equal(cardOver(), null, "not over its own user, whom no attack is aimed at");
+  point(150);
+  assert.equal(cardOver(), foe);
+  heard.keydown(event({key: "Escape"}));
+  assert.equal(await aim, null);
+  assert.equal(cardOver(), null);
+  hideTokenCard();
 });
