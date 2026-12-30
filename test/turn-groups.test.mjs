@@ -244,6 +244,9 @@ test("a Combatant's write that moves nobody leaves the turn's place out, so it c
   assert.equal(await sent([{_id: "a", defeated: true}]), undefined);
   assert.equal(await sent([{_id: "a", defeated: true}, {_id: "b", initiative: 3}]), 1);
   assert.equal(await sent([{_id: "a", initiative: null}]), 1);
+  const operation = {updates: [{_id: "a", initiative: 3}]};
+  await WildPathCombatant._preUpdateOperation([], operation, null);
+  assert.equal(operation.wildpath.turnStays, true, "each client works its place out itself");
   for ( const key of ["turnPlace", "before"] ) assert.equal(await sent([{_id: "a", flags: {wildpath: {[key]: null}}}]), 1, key);
   assert.equal(await sent([{_id: "a", flags: {wildpath: {turnEnded: 1}}}], {combatTurn: 0}), 0, "a place its caller names stays");
 });

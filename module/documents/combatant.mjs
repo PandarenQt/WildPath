@@ -107,7 +107,9 @@ export default class WildPathCombatant extends FoundryCombatantDocument {
     const placed = operation.combatTurn !== undefined;
     const allowed = await super._preUpdateOperation(documents, operation, user);
     const moves = ({initiative, flags}) => (initiative !== undefined) || ["before", "turnPlace"].some(key => key in (flags?.wildpath ?? {}));
-    if ( !placed && !operation.updates.some(moves) ) delete operation.combatTurn;
+    if ( placed ) return allowed;
+    if ( operation.updates.some(moves) ) (operation.wildpath ??= {}).turnStays = true; // as each client sees it (Combat's `#keepTurn`)
+    else delete operation.combatTurn;
     return allowed;
   }
 

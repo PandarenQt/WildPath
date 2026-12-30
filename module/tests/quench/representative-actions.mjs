@@ -1,4 +1,4 @@
-import {useQuenchFixtures} from "./fixtures.mjs";
+import {startQuenchCombat, useQuenchFixtures} from "./fixtures.mjs";
 import {buildFoundryActionUseIntent} from "../../resolvers/foundry-multiplayer-runtime.mjs";
 
 const ATTACK_MODIFIER = Object.freeze({id:"rep-attack",selector:"attack.weapon",
@@ -78,10 +78,7 @@ export function registerRepresentativeActionTests(quench) {
         const prepared = prepare ? await prepare({scene,target,size}) : null;
         // An Action stays spent only in an encounter.
         const combat = await fixtures.createCombat(scene,[source]);
-        await combat.startCombat({askInitiative:false});
-        // Foundry doesn't wait for the turn's start, which would give back what was spent before it ran.
-        const begun = () => { const {turnStarted,turnStartedOpen} = combat.combatant.flags.wildpath ?? {}; return (turnStarted === 1) && !turnStartedOpen; };
-        for (let i = 0; i < 50 && !begun(); i++) await new Promise(resolve => setTimeout(resolve,20));
+        await startQuenchCombat(combat);
         const [action] = await source.actor.createEmbeddedDocuments("Item",[{name:definition.label,type:"action",
           system:{active:true,modifiers:[structuredClone(ATTACK_MODIFIER)],definition}}]);
         const built = buildFoundryActionUseIntent({actor:source.actor,action,game});

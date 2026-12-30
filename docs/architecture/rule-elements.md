@@ -467,9 +467,7 @@ included, also has:
 - `round` and `targetActed`, in a started combat its attacker fights in (`combatTurnContext`, creature-tokens): the round,
   and whether the target has taken a turn in that combat. A target with no Combatant there has not; the Combatant whose
   turn it is has. Both are absent outside a started combat, so a rule written `equals ... false` never holds there.
-  shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
-  one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
-  as having acted though it never had a turn. Both facts are an attack's: a spell's or a save's damage has no attack
+  Its recorded turn start decides (`turnStarted` on the Combatant), so one that joined ahead of the current turn has not. Both facts are an attack's: a spell's or a save's damage has no attack
   context, so an ExtraDamage on them never holds there.
 - Lane "economy" (2026-12-25) adds, all optional to read:
   - `attackedThisTurn` and `startedThisTurn.<status>` (root facts of an automatic Trigger's predicate, as of an Action's

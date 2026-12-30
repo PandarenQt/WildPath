@@ -1,4 +1,4 @@
-import {useQuenchFixtures} from "./fixtures.mjs";
+import {startQuenchCombat, useQuenchFixtures} from "./fixtures.mjs";
 import {QA_FOUNDRY_BUILD, captureMovementQA, checkedFootprint, footprintSnapshot, largeHexLayout, position, qaActionData,
   verifyDigitalRoll, verifyMovementQA, verifyPendingMovementQA} from "./qa-helpers.mjs";
 import {createReactionTrigger} from "../../helpers/automation-events.mjs";
@@ -102,7 +102,7 @@ export function registerStagedMovementTests(quench) {
           assert.instanceOf(token.delta,foundry.documents.ActorDelta,"Real ActorDelta required");
         }
         // Movement and a Reaction stay spent only in an encounter.
-        await (await fixtures.createCombat(scene,[mover,reactor])).startCombat({askInitiative:false});
+        await startQuenchCombat(await fixtures.createCombat(scene,[mover,reactor]));
         const runId = mover.getFlag("wildpath","quenchRunId");
         const persistencePort = createFoundryV14DocumentPersistenceAdapter();
         const adapter = createFoundryV14TacticalGridAdapter({scene});
@@ -274,7 +274,7 @@ export function registerStagedMovementTests(quench) {
         await mover.update({disposition:CONST.TOKEN_DISPOSITIONS.FRIENDLY});
         await guard.update({disposition:CONST.TOKEN_DISPOSITIONS.HOSTILE});
         // Movement provokes only in a started encounter.
-        await (await fixtures.createCombat(scene,[mover,guard])).startCombat({askInitiative:false});
+        await startQuenchCombat(await fixtures.createCombat(scene,[mover,guard]));
         const runId = mover.getFlag("wildpath","quenchRunId");
         const data = qaActionData(runId);
         data.system.definition.costs = {allOf:[{capability:"reaction",amount:1}]};

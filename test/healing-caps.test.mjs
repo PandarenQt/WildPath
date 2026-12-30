@@ -147,7 +147,8 @@ function receiving(applied, {value=10, pool=1}={}) {
 /** A started combat in `round` at `turn`, its creature's Combatant at `at` in the turn order (none at -1). */
 const fighting = (at, {round=1, turn=0}={}) => {
   const turns = [{id: "first"}, {id: "second"}];
-  const combatants = at < 0 ? [] : [{id: turns[at].id, tokenId: "boon-token", sceneId: "scene"}];
+  const combatants = at < 0 ? [] : [{id: turns[at].id, tokenId: "boon-token", sceneId: "scene",
+    flags: {wildpath: {turnStarted: (at <= turn) ? round : round - 1}}}];
   game.combats = [{id: "combat", started: true, round, turn, combatants, turns}];
 };
 const boon = (value, fromPool="boon") => ({value, metadata: fromPool ? {fromPool} : {}});

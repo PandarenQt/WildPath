@@ -96,6 +96,10 @@ active GM's client adds its user and those it was hostile to to the started figh
 - `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
   their client (`wildpath.rollInitiative`, answered for a GM only), the rest here. V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
   An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
+- V14 has the client that adds a Combatant or changes an Initiative send the running creature's new place. Of two that roll at once neither
+  knows the other's number, and the turn landed on somebody else (seen live). So a write that names no place itself (`options.wildpath.turnStays`)
+  has every client work the place out (`#keepTurn`), and the active GM's writes it if it differs (`turnKept`). One that joins ahead as a
+  turn's start is being recorded takes nothing from that start (`#startTurn` reads the turn's place anew).
 
 **A fight offered (2026-12-30).** `offerFights` (on). Two steps of a completed Action or reaction, on the active GM's client:
 - `fights.prepare`, the first step, judges who would fight and who is Surprised, before what ends with the Action (Invisible, a life) has

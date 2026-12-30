@@ -582,6 +582,22 @@ test("Actor startTurn rejects stale or wrong managed Combat context", async () =
   assert.equal(actorB.system.resources.action.value, 0);
 });
 
+test("a creature that joins ahead while the turn's start is being recorded takes nothing from it", async () => {
+  const actorA = fakeActor("actor-a");
+  const {combat, combatantA} = managedTurnContext({actorA, turn: 0});
+  const {update} = combatantA;
+  combatantA.update = async function(...args) {
+    if ( combat.turns[0] === combatantA ) {
+      combat.turns.unshift({id: "joined", parent: combat});
+      combat.turn = 1;
+    }
+    return update?.apply(this, args);
+  };
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  assert.equal(combat.combatant, combatantA);
+  assert.equal(actorA.system.resources.action.value, 1);
+});
+
 function fakeActor(id, {uuid=`Actor.${id}`}={}) {
   const actor = Object.assign(new WildPathActor(), {
     id,

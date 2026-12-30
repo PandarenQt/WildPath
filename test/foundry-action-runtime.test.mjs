@@ -487,15 +487,17 @@ test("an attack sees its target as a related creature (its statuses), the combat
 
   const ambush = advantage("ambush", {all: [{equals: {path: "attack.round", value: 1}}, {equals: {path: "attack.targetActed", value: false}}]});
   // Its Combatants in turn order: the attacker first, unless `targetFirst`.
-  const fight = ({round=1, turn=0, started=true, targetFirst=false, targetIn=true}={}) => ({sourceToken, targetToken, scene}) => {
+  const fight = ({round=1, turn=0, started=true, targetFirst=false, targetIn=true, targetStarted=0}={}) => ({sourceToken, targetToken, scene}) => {
     const placed = [{id: "c-source", tokenId: sourceToken.id, sceneId: scene.id},
-      ...(targetIn ? [{id: "c-target", tokenId: targetToken.id, sceneId: scene.id}] : [])];
+      ...(targetIn ? [{id: "c-target", tokenId: targetToken.id, sceneId: scene.id, flags: {wildpath: {turnStarted: targetStarted}}}] : [])];
     const turns = targetFirst ? [...placed].reverse() : placed;
     return {id: "fight", started, round, turn, combatants: placed, turns};
   };
   const mode = async combat => (await firstRollRequest(strike, {attacker: [ambush], combat})).rollMode;
   assert.equal(await mode(fight()), "advantage", "round 1, its target still to act");
-  assert.equal(await mode(fight({targetFirst: true, turn: 1})), "normal", "its target acted earlier this round");
+  assert.equal(await mode(fight({targetFirst: true, turn: 1, targetStarted: 1})), "normal", "its target acted earlier this round");
+  assert.equal(await mode(fight({targetFirst: true, turn: 1})), "advantage", "its target joined ahead of the current turn, so it never had one");
+  assert.equal(await mode(fight({targetFirst: true, turn: 0})), "normal", "its target's turn is now");
   assert.equal(await mode(fight({round: 2})), "normal", "round 2");
   assert.equal(await mode(fight({targetIn: false})), "advantage", "a target outside the combat has not acted");
   assert.equal(await mode(fight({started: false})), "normal", "a combat not begun");

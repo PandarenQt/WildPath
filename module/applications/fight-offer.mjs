@@ -5,7 +5,7 @@ const localize = (key) => globals().game.i18n.localize(`WILDPATH.FIGHT.${key}`);
 /** A ticked checkbox for each creature, under `legend`; one the GM has hidden says so. */
 function list(name, legend, rows) {
     const { foundry: { utils: { escapeHTML } }, game: { i18n } } = globals();
-    return `<fieldset><legend>${localize(legend)}</legend>${rows.map(row => `<label class="checkbox"><input type="checkbox" name="${name}" value="${escapeHTML(row.id)}" checked> ${escapeHTML(row.hidden ? i18n.format("WILDPATH.FIGHT.Hidden", { name: row.name }) : row.name)}</label>`).join("")}</fieldset>`;
+    return `<fieldset class="tick-list"><legend>${localize(legend)}</legend>${rows.map(row => `<label class="checkbox"><input type="checkbox" name="${name}" value="${escapeHTML(row.id)}" checked> ${escapeHTML(row.hidden ? i18n.format("WILDPATH.FIGHT.Hidden", { name: row.name }) : row.name)}</label>`).join("")}</fieldset>`;
 }
 /**
  * Whether a fight starts after the hostile Action of `name` on `scene`: who is in it and who of them is Surprised, by id; null

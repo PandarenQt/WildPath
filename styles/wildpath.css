@@ -1026,6 +1026,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A label's wrapped lines keep text spacing, not an input's height. */
 .wildpath.dialog .form-group > label { line-height: 1.4; }
+/* A large fight's creatures side by side, so the window's button stays in view on a small screen. */
+.wildpath.dialog .tick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); gap: 0 0.75rem; }
 .wildpath.dialog details > :not(summary) { margin-block: 8px 0; }
 .wildpath-prompt .form-group + .form-group { margin-top: 8px; }
 /* A reaction's options, and what to do with no target: one full-width button each, a long name wrapping. */

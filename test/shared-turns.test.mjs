@@ -466,6 +466,25 @@ test("a creature that joins a fight rolls once, hidden as its Token is, and the 
   assert.deepEqual([order(), combat.round], ["a bear wolf foe", 2]);
 });
 
+test("two clients that roll at once for creatures joining ahead of the running turn leave it on its creature, whatever place each sent", async t => {
+  const {combat, log, order} = await fight(t, [["a", 20, ann], ["wolf", null, foe], ["cat", null, bo], ["foe", 5, foe]], 1);
+  assert.equal(combat.combatant.id, "foe");
+  // Each client knows its own roll only, so each sends place 2; the second, once both are in, is the cat's.
+  const arrives = (id, initiative) => {
+    combat.combatants.get(id).initiative = initiative;
+    combat._onUpdateDescendantDocuments(combat, "combatants", [], [], {combatTurn: 2, turnEvents: false, wildpath: {turnStays: true}}, "gm");
+  };
+  arrives("wolf", 12);
+  assert.deepEqual([order(), combat.combatant.id], ["a wolf foe cat", "foe"]);
+  arrives("cat", 14);
+  assert.deepEqual([order(), combat.combatant.id], ["a cat wolf foe", "foe"]);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([combat.turn, combat.combatant.id, log], [3, "foe", []], "written so, and no turn began or ended");
+  // A place written before another joined ahead: worked out anew.
+  combat.receive({turn: 2}, {turnEvents: false, wildpath: {turnKept: true}});
+  assert.equal(combat.combatant.id, "foe");
+});
+
 test("a player who is connected rolls for their own creature that joins, on their client and only as a GM's client asks", async t => {
   const {combat, scene} = await fight(t, [["a", 20, ann], ["foe", 5, foe]]);
   WildPathCombat.registerRollQuery();

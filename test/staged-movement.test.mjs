@@ -322,7 +322,8 @@ test("an Opportunity Attack sees its mover as its target (related) and the comba
     reactor.getRollModes = (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements: rules, source: {uuid: "Item.rule"}}],
       {domains, context: {actor: reactor, conditions: [], ...context}});
     if ( turns ) {
-      const combatants = [{id: "c-reactor", tokenId: f.reactorTokens[0].id, sceneId: "scene"}, {id: "c-mover", tokenId: f.movingToken.id, sceneId: "scene"}];
+      const combatants = [{id: "c-reactor", tokenId: f.reactorTokens[0].id, sceneId: "scene"}, {id: "c-mover", tokenId: f.movingToken.id, sceneId: "scene",
+        flags: {wildpath: {turnStarted: turns === "mover-first" ? 1 : 0}}}];
       f.game.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants,
         turns: turns === "mover-first" ? [...combatants].reverse() : combatants, ...(turns === "mover-first" ? {turn: 1} : {})}];
     }

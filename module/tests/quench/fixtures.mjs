@@ -167,6 +167,13 @@ export async function cleanupQuenchFixtures({runId}={}) {
   return deleted;
 }
 
+/** Starts a fixture Combat. Foundry doesn't wait for the turn's start, which would give back what was spent before it ran. */
+export async function startQuenchCombat(combat) {
+  await combat.startCombat({askInitiative:false});
+  const begun = () => { const {turnStarted,turnStartedOpen} = combat.combatant.flags.wildpath ?? {}; return (turnStarted === 1) && !turnStartedOpen; };
+  for (let i = 0; i < 50 && !begun(); i++) await new Promise(resolve => setTimeout(resolve,20));
+}
+
 /** Install inside the batch's describe block. Mocha runs afterEach even after an assertion fails. */
 export function useQuenchFixtures({beforeEach,afterEach}) {
   let runId = null, saved = [];

@@ -173,6 +173,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   _onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId) {
     const previous = {...this.current};
+    if ( (collection === "combatants") && options.wildpath?.turnStays ) this.#keepTurn(options);
     super._onUpdateDescendantDocuments(parent, collection, documents, changes, options, userId);
     if ( (collection !== "combatants") || !options.wildpath?.turnTaken ) return;
     this.updateCombatantActors();
@@ -184,9 +185,40 @@ export default class WildPathCombat extends FoundryCombatDocument {
     else if ( plays(this.nextCombatant) ) this._playCombatSound("nextUp");
   }
 
+  /** @override */
+  _onCreateDescendantDocuments(parent, collection, documents, data, options, userId) {
+    if ( collection === "combatants" ) this.#keepTurn(options);
+    super._onCreateDescendantDocuments(parent, collection, documents, data, options, userId);
+  }
+
+  /** The place in the order, as it is now, of the creature whose turn it was at the last change; -1 without one. */
+  #runningPlace() {
+    const id = this.current?.combatantId;
+    return id ? [...this.combatants.values()].sort(this._sortCombatants).findIndex(combatant => combatant.id === id) : -1;
+  }
+
+  /**
+   * Foundry has a client that adds Combatants or changes their Initiative send the place the running creature gets
+   * (`combatTurn`). Of two that roll at once neither knows the other's number yet, so the turn would land on somebody else: every
+   * client works the place out itself, and the active GM's writes it.
+   */
+  #keepTurn(options) {
+    const turn = this.#runningPlace();
+    if ( (typeof options?.combatTurn !== "number") || (turn < 0) || (turn === options.combatTurn) ) return;
+    options.combatTurn = turn;
+    this.#writeTurn({turn});
+  }
+
+  /** The turn's place where a write from another client had it elsewhere; no turn begins or ends by it. */
+  #writeTurn(place) {
+    if ( globalThis.game.users?.activeGM?.isSelf ) void this.update(place, {diff: false, turnEvents: false, wildpath: {turnKept: true}})
+      .catch(error => console.warn("Wild Path | The turn could not be kept", error));
+  }
+
   /**
    * An advance made while its client did not know yet that an ally had taken over (`turnOf`, `_preUpdate`) would end that ally's
-   * turn as it begins: every client keeps the turn where it was, and the active GM's writes it back.
+   * turn as it begins: every client keeps the turn where it was, and the active GM's writes it back. A place so written
+   * (`#writeTurn`) that has changed on its way is worked out anew.
    * @override
    */
   _onUpdate(changed, options, userId) {
@@ -194,9 +226,12 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const ended = this.combatants?.get(options?.wildpath?.turnOf);
     const late = Boolean(ended) && (ended.id !== combatantId) && heldTurn(ended, round);
     if ( late ) this.updateSource({round, turn});
+    const place = options?.wildpath?.turnKept ? this.#runningPlace() : -1;
+    const moved = !late && (place >= 0) && (place !== this.turn);
+    if ( moved ) this.updateSource({turn: place});
     super._onUpdate(changed, options, userId);
-    if ( late && globalThis.game.users?.activeGM?.isSelf ) void this.update({round, turn}, {diff: false, turnEvents: false})
-      .catch(error => console.warn("Wild Path | The turn could not be kept", error));
+    if ( late ) this.#writeTurn({round, turn});
+    else if ( moved ) this.#writeTurn({turn: place});
   }
 
   /** Lets another user's client ask the active GM's for a creature to go next or now (`goNext`, `takeTurn`); Foundry vouches for `user`. */
@@ -489,6 +524,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
       return undefined;
     }
 
+    // One that joined ahead of it meanwhile moved its place in the order, not its turn.
+    if ( (this.round === context.round) && (this.combatant?.id === combatant.id) ) context = {...context, turn: this.turn};
     const events = getCombatTurnStartLifecycleEvents(this, combatant, context);
     const recovery = await actor.startTurn({
       combat: this,

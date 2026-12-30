@@ -164,9 +164,7 @@ export const firstTurnOf = (token, game) => ownTurnCombat(token, game ?? undefin
  * turn of it (`firstTurn`: firstTurnOf), whether it is first in its Initiative order (`firstInOrder`), and whether the target has taken a turn
  * in it yet (`targetActed`: 2024 Assassinate's first round against a creature that hasn't). A target with no Combatant
  * there has not; one whose turn is now has. Empty outside a started combat.
- * shortcut: it reads the turn order as it stands, so from round 2 every Combatant counts as having acted, and in round 1
- * one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
- * as having acted though it never had a turn; upgrade by recording each Combatant's first turn when content needs it.
+ * That is its recorded turn start (Combat's `turnStarted`), so one that joined ahead of the current turn has not acted.
  */
 export function combatTurnContext(attackerToken, targetToken, game = globalThis.game) {
     const combat = combatOf(attackerToken, game);
@@ -175,8 +173,8 @@ export function combatTurnContext(attackerToken, targetToken, game = globalThis.
     const placed = combatantOf(targetToken, combat);
     const firstTurn = firstTurnOf(attackerToken, game);
     const own = combatantOf(attackerToken, combat);
-    const at = placed ? (combat.turns ?? []).findIndex(entry => entry.id === placed.id) : -1;
-    return { round: combat.round, firstTurn, firstInOrder: Boolean(own?.id) && (combat.turns?.[0]?.id === own.id), targetActed: (at >= 0) && ((combat.round > 1) || (at <= (combat.turn ?? 0))) };
+    const current = combat.turns?.[combat.turn ?? -1]?.id;
+    return { round: combat.round, firstTurn, firstInOrder: Boolean(own?.id) && (combat.turns?.[0]?.id === own.id), targetActed: Boolean(placed) && ((placed.flags?.wildpath?.turnStarted ?? 0) > 0 || (placed.id === current)) };
 }
 /**
  * Whether `rounds` rounds have passed since `start` at this turn of `combat`: from the start of the turn it began on,
