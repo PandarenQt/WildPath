@@ -3281,7 +3281,8 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   a failure whatever its d20 shows, a natural 20 too (`metadata.forcedFail` on the roll, read by the attack and save
   resolvers), and `setNatural` turns its d20 into that number, judged again with its own modifiers. Its bearer is asked
   after a success, by the same prompt and at the same price as any other offer, and must see the foe. Legendary Resistance
-  may still answer a save made to fail. An automatic success rolled no d20 and is not changed.
+  may still answer a save made to fail. An automatic success rolled no d20 and is not changed. The card's second row names
+  the rule (`addedBy`), as for every offer that decides a result or sets a d20.
 - What follows it is a Trigger on `pool.changed` beside it: spent by an offer, its event also tells `test` (the test it
   changed) and `rolled` (what the offer's own dice came to, null without any), so `{equals: {path: "event.data.test", value:
   "save"}}` answers only the offer, and an amount `{type: "context", path: "event.data.rolled"}` is its die. It runs once,

@@ -270,6 +270,22 @@ function opportunityOrigins(token, mover) {
     found.delete(mover.id);
     return [...found.values()];
 }
+/**
+ * A reaction's Action without the options that use it from another creature's space (`act-from`), nor a choice they leave
+ * empty: the reaction offered already says where it is made from (fromOrigin), so such an option would move, or pay for, nothing.
+ */
+function whereOffered(definition) {
+    const moves = (option) => (option?.effects ?? []).some(effect => effect?.type === "act-from");
+    const choices = (definition.configuration ?? []);
+    if (!choices.some(choice => (choice?.options ?? []).some(moves)))
+        return definition;
+    return { ...definition, configuration: choices.flatMap(choice => {
+            const options = (choice?.options ?? []).filter(option => !moves(option));
+            if (options.length === (choice?.options ?? []).length)
+                return [choice];
+            return ((options.length > 1) || options[0]?.effects?.length) ? [{ ...choice, options }] : [];
+        }) };
+}
 /** An Opportunity Attack of `tokenId`'s made from `origin`'s space: its step's relations and sight are those under `key`. */
 function fromOrigin({ trigger, definition }, { key, tokenId, from, origin }) {
     const { name } = publicName(origin);
@@ -443,6 +459,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                 if (data.commonAction && (data.opportunity !== true))
                     definition.definition = { ...definition.definition,
                         tags: (definition.definition.tags ?? []).filter(tag => tag !== "opportunity") };
+                definition.definition = whereOffered(definition.definition);
                 // A reaction set to "Never" is not offered; one set to "Always" is used without asking (its Item's setting).
                 const policy = policyOf((data.commonAction || data.eachAction || answers) ? item : actionItem);
                 if (policy === "never")
@@ -578,7 +595,7 @@ function opportunityAttack(token, avoided = {}) {
     const policy = found ? policyOf(found.action) : "never";
     if (!found || (policy === "never"))
         return [];
-    const { definition } = found;
+    const definition = whereOffered(found.definition);
     const trigger = reactionTrigger({
         id: `reaction:${token.id}:common-opportunity`,
         event: MOVEMENT_EVENT,

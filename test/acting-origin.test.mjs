@@ -268,9 +268,13 @@ test("not from there while the foe stays in reach, while the helper is gone or o
     effects: [{type: "act-from", actsFrom: SUMMON}]}}}, system: {}});
   sourceActor.items = [action, option()];
   assert.equal(elsewhere(), 1);
+  // Offered from there already, so the option is not asked for again, from either space.
+  const choices = () => provide().reactions.triggers.filter(entry => entry.owner.tokenId === "source-token").map(entry => (entry.reaction.action.configuration ?? []).length);
+  assert.deepEqual(choices(), [0, 0]);
   sourceActor.system.pools = [{id: "focus", value: 3, max: 3}];
   sourceActor.items = [action, option({cost: {capability: "focus", amount: 1}})];
   assert.equal(elsewhere(), 0, "a point pays for one use");
+  assert.deepEqual(choices(), [0], "nor may its own Opportunity Attack pay for it");
 });
 
 test("the helper gone while its user is asked: the attack is measured from its user, out of reach, and nothing is paid", async t => {

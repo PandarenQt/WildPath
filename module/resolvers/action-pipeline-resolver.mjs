@@ -2495,7 +2495,7 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
 const optionPayment = (option, test=null, rolled=null) => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver",
   plan: (test && option.offer) ? {...option.plan, offer: {test, rolled}} : option.plan, payerRef: option.payerRef} : null);
 
-/** The offer that added a die or a number to a test (`addedBy`: Precision Attack), so its card row is named by it. */
+/** The offer that changed a test (`addedBy`: Precision Attack's die, a foe's success made to fail), so its card row is named by it. */
 const addedByOf = option => ((typeof option?.name === "string") && option.name.trim() ? {addedBy: option.name} : {});
 
 /**
@@ -2639,7 +2639,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( option.forceHit || option.uncritical || option.fail ) {
     const mark = option.forceHit ? {forcedHit: true} : option.fail ? {forcedFail: true} : {notCritical: true};
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...mark}};
-    return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : option.fail ? "forced-fail" : "uncritical"}`, roll, reroll: true, targetKey: key},
+    return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : option.fail ? "forced-fail" : "uncritical"}`, roll, reroll: true, targetKey: key, ...addedByOf(option)},
       payment: optionPayment(option, test)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
@@ -2651,7 +2651,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     const change = Math.max(natural, floor) - before;
     const roll = {...(original ?? {}), natural, die: natural, d20: natural, total: (Number(original?.total) || 0) + change,
       modifiers: [...(original?.modifiers ?? []), {id: "set-natural", value: change, label: option.label ?? null}]};
-    return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
+    return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key, ...addedByOf(option),
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
       payment: optionPayment(option, test)};

@@ -189,7 +189,8 @@
         "Restored": "Uses regained",
         "Taken": "Uses lost",
         "Added": "{name} (new total {total})",
-        "Subtracted": "{name} (subtracted; new total {total})"
+        "Subtracted": "{name} (subtracted; new total {total})",
+        "Decided": "{name} changes the result"
       },
       "Outcome": {
         "Hit": "Hit",
@@ -841,7 +842,7 @@
       "Fight": "Rules of This Fight",
       "Edit": "Edit Rules",
       "Save": "Save Rules",
-      "Intro": "These rules count for every creature here, for as long as it is here. Leave them empty for none.",
+      "Intro": "These rules count for the creatures here, for as long as they are here. Leave them empty for none.",
       "Name": "Name",
       "NameHint": "Shown where a roll's bonuses are listed.",
       "DefaultName": "Rules of this place",

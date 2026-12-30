@@ -90,6 +90,28 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   assert.equal(ended, 4, "the setting off");
 });
 
+test("an Item that gives its creature a sense, or a Token come or gone, draws both turn orders again", async t => {
+  restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks", "ui");
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  let [drawn, tracker] = [0, 0];
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async render() { drawn += 1; } }}}};
+  const hooks = {};
+  globalThis.Hooks = {on: (name, callback) => { hooks[name] = callback; }};
+  globalThis.ui = {combat: {render: () => { tracker += 1; }}};
+  const foe = {id: "foe", visible: false};
+  globalThis.game = {combat: {id: "c", started: true, turns: [{id: "hero"}, foe]}};
+  const {registerCombatCarousel} = await import("../module/applications/combat-carousel.mjs?items");
+  registerCombatCarousel();
+  t.mock.timers.tick(50);
+  assert.deepEqual([drawn, tracker], [1, 0]);
+  for ( const [index, hook] of ["createItem", "deleteItem", "updateItem", "createToken", "deleteToken"].entries() ) {
+    foe.visible = !foe.visible;
+    hooks[hook]();
+    t.mock.timers.tick(50);
+    assert.deepEqual([drawn, tracker], [index + 2, index + 1], hook);
+  }
+});
+
 test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {
   restoreGlobals(t, "foundry", "game", "CONFIG", "Hooks");
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onRender() {} async _onFirstRender() {} }}}};

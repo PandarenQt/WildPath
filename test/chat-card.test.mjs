@@ -178,6 +178,27 @@ test("a public added die on a GM's private save is named by its offer but never 
   assert.equal(sanitizeResolutionResultForTransport({state}).rolls[1].label.total, 12, "a die as open as its save shows it");
 });
 
+test("a roll an offer decided says so on the card, by the offer's name; a d20 it set shows the new total", async () => {
+  const {sanitizeResolutionResultForTransport} = await import("../module/helpers/multiplayer-authority.mjs");
+  const {rollFlavor} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
+  const {readFile} = await import("node:fs/promises");
+  const lang = JSON.parse(await readFile(new URL("../lang/en.json", import.meta.url), "utf8"));
+  const text = key => key.split(".").reduce((at, part) => at?.[part], lang);
+  const i18n = {has: key => Boolean(text(key)), localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_, name) => data[name])};
+  const attack = {id: "attack", type: "attack", visibility: "public", authority: {kind: "gm"}, formula: "1d20 + 4"};
+  const row = (type, roll, more={addedBy: "Hex"}) => {
+    const rolls = sanitizeResolutionResultForTransport({state: {id: "resolution:decided", rollResults: [
+      {requestId: "attack", type: "attack-roll", rollRequest: attack, rollResult: {total: 24}, roll: {total: 24}, targetKey: "t"},
+      {requestId: null, type, roll, reroll: true, targetKey: "t", ...more}]}}).rolls;
+    assert.equal(rolls[1].formula, `${roll.natural ?? roll.die} + 4`, "a save's roll keeps its d20 as its die");
+    return [rollFlavor(rolls[1].label, i18n), rolls[1].rollResult.total];
+  };
+  assert.deepEqual(row("attack-forced-fail", {total: 24, natural: 20}), ["Hex changes the result", 24]);
+  assert.deepEqual(row("attack-set-natural", {total: 5, natural: 1}), ["Hex (new total 5)", 5]);
+  assert.deepEqual(row("save-forced-fail", {total: 22, die: 20}), ["Hex changes the result", 22]);
+  assert.deepEqual(row("attack-set-natural", {total: 5, natural: 1}, {}), ["Attack", 5], "an unnamed one as the roll it changed");
+});
+
 test("an area's saves each name their creature; a hidden one's has no name, and a single target's needs none", async () => {
   const {sanitizeResolutionResultForTransport} = await import("../module/helpers/multiplayer-authority.mjs");
   const {rollFlavor} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");

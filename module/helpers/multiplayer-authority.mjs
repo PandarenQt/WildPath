@@ -478,12 +478,14 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         type: entry.type ?? null, visibility: previous.visibility, rollerKind: previous.rollerKind, label: added, formula: null,
         rollResult: {total: Math.abs(entry.added)}}];
       // A d20 set to a number (Stroke of Luck, Portent) rolls nothing: it shows as entered, seen as the roll it replaced.
+      // Named by its offer with the new total, as an added die; one whose result alone was decided (Peerless Aim, a success
+      // made to fail) says so, as its total stays.
       if ( !entry.rollResult && Number.isFinite(entry.roll?.total) && previous ) return [...rolls, {requestId: null,
         type: entry.type ?? null, visibility: previous.visibility, rollerKind: previous.rollerKind,
-        label: previous.label ?? null,
-        formula: String(previous.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? "")) || null,
+        label: added ? {...added, ...(String(entry.type).endsWith("-set-natural") ? {} : {key: "WILDPATH.CHAT.Roll.Decided"})} : (previous.label ?? null),
+        formula: String(previous.formula ?? "").replace(/^\s*\d*d20(?:min\d+)?(?:k[hl]\d*)?/i, String(entry.roll.natural ?? entry.roll.die ?? "")) || (added ? String(entry.roll.total) : null),
         // Its floor too (Indomitable Might), so the card shows the total it counted at.
-        rollResult: {total: entry.roll.total, natural: entry.roll.natural ?? null,
+        rollResult: {total: entry.roll.total, natural: entry.roll.natural ?? entry.roll.die ?? null,
           ...((Number(entry.roll.totalMinimum) > 1) ? {totalMinimum: Number(entry.roll.totalMinimum)} : {})}}];
       const visibility = rollVisibility(request, entry.rollResult);
       // An added die rolled more openly than its test (a player's public die on a GM's private save) names its offer

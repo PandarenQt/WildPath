@@ -142,7 +142,9 @@ export function refreshCombatCarousel() {
 /** Register the hooks that keep the carousel on the viewed combat (called once the game is ready). */
 export function registerCombatCarousel() {
   for ( const hook of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant",
-    "canvasReady", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken"] ) {
+    "canvasReady", "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken",
+    // A sense an Item gives, or a Token that sees for its user, changes who is shown.
+    "createToken", "deleteToken", "createItem", "updateItem", "deleteItem"] ) {
     globals.Hooks.on(hook, () => { if ( globals.game.combat || carousel?.rendered ) refreshCombatCarousel(); });
   }
   refreshCombatCarousel();
