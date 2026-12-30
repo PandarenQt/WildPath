@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
+import {repeatSaveDefinition} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {foundryBeforeStepReaction} from "../module/adapters/foundry-v14-reaction-services.mjs";
 import {createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
@@ -89,6 +90,14 @@ test("a caster is asked to counter the Counterspell on their own spell, which th
   assert.deepEqual(asked, ["mage", "wizard"], "never the wizard on the wizard's own spell, nor the mage again");
   assert.deepEqual(left, {wizard: [1, 0], mage: [1, 2]}, "the countered Counterspell wastes its Reaction, not its slot");
   assert.equal(lines.length, 1);
+});
+
+test("what goes on with a spell already cast is no cast to counter: a repeated save, a lasting area's trigger", async t => {
+  for ( const metadata of [repeatSaveDefinition({key: "hold", name: "Hold", ability: "wits", dc: 13, tags: ["spell"], against: []}).metadata, {fromArea: true}] ) {
+    const {state, asked} = await chain(t, {tweak: ({action}) => { action.system.definition.metadata = metadata; }});
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
+    assert.deepEqual(asked, [], JSON.stringify(metadata));
+  }
 });
 
 test("an ally's counter is not answered by the mage already countering", async t => {

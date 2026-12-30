@@ -195,6 +195,18 @@ test("runAuthorityAction hands its item to the run beside the intent, never in i
     actorRef: "Actor.me", source: {}, target: {}, item, logger: {warn() {}}});
   assert.equal(calls[0].item, item);
   assert.equal("item" in calls[0].intent, false);
+  assert.equal(calls[0].action.uuid, null);
+});
+
+test("a common action the authority runs keeps its uuid: a forced Stand ends its creature's Prone (endEffectsWhenEscaped)", async () => {
+  let action;
+  await runAuthorityAction({coordinator: {}, resolveAction: async options => { ({action} = options); return {ok: false, reason: "stop"}; }, senderUserId: "gm",
+    resolutionId: "r", definition: lastCharge, label: "Stand", actorRef: "Actor.me", source: {}, target: {}, uuid: "common:stand", logger: {warn() {}}});
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const ended = [];
+  const actor = {effects: [{id: "down"}], deleteEmbeddedDocuments: async (_type, ids) => { ended.push(...ids); }};
+  await endEffectsWhenEscaped({options: {actor, action}, state: {actionDefinition: {metadata: {endsEffects: ["down"]}}, results: {}}});
+  assert.deepEqual(ended, ["down"]);
 });
 
 test("a hold with escapeItem: \"destroy\" (Iron Bands): validated, carried on Escape and Free as check.escapeItem with its origin", async () => {

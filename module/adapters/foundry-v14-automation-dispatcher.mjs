@@ -191,7 +191,7 @@ export const tokenSource = (token) => (token?.parent ? { tokenId: token.id, scen
  * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`, `knockOut`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, knockOut = false, onFailure = null, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, knockOut = false, uuid = null, onFailure = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -219,7 +219,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     // keeps its `limits`. A pick's (`targetChoice.from: "creatures"`) are those its caller prepared: picked from those as an
     // automatic Trigger's `around` ones are, so none the authority left out (behind Total Cover, barred) is offered.
     const choice = definition.targetChoice;
-    const action = { id: own ? String(item?.id) : String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
+    const action = { id: own ? String(item?.id) : String(definition.id), uuid, type: "action", name: String(definition.label ?? label),
         system: { definition: { ...definition,
                 // Its damage is an area's though its targets are given (damageCauses).
                 ...(parentArea ? { metadata: { ...definition.metadata, fromArea: true } } : {}),
@@ -324,8 +324,8 @@ export function repeatSaveGroups(effects, eventType, resolutionId = null, facts 
 }
 /** The cost-free Action a repeated save is rolled as (a repeatSaveGroups group); a success ends the group's effects. */
 export function repeatSaveDefinition(group) {
-    // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance).
-    return { schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: { allOf: [] },
+    // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance); it casts none (`followUp`).
+    return { schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: { allOf: [] }, metadata: { followUp: true },
         ...(group.tags.length ? { tags: group.tags } : {}), save: { ability: group.ability, dc: { value: group.dc }, ...(group.against.length ? { against: group.against } : {}) } };
 }
 /**

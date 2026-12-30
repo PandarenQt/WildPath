@@ -245,7 +245,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
             const token = creatureToken(actor);
             if (!token?.parent)
                 return;
-            const action = reactionMove(localize("WILDPATH.COMMON.ReadyMove"));
+            const action = reactionMove(localize("WILDPATH.FORCED.ReactionMove"));
             const holds = () => !deadCreature(actor) && !incapacitated(actor) && usable(token, action) && (rules().length > 0);
             const data = { effect: effect.name ?? "", name: token.name ?? actor.name ?? "" };
             if (!holds() || !await ask({ ...data, move: rule.move ?? null, attack: null, reaction: true }) || !holds())

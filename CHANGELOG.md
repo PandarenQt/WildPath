@@ -170,6 +170,7 @@
 - An item's rules, Actions and formulas can depend on its stage.
 - Items can have a recipe: components, an ability, skill or tool check, and their own days and cost. "Craft for a character" takes the components and rolls the check.
 - New item fields for stages, recipes and harvests, on the item sheet and in authored rules.
+- Fixed: a creature repeating its save against a spell, or a lasting spell area reaching a creature, no longer asks a spellcaster for a Counterspell. Nothing is cast then.
 
 ## 1.0.0 (2026-12-29)
 

@@ -832,7 +832,8 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-knock-out[aria-pressed="true"] { border-color: var(--wp-hud-accent); color: var(--wp-hud-accent); }
 
 /* What a click on the hovered creature does (applications/token-card.mts): over its Token, never in the pointer's way. */
-#wildpath-click-attack { position: fixed; z-index: 70; transform: scale(var(--ui-scale, 1)); transform-origin: top left; max-width: 240px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
+/* Over the bar and the turn order (70): it is about what the pointer is on, and takes no clicks. */
+#wildpath-click-attack { position: fixed; z-index: 71; transform: scale(var(--ui-scale, 1)); transform-origin: top left; max-width: 240px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.85rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
 #wildpath-click-attack[hidden] { display: none; }
 #wildpath-click-attack .attack-chance { font-size: 1.25rem; font-weight: bold; }

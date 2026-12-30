@@ -1146,6 +1146,7 @@
       "Yes": "Do it",
       "No": "Skip",
       "Told": "{effect} forces {name} to act.",
+      "ReactionMove": "Forced Move",
       "Target": "Which creature it attacks",
       "Move": {
         "away": "It moves away.",

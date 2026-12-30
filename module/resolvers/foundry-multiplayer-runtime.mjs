@@ -547,7 +547,7 @@ export function registerFoundryV14MultiplayerResolution({
   const forcedTurns = createFoundryForcedTurns({game, coordinator, logger, repeatSaves: (actor, token, ids) => automation.repeatSaves(actor, token, ids),
     use: (token, action) => runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
       resolutionId: `forced:${token.id}:${foundry.utils.randomID()}`, definition: action.system.definition, label: action.name, actorRef: token.actor.uuid,
-      source: tokenSource(token), target: {actorRef: token.actor.uuid, ...tokenSource(token)}})});
+      uuid: action.uuid, source: tokenSource(token), target: {actorRef: token.actor.uuid, ...tokenSource(token)}})});
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void forcedTurns.onEffectCreated(effect, options).catch(stepFailed("EffectApplied")));
   const teleports = createFoundryTeleports({game, logger});
   globalThis.Hooks?.on?.("updateToken", (token, changed) => teleports.onTokenUpdated(token, changed));

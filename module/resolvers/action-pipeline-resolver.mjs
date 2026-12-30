@@ -7,7 +7,7 @@ import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../hel
 import {relatedContext} from "../helpers/related-creatures.mjs";
 import {feetApart, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {resolveActorDefense} from "../helpers/combat-statistics.mjs";
-import {hitDiceSpend, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
+import {hitDiceSpend, isFollowUp, withHitDieOutcomes} from "../helpers/spellcasting.mjs";
 import {pushDistance, pushFeet, pushable, pushedTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {
   actionDefinitionActivationCost,
@@ -5615,6 +5615,8 @@ function actionDeclaredReactionEvent(state) {
   const definitionValidation = state.validation?.find(entry => entry?.type === "action-definition") ?? null;
   const action = actionRef(input.action, state.actionDefinition, definitionValidation);
   if ( !action.id && !state.actionDefinition?.id ) return null;
+  // What goes on with a spell already cast (a repeated save, its lasting area reaching a creature) casts none: no Counterspell.
+  const casts = !isFollowUp(state.actionDefinition) && !state.actionDefinition?.metadata?.fromArea;
   return createAutomationEvent({
     id: `event:${state.id}:action-declared`,
     type: AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
@@ -5622,7 +5624,7 @@ function actionDeclaredReactionEvent(state) {
     source: input.source ?? state.source ?? null,
     targets: input.targets ?? state.targets ?? [],
     // How it attacks too, but a spell attack that is no spell (a magic item's own) is not declared as one.
-    tags: [...(action.tags ?? []), ...attackKindTags(state, input).filter(tag => tag !== "spell")],
+    tags: [...(action.tags ?? []).filter(tag => casts || (tag !== "spell")), ...attackKindTags(state, input).filter(tag => tag !== "spell")],
     data: {
       action,
       actionDefinitionId: state.actionDefinition?.id ?? null,

@@ -239,8 +239,10 @@ export const tokenSource = (token: {id: string; parent?: {id: string} | null} | 
 export async function runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label,
   actorRef, source, target=null, targets=null, configuration=null, sourceEvent=null, initiatorUserId=null, noCover=false,
   holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, coverFrom=null, triggerIdentities=null, ancestry=null, knockOut=false,
-  onFailure=null, logger=globalThis.console}: {
+  uuid=null, onFailure=null, logger=globalThis.console}: {
   coordinator: Coordinator; resolveAction: ResolveAction; senderUserId: string; resolutionId: string;
+  /** The common action it is (`common:stand`), whose own ending of effects goes by it (endEffectsWhenEscaped). */
+  uuid?: string | null;
   definition: Data; label: string; actorRef: string; source: Data; target?: Data | null; targets?: Data[] | null;
   configuration?: Data | null; sourceEvent?: Data | null; initiatorUserId?: string | null; logger?: Logger;
   /** A lasting area's or aura's own trigger (Q37), or a GM card's entry on creatures the GM chose: no cover against it. */
@@ -298,7 +300,7 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   // keeps its `limits`. A pick's (`targetChoice.from: "creatures"`) are those its caller prepared: picked from those as an
   // automatic Trigger's `around` ones are, so none the authority left out (behind Total Cover, barred) is offered.
   const choice = definition.targetChoice as Data | undefined;
-  const action = {id: own ? String(item?.id) : String(definition.id), uuid: null, type: "action", name: String(definition.label ?? label),
+  const action = {id: own ? String(item?.id) : String(definition.id), uuid, type: "action", name: String(definition.label ?? label),
     system: {definition: {...definition,
       // Its damage is an area's though its targets are given (damageCauses).
       ...(parentArea ? {metadata: {...(definition.metadata as Data | undefined), fromArea: true}} : {}),
@@ -406,8 +408,8 @@ type RepeatSaveGroup = ReturnType<typeof repeatSaveGroups>[number];
 
 /** The cost-free Action a repeated save is rolled as (a repeatSaveGroups group); a success ends the group's effects. */
 export function repeatSaveDefinition(group: RepeatSaveGroup) {
-  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance).
-  return {schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: {allOf: []},
+  // Its Action's tags (`spell`), so the repeated save is against a spell too (Magic Resistance); it casts none (`followUp`).
+  return {schemaVersion: 1, id: `action:repeat-save:${group.key}`, label: group.name, costs: {allOf: []}, metadata: {followUp: true},
     ...(group.tags.length ? {tags: group.tags} : {}), save: {ability: group.ability, dc: {value: group.dc}, ...(group.against.length ? {against: group.against} : {})}};
 }
 
