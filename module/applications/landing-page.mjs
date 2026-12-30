@@ -12,7 +12,7 @@ const uuidOf = (target) => target.closest("[data-uuid]")?.dataset.uuid ?? "";
 export class WildPathLandingPage extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "wildpath-landing",
-        classes: ["wildpath", "landing-page"],
+        classes: ["wildpath", "landing-page", "themed", "theme-dark"],
         tag: "section",
         window: { frame: false, positioned: false },
         actions: { sheet: WildPathLandingPage.#onSheet, open: WildPathLandingPage.#onOpen, remove: WildPathLandingPage.#onRemove }

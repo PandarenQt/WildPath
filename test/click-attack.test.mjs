@@ -345,6 +345,9 @@ test("the page is marked while a creature is picked, a second pick included, and
   const second = aim();
   await first;
   assert.deepEqual([...classes], ["wildpath-picking"]);
+  // The sheet it was used from folds to its header meanwhile, so it does not lie over the board.
+  assert.match(readFileSync(new URL("../styles/wildpath.css", import.meta.url), "utf8"),
+    /body\.wildpath-picking \.application\.wildpath\.sheet \{ height: [^;]+!important;/u);
   heard.keydown(event({key: "Escape"}));
   assert.equal(await second, null);
   assert.deepEqual([[...classes], focused], [[], 2]);

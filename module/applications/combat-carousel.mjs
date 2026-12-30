@@ -13,7 +13,7 @@ const DOUBLE_CLICK_MS = 400;
 export class WildPathCombatCarousel extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "wildpath-combat-carousel",
-        classes: ["wildpath", "combat-carousel"],
+        classes: ["wildpath", "combat-carousel", "themed", "theme-dark"],
         tag: "aside",
         window: { frame: false, positioned: false },
         actions: { next: WildPathCombatCarousel.#onNext, goNext: WildPathCombatCarousel.#onGoNext, takeTurn: WildPathCombatCarousel.#onTakeTurn,

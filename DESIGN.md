@@ -392,7 +392,7 @@ Tactile and confident: a control you press.
   Up to four uses are 7px marks, filled for left and hollow for spent: a circle for the Action, a triangle for the Bonus Action, a
   diamond for the Reaction, squares for the rest. Movement keeps its number beside a 40px bar. Pressing a counter shows only what
   spends it: Lantern Gold, underlined, with a border. One the pointed-at Action lacks has a dashed border. In high contrast
-  (forced colours) only a marked counter has a border, and the movement bar uses the system's colours.
+  (forced colours) only a marked counter has a border, the movement bar uses the system's colours, and icons stand on HUD Ink.
 - **Cost mark:** a 9px mark on the corner of each action's icon, in the colour and shape of the counter it takes: green circle
   (Action), orange triangle (Bonus Action), violet diamond (Reaction). A ring in HUD Parchment is free. The three colours belong
   to those marks only.

@@ -12,6 +12,11 @@
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
+- An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.
+- On a small screen with the sidebar open, the turn order no longer covers the sidebar's buttons.
+- Icons on the action bar and in the turn order, and the health bars there, show in Windows contrast themes too.
+- Fixed: with Foundry's light interface theme, the names on the action bar's buttons were too dark to read.
+- An open Bastion map follows a facility the GM gives another space, and one added or removed.
 - When you type in real dice, the window shows your bonuses by name and the lowest and highest total the roll can come to.
 - Damage in chat shows its dice as they counted: raised to a minimum, rolled again, or at their highest, and the half taken on a save. Breakdown still shows what was rolled, and what the damage bonus is made of.
 - The turn order marks who has acted this round: a gray portrait with a check. Point at a creature there, or Tab to it, and its Token on the board lights up if you can see it. Creatures of one side next to each other share a thin frame.

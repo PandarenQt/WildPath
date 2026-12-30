@@ -1389,7 +1389,7 @@ roll stage before the d20 is requested (architecture approved, Q72):
   user's answer, the GM's too, is waited for 2 minutes, and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
 - **Its setting (2026-12-30).** Such a feature has the reaction toggle on the action bar (`holdsReactionPolicy`; reactions.md
   "When it matters, Ask, Always or Never"), in an Action and on a sheet roll: Never leaves it out, Always uses it without asking
-  (`always` on the option, `payload.automatic` on the request; the first one, when several are), and Ask always asks. When it
+  (`always` on the option, `payload.automatic` on the request; it still asks when its creature has more than one thing to choose), and Ask always asks. When it
   matters asks too, but does not offer to *add* a mode to an `idle` roll: a sheet roll by a creature not in a started combat that
   no GM roll request asked for (`asked`). Nothing the rules know of hangs on such a roll, so only Ask or Always spends a point on
   it; a cancel is still offered, since it is rare. A test offer made before the roll has no setting and is always asked.

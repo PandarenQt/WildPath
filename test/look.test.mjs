@@ -19,6 +19,11 @@ test("every dialog has the Wild Path look", () => {
   assert.ok(calls >= 20, `${calls} calls found`);
 });
 
+test("the dark HUD keeps its light button text under Foundry's light theme", () => {
+  for ( const file of ["action-bar", "combat-carousel", "landing-page"] )
+    assert.match(read(`module/applications/${file}.mjs`), /classes: \["wildpath", "[a-z-]+", "themed", "theme-dark"\]/u, file);
+});
+
 test("windows are flat: Foundry's shadows are reset and none is added", () => {
   assert.match(bodyOf(".window-content *"), /box-shadow: none;\s*text-shadow: none;/u);
   assert.doesNotMatch(css, /(?:box|text)-shadow: (?!none)/u);

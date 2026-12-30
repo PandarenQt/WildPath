@@ -34,7 +34,7 @@ const uuidOf = (target: HTMLElement) => target.closest<HTMLElement>("[data-uuid]
 export class WildPathLandingPage extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "wildpath-landing",
-    classes: ["wildpath", "landing-page"],
+    classes: ["wildpath", "landing-page", "themed", "theme-dark"],
     tag: "section",
     window: {frame: false, positioned: false},
     actions: {sheet: WildPathLandingPage.#onSheet, open: WildPathLandingPage.#onOpen, remove: WildPathLandingPage.#onRemove}

@@ -80,7 +80,7 @@ function endTurnOf(actor: BarActor | null) {
 export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "wildpath-action-bar",
-    classes: ["wildpath", "action-bar"],
+    classes: ["wildpath", "action-bar", "themed", "theme-dark"],
     tag: "aside",
     window: {frame: false, positioned: false},
     actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
