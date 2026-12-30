@@ -2,7 +2,8 @@ import {summarizeNestedChildOutcome} from "../helpers/nested-child-outcome.mjs";
 import {
   AUTOMATION_CODES,
   AUTOMATION_EVENT_TYPES,
-  collectReactionWindows
+  collectReactionWindows,
+  reactionPolicyOf
 } from "../helpers/automation-events.mjs";
 import {ACTION_CHOICE_TYPES, discoverActionConfigurationChoices} from "../helpers/action-configuration.mjs";
 import {withEventNumbers} from "../helpers/value-expressions.mjs";
@@ -22,6 +23,7 @@ import {
   validateResolutionStateSerializable,
   waitResolutionStage
 } from "../helpers/resolution-state.mjs";
+import {reactionMatters} from "./reaction-relevance.mjs";
 import {clonePlain, normalizeArray, stringOrNull, uniqueStrings} from "../helpers/values.mjs";
 
 export const REACTION_WINDOW_SCHEMA_VERSION = 1;
@@ -271,6 +273,18 @@ function onceKeyUsedUp(window, candidate) {
   return used.length >= (Number(uses) || 1);
 }
 
+/** Whether a reaction is offered now: one set to "When it matters" only when it could change what it answers. */
+function worthAsking(candidate, event, systemOf) {
+  if ( candidate.policy !== "matters" ) return true;
+  const definition = candidate.actionDefinition;
+  const reactorId = candidate.reactor?.tokenId ?? null;
+  const levels = Object.assign({}, ...normalizeArray(definition?.configuration).map(choice => choice.levelByResourceId ?? {}));
+  const later = ["creatures", "around"].includes(definition?.targetChoice?.from);
+  return reactionMatters(definition, event, {reactorId, helpedId: later ? null : reactionTargetTokenId(definition, reactorId, event),
+    actorSystem: systemOf?.(reactorId) ?? null,
+    castLevels: slotOptions(candidate, systemOf).map(({slot}) => Number(levels[slot?.resourceId])).filter(level => level > 0)});
+}
+
 export function planReactionWindow({
   parentState=null,
   state=null,
@@ -310,10 +324,12 @@ export function planReactionWindow({
     ordering
   });
   const id = explicitWindowId ?? existingWindow?.id ?? reactionWindowId({parent, timing, event});
-  const candidates = discovery.candidates.filter(candidate => !onceKeyUsedUp(existingWindow, candidate)).map(candidate => ({
+  const able = discovery.candidates.filter(candidate => !onceKeyUsedUp(existingWindow, candidate)).map(candidate => ({
     ...candidate,
     reactionWindowId: id
   }));
+  // One held back is kept with the window, unasked, so it is judged again when another reaction changes the numbers.
+  const candidates = able.filter(candidate => worthAsking(candidate, event, context?.systemOf));
   const window = createReactionWindowState({
     ...(existingWindow ?? {}),
     id,
@@ -321,7 +337,7 @@ export function planReactionWindow({
     timing,
     status: candidates.length ? REACTION_WINDOW_STATUS.WAITING : REACTION_WINDOW_STATUS.CLOSED,
     event,
-    candidates: mergeCandidates(existingWindow?.candidates ?? [], candidates),
+    candidates: mergeCandidates(existingWindow?.candidates ?? [], able),
     discoveredCandidateIds: uniqueStrings([
       ...(existingWindow?.discoveredCandidateIds ?? []),
       ...candidates.map(candidate => candidate.id)
@@ -916,7 +932,7 @@ function createReactionCandidate({window, timing, actionDefinition: written, con
       owner: clonePlain(window.owner ?? null)
     },
     priority: Number(window.priority ?? 100),
-    policy: window.metadata?.reactionPolicy === "always" ? "always" : "ask"
+    policy: reactionPolicyOf({flags: {wildpath: window.metadata}})
   };
 }
 

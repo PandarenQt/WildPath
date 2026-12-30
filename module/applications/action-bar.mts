@@ -342,7 +342,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     if ( yes && !(await endConcentration(actor.uuid, user, globals.game, (held.length > 1) ? cast : null)).ok ) ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
   }
 
-  /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */
+  /** Cycle a reaction between When it matters, Ask, Always and Never (Baldur's Gate 3's reaction settings). */
   static async #onReactionPolicy(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const actor = this.shownActor;
     const id = target.dataset.itemId ?? "";

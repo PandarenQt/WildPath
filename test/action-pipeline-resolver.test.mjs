@@ -1879,9 +1879,9 @@ test("a target's d20 floor (Trance of Order) rides its save request: min10, and 
   assert.equal(rolled.state.results.saveResolution.results[0].roll.naturalMinimum, 10, "its judged roll keeps the floor");
 });
 
-test("a Portent on a floored save (Trance of Order) counts its die at the floor too: a 3 at +2 (12) set to 15 is 17, set to 4 is 12", () => {
+test("a Portent on a floored save (Trance of Order) counts its die at the floor too: a 3 at +2 (12) set to 15 is 17, set to 4 is 12, so it is not asked", () => {
   const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
-    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 20}}};
+    targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 13}}};
   const total = (setNatural, id) => {
     const offer = {own: true, chooser: "target-controller", label: "x", options: [{value: "use:0", setNatural, label: "Portent"}]};
     let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(shove),
@@ -1889,11 +1889,12 @@ test("a Portent on a floored save (Trance of Order) counts its die at the floor 
         naturalMinimumByTarget: {"token-sorcerer": 10}, inspirationByTarget: {"token-sorcerer": offer}}}).state;
     const answer = value => { state = respond(state, value).state; };
     answer({die: 3});
-    answer("use:0");
-    return state.results.saveResolution.results[0].total;
+    const asked = state.pendingRequests.length;
+    if ( asked ) answer("use:0");
+    return [state.results.saveResolution.results[0].total, asked];
   };
-  assert.equal(total(15, "resolution:portent-high"), 17, "not 12 - 3 + 15 = 24");
-  assert.equal(total(4, "resolution:portent-low"), 12, "a 4 counts as 10");
+  assert.deepEqual(total(15, "resolution:portent-high"), [17, 1], "not 12 - 3 + 15 = 24");
+  assert.deepEqual(total(4, "resolution:portent-low"), [12, 0], "a 4 counts as 10: not 13, which would have made DC 13");
 });
 
 test("an attack's d20 floor (Trance of Order) rolls min10, and a typed natural 1 at +5 counts as 15: a hit on AC 14, no miss", () => {

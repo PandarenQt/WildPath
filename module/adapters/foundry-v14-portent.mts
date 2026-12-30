@@ -20,6 +20,9 @@ import {requestShownDice} from "./foundry-digital-roll-provider.mjs";
 type Data = Record<string, any>;
 export const PORTENT_QUERY = "wildpath.portent";
 
+/** Its feature's reaction setting (When it matters by default). */
+const policyOf = reactionPolicyOf as (item: unknown) => string;
+
 /** A foretelling roll not yet used. */
 export interface PortentDie {slot: string; value: number}
 
@@ -56,7 +59,7 @@ export function portentHolders(rollerToken: Data | null | undefined, game: Data)
     const actor = token.actor;
     const feature = portentFeature(actor);
     const dice = portentDice(actor);
-    if ( !feature || !dice.length || seen.has(actor.uuid) || ((reactionPolicyOf as (item: unknown) => string)(feature) === "never") ) continue;
+    if ( !feature || !dice.length || seen.has(actor.uuid) || (policyOf(feature) === "never") ) continue;
     const turn = combatTurnKey(actor, game);
     if ( (turn !== null) && (actor.flags?.wildpath?.portentTurn === turn) ) continue;
     if ( rollerToken.hidden && actor.hasPlayerOwner ) continue;
@@ -76,7 +79,9 @@ export function portentOffer(rollerToken: Data | null | undefined, game: Data, {
   if ( !holders.length ) return null;
   for ( const {actor} of holders ) register?.(actor);
   const format = (key: string, data: Data) => game.i18n?.format?.(key, data) ?? key;
+  // `asks`: set to Ask (or Always, which asks too, as someone picks the die), it is offered on every d20, not only one a die could change.
   return {holders: holders.map(({actor, dice}) => ({holderRef: actor.uuid, authority: controllerAuthority(actor, game),
+    ...(["ask", "always"].includes(policyOf(portentFeature(actor))) ? {asks: true} : {}),
     label: format("WILDPATH.PORTENT.Offer", {name: actor.name ?? "", roller: rollerToken?.name ?? ""}),
     dice: dice.map(die => ({...die, label: format("WILDPATH.PORTENT.Use", {value: die.value}), plan: portentPayment(actor, die, game)}))}))};
 }

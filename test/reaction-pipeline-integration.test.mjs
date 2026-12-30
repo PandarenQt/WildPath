@@ -863,12 +863,16 @@ test("Cutting Words on an ability check: a successful check is lowered by its di
   // A check an offer made succeed instead stays one, as a save does: the die lowers a roll that no longer counts.
   const offer = {own: true, chooser: "source-controller", label: "x", options: [{value: "charm", label: "Charm", name: "Charm",
     succeed: true, payerRef: escaper.uuid, plan: null}]};
-  let state = planStagedActionResolution({id: "resolution:cutting-charmed", actor: escaper, action: actionItem(escape),
+  const charmed = asked => answerRoll(planStagedActionResolution({id: "resolution:cutting-charmed", actor: escaper, action: actionItem(escape),
     source: {actorId: escaper.id, actorRef: escaper.uuid}, targets: [], check: {ability: "agility", skill: "acrobatics", dc: 13,
-      roll: {total: 6, die: 2}, inspiration: offer}, targetActors, services}).state;
-  state = answerRoll(state, "charm", {services}).state;
+      roll: {total: 6, die: 2}, inspiration: offer}, targetActors, services: asked}).state, "charm", {services: asked}).state;
+  assert.deepEqual(charmed(services).pendingRequests, [], "nothing its die could change, so not asked");
+  // Set to Ask it is offered all the same.
+  const askedServices = bystanderServices({reactor: bard, targetActors, targets: [targetRef(escaper.id)],
+    trigger: reactorTrigger(bard, words, AUTOMATION_EVENT_TYPES.CHECK_SUCCEEDED, {metadata: {reactionPolicy: "ask"}})});
+  const state = charmed(askedServices);
   assert.equal(state.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME);
-  const {resumed: after} = await react(state, {services, reactor: bard, action: words});
+  const {resumed: after} = await react(state, {services: askedServices, reactor: bard, action: words});
   assert.deepEqual([after.state.results.checkResolution.success, after.state.results.checkResolution.succeededBy], [true, "Charm"]);
 
   Object.assign(bard, {system: actorSystem({action: 1, reaction: 1, hp: 20, ac: 12})});

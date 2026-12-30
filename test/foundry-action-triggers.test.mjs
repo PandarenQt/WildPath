@@ -627,7 +627,9 @@ for ( const [label, amount, setup, to] of [
     damage: [{id: "flames", expression: {type: "constant", value: 1}, damageType: "fire", provenance: "additional"}]},
   ruleElements: [{schemaVersion: 1, id: "rebuke", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
     match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
-  const fixture = counterattackFixture(t, {holderItems: [...reduceAndRedirect(amount), rebuke]});
+  // Set to Ask: by default an immune creature is not asked.
+  const asked = reduceAndRedirect(amount).map(item => ({...item, flags: {...item.flags, wildpath: {...item.flags?.wildpath, reactionPolicy: "ask"}}}));
+  const fixture = counterattackFixture(t, {holderItems: [...asked, rebuke]});
   setup(fixture);
   const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
@@ -1487,7 +1489,8 @@ test("a neutral creature's attack: hostile for its own reads from the start, rec
 
 test("Glorious Defense: the paladin's Charisma modifier (at least 1) off an ally's hit, which is checked again", async t => {
   // The converted shape (REACTIONS "glorious-defense"): a fixed penalty worked out by the reactor, on the attacker.
-  const glorious = {id: "glorious", type: "action", name: "Glorious Defense", system: {active: true,
+  // Set to Ask, so one its +1 can't turn is offered too.
+  const glorious = {id: "glorious", type: "action", name: "Glorious Defense", flags: {wildpath: {reactionPolicy: "ask"}}, system: {active: true,
     definition: {schemaVersion: 1, id: "action:glorious", label: "Glorious Defense", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
       range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
       rider: {attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "max", terms: [{type: "constant", value: 1},
@@ -3117,5 +3120,5 @@ test("a Gray Ooze's Corrosive Form wears the weapon that hit it, unasked; a Pira
   assert.ok(children[0].sourceEvent.tags.includes("item:action:runtime-melee-strike"), "and knows which weapon");
   // Its attack totals 22.
   assert.deepEqual(await hit("pirate-captain-mmPirateCaptain0", "Riposte", 20), [1, 30], "3 more AC makes it miss");
-  assert.deepEqual(await hit("pirate-captain-mmPirateCaptain0", "Riposte", 19), [1, 24]);
+  assert.deepEqual(await hit("pirate-captain-mmPirateCaptain0", "Riposte", 19), [0, 24], "22 less 3 still hits AC 19: not asked");
 });

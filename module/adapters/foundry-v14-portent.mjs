@@ -16,6 +16,8 @@ import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { claimCard, isRecentRoll } from "../helpers/chat-card-view-model.mjs";
 import { requestShownDice } from "./foundry-digital-roll-provider.mjs";
 export const PORTENT_QUERY = "wildpath.portent";
+/** Its feature's reaction setting (When it matters by default). */
+const policyOf = reactionPolicyOf;
 /** Its foretelling rolls not yet used, by slot. */
 export function portentDice(actor) {
     return Object.entries(actor?.flags?.wildpath?.portent ?? {}).map(([slot, value]) => ({ slot, value: Math.trunc(Number(value)) }))
@@ -47,7 +49,7 @@ export function portentHolders(rollerToken, game) {
         const actor = token.actor;
         const feature = portentFeature(actor);
         const dice = portentDice(actor);
-        if (!feature || !dice.length || seen.has(actor.uuid) || (reactionPolicyOf(feature) === "never"))
+        if (!feature || !dice.length || seen.has(actor.uuid) || (policyOf(feature) === "never"))
             continue;
         const turn = combatTurnKey(actor, game);
         if ((turn !== null) && (actor.flags?.wildpath?.portentTurn === turn))
@@ -72,7 +74,9 @@ export function portentOffer(rollerToken, game, { register } = {}) {
     for (const { actor } of holders)
         register?.(actor);
     const format = (key, data) => game.i18n?.format?.(key, data) ?? key;
+    // `asks`: set to Ask (or Always, which asks too, as someone picks the die), it is offered on every d20, not only one a die could change.
     return { holders: holders.map(({ actor, dice }) => ({ holderRef: actor.uuid, authority: controllerAuthority(actor, game),
+            ...(["ask", "always"].includes(policyOf(portentFeature(actor))) ? { asks: true } : {}),
             label: format("WILDPATH.PORTENT.Offer", { name: actor.name ?? "", roller: rollerToken?.name ?? "" }),
             dice: dice.map(die => ({ ...die, label: format("WILDPATH.PORTENT.Use", { value: die.value }), plan: portentPayment(actor, die, game) })) })) };
 }

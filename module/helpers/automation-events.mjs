@@ -204,14 +204,15 @@ export function createTriggerDefinition({
 
 /**
  * How a creature answers a reaction it is offered (Baldur's Gate 3's reaction settings), stored on the reaction's
- * Action Item as `flags.wildpath.reactionPolicy`: `ask` (the default) prompts its controller, `always` uses it at
- * once, and `never` leaves it out. A turn-end offer (`turnEndOffer`, documents/combat.mjs) reads it too.
+ * Action Item as `flags.wildpath.reactionPolicy`: `matters` (the default) prompts its controller only when it could change
+ * the result (resolvers/reaction-relevance.mjs), `ask` each time, `always` uses it at once, and `never` leaves it out. A
+ * turn-end offer (`turnEndOffer`, documents/combat.mjs) reads it too; there, as wherever nothing is judged, `matters` asks.
  */
-export const REACTION_POLICIES = Object.freeze(["ask", "always", "never"]);
+export const REACTION_POLICIES = Object.freeze(["matters", "ask", "always", "never"]);
 
 export function reactionPolicyOf(item) {
   const policy = item?.flags?.wildpath?.reactionPolicy;
-  return REACTION_POLICIES.includes(policy) ? policy : "ask";
+  return REACTION_POLICIES.includes(policy) ? policy : "matters";
 }
 
 export function createReactionTrigger({

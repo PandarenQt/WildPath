@@ -252,5 +252,5 @@ A monster attack whose hit forces a save (a Ghoul's Claw, a Cockatrice's Petrify
 ## Boss creatures
 
 - **Legendary Actions** are used on other creatures' turns: select the boss's Token and use one from its action bar. Each spends from the **Legendary Actions** counter there, which refills at the start of the boss's own turn. Some can be used only once until then. When to use one is up to you: Wild Path doesn't check that another creature's turn has just ended.
-- **Legendary Resistance** turns a failed save into a success. Its counter on the action bar has the same toggle as a reaction: **Ask** (the default) asks you at each failed save, **Always** uses it without asking, and **Never** doesn't use it. Its uses come back on a Long Rest.
+- **Legendary Resistance** turns a failed save into a success. Its counter on the action bar has the same toggle as a reaction: **When it matters** (the default) and **Ask** both ask you at each failed save, **Always** uses it without asking, and **Never** doesn't use it. Its uses come back on a Long Rest.
 - **Lair Actions.** A creature with Lair Actions gets its Lair Action back at the top of each round, before anyone acts, and you are whispered who may take one.

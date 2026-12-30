@@ -94,21 +94,21 @@ test("an Action an effect caps at 0 (Incapacitated) reads as spent and unavailab
   assert.equal(actionBarContext({actor: uncapped, conditions}).resources[0].depleted, false, "a resource it never had is not spent");
 });
 
-test("Legendary Resistance's counter shows its setting: Ask by default, the creature's own", () => {
+test("Legendary Resistance's counter shows its setting: When it matters by default, the creature's own", () => {
   const dragon = creature();
   dragon.system.pools.push({id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3});
   const policy = actor => actionBarContext({actor, conditions}).resources.find(resource => resource.id === "legendary-resistance").policy.id;
-  assert.equal(policy(dragon), "ask");
+  assert.equal(policy(dragon), "matters");
   assert.equal(policy({...dragon, flags: {wildpath: {commonPolicies: {"legendary-resistance": "always"}}}}), "always");
   assert.equal(actionBarContext({actor: dragon, conditions}).resources.find(resource => resource.id === "ki").policy, undefined);
 });
 
 test("each reaction on the bar shows whether it asks, is used automatically, or never", () => {
   const hero = creature();
-  hero.items.push(action("Parry", "reaction"), {...action("Riposte", "reaction"), flags: {wildpath: {reactionPolicy: "always"}}});
+  hero.items.push(action("Parry", "reaction"), {...action("Dodge", "reaction"), flags: {wildpath: {reactionPolicy: "ask"}}}, {...action("Riposte", "reaction"), flags: {wildpath: {reactionPolicy: "always"}}});
   const reactions = actionBarContext({actor: hero, conditions}).groups.find(group => group.id === "reaction").actions;
   assert.deepEqual(reactions.map(entry => [entry.label, entry.policy.id, entry.policy.label]), [
-    ["Parry", "ask", "WILDPATH.ACTIONBAR.Policy.Ask"], ["Riposte", "always", "WILDPATH.ACTIONBAR.Policy.Always"]]);
+    ["Parry", "matters", "WILDPATH.ACTIONBAR.Policy.Matters"], ["Dodge", "ask", "WILDPATH.ACTIONBAR.Policy.Ask"], ["Riposte", "always", "WILDPATH.ACTIONBAR.Policy.Always"]]);
   assert.equal(actionBarContext({actor: hero, conditions}).groups[0].actions[0].policy, undefined, "only reactions have one");
   // A turn-end offer (a sidekick's Assist) has the same setting, whatever it costs.
   hero.items.push({...action("Assist", "bonus-action"), flags: {wildpath: {turnEndOffer: true, reactionPolicy: "never"}}});

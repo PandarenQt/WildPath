@@ -403,7 +403,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                 : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
                         : data.action ? { id: item.id, type: "action", system: { active: true, definition: carriedAction(data.action, item) },
                             // The Trigger's own policy, else its Item's setting (Never on Superior Hunter's Defense).
-                            flags: { wildpath: { reactionPolicy: String(data.policy ?? item.flags?.wildpath?.reactionPolicy ?? "ask") } } }
+                            flags: { wildpath: { reactionPolicy: String(data.policy ?? policyOf(item)) } } }
                             : (item.type === "action") && !answers ? item : named];
             const carrying = answers ? definitionFor(item) : null;
             // Not while the answering Action's own Item could not be used (inactive, its gear unequipped).
@@ -526,7 +526,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                     ...((data.match?.sourceTokenId === "{self}") ? { priority: 200 } : {}),
                     predicate: bindSelf(gate ? { all: [...(predicate ? [predicate] : []), { equals: { path: `redirectable.${gate.key}`, value: true } }] }
                         : predicate, token.id),
-                    ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {}),
+                    ...(policy !== "matters" ? { metadata: { reactionPolicy: policy } } : {}),
                     // `uses`: how many of the options sharing its key its creature may take in one window (Improved Cunning Strike: 2).
                     ...(once ? { payload: { once: { key: once.key, turn: once.turn, uses: usesOf(data.uses, actor) } } } : {})
                 });
@@ -605,7 +605,7 @@ function opportunityAttack(token, avoided = {}) {
         action: definition,
         actionId: definition.id ?? null,
         predicate: bindSelf(opportunityPredicate(avoided), token.id),
-        ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {})
+        ...(policy !== "matters" ? { metadata: { reactionPolicy: policy } } : {})
     });
     return [{ trigger, event: MOVEMENT_EVENT, definition, data: { asOpportunity: true } }];
 }

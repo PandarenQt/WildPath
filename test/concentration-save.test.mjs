@@ -120,12 +120,12 @@ test("what a creature spent on its save in this Action is not offered again on i
       save: {inspirationByTarget: {"token-caster": {own: true, chooser: "target-controller", options: [spent]}}},
       concentration: {states: {caster: {concentrating: true, actorId: "actor-caster", sourceRef: "token:token-caster"}},
         dependents: [], offersBySource: {"token:token-caster": offer}}}).state;
-    state = roll(state, 2);
+    state = roll(state, 9);
     state = choose(state, spent.value);
     // Its reroll, or its added die, still fails the save.
     state = roll(state, 3, spent.addDice ? 4 : 3);
     assert.equal(state.pendingRequests[0]?.stageId, "action.concentration", JSON.stringify(state.errors ?? []).slice(0, 300));
-    return roll(state, 4).pendingRequests[0].payload.options.map(option => option.value);
+    return roll(state, 6).pendingRequests[0].payload.options.map(option => option.value);
   };
   assert.deepEqual(run("resolution:spent-reroll", reroll), ["add:bardic", "test-offer:sharpener", "keep"], "its Heroic Inspiration");
   assert.deepEqual(run("resolution:spent-die", bardic), ["spend:inspiration", "test-offer:sharpener", "keep"], "its Bardic Inspiration die");

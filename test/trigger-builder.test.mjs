@@ -144,7 +144,7 @@ test("ask, once per turn, a pool cost and a condition reach the reaction's offer
   const rules = when("hit", {ask: true, oncePerTurn: true, while: "prone", action: {costs: {0: {capability: "embers"}}}});
   assert.equal(reaction(rules), null, "not while its condition is missing");
   const trigger = reaction(rules, "hero", ["prone"]);
-  assert.equal(trigger.metadata.reactionPolicy, undefined, "asked");
+  assert.equal(trigger.metadata.reactionPolicy, "ask", "asked");
   assert.equal(trigger.payload.once.key, "charm-rule-1");
   assert.deepEqual(trigger.reaction.cost.allOf.map(({capability, amount}) => [capability, amount]), [["embers", 1]]);
   assert.equal(reaction(fresh()).metadata.reactionPolicy, "always");
@@ -199,7 +199,7 @@ test("the other moments run through the automation dispatcher, only on their own
   assert.deepEqual(burst.around, {radius: 15, affects: "others"});
   assert.equal(burst.definition.range, undefined, "a self range would refuse the creatures around it");
   const [asked] = automationTriggers(token("hero", [feature(when("turnStart", {ask: true}))]).actor, {type: "turn.started"});
-  assert.deepEqual([asked.policy, asked.definition.configuration.map(choice => choice.id)], ["ask", ["use"]]);
+  assert.deepEqual([asked.policy, asked.definition.configuration.map(choice => choice.id)], ["matters", ["use"]]);
   const plain = edit(when("turnStart", {ask: true}), {ask: false});
   assert.equal("configuration" in plain[0].data.action, false);
 });

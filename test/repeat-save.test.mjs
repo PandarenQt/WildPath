@@ -260,8 +260,17 @@ test("a Diviner's one foretelling roll is offered for one creature only, also af
   const holder = {holders: [{holderRef: "Actor.diviner", authority: {kind: "gm"}, dice: [{slot: 0, value: 20}, {slot: 1, value: 19}]}]};
   const reroll = {own: true, chooser: "target-controller", label: "x", options: [{value: "add", addFlat: 1, label: "Add 1"}]};
   const {outcomes} = areaSave(["orc", "elf"], {portentByTarget: {"token-orc": holder, "token-elf": holder},
-    inspirationByTarget: {"token-elf": reroll}}, [5, 6, "use:0", "add"]);
-  assert.deepEqual(outcomes, {orc: [true, 20], elf: [false, 7]});
+    inspirationByTarget: {"token-elf": reroll}}, [5, 12, "use:0", "add"]);
+  assert.deepEqual(outcomes, {orc: [true, 20], elf: [true, 13]});
+});
+
+test("a foretelling roll is offered when one of the holder's could turn the d20 test, each time when its feature is set to Ask", () => {
+  const holder = (values, asks) => ({"token-orc": {holders: [{holderRef: "Actor.diviner", authority: {kind: "gm"}, ...(asks ? {asks} : {}),
+    dice: values.map((value, slot) => ({slot, value}))}]}});
+  const run = (values, asks, answers) => areaSave(["orc"], {portentByTarget: holder(values, asks)}, answers).outcomes.orc;
+  assert.deepEqual(run([12, 3], false, [5]), [false, 5], "12 and 3 fail DC 13 as the 5 did: not asked");
+  assert.deepEqual(run([13, 3], false, [5, "use:1"]), [false, 3], "one could: both are there to pick");
+  assert.deepEqual(run([12, 3], true, [5, "use:0"]), [false, 12]);
 });
 
 test("an added die kept on a save that still fails (addDie.refundOnFail: Unfailing Inspiration) ends its effect only on a success", () => {
