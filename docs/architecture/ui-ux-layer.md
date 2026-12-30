@@ -157,6 +157,16 @@ Area and self Actions show none. Who sees them:
 The bar refreshes when the user's targets change, when a creature moves, when a target's effects change, and when
 the house rule changes.
 
+**What an Action can roll (2026-12-30).** An Action's lines (`actionLines`: the bar's tooltip, a sheet, the choices dialog)
+lead with the least and most of its damage and healing, then the formula: "4~11 Fire (1d8 + 3)".
+- `expressionRange` (value-expressions.mjs) gives any ValueExpression's least and most; a part that can't be known gives null.
+  `rollBounds` holds a typed-in roll to the same ends.
+- `outcomeEnds` (action-pipeline-resolver.mjs) gives a whole Action's: the values its damage and healing stages read, with
+  every component at its least or its most, built from the roll requests the pipeline would make. A dice floor, a maximized
+  part and dice taken off count as they do when rolled.
+- No range is shown, only the formula, when the amount is known only as it resolves: a random draw, a share of the damage
+  dealt, Hit Point Dice, a term nobody can read yet.
+
 **Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
 what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
 none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature

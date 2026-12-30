@@ -47,9 +47,9 @@ test("Aid's dialog says its number is Hit Points", () => {
 test("the preview shows what a choice makes: the slot it spends and the scaled dice", () => {
   const html = renderConfigurationPreview({definition, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.2"}}});
   assert.match(html, /WILDPATH\.SPELLCASTING\.SlotCost/u);
-  assert.match(html, /3d6 fire/u);
+  assert.match(html, /3~18 fire \(3d6\)/u);
   const first = renderConfigurationPreview({definition, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.1"}}});
-  assert.match(first, /2d6 fire/u);
+  assert.match(first, /2~12 fire \(2d6\)/u);
 });
 
 test("the preview says why the choices can't be used: the Action is already spent", t => {
@@ -107,7 +107,7 @@ test("the preview shows the chosen damage type and a table's dice at the creatur
       effects: [{type: "replaceDamageType", componentIds: ["damage-1"], damageTypeChoiceId: "damage-type-1"}]}]};
   const html = renderConfigurationPreview({definition: breath, actorSystem: {...actorSystem, details: {level: 6}},
     choices: {"damage-type-1": "fire"}});
-  assert.match(html, /2d10 fire/u);
+  assert.match(html, /2~20 fire \(2d10\)/u);
 });
 
 test("the preview names a damage type, an economy resource and a pool in words, not by their ids", t => {
@@ -119,7 +119,7 @@ test("the preview names a damage type, an economy resource and a pool in words, 
   t.after(() => { delete globalThis.game; delete globalThis.CONFIG; });
   const bolt = {...definition, costs: {allOf: [...(definition.costs?.allOf ?? []), {capability: "action", amount: 1}]}};
   const html = renderConfigurationPreview({definition: bolt, actorSystem, choices: {"casting-resource": {resourceId: "spell-slot.2"}}});
-  assert.match(html, /3d6 Fire/u, "the damage type's lang label");
+  assert.match(html, /3~18 Fire \(3d6\)/u, "the damage type's lang label");
   assert.match(html, /Level 2 spell slot\b/u, "one slot, not its pool's plural name");
   assert.match(html, /<dd>[^<]*\bAction\b/u, "the economy resource's lang label");
   assert.doesNotMatch(html, /economy\.|spell-slot\.|\bfire\b/u, "no id shows");

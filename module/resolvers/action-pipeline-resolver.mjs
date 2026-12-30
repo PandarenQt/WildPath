@@ -104,7 +104,7 @@ import {actorSystemAfterPayments, createActorResourceMutationPlan, resolveActorR
 import {ACTOR_RESOURCE_TO_ECONOMY_ID, SLOT_SPENT} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, fallsToZero, keptUp, standsNoChance} from "./durability-resolver.mjs";
-import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, expressionRange, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -3402,6 +3402,46 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
       ...(modifierRolled ? {modifierApplied: true} : {})};
     current = updateResolutionState(current, rollRecorded(current, rollRequest, result, {type: `${kind}-roll`, roll: {total: result.total}}));
   }
+}
+
+/**
+ * What `definition`'s damage and healing can be rolled as before anything is: `{min, max}` for each (`damage`, `healing`),
+ * the values its damage and healing stages read with every component's amount at its least or its most, as rollEachComponent
+ * would leave them on a hit (`critical`: a critical one). So a preview is judged by the rules a roll is. `damage` and
+ * `healing` of the options are its creature's own (actionCombatStatistics). Null for one it hasn't, or whose amount is
+ * known only as it resolves (a random draw, a share of the damage dealt, Hit Point Dice to be spent).
+ */
+export function outcomeEnds(definition, {actorSystem=null, damage=null, healing=null, critical=false}={}) {
+  const input = actionDefinitionToResolverInput(definition, {actorSystem, damage, healing});
+  const hit = {outcome: critical ? "criticalHit" : "hit", target: null};
+  const ends = (kind, written) => {
+    const values = withFixedModifier(input[kind]);
+    if ( !values?.components?.length || definition.draw || normalizeArray(values.rerollDice).some(entry => entry?.maximum) ) return null;
+    const bounds = values.components.map((component, index) => {
+      if ( component.metadata?.hitDie ) return null;
+      if ( component.amount != null ) return {min: component.amount, max: component.amount};
+      // The resolver counts a part it can't read as 0: a preview says nothing instead.
+      if ( written[index] && !expressionRange(written[index].expression, {actorSystem, action: definition}) ) return null;
+      const request = componentRollRequestForState({id: "preview"}, {}, {kind, rollType: ROLL_TYPES[kind.toUpperCase()], requestId: `preview:${index}`,
+        index, values, hit});
+      const rolled = rollBounds(request);
+      if ( !rolled ) return null;
+      const highest = ((kind === "damage") && (definition.metadata?.maximized === true)) || (component.metadata?.maximized === true);
+      const more = component.explode ? component.explode.max * (Number(request.definition.dice?.[0]?.faces) || 0) : 0;
+      return {min: Math.max(Math.floor(highest ? rolled.max : rolled.min), 0), max: Math.max(Math.floor(rolled.max), 0) + more};
+    });
+    if ( !bounds.every(Boolean) ) return null;
+    // What comes off the damage (`subtract`) takes the most where the rest is at its least.
+    const at = end => {
+      const other = (end === "min") ? "max" : "min";
+      const settled = {...values, modifierApplied: true, components: values.components.map((component, index) => ({...component,
+        amount: bounds[index][component.metadata?.subtract ? other : end], metadata: {...component.metadata, maximum: bounds[index].max}}))};
+      return (kind === "damage") ? lessPenaltyDamage(settled) : settled;
+    };
+    return {min: at("min"), max: at("max")};
+  };
+  return {damage: ends("damage", [...normalizeArray(definition.damage), ...normalizeArray(damage?.extraComponents)]),
+    healing: ends("healing", normalizeArray(definition.healing).filter(component => !component.appliesTo))};
 }
 
 /** A roll request's highest total: the most its whole formula can come to, else every die at its largest face and its modifier. */

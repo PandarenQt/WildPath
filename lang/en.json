@@ -458,6 +458,7 @@
         "Concentration": "Concentration, up to {time}",
         "Materials": "Materials",
         "Damage": "Damage",
+        "Between": "{min}~{max}",
         "Healing": "Healing",
         "HealingDealt": {
           "Whole": "The {types} damage dealt",

@@ -4257,8 +4257,11 @@ export function actionNumbers(actor, definition, action, {castLevel=/** @type {n
   const {healing} = actionCombatStatistics(actor, definition, {item: action, context: {castLevel}});
   const save = definition.save ? actionDefinitionToResolverInput(definition, {actorSystem: foundryActorSystemSnapshot(actor),
     save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save : null;
+  const extraComponents = (damage?.extraComponents ?? []).filter(onEveryHit);
   return {hit: attack?.modifierTotal ?? null, damage: damage?.modifierTotal ?? 0, baseExpression: damage?.baseExpression ?? null,
-    extra: (damage?.extraComponents ?? []).filter(onEveryHit)
+    // As the resolver takes them, for what its rolls can come to (outcomeEnds).
+    rolled: {damage: damage && {...damage, extraComponents}, healing},
+    extra: extraComponents
       .map(({expression, damageType, metadata}) => ({expression, damageType, less: metadata?.subtract === true})),
     healing: healing?.modifierTotal ?? 0, dc: save?.dc?.value ?? null};
 }

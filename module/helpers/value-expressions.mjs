@@ -124,6 +124,71 @@ export function evaluateValueExpression(expression, context={}) {
 /* -------------------------------------------- */
 
 /**
+ * The least and most `expression` can come to in `context`, its dice at their lowest and highest faces; null when a part of
+ * it can't be known, never a guess. A quotient of dice with no rounding of its own rounds down, as one is rolled.
+ * @param {number|object} expression
+ * @param {object} [context]
+ * @returns {{min: number, max: number}|null}
+ */
+export function expressionRange(expression, context={}) {
+  const each = parts => {
+    const ranges = parts.map(part => expressionRange(part, context));
+    return ranges.every(Boolean) ? ranges : null;
+  };
+  // Each operation is at its least and most where its parts are at an end of theirs.
+  const combine = (ranges, operation) => ranges?.reduce((a, b) => {
+    const ends = [a.min, a.max].flatMap(x => [b.min, b.max].map(y => operation(x, y)));
+    return {min: Math.min(...ends), max: Math.max(...ends)};
+  }) ?? null;
+  const rounded = (range, round) => range && {min: round(range.min), max: round(range.max)};
+  const terms = Array.isArray(expression?.terms) ? expression.terms : [];
+  switch ( expression?.type ) {
+    case "add": return terms.length ? combine(each(terms), (x, y) => x + y) : {min: 0, max: 0};
+    case "multiply": return terms.length ? combine(each(terms), (x, y) => x * y) : {min: 0, max: 0};
+    case "subtract": return combine(each(terms.length ? terms
+      : [expression.left ?? expression.value ?? 0, expression.right ?? expression.minus ?? 0]), (x, y) => x - y);
+    case "min":
+    case "max": {
+      const ranges = each(terms);
+      return ranges && (ranges.length ? {min: Math[expression.type](...ranges.map(range => range.min)),
+        max: Math[expression.type](...ranges.map(range => range.max))} : {min: 0, max: 0});
+    }
+    case "floor":
+    case "ceil": return rounded(expressionRange(expression.value, context), Math[expression.type]);
+    case "divide": {
+      const parts = each([expression.numerator ?? expression.left, expression.denominator ?? expression.right]);
+      if ( !parts || ((parts[1].min <= 0) && (parts[1].max >= 0)) ) return null;
+      const rolled = parts.some(range => range.min !== range.max);
+      return rounded(combine(parts, (x, y) => x / y),
+        value => roundValue(value, expression.round ?? (rolled ? "floor" : undefined)));
+    }
+    case "table": {
+      const key = evaluateValueExpression(expression.key, context);
+      const row = key.ok ? tableRow(expression, key.value) : expression.default;
+      return (row === undefined) ? null : expressionRange(row, context);
+    }
+    case "related": {
+      const actor = relatedCreature(expression.creature, context);
+      return actor ? expressionRange(expression.value, relatedContext(actor, context)) : null;
+    }
+    case "dice": {
+      if ( firstNumeric([expression.total, expression.rolled, expression.roll]) != null ) break;
+      const [number, bonus] = each([expression.number ?? expression.count ?? 1, expression.bonus ?? 0]) ?? [];
+      const faces = finiteNumber(expression.faces ?? expression.sides);
+      if ( !number || !(faces > 0) || (Math.trunc(number.min) < 0) ) return null;
+      // The highest of its dice kept (`keepHighest`) is one die; a face none counts below (`faceMinimum`) is the lowest.
+      const dice = count => (expression.keepHighest ? Math.min(Math.trunc(count), 1) : Math.trunc(count));
+      return {min: (dice(number.min) * Math.min(Math.max(Number(expression.faceMinimum) || 1, 1), faces)) + bonus.min,
+        max: (dice(number.max) * faces) + bonus.max};
+    }
+  }
+  const {ok: known, value} = evaluateValueExpression(expression, context);
+  return known ? {min: value, max: value} : null;
+}
+
+/* -------------------------------------------- */
+
+/**
  * The expression with each table replaced by its row, wherever the table's key evaluates. A table of dice (a
  * cantrip's damage by character level, Sneak Attack by Rogue level) becomes the dice that are rolled.
  */

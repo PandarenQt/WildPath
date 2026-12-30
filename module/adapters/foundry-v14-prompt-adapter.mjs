@@ -7,6 +7,7 @@ import {pickLabel} from "../helpers/combat-statistics.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
 import {firstTableRows, wordedFormula} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
+import {amountRanges, rangesText} from "../helpers/amount-ranges.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
@@ -20,6 +21,7 @@ import {
   CHOICE_COORDINATOR_CODES,
   PROMPT_PORT_OUTCOMES
 } from "../resolvers/choice-coordinator.mjs";
+import {outcomeEnds} from "../resolvers/action-pipeline-resolver.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {rollFlavor} from "./foundry-v14-chat-card-adapter.mjs";
 
@@ -471,18 +473,29 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const plus = (text, modifier) => (modifier ? `${text} ${modifier < 0 ? "−" : "+"} ${Math.abs(modifier)}` : text);
   if ( Number.isFinite(numbers.hit) ) lines.push([localize("WILDPATH.PROMPT.Configure.ToHit"), signed(numbers.hit)]);
   const own = new Set((definition.damage ?? []).filter(entry => entry.provenance === "weapon-base").map(entry => entry.id));
+  // The least and most they can be rolled as lead, the formula after them: "5~11 Fire (2d4 + 3)". Without them, the formula alone.
+  const ends = outcomeEnds(definition, {actorSystem, ...numbers.rolled});
+  const led = (range, formula) => ((!range || (range === formula)) ? formula : /^\d+$/u.test(formula) ? range : `${range} (${formula})`);
+  const dealtRanges = amountRanges(ends.damage);
+  const dealt = rangesText(dealtRanges, {i18n, typeLabel});
+  // One type is said by the range.
+  const formulaType = type => ((dealtRanges.length === 1) ? "" : typeLabel(type));
   const damage = (preview.damageExpressions ?? [])
     .map(entry => ((numbers.baseExpression && own.has(entry.componentId)) ? {...entry, expression: numbers.baseExpression} : entry))
     .filter(entry => shown(entry) != null)
-    .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
+    .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${formulaType(typeOf.get(entry.componentId))}`.trim());
   // What its user's rules add to every hit (Radiant Strikes) or take from it (Ray of Enfeeblement).
   const extra = damage.length ? (numbers.extra ?? []).filter(entry => shown(entry) != null)
-    .map(entry => ` ${entry.less ? "−" : "+"} ${shown(entry)} ${entry.less ? "" : typeLabel(entry.damageType)}`.trimEnd()) : [];
-  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ") + extra.join("")]);
+    .map(entry => ` ${entry.less ? "−" : "+"} ${shown(entry)} ${entry.less ? "" : formulaType(entry.damageType)}`.trimEnd()) : [];
+  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), led(dealt, damage.join(" + ") + extra.join(""))]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
+  // Its targets' only: with some for its user (`appliesTo`) or of both kinds, no one number says it.
+  const healedRanges = (definition.healing ?? []).some(entry => entry.appliesTo) ? [] : amountRanges(ends.healing, "healingType");
+  const healed = (healedRanges.length === 1) ? rangesText(healedRanges, {i18n}) : null;
   const temporary = definition.healing?.every(entry => entry.healingType === "temporary");
-  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"),
+    led(healed, plus(healing.join(" + "), numbers.healing))]);
   // What its effects add to a Hit Point maximum (Aid's 5, more with a higher slot).
   const maximum = (preview.effects ?? definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .filter(rule => (rule.type === "Modifier") && rule.data?.domains?.includes("resources.health.max") && !rule.predicate)

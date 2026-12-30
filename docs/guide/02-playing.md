@@ -7,7 +7,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
 - **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
   Hover an Action or a spell slot button and the counters it would spend are outlined.
-  Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. A choice is shown at its first option,
+  Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. Damage and healing lead with the least and most you can roll without a Critical Hit, then the dice: "4~11 Fire (1d8 + 3)". A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
 - **Costly materials**: a spell whose material has a price names it in its tooltip, its choices and its chat card. Wild Path takes
   nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:

@@ -172,3 +172,43 @@ test("a controller's proficiency bonus (Primal Bond): its companion's controller
   assert.equal(evaluateValueExpression({type: "controller-proficiency-bonus"}, {actor: {controllerProficiencyBonus: 4}}).value, 4);
   assert.equal(evaluateValueExpression({type: "controller-proficiency-bonus"}, {actor: {controllerProficiencyBonus: null}}).value, 0, "no controller");
 });
+
+test("an expression's range is its dice at their lowest and highest, everything else exact; what can't be known has none", async () => {
+  const {expressionRange} = await import("../module/helpers/value-expressions.mjs");
+  const {rollBounds, isCompoundRoll} = await import("../module/helpers/rolls.mjs");
+  const die = (number, faces, more={}) => ({type: "dice", number, faces, ...more});
+  const actor = {sizeStep: () => 4, countCreatures: () => 3, system: {}};
+  const context = {actor, partySize: 4, itemStage: 2, amount: 7, controllerProficiencyBonus: 3, spellcastingModifier: 5, related: {source: {system: {details: {level: 9}}}},
+    actorSystem: {abilities: {might: {value: 16}}, details: {level: 5}, classes: [{id: "rogue", name: "Rogue", levels: 5}],
+      pools: [{id: "ki", value: 2, max: 6}]}};
+  const range = expression => { const found = expressionRange(expression, context); return found && [found.min, found.max]; };
+  const cases = [
+    [3, [3, 3]], [null, [0, 0]], [{type: "constant", value: 2}, [2, 2]], [{type: "context", path: "amount"}, [7, 7]],
+    [{type: "ability-score", ability: "might"}, [16, 16]], [{type: "ability-modifier", ability: "might"}, [3, 3]],
+    [{type: "proficiency-bonus"}, [3, 3]], [{type: "controller-proficiency-bonus"}, [3, 3]], [{type: "character-level"}, [5, 5]],
+    [{type: "class-level", class: "rogue"}, [5, 5]], [{type: "item-stage"}, [2, 2]], [{type: "creature-count"}, [3, 3]],
+    [{type: "party-size"}, [4, 4]], [{type: "creature-size"}, [4, 4]], [{type: "spellcasting-modifier"}, [5, 5]],
+    [{type: "resource-current", resource: "ki"}, [2, 2]], [{type: "resource-max", resource: "ki"}, [6, 6]],
+    [die(2, 6), [2, 12]], [die(2, 6, {bonus: 3}), [5, 15]], [die({type: "class-level", class: "rogue"}, 4), [5, 20]], [die(0, 6), [0, 0]],
+    [die(2, 6, {reroll: 2}), [2, 12]], [die(2, 6, {faceMinimum: 3}), [6, 12]], [die(3, 8, {keepHighest: true}), [1, 8]], [die(2, 6, {total: 9}), [9, 9]],
+    [{type: "add", terms: [die(1, 8), {type: "constant", value: 3}]}, [4, 11]],
+    [{type: "subtract", terms: [die(1, 8), die(1, 4)]}, [-3, 7]], [{type: "subtract", left: 10, right: die(1, 4)}, [6, 9]],
+    [{type: "multiply", terms: [-2, die(1, 4)]}, [-8, -2]],
+    [{type: "divide", numerator: die(3, 6), denominator: 2}, [1, 9]], [{type: "divide", left: die(3, 6), right: 2, round: "ceil"}, [2, 9]],
+    [{type: "divide", numerator: 5, denominator: 2}, [2.5, 2.5]], [{type: "divide", numerator: 12, denominator: die(1, 4)}, [3, 12]],
+    [{type: "min", terms: [die(1, 8), 5]}, [1, 5]], [{type: "max", terms: [die(1, 8), 5]}, [5, 8]],
+    [{type: "floor", value: {type: "divide", numerator: 5, denominator: 2}}, [2, 2]], [{type: "ceil", value: {type: "divide", numerator: 5, denominator: 2}}, [3, 3]],
+    [{type: "table", key: {type: "character-level"}, rows: {1: die(1, 10), 5: die(2, 10)}}, [2, 20]],
+    [{type: "table", key: {type: "class-level", class: "ranger"}, rows: {1: 4}, default: die(1, 6)}, [1, 6]],
+    // Unknown, or no number at all.
+    [{type: "context", path: "castLevel"}, null], [{type: "add", terms: [die(1, 8), {type: "context", path: "castLevel"}]}, null],
+    [die({type: "context", path: "castLevel"}, 6), null], [{type: "divide", numerator: 4, denominator: {type: "subtract", left: die(1, 4), right: 2}}, null],
+    [{type: "table", key: {type: "character-level"}, rows: {9: 1}}, null], [{type: "nonsense"}, null], [die(-1, 6), null]
+  ];
+  for ( const [expression, expected] of cases ) assert.deepEqual(range(expression), expected, JSON.stringify(expression));
+  // The bounds a typed-in roll is held to are the same ones.
+  for ( const [expression, expected] of cases.filter(([expression]) => isCompoundRoll(expression)) ) {
+    const bounds = rollBounds({definition: {components: [{expression}], modifierTotal: 1}}, "x");
+    if ( expected ) assert.deepEqual([bounds.min, bounds.max], expected.map(value => value + 1), JSON.stringify(expression));
+  }
+});

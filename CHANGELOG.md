@@ -10,6 +10,7 @@
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.
+- What an Action does now leads with the least and most damage or healing it can roll, then the dice: "4~11 Fire (1d8 + 3)". Amounts that can't be known beforehand show the dice alone.
 - The action bar names the pool an Action's damage comes from.
 - Gear whose effect counts only the first time you put it on or attune to it works that first time.
 - An effect that ends when its creature is hit no longer ends when the same attack hit only somebody else.
