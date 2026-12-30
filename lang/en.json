@@ -1452,6 +1452,7 @@
       "Temporary": "{amount} Temporary Hit Points",
       "Unaffected": "Not affected by this",
       "NoHealing": "Can't be healed: {cause}",
+      "NoTemporary": "Can't gain Temporary Hit Points",
       "Dead": "it is dead",
       "FullHealth": "Already at full Hit Points",
       "Fate": {
@@ -1477,7 +1478,8 @@
           "sure": "Will knock it out"
         }
       },
-      "For": "{name}: {text}"
+      "For": "{name}: {text}",
+      "More": "More targets not shown: {count}"
     },
     "CLICKATTACK": {
       "OutOfRange": "Out of range",

@@ -65,6 +65,17 @@ test("several rays on one target are told in all and each, after its Resistance 
   assert.deepEqual(board({health: [90, 90]}).says(darts), ["6~36 slashing from 3 hits (2~12 each)"]);
 });
 
+test("several rays: each tells any one of them, a bonus only the first has too; only the first ray's dice explode", () => {
+  const rays = more => strike({targeting: {type: "multiple", required: true, repeatable: true, count: 3}, ...more});
+  const fixture = board({health: [900, 900]});
+  fixture.attacker.getExtraDamage = () => [{id: "sneak", expression: dice(1, 6), once: "turn", source: null}];
+  fixture.game.combat = {id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.attacker}], scene: null};
+  fixture.game.combats = [fixture.game.combat];
+  assert.deepEqual(fixture.says(rays()), ["7~42 slashing if all 3 hit (2~18 each)"]);
+  const burst = rays({damage: [{...strike().damage[0], explode: {on: 6, max: 2}}]});
+  assert.deepEqual(board({health: [900, 900]}).says(burst), ["6~48 slashing if all 3 hit (2~24 each)"]);
+});
+
 test("a kill is a warning when the most does it, surer when the least does; a character falls instead", () => {
   assert.deepEqual(board({health: [12, 20]}).says(strike()).slice(1), ["! Could kill it"]);
   assert.deepEqual(board({health: [13, 20]}).says(strike()).slice(1), []);
@@ -109,6 +120,30 @@ test("healing is told up to the missing Hit Points, or why there is none", () =>
   const helped = board({health: [5, 20]});
   helped.target.hasModifiers = () => true;
   assert.deepEqual(helped.says(mend), [], "a rule that changes it as it lands: no number is better than a wrong one");
+});
+
+test("Temporary Hit Points: with what the creature's rules add, as rolled where its healing is maximized, and why it gains none", () => {
+  const shield = {...mend, healing: [{id: "shield", healingType: "temporary", expression: dice(1, 4)}]};
+  const temporary = change => {
+    const fixture = board({health: [20, 20]});
+    change?.(fixture.target);
+    return fixture.says(shield);
+  };
+  assert.deepEqual(temporary(), ["1~4 Temporary Hit Points"], "at full Hit Points too");
+  assert.deepEqual(temporary(target => { target.healingMaximized = () => true; }), ["1~4 Temporary Hit Points"]);
+  assert.deepEqual(temporary(target => { target.getStatistic = domain => ((domain === "temporaryHealth.received") ? {totalModifier: 3} : null); }), ["4~7 Temporary Hit Points"]);
+  assert.deepEqual(temporary(target => { target.system.resourceCaps = {temporaryHealth: 0}; }), ["! Can't gain Temporary Hit Points"]);
+});
+
+test("an attack that always misses its target warns of no kill, and a spell a lasting area keeps out does nothing", () => {
+  const missed = board({health: [2, 20], conditions: [[{schemaVersion: 1, id: "untouched", type: "RollOutcome", data: {domains: ["attacked"], outcome: "automatic-miss"}}]]});
+  assert.deepEqual(missed.says(strike()).slice(1), []);
+  const shielded = board({health: [2, 20]});
+  Object.assign(shielded.targetToken, {width: 1, height: 1, depth: 1, elevation: 0});
+  shielded.targetToken.parent.regions = [{id: "globe", flags: {wildpath: {area: {schemaVersion: 1, label: "Globe", topology: "square", fields: [{x: 1, y: 0}],
+    shape: "radial", size: 5, attached: false, band: {bottom: null, top: null}, persistence: {triggers: [], bars: {moves: [], way: "in", unaffected: {tagsAny: ["spell"]}}}}}}}];
+  assert.deepEqual(shielded.says(blast({tags: ["spell"]})), ["! Not affected by this"]);
+  assert.deepEqual(shielded.says(blast()).at(-1), "! Will kill it", "no spell");
 });
 
 test("a player is told the plain range of a creature that isn't theirs, whatever it is, and nothing of one unseen", () => {

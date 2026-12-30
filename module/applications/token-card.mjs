@@ -7,13 +7,18 @@ const said = (entry) => outcomeLines(entry, { i18n: globals.game.i18n,
     typeLabel: type => (type ? damageTypeLabel(type, globals.game.i18n) : "") });
 const outcomesOf = ({ actor, ...used }, targetTokens, shares = null) => foundryActionOutcomes({ knockOut: knocksOut(actor.uuid), ...used, actor, targetTokens, shares,
     user: globals.game.user });
+/** How many targets are told of in one tooltip or window: more would fill the screen, and hold it up while they are worked out. */
+const MOST_TOLD = 12;
 /**
- * What an Action would do to each of its targets, a line each that names it. Only what its user knows of that creature: its
+ * What an Action would do to each of its targets, a line each that names it, the first MOST_TOLD of them. Only what its user knows of that creature: its
  * plain range (another player's, of an enemy) is what the Action's own lines beside these say.
  */
 export function namedOutcomes(used, targetTokens) {
-    return outcomesOf(used, targetTokens).filter(entry => entry.adjusted).flatMap(entry => said(entry)
-        .map(line => ({ ...line, text: globals.game.i18n.format("WILDPATH.OUTCOME.For", { name: entry.name, text: line.text }) })));
+    const { i18n } = globals.game;
+    const lines = outcomesOf(used, targetTokens.slice(0, MOST_TOLD)).filter(entry => entry.adjusted).flatMap(entry => said(entry)
+        .map(line => ({ ...line, text: i18n.format("WILDPATH.OUTCOME.For", { name: entry.name, text: line.text }) })));
+    const more = targetTokens.length - MOST_TOLD;
+    return (lines.length && (more > 0)) ? [...lines, { text: i18n.format("WILDPATH.OUTCOME.More", { count: more }), warning: false }] : lines;
 }
 /** An Action's odds and outcome on the one creature pointed at, as far as its user may see them; `count` of its hits on it. */
 export function targetLines(used, target, count = 1) {

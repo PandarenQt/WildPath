@@ -17,12 +17,14 @@ const CONTEXT = Object.freeze({action: null, source: null, targets: []});
  * stage takes it (`zeroHpByTarget` and `deathWardsByTarget` with sure rules only, never one that asks for a save);
  * without it the amounts are as dealt.
  * @returns {{damage: {full: object, saved: object|null}|null, healing: object|null}} each figure `{ranges, total, each, ends}`:
- *   `each` one hit's total when there are several, `ends.min` and `ends.max` the plans made at that end (null without `durability`).
+ *   `each` the least and most any one hit comes to when there are several, `ends.min` and `ends.max` the plans made at that end (null without `durability`).
  */
 export function previewTargetOutcome(definition, {actorSystem=null, damage=null, healing=null, target, count=1, rollMode=ROLL_MODES.NORMAL,
   critical=false, overrides=[], saves=["failure", "success"], durability=null, stateOf=null, heals=() => true}={}) {
   const first = outcomeEnds(definition, {actorSystem, damage, healing, critical});
-  const further = (definition.attack && (count > 1) && damage) ? outcomeEnds(definition, {actorSystem, damage: furtherHitDamage(damage), critical}) : first;
+  // A further hit's dice don't explode (explodedDice).
+  const further = (definition.attack && (count > 1)) ? outcomeEnds({...definition, damage: (definition.damage ?? []).map(({explode: _explode, ...part}) => part)},
+    {actorSystem, damage: damage && furtherHitDamage(damage), critical}) : first;
   const contexts = Array.from({length: count}, (_, instance) => ({target, selected: true, ...((count > 1) ? {instance} : {})}));
 
   const dealt = (end, saved) => {
@@ -67,11 +69,13 @@ function figure(at, typeKey) {
   if ( !min || !max ) return null;
   const of = end => ({components: end.results.flatMap(result => result.components ?? [])});
   const totalOf = result => (result?.components ?? []).reduce((sum, component) => sum + (component.metadata?.subtract ? 0 : Number(component.amount) || 0), 0);
-  const total = {min: min.results.reduce((sum, result) => sum + totalOf(result), 0), max: max.results.reduce((sum, result) => sum + totalOf(result), 0)};
+  const [lows, highs] = [min, max].map(end => end.results.map(totalOf));
+  const sum = totals => totals.reduce((all, one) => all + one, 0);
+  const total = {min: sum(lows), max: sum(highs)};
   let ranges = amountRanges({min: of(min), max: of(max)}, typeKey);
   // A type picked for this creature may be another at its most than at its least: only the total is sure then.
   const typesOf = end => new Set(of(end).components.map(component => component[typeKey])).size;
   if ( ranges.length > Math.max(typesOf(min), typesOf(max)) ) ranges = [{type: "", ...total}];
-  return {ranges, total, each: (min.results.length > 1) ? {min: totalOf(min.results[0]), max: totalOf(max.results.at(0))} : null,
+  return {ranges, total, each: (lows.length > 1) ? {min: Math.min(...lows), max: Math.max(...highs)} : null,
     ends: min.plans ? {min: min.plans, max: max.plans} : null};
 }

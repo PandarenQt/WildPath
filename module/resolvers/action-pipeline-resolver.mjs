@@ -3439,7 +3439,9 @@ export function outcomeEnds(definition, {actorSystem=null, damage=null, healing=
     const at = end => {
       const other = (end === "min") ? "max" : "min";
       const settled = {...values, modifierApplied: true, components: values.components.map((component, index) => ({...component,
-        amount: bounds[index][component.metadata?.subtract ? other : end], metadata: {...component.metadata, maximum: bounds[index].max}}))};
+        amount: bounds[index][component.metadata?.subtract ? other : end], metadata: {...component.metadata,
+          // Temporary Hit Points are no healing a creature regains the most of (rollEachComponent).
+          ...((component.healingType === "temporary") ? {} : {maximum: bounds[index].max})}}))};
       return (kind === "damage") ? lessPenaltyDamage(settled) : settled;
     };
     return {min: at("min"), max: at("max")};

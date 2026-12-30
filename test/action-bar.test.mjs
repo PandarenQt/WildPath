@@ -1007,6 +1007,12 @@ test("pointing at an Action adds what it would do to each target, and a slot's b
   assert.match(shown, /2~12 Fire \(2d6\)/u);
   assert.match(shown, /<br>Imp &amp; Co: 1~6 Fire if it fails<br>Imp &amp; Co: 0 Fire if it succeeds<br><strong>Imp &amp; Co: Could kill it<\/strong>$/u);
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt<br>No Action left"}, "true"), /Imp/u, "one that can't be used does nothing to anyone");
+  const [one] = game.user.targets;
+  game.user.targets = Array.from({length: 40}, (_, index) => ({document: {...one.document, id: `i${index}`}}));
+  const crowd = tooltip({itemId: "bolt", tooltip: "Bolt"});
+  assert.equal(crowd.match(/if it fails/gu).length, 12, "a crowd does not fill the screen");
+  assert.match(crowd, /<br>More targets not shown: 28$/u);
+  game.user.targets = [one];
   game.user.isGM = false;
   assert.doesNotMatch(tooltip({itemId: "bolt", tooltip: "Bolt"}), /Imp/u, "a player's plain range is the tooltip's own");
   const slot = tooltip({itemId: "bless", tooltip: "Level 1 spell slot", choiceId: "spell-slot", optionId: "spell-slot.1"});
