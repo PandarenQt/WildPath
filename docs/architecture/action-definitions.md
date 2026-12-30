@@ -750,6 +750,8 @@ Magic Missile's more darts per level raise the count (`scaleTargets`), and so it
 A target named in `refinementPolicy.sharesOf` (`{id: [ids]}`, set by the pipeline for an Action reflected onto its
 user: rule-elements.md, Unaffected) is not shared among nor counted for the prompt: its share is the sum of the listed
 targets' shares.
+Once the Action is used, `Item#use` lets go of those aimed at that are its user or an ally (`alliedTokens`), as the next
+attack would strike them at once; a foe stays targeted, and so does whoever was targeted beforehand.
 
 **With an attack (2026-11-12).** A repeatable Action with an attack (Scorching Ray's rays, Eldritch Blast's beams) makes
 one attack per instance, each judged on its own and damaged on its own. The attack roll stage asks for every instance's

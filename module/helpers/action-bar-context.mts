@@ -1,6 +1,6 @@
 import {createActionBarViewModel} from "./ui-view-models.mjs";
 import {pickLabel} from "./combat-statistics.mjs";
-import {holdsReactionPolicy, reactionPolicyOf} from "./automation-events.mjs";
+import {asksBeforeRolls, holdsReactionPolicy, reactionPolicyOf} from "./automation-events.mjs";
 import {attunementLets} from "./effect-sources.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
 import {choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts} from "./action-configuration.mjs";
@@ -51,7 +51,7 @@ interface BarActor {
 const CAP_IDS: Record<string, string | undefined> = Object.fromEntries(Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID as Record<string, string>).map(([own, id]) => [id, own]));
 
 const viewModel = createActionBarViewModel as unknown as (options: {actor: BarActor; actions?: readonly unknown[]}) => BarView;
-const policyOf = reactionPolicyOf as (item: unknown) => "matters" | "ask" | "always" | "never";
+const policyOf = reactionPolicyOf as (item: unknown) => string;
 /** How each reaction setting shows on its toggle. */
 const POLICY_VIEWS = {
   matters: {icon: "fa-scale-unbalanced", label: "WILDPATH.ACTIONBAR.Policy.Matters"},
@@ -59,6 +59,10 @@ const POLICY_VIEWS = {
   always: {icon: "fa-bolt", label: "WILDPATH.ACTIONBAR.Policy.Always"},
   never: {icon: "fa-ban", label: "WILDPATH.ACTIONBAR.Policy.Never"}
 };
+/** One setting of a feature that adds a mode before a d20 (ROLL_ASK_POLICIES), as its button and its window show it. */
+export const rollAskView = (id: string) => ({id, icon: ROLL_ASK_ICONS[id] ?? "", label: `WILDPATH.ROLLASK.${id}.Set`});
+const ROLL_ASK_ICONS: Readonly<Record<string, string>> = {matters: "fa-scale-unbalanced", disadvantage: "fa-angles-down", saves: "fa-shield-halved",
+  ask: "fa-circle-question", always: "fa-bolt", never: "fa-ban"};
 /** A level's slots (spellSlotPoolId); Pact Magic's are a pool of their own. */
 const SLOT_POOL = /^spell-slot\.(\d+)$/u;
 // The counters the bar always shows first, in this order; pools follow.
@@ -214,7 +218,8 @@ export function defenseParts(entry: Omit<KnownDefenses, "name">, {damage, condit
     .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
 }
 
-const policyView = (item: unknown) => ({id: policyOf(item), ...POLICY_VIEWS[policyOf(item)]});
+const policyView = (item: unknown) => ((asksBeforeRolls as (item: unknown) => boolean)(item) ? rollAskView(policyOf(item))
+  : {id: policyOf(item), ...POLICY_VIEWS[policyOf(item) as keyof typeof POLICY_VIEWS]});
 
 /** A creature's Legendary Resistance setting (When it matters by default), as its toggle shows it. */
 function legendaryPolicy(actor: BarActor) {

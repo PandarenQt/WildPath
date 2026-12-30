@@ -4,6 +4,10 @@
 
 **For players and GMs**
 
+- Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
+- New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
+- Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
+- After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.
 - When play waits for a player's reaction, the GM is told after 5 seconds which player and which creature it is.
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
@@ -16,6 +20,11 @@
 - Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
 - A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
+- Fixed: an attack or a check that a reaction lowered after its roll, such as with Cutting Words, says on its own card what it was lowered to.
+- Fixed: a reaction that lowers damage, such as Cutting Words, is no longer offered against damage that nothing lowers, such as a drop to 0 Hit Points.
+- Fixed: an ally you clicked to help or heal no longer stays your target, so your next attack doesn't strike it.
+- Landing a jump in Difficult Terrain says what its Acrobatics check is for. A Baldur's Gate 3 jump of 10 feet is no longer refused for a creature that can't jump that far standing.
+- Fixed: a question asked before someone else's roll closes once its 2 minutes are over.
 - Fixed: Heroic Inspiration is offered for the first ray of a spell with several when it misses, even when another ray hits.
 - Fixed: a check or save rolled from the sheet of a creature the GM hid no longer names it to players.
 - An Action used from an open character sheet folds the sheet to its top line while you click a target or a place.

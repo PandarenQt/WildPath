@@ -66,9 +66,13 @@
   rolls outside a fight unless the GM asked for the roll. Left: "Ammunition, +1, +2, or +3" can be used on any item and destroys a
   wrong one; an attack lowered after the roll keeps its old total beside "Miss"; "Before the roll" is a list, not a button for each option.
   Not tried live: a real screen reader, pointing at a turn order tile of a creature on another Scene.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: optional rules
-  from Baldur's Gate 3 (all off by default). Then SRD mistakes and more rules, a party frame, surfaces, area leftovers, weapon
-  actions, tooltips, builder editors.
+- **Optional rules from Baldur's Gate 3** (world settings `helpRevives`, `bonusActionJump`, `dipWeapons`, `campSupplies`; all off by default), a
+  Jump action for everybody, and a notice for the GM of whose reaction is waited for (5,501 tests and 115 Quench cases, 0 failed; tried
+  live). To know: an ally or oneself is let go as a target after an Action, an enemy stays (Q177). Left: a single-use feature does not come
+  back in a partial rest; the SRD's Torch has no Dip value yet. Not tried live: Jump on hex or gridless Scenes or mounted.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: a second
+  round of SRD mistakes and rules; a party frame and one button for each option of an offer; more settings for when Lucky asks. Then
+  area leftovers (being built), surfaces, weapon actions, tooltips, builder editors.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

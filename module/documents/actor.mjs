@@ -1540,12 +1540,13 @@ export default class WildPathActor extends Actor {
    * Before its d20 whoever may change its roll mode is asked (`offerRollMode`: adapters/foundry-v14-roll-mode-offers.mts),
    * under the same limit as the situations, and never for a reroll.
    * `replaces`: the total of the roll this rerolls, which its card shows beside the new one.
+   * `reason`: what it is rolled for, in words, on its card and in its prompt.
    * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable),
    * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
    * `judged` roll or one rolled to search (`perceived` is that one's).
    */
   async rollTest({ability=null, skill=null, tool=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null, replaces=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null, replaces=null, reason=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1553,10 +1554,10 @@ export default class WildPathActor extends Actor {
     const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
     const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill, tool});
     const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
-    const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
+    const label = (save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
       : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
       : tool ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: checkText({tool}), ability: abilityLabel})
-      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
+      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel})) + (reason ? `: ${reason}` : "");
     const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
     const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
@@ -1722,7 +1723,7 @@ export default class WildPathActor extends Actor {
    * recovers comes back (Hit Points, a lowered Hit Point maximum, resources and pools), as no rest was finished. Its
    * Exhaustion, Temporary Hit Points and effects lasting until a rest stay, and no Trigger on a rest runs.
    * `partial`: a Long Rest without enough camp supplies (Baldur's Gate 3's): Hit Points, resources and pools come back up to
-   * half their maximum, rounded down; no Short Rest, no Exhaustion level and none of the Long Rests an effect lasts.
+   * half their maximum, rounded down (Hit Points at least 1); no Short Rest, no Exhaustion level and none of the Long Rests an effect lasts.
    */
   async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1, before=null, granted=null, partial=false}={}) {
     if ( !before && this.forbidsActivity(restTags(recovery)) ) return false;
@@ -1766,7 +1767,7 @@ export default class WildPathActor extends Actor {
     const contagions = long ? startedContagions(this) : [];
     const exhausted = this.statuses?.has?.("exhaustion");
     const restless = contagions.some(contagion => contagion.noRestHealing) && exhausted;
-    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = restored(health.value, health.max);
+    if ( long && health && (health.value < health.max) && !restless ) updates["system.resources.health.value"] = Math.max(restored(health.value, health.max), Math.min(health.max, 1));
     // One that dropped to 0 since its rest began (`before`) wakes.
     const wakes = Boolean(before) && (health?.value === 0) && !restless && this.statuses?.has?.("unconscious");
     // 2024: Temporary Hit Points last until a Long Rest.

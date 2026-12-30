@@ -1386,7 +1386,7 @@ roll stage before the d20 is requested (architecture approved, Q72):
   once from what the payer holds then, and answers `{mode, changed}`. The rolling client is told only that, never what was
   offered or declined; what `changed` it names no other side's feature. Not asked: a reroll (it keeps the roll's own mode), a roll its
   caller judges at once unless it `asks`, a creature with no Token on a Scene, and any roll while no GM is active. Another
-  user's answer, the GM's too, is waited for 2 minutes, and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
+  user's answer, the GM's too, is waited for 2 minutes (then its question closes, where it was asked of another's roll), and the roll goes on when the GM's client disconnects. A roll whose prompt is closed after an offer was taken gives nothing back.
 - **Its setting (2026-12-30).** Such a feature has the reaction toggle on the action bar (`holdsReactionPolicy`; reactions.md
   "When it matters, Ask, Always or Never"), in an Action and on a sheet roll: Never leaves it out, Always uses it without asking
   (`always` on the option, `payload.automatic` on the request; it still asks when its creature has more than one thing to choose), and Ask always asks. When it

@@ -364,8 +364,9 @@ pace went 36 miles; the forced march's failed save gave Exhaustion, and Percepti
 many for a Long Rest, by the party tool or the sheet. `campMeal` (`module/helpers/supplies.mjs`) takes them from the gear of those who
 rest (from the sheet, its own): `system.campSupplies` an Item, or 10 for a day's food when that is empty. They are used as the rest ends.
 With too few none are used, and the rest is partial (`Actor#rest` `partial`): Hit Points, resources and pools up to half their maximum,
-rounded down; no Short Rests back, no Exhaustion level less, no Long Rest off an effect that lasts some. Both windows say
-beforehand what it takes, and the chat what was used. An Action that gives a rest's benefits needs none. Not checked live.
+rounded down (Hit Points at least 1); no Short Rests back, no Exhaustion level less, no Long Rest off an effect that lasts some. Both windows say
+beforehand what it takes, and the chat what was used. An Action that gives a rest's benefits needs none. Live (14.369): Party Rest with
+enough and with too few, and a player's own from the sheet.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests
 every player character at once, a Short Rest (1 hour) or a Long Rest (8 hours), each by `WildPathActor#rest()`, and

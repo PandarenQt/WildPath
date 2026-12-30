@@ -144,6 +144,10 @@
         "Name": "Ask before ending a turn with an Action left",
         "Hint": "For players. End Turn asks once when your creature still has its Action; a second click ends the turn."
       },
+      "PartyFrame": {
+        "Name": "Show the party frame",
+        "Hint": "The party's characters at the left of the screen, with your own creatures below yours. Shift+P shows or hides it."
+      },
       "PlayersSeeOdds": {
         "Name": "Players see the odds",
         "Hint": "House rule. On: before acting, players see the chance to hit and the chance a target fails its save, which reveals targets' AC and save bonuses. Off: only the GM sees them, except against a creature whose defenses an effect has revealed to the player's creature."
@@ -239,6 +243,8 @@
         "Dropped": "(dropped {rolled})",
         "CountsAs": "{rolled} counts as {counted}",
         "Dice": "Dice",
+        "Lowered": "Lowered to {total}",
+        "TakenOff": "Taken off by a reaction",
         "Highest": "Dice at their highest",
         "Half": "Halved on a save: {total}",
         "ToHit": "To hit",
@@ -834,6 +840,15 @@
       "NextTurn": "Next: {name}",
       "MovementLeft": "{feet} ft of movement"
     },
+    "PARTY": {
+      "Label": "Party",
+      "Toggle": "Show or hide the party frame",
+      "Focus": "Go to the party frame",
+      "FocusHint": "Then use Tab to move, Enter to go to a creature or aim at it, and Escape to leave.",
+      "Fold": "Fold the party frame",
+      "Unfold": "Show the whole party frame",
+      "NotInSight": "{name} is not in sight on this Scene."
+    },
     "COMMON": {
       "Payer": "Character who pays",
       "Dash": "Dash",
@@ -1169,6 +1184,41 @@
       "Ask": "What applies to {name}'s roll?",
       "Roll": "Roll"
     },
+    "ROLLASK": {
+      "Title": "When to offer {name}",
+      "Legend": "Before a d20 roll, ask me",
+      "Save": "Save",
+      "matters": {
+        "Name": "When it matters",
+        "Hint": "In a fight, and on rolls the GM asks for.",
+        "Set": "Offered: When it matters. In a fight, and on rolls the GM asks for. Click to change."
+      },
+      "disadvantage": {
+        "Name": "Only to cancel",
+        "Hint": "Only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.",
+        "Set": "Offered: Only to cancel. Only when it would cancel Disadvantage on your roll, or Advantage on a roll against you. Click to change."
+      },
+      "saves": {
+        "Name": "Saving throws only",
+        "Hint": "Never on attacks or ability checks.",
+        "Set": "Offered: Saving throws only. Never on attacks or ability checks. Click to change."
+      },
+      "ask": {
+        "Name": "Every time",
+        "Hint": "On every roll it could change, also outside a fight.",
+        "Set": "Offered: Every time. On every roll it could change, also outside a fight. Click to change."
+      },
+      "always": {
+        "Name": "Use it without asking",
+        "Hint": "On the first rolls it can, until it is used up.",
+        "Set": "Offered: Use it without asking. On the first rolls it can, until it is used up. Click to change."
+      },
+      "never": {
+        "Name": "Never",
+        "Hint": "It is not offered.",
+        "Set": "Offered: Never. It is not offered. Click to change."
+      }
+    },
     "ROLLMODEOFFER": {
       "Title": "Before the roll",
       "Advantage": "{name} is about to roll a d20 with Advantage.",
@@ -1186,6 +1236,7 @@
       "TooFar": "That space is too far to jump to.",
       "NoMovement": "You don't have the movement left for that jump.",
       "Blocked": "Something is in the way of that jump.",
+      "Landing": "rough landing, Prone below 10",
       "Here": "You stand there already.",
       "NoToken": "Place your Token on this scene to jump."
     },

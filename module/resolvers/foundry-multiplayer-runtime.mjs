@@ -445,6 +445,7 @@ export function registerFoundryV14MultiplayerResolution({
       context: sheetRollContext(token.actor, token, roll, game), idle: !roll.asked && !token.combatant?.combat?.started}),
     // Asked on this client whoever it was addressed to: the offer's own part chose who is asked.
     prompt: async request => (await answerPendingRequestLocally({request: {...request, chooser: "local", authority: {kind: "local"}}, promptPorts})).response?.value ?? null,
+    close: ({resolutionId, id}) => void closeFoundryPrompt({resolutionId, requestId: id}),
     paid: (actor, plan) => void automation.raisePoolChanges({actor, plans: [plan], key: `roll-mode:${foundry.utils.randomID()}`})
       .catch(error => logger.warn("Wild Path | A pool trigger failed", error)),
     notify: () => globalThis.ui?.notifications?.info?.(game.i18n.localize("WILDPATH.ROLLMODEOFFER.Waiting"))});
@@ -4184,7 +4185,8 @@ export function sheetRollContext(actor, token, {ability=null, skill=null, save=n
  * the roll's `context`.
  * Its Item's reaction setting counts (reactionPolicyOf): Never is not offered, Always is used without asking, and with When it
  * matters a mode is not added to an `idle` roll: one made from the sheet out of combat that no roll request asked for, so
- * nothing the rules know hangs on it. A cancel is, as it answers only a roll that has a mode.
+ * nothing the rules know hangs on it. A cancel is, as it answers only a roll that has a mode. One that adds a mode may also be
+ * set to ask on saving throws only (`saves`), or only against the opposite mode (`disadvantage`: the option's `counters`).
  */
 export function withRollModeOffers(rollerToken, game, test, {chooser, register=() => {}, turns=[], targetToken=null, context={}, idle=false}={}) {
   if ( !rollerToken?.parent ) return null;
@@ -4203,7 +4205,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       if ( !spec?.tests?.includes(test) || (item && !offerItemCounts(item, items, bearer)) ) continue;
       // A test offer made before the roll has no setting, so it is always asked.
       const policy = item ? reactionPolicyOf(item) : "ask";
-      if ( (policy === "never") || (idle && spec.add && (policy === "matters")) ) continue;
+      if ( (policy === "never") || (idle && spec.add && (policy === "matters")) || ((policy === "saves") && (test !== "save")) ) continue;
       if ( !item && spec.predicate && !evaluatePredicate(spec.predicate, offerContext(bearer, context)).ok ) continue;
       const own = token.id === rollerToken.id;
       if ( own ? spec.others : (spec.side === "self") ) continue;
@@ -4226,7 +4228,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
         const label = add ? ((add === "advantage") ? "UseAdvantage" : "UseDisadvantage") : "Use";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${id}${add ? `:${add}` : ""}`,
           name: toldName(rollerToken, token, name), payerRef: bearer.uuid, ...(add ? {add} : {}), ...((policy === "always") ? {always: true} : {}),
-          ...(payment.plan ? {plan: payment.plan} : {}),
+          ...((add && (policy === "disadvantage")) ? {counters: true} : {}), ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: name})});
       }

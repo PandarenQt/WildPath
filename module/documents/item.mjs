@@ -21,7 +21,7 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
-import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {alliedTokens, eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {actingOrigins, lookFrom, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
@@ -465,11 +465,15 @@ export default class WildPathItem extends Item {
     }
     const measured = standingFrom(sourceToken, origin);
     // Aimed once its slot is chosen, as a higher one can reach more creatures.
+    const aimedAt = [];
     if ( aim && definition.ok ) {
       const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor, action: this, knockOut,
         sourceToken: measured});
       if ( targetRefs === null ) return false;
-      if ( targetRefs ) built.intent.targetRefs = targetRefs;
+      if ( targetRefs ) {
+        built.intent.targetRefs = targetRefs;
+        aimedAt.push(...game.user.targets);
+      }
     }
     // Nobody targeted: the creature may be invisible, or there is no map, so its user is asked before anything is spent.
     // So is which lasting area in range it ends, when it can end one (Disintegrate at a Wall of Force).
@@ -597,6 +601,8 @@ export default class WildPathItem extends Item {
       built.intent.source = {tokenId: summoner.id, tokenRef: summoner.uuid, sceneId: summoner.parent?.id ?? null};
     }
     const declared = await runtime.executeActionIntent(built.intent);
+    // A friend (or itself) clicked for this Action is let go: the next attack would strike it at once. A foe stays targeted.
+    for ( const token of aimedAt ) if ( (token.document === sourceToken) || alliedTokens(sourceToken, token.document) ) token.setTarget(false, {releaseOthers: false});
     if ( !declared.ok ) {
       globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage(declared)));
     }

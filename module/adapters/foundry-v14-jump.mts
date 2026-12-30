@@ -37,6 +37,8 @@ export interface JumpCheck {
   free(index: number): boolean;
   /** The feet leaps save this move. */
   readonly saved: number;
+  /** This turn's leap was an earlier move's. */
+  readonly leapt: boolean;
   /** Whether the move's step `index` is part of a jump. */
   jumping(index: number): boolean;
 }
@@ -111,13 +113,13 @@ export function jumpCheck(token: JumpToken, {origin, waypoints, chain=[], leap: 
   const limitOf = ({run: runUp}: Jump) => (runUp >= RUN_UP) ? reach.running : reach.standing;
   // One jump a turn is the leap: the first that needed or gained by it. shortcut: a longer one made before the leap was
   // gained this turn counts as it.
-  const leap = reach.leap ? jumps.find(jump => (jump.feet > LEAP_COST) && (jump.feet <= reach.leap)) ?? null : null;
+  const leap = reach.leap ? jumps.find(jump => (jump.feet > Math.min(LEAP_COST, limitOf(jump))) && (jump.feet <= reach.leap)) ?? null : null;
   const far = jumps.find(jump => jump.mine && (jump !== leap) && (jump.feet > limitOf(jump) + 1e-6));
   // Of the feet it costs, those an earlier part of the same jump did not pay.
   const paid = leap?.mine ? Math.max(LEAP_COST - (leap.feet - leap.own), 0) : 0;
   const freeFrom = leap?.mine ? leap.start + Math.ceil(paid / (grid.distance || 5)) : Infinity;
   const end = leap ? leap.start + leap.spaces : 0;
-  return {tooFar: far ? {feet: far.feet, limit: limitOf(far)} : null,
+  return {leapt: Boolean(leap && !leap.mine), tooFar: far ? {feet: far.feet, limit: limitOf(far)} : null,
     jumping: index => jumps.some(({mine, start: from, spaces}) => mine && (index >= from) && (index < from + spaces)),
     free: index => (index >= freeFrom) && (index < end),
     saved: leap?.mine ? Math.max(leap.own - paid, 0) : 0};

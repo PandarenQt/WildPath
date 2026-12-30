@@ -44,6 +44,15 @@ export function concentrationViews(actor: Data, sustained: readonly Sustained[],
     .map(({cast, entries}) => ({...concentrationView(actor, entries, i18n)!, cast}));
 }
 
+/**
+ * concentrationViews from `actor`'s own effects alone, with no other creature asked: every concentration cast leaves its caster
+ * a marker (markCasterConcentration; a lasting area's and a summon's are their own).
+ */
+export function ownConcentrationViews(actor: Data, i18n: Data): ConcentrationView[] {
+  return concentrationViews(actor, [...(actor.effects ?? [])].filter(effect => isMarker(effect) && effect.flags.wildpath.conditionEffect?.concentration?.sourceRef)
+    .map(effect => ({holder: actor, effect})), i18n);
+}
+
 /** What everyone may read a kept cast (concentrationGroups' `entries`) called: an unidentified Item's shown name. */
 export function castName(entries: readonly Sustained[], game: Data = globals().game): string {
   const {effect} = entries.find(entry => isMarker(entry.effect)) ?? entries[0]!;

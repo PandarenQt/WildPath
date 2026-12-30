@@ -74,8 +74,11 @@ test("an offer's prompt asks what the roll came to, its total filled in, above i
       options: [{value: "test-offer:pa", label: "Add Precision Attack (d8)"}, {value: "keep", label: "WILDPATH.INSPIRATION.Keep"}],
       defaultValue: "keep"}}), {isGM: true});
   assert.equal(shown[0].window.title, "Change the result");
-  assert.match(shown[0].content, /<div class="form-group stacked">\s*<label [^>]*>Battle Master's attack roll of 17 missed\.<\/label>/u,
-    "the question full width above its options");
+  assert.match(shown[0].content, /<p>Battle Master's attack roll of 17 missed\.<\/p>/u, "the question above its options");
+  assert.doesNotMatch(shown[0].content, /<select/u);
+  const {ok, buttons} = shown[0];
+  assert.deepEqual([ok, ...buttons].map(button => [button.label, button.default]), [["Keep the roll", true], ["Add Precision Attack (d8)", false]],
+    "a button for each option; Enter keeps the roll");
   assert.doesNotMatch(shown[0].content, /Change the result/u, "the title is not repeated");
 });
 

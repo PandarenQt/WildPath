@@ -1271,6 +1271,11 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll 
   state = orcStrikesHero("resolution:lucky-even", {rollMode: "disadvantage", rollModeSources: ["disadvantage"], rollModeOffer: offer([lucky])});
   answer(lucky.value);
   assert.equal(state.pendingRequests[0].payload.rollRequest.rollMode, "normal", "one against one");
+  // Set to ask only against the opposite mode (`counters`): on a roll with Disadvantage, not on a normal one.
+  state = orcStrikesHero("resolution:lucky-counters", {rollMode: "disadvantage", rollModeOffer: offer([{...lucky, counters: true}])});
+  assert.equal(state.pendingRequests[0].payload.label, "WILDPATH.ROLLMODEOFFER.Disadvantage");
+  state = orcStrikesHero("resolution:lucky-counters-none", {rollMode: "normal", rollModeOffer: offer([{...lucky, counters: true}])});
+  assert.equal(state.pendingRequests[0].type, RESOLUTION_REQUEST_TYPES.ROLL);
   // Two deciders who both add: the attacker's own Lucky taken, the target's Disadvantage is still asked about the roll as
   // it now stands, and both are paid; declined, the target is asked about the normal roll.
   state = orcStrikesHero("resolution:lucky-both", {rollMode: "normal", rollModeOffer: offer([lucky, hinder])});

@@ -709,7 +709,7 @@ function damageComingReactionEvent(state, services={}) {
 /**
  * What the coming damage would do to a creature, planned now and written nowhere: `healthComing` `{from, to, max}` after its
  * Resistances and what reactions already changed, `wouldDrop` (it would fall to 0 Hit Points, and nothing sure to keep it
- * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted), and `saveSuccess` when it saved
+ * up does: a save against dropping is not known yet), `takes` (that damage by type, what a ward takes for it counted, without what nothing lowers: a drop to 0), and `saveSuccess` when it saved
  * against the Action.
  */
 function comingOutcomes(state, input, services, damageResolution) {
@@ -729,7 +729,7 @@ function comingOutcomes(state, input, services, damageResolution) {
     const takes = {};
     for ( const {plan} of plans.filter(entry => (entry?.type === "durabilityDamage") && sameTargetRefs(targetLookupRefs(entry.target), refs)) ) {
       // With what a ward or pool of its takes for it, which less damage would spare.
-      for ( const {damageType, amount, metadata} of plan?.metadata?.damageResult?.components ?? [] ) takes[damageType] = (takes[damageType] ?? 0)
+      for ( const {damageType, amount, metadata, unreducible} of plan?.metadata?.damageResult?.components ?? [] ) if ( !unreducible ) takes[damageType] = (takes[damageType] ?? 0)
         + (Number(amount) || 0) + normalizeArray(metadata?.damageAdjustments).reduce((sum, entry) => sum + (Number(entry.absorbedAmount) || 0), 0);
     }
     return {...(health ? {healthComing: health, wouldDrop: (health.from > 0) && !(health.to > 0), takes} : {}),
@@ -2781,6 +2781,7 @@ function offerDeciders(offer) {
  * source for source), offered on any roll whose mode it would change; its record's `rolled` is the mode this d20 is
  * requested with (firstRollMode). Each later decider is still asked while one of its options would change the mode as
  * the earlier answers left it (a foe's Lucky after its attacker's own), each one taken after the first kept in `more`.
+ * One that `counters` is offered only while the roll has the opposite mode.
  * A decider's only open option set to Always (`always`) is taken without asking; where the asker pays as it answers
  * (`asks`, a sheet roll), it is told so instead (`automatic`).
  */
@@ -2793,7 +2794,8 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const rolledWith = option => (option.add ? combineRollModes([...base, option.add]) : ROLL_MODES.NORMAL);
   // A mode a rider forwent on this roll (Brutal Strike's Advantage) is not added back to it.
   const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
-  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
+  const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add))
+    && (!option.counters || ((now !== ROLL_MODES.NORMAL) && (now !== normalizeRollMode(option.add)))))
     : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
     && !spentPaths(option).some(path => spent.has(path)) && !spentAround(state, option) && paysBesideAction(state, input, option);
   // Every decider, one with nothing to change yet too: an earlier answer may give the roll the mode its cancel answers.

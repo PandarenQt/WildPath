@@ -427,3 +427,13 @@ test("a partial Long Rest brings pools up to half their maximum, rounded down, a
   await actor.rest("longRest", {partial: true});
   assert.deepEqual(source.system.pools.map(pool => pool.value).slice(1), [4, 5], "4 of 9; 5 of 6 stays");
 });
+
+test("a partial Long Rest never leaves a creature at 0 Hit Points by its rounding", async () => {
+  for ( const [max, woke] of [[1, 1], [2, 1], [9, 4]] ) {
+    const {actor, source} = fixture({recovery: "longRest"});
+    for ( const system of [actor.system, source.system] ) system.resources.health = {value: 0, max, temp: 0};
+    // It dropped to 0 while it cast at the end of its rest.
+    await actor.rest("longRest", {partial: true, before: {effects: new Map()}});
+    assert.equal(source.system.resources.health.value, woke, `of ${max}`);
+  }
+});

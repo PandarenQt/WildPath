@@ -1,6 +1,6 @@
 import { createActionBarViewModel } from "./ui-view-models.mjs";
 import { pickLabel } from "./combat-statistics.mjs";
-import { holdsReactionPolicy, reactionPolicyOf } from "./automation-events.mjs";
+import { asksBeforeRolls, holdsReactionPolicy, reactionPolicyOf } from "./automation-events.mjs";
 import { attunementLets } from "./effect-sources.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
 import { choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
@@ -23,6 +23,10 @@ const POLICY_VIEWS = {
     always: { icon: "fa-bolt", label: "WILDPATH.ACTIONBAR.Policy.Always" },
     never: { icon: "fa-ban", label: "WILDPATH.ACTIONBAR.Policy.Never" }
 };
+/** One setting of a feature that adds a mode before a d20 (ROLL_ASK_POLICIES), as its button and its window show it. */
+export const rollAskView = (id) => ({ id, icon: ROLL_ASK_ICONS[id] ?? "", label: `WILDPATH.ROLLASK.${id}.Set` });
+const ROLL_ASK_ICONS = { matters: "fa-scale-unbalanced", disadvantage: "fa-angles-down", saves: "fa-shield-halved",
+    ask: "fa-circle-question", always: "fa-bolt", never: "fa-ban" };
 /** A level's slots (spellSlotPoolId); Pact Magic's are a pool of their own. */
 const SLOT_POOL = /^spell-slot\.(\d+)$/u;
 // The counters the bar always shows first, in this order; pools follow.
@@ -160,7 +164,8 @@ export function defenseParts(entry, { damage, condition, format }) {
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
         .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
 }
-const policyView = (item) => ({ id: policyOf(item), ...POLICY_VIEWS[policyOf(item)] });
+const policyView = (item) => (asksBeforeRolls(item) ? rollAskView(policyOf(item))
+    : { id: policyOf(item), ...POLICY_VIEWS[policyOf(item)] });
 /** A creature's Legendary Resistance setting (When it matters by default), as its toggle shows it. */
 function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;

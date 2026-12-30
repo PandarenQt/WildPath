@@ -46,7 +46,11 @@ export async function chooseJump(token, rule) {
     const { game, ui } = globalThis;
     const landingAt = jumpLanding(token, rule);
     const reach = jumpDistance(token.actor);
-    ui.notifications.info(noticeText(rule.feet ? game.i18n.format("WILDPATH.JUMP.PlaceWithin", { feet: rule.feet })
+    // A leap is once a turn: after it, this one goes only its own length.
+    const { x, y } = token._source;
+    const leapt = Boolean(rule.feet && movementTracked(token.actor)
+        && jumpCheck(token, { origin: { x, y }, waypoints: [{ x, y, action: "jump" }], leap: rule.feet })?.leapt);
+    ui.notifications.info(noticeText((rule.feet && !leapt) ? game.i18n.format("WILDPATH.JUMP.PlaceWithin", { feet: rule.feet })
         : game.i18n.format("WILDPATH.JUMP.Place", { running: Math.floor(reach?.running ?? 0), standing: Math.floor(reach?.standing ?? 0) })));
     const placed = await placeLanding({ token: token, hint: null, landingAt });
     const landing = placed && landingAt(placed.points[0]);
@@ -64,6 +68,7 @@ async function leapGiven(actor, feet) {
 /** Jump to `to`; whether it landed there. Landing in Difficult Terrain rolls its check (not Baldur's Gate 3's jump). */
 export async function jumpTo(token, to, { feet }) {
     const { actor } = token;
+    const { game } = globalThis;
     if (feet && !(await leapGiven(actor, feet)))
         return false;
     await token.move([{ x: to.x, y: to.y, action: "jump" }], { method: "dragging" });
@@ -72,7 +77,7 @@ export async function jumpTo(token, to, { feet }) {
         return false;
     if (feet || !difficultHere(token))
         return true;
-    const total = countedRollTotal(await actor?.rollTest?.({ skill: "acrobatics", judged: true }));
+    const total = countedRollTotal(await actor?.rollTest?.({ skill: "acrobatics", judged: true, reason: game.i18n.localize("WILDPATH.JUMP.Landing") }));
     if ((total !== null) && (total < LANDING_DC))
         await actor?.toggleStatusEffect?.("prone", { active: true });
     return true;

@@ -123,6 +123,10 @@ nothing. After Disengage, leaving provoked nothing.
   its own request, so no one is prompted. This also applies after an earlier reactor declines;
 - `never`: the production reaction provider leaves it out, so its creature does not even watch movement for it.
 
+A feature that adds Advantage or Disadvantage before a d20 (`asksBeforeRolls`: Lucky) has two more, chosen in a window
+(applications/roll-ask.mts) instead of by clicking through: `disadvantage` asks only while the roll has the opposite mode (the
+option's `counters`), and `saves` only on saving throws. An Item without such an offer reads them as `matters`.
+
 `always` is never held back by the test below: it uses the reaction as told, useful or not.
 
 **When it matters (2026-12-30).** `reactionMatters` (resolvers/reaction-relevance.mjs, after Baldur's Gate 3's
@@ -142,7 +146,8 @@ is offered again (`siblingReoffer`). Its rules:
 - **`check.succeeded`.** The penalty must bring the total under the DC, or to a tie in a contest (`contest`). A total that is
   kept (`keepsTotal`: Hide's) always counts; a success that isn't the roll's (`settled`) never does.
 - **`damage.applied`, before.** Damage of a type it lowers must be coming to the creature, after its defenses
-  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked. Damage not told counts as
+  (`relations.<token>.takes`, what a ward takes for it counted), so an immune creature isn't asked, nor one
+  dropped to 0 or dealt other damage nothing lowers (`unreducible`). Damage not told counts as
   coming.
 - **Dice and tables** count at their highest (`largestValue`), at the most any payable slot gives. An amount that can't be
   worked out here, or that this may read as less than it is (a table whose key can't be read, an ability its gear raises), is asked

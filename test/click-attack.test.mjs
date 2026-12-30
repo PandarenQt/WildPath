@@ -9,7 +9,7 @@ import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applica
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {jumpLanding, jumpTo} from "../module/applications/jump.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
-import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
+import {pickAt, pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
@@ -200,7 +200,7 @@ test("landing a jump in Difficult Terrain takes an Acrobatics check of 10, or it
   for ( const [total, prone] of [[10, []], [9, ["prone"]]] ) {
     walks(me);
     fallen.length = 0;
-    hero.rollTest = async ({skill}) => { assert.equal(skill, "acrobatics"); return {total}; };
+    hero.rollTest = async ({skill, reason}) => { assert.deepEqual([skill, reason], ["acrobatics", "WILDPATH.JUMP.Landing"]); return {total}; };
     await jumpTo(me.document, {x: total * 100, y: 0}, {});
     assert.deepEqual(fallen, prone);
   }
@@ -388,6 +388,30 @@ function board(t) {
   return {heard, event};
 }
 
+test("a creature chosen in the party frame is aimed at as its Token is: the same range and sight, whatever lies over it", async t => {
+  const {me, foe, warned, sword} = table(t);
+  const {heard, event} = board(t);
+  const aim = (more={}) => pickFoundryTargets({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables, ...more});
+  const picked = aim();
+  pickAt(me);
+  foe.visible = false;
+  pickAt(foe);
+  assert.deepEqual(warned, ["WILDPATH.AIM.NoCreature", "WILDPATH.AIM.NoCreature"], "its own attacker, and one not seen");
+  foe.visible = true;
+  const inside = me.bounds.contains;
+  me.bounds.contains = () => true;
+  pickAt(foe);
+  assert.deepEqual([...await picked], [[foe, 1]]);
+  me.bounds.contains = inside;
+  // With the keyboard on a member, Enter presses it until enough are chosen, then finishes.
+  const several = aim({definition: {range: sword.system.definition.range}, count: 3, min: 1});
+  const enter = () => { let kept = 0; heard.keydown(event({key: "Enter", target: {closest: selector => (selector === ".party-member")}, preventDefault() { kept++; }})); return kept; };
+  assert.equal(enter(), 0);
+  pickAt(foe);
+  assert.equal(enter(), 1);
+  assert.deepEqual([...await several], [[foe, 1]]);
+});
+
 test("the page is marked while a creature is picked, a second pick included, and its button has the focus back after", async t => {
   const {me, sword} = table(t);
   const {heard, event} = board(t);
@@ -518,10 +542,13 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
     const used = cast(level);
     await click(...xs);
     assert.equal(await used, true);
+    assert.deepEqual([...targets], [foe], "a foe stays targeted; oneself, clicked for this one, is let go: the next attack would strike it");
     return declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]);
   };
   assert.deepEqual(await sent(1, 150, 150, 50), [["foe", 2], ["me", 1]]);
   assert.deepEqual(await sent(2, 50, 150, 150, 150), [["me", 1], ["foe", 3]], "a level 2 slot has a fourth dart");
+  targets.clear();
+  for ( const token of [me, foe] ) targets.add(token);
   assert.deepEqual(await cast(1), true, "with targets already, it is used on them");
   assert.deepEqual(declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]), [["me", undefined], ["foe", undefined]]);
   targets.clear();
@@ -546,7 +573,12 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   await click(50);
   assert.equal(await second, true);
   assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
-  assert.deepEqual([...targets], [me]);
+  assert.deepEqual([...targets], []);
+  foe.document.disposition = me.document.disposition;
+  const friendly = cast(1);
+  await click(150, 150, 150);
+  assert.equal(await friendly, true);
+  assert.deepEqual([...targets], [], "a friend too");
 });
 
 test("an Action that also ends areas or spells on objects lets its user click a creature; an empty space asks which effect, if there is one", async t => {

@@ -1,0 +1,45 @@
+<div class="wildpath-party-frame">
+  <button type="button" class="party-fold" name="fold" data-action="fold" aria-expanded="{{#if folded}}false{{else}}true{{/if}}"
+          data-tooltip="{{#if folded}}{{localize "WILDPATH.PARTY.Unfold"}}{{else}}{{localize "WILDPATH.PARTY.Fold"}}{{/if}}">{{localize "WILDPATH.PARTY.Label"}}
+    <i class="fa-solid {{#if folded}}fa-chevron-down{{else}}fa-chevron-up{{/if}}" inert></i></button>
+  {{#unless folded}}
+    <ul class="party-members">
+      {{#each members as |member|}}
+        <li class="{{#if member.follower}}follower{{/if}}">
+          <button type="button" class="party-member" name="member:{{member.uuid}}" data-action="member" data-uuid="{{member.uuid}}" data-tooltip-text="{{member.name}}">
+            {{#if member.img}}<img class="member-portrait" src="{{member.img}}" alt="" width="32" height="32">{{/if}}
+            <span class="member-facts">
+              <span class="member-name"><span>{{member.stem}}</span>{{#if member.mark}} <span>{{member.mark}}</span>{{/if}}</span>
+              {{#if member.health}}
+                <span class="member-line"><span class="member-health" role="img"
+                      aria-label="{{localize "WILDPATH.SHEET.Health" value=member.health.value max=member.health.max}}{{#if member.health.temp}} {{localize "WILDPATH.SHEET.TempHealth" temp=member.health.temp}}{{/if}}"
+                      data-tooltip="{{localize "WILDPATH.SHEET.Health" value=member.health.value max=member.health.max}}{{#if member.health.temp}} {{localize "WILDPATH.SHEET.TempHealth" temp=member.health.temp}}{{/if}}"><span
+                      style="width: {{member.health.percent}}%"></span><span class="temp" style="width: {{member.health.tempPercent}}%"></span></span>
+                  <span class="member-numbers" aria-hidden="true">{{member.health.value}}/{{member.health.max}}{{#if member.health.temp}} +{{member.health.temp}}{{/if}}</span></span>
+              {{/if}}
+              {{#if member.deathSaves}}
+                <span class="death-saves" role="img" data-tooltip="{{localize "WILDPATH.SHEET.DeathSaves"}}<br>{{localize "WILDPATH.SHEET.Successes"}}: {{localize "WILDPATH.SHEET.PipCount" count=member.deathSaves.successes}}<br>{{localize "WILDPATH.SHEET.Failures"}}: {{localize "WILDPATH.SHEET.PipCount" count=member.deathSaves.failures}}"
+                      aria-label="{{localize "WILDPATH.SHEET.DeathSaves"}}: {{localize "WILDPATH.SHEET.Successes"}} {{localize "WILDPATH.SHEET.PipCount" count=member.deathSaves.successes}}, {{localize "WILDPATH.SHEET.Failures"}} {{localize "WILDPATH.SHEET.PipCount" count=member.deathSaves.failures}}">
+                  <i class="fa-solid fa-check" inert></i><span class="pips">{{#each member.deathSaves.successPips as |marked|}}<span class="pip {{#if marked}}marked{{/if}}"></span>{{/each}}</span>{{member.deathSaves.successes}}
+                  <i class="fa-solid fa-xmark" inert></i><span class="pips">{{#each member.deathSaves.failurePips as |marked|}}<span class="pip failure {{#if marked}}marked{{/if}}"></span>{{/each}}</span>{{member.deathSaves.failures}}
+                </span>
+              {{/if}}
+              {{#if (or member.concentrations.length member.conditions.length)}}
+                <span class="member-conditions">
+                  {{#each member.concentrations as |concentration|}}
+                    <span class="member-concentration" role="img" aria-label="{{localize "WILDPATH.AREA.Concentrating" area=concentration.name}}"
+                          data-tooltip-text="{{localize "WILDPATH.AREA.Concentrating" area=concentration.name}}">{{#if concentration.img}}<img src="{{concentration.img}}" alt="" width="16" height="16">{{else}}<i class="fa-solid fa-brain" inert></i>{{/if}}</span>
+                  {{/each}}
+                  {{#each member.conditions as |condition|}}
+                    <span class="member-condition"><img src="{{condition.img}}" alt="{{localize condition.name}}{{#if condition.level}} {{condition.level}}{{/if}}" width="16" height="16"
+                          data-tooltip-text="{{localize condition.name}}{{#if condition.level}} {{condition.level}}{{/if}}"></span>
+                  {{/each}}
+                </span>
+              {{/if}}
+            </span>
+          </button>
+        </li>
+      {{/each}}
+    </ul>
+  {{/unless}}
+</div>

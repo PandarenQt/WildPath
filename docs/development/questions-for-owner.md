@@ -2108,3 +2108,8 @@ Built, off by default: an ally next to you in the turn order can go first while 
 After an Action its targets stay chosen, as Foundry does, so the next Action goes at them without asking.
 - (a) **Clear them.** Should an Action let go of its targets when it is done, so the next one asks again, as in Baldur's Gate 3
   (yes / no)? Rec. yes, with a personal setting to keep them.
+(Built 2026-12-30: an ally or yourself is let go after an Action, so a healed friend is not struck next. The question is about enemies.)
+
+### Q178. The party frame (2026-12-30)
+- (a) **Each other's Hit Points.** May players see the Hit Points, death saves and concentration of the other players' characters in
+  the party frame (yes / no)? Built: no, only their own; the GM sees all. Rec. yes, as in Baldur's Gate 3.

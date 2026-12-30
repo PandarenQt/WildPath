@@ -27,12 +27,14 @@ export interface SheetRoll {tokenUuid: string; ability: string | null; skill: st
   asked?: boolean}
 export interface ChangedMode {mode: string; changed: {mode: string; name: string}[]}
 
-export function createRollModeOffers({game, logger = console, fromUuid, optionsFor, prompt, paid = () => {}, notify = () => {}}: {game: Data; logger?: Pick<Console, "warn">;
+export function createRollModeOffers({game, logger = console, fromUuid, optionsFor, prompt, close = () => {}, paid = () => {}, notify = () => {}}: {game: Data; logger?: Pick<Console, "warn">;
   fromUuid: (uuid: string) => unknown;
   /** The offer for a roll of `token`'s creature (withRollModeOffers), or null. */
   optionsFor: (token: Data, roll: SheetRoll) => Data | null;
   /** One choice request asked on this client: its value, null when closed. */
   prompt: (request: Data) => Promise<unknown>;
+  /** Closes that question here, once its answer is no longer waited for. */
+  close?: (request: Data) => void;
   paid?: (payer: Data, plan: Data) => void; notify?: () => void}) {
 
   let prompting = false;
@@ -42,6 +44,13 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
     finally { prompting = false; }
   }
 
+  /** Asked here for a roll made elsewhere, which waits no longer than this. */
+  async function answerInTime(request: Data) {
+    let late;
+    try { return await Promise.race([answerHere(request), new Promise(resolve => { late = setTimeout(() => { close(request); resolve(null); }, ANSWER_MS); })]); }
+    finally { clearTimeout(late); }
+  }
+
   /** The request's answer from whoever decides it: the roller's user, a bearer's player who is here, else this GM. */
   async function answerOf(request: Data, roller: Data) {
     const {kind, userIds = null} = request.authority ?? {};
@@ -49,11 +58,7 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
       : (kind === "gm") ? null : roller;
     if ( roller.id === game.user.id ) {
       if ( !decider || (decider.id === roller.id) ) return answerHere(request);
-    } else if ( !decider || (decider.id === game.user.id) ) {
-      let late;
-      try { return await Promise.race([answerHere(request), new Promise(resolve => { late = setTimeout(resolve, ANSWER_MS, null); })]); }
-      finally { clearTimeout(late); }
-    }
+    } else if ( !decider || (decider.id === game.user.id) ) return answerInTime(request);
     return decider.query(ROLL_MODE_QUERY, {request}, {timeout: ANSWER_MS}).catch(() => null);
   }
 
@@ -117,7 +122,7 @@ export function createRollModeOffers({game, logger = console, fromUuid, optionsF
     },
     /** The query, on either end: the active GM's client decides a roll, a decider's client asks what a GM's sends. */
     async handleQuery(data: Data, {user}: {user: Data}) {
-      if ( data?.request ) return user?.isGM ? answerHere(data.request) : null;
+      if ( data?.request ) return user?.isGM ? answerInTime(data.request) : null;
       return (game.users?.activeGM?.id === game.user.id) ? decide(data as SheetRoll, user) : null;
     }
   };

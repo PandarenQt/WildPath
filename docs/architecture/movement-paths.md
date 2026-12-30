@@ -259,7 +259,7 @@ does a drag. A rider has no Jump: it goes where its mount goes. It then moves th
 Difficult Terrain it rolls Acrobatics, DC 10, or its creature falls Prone (2024).
 With the `bonusActionJump` world setting (Baldur's Gate 3, off by default) the Action costs a Bonus Action and gives a `jump.leap`
 of 15 feet and 1 m for every 2 points of Might above 10 (`bonusJumpDistance`) until the creature moves; its player's client waits
-for that effect, then jumps. As a leap is once a turn, a second jump past 10 feet that turn goes only its 2024 length, and the click
+for that effect, then jumps. As a leap is once a turn, a second jump past 10 feet that turn goes only its 2024 length: the hint names that length (`JumpCheck.leapt`), and the click
 says so before the Bonus Action is spent. A drag by `jump` keeps the 2024 length.
 Grease, Spike Growth and other areas their text puts on the ground are converted lying flat (areas.md, "Elevation").
 shortcut: high jumps are not judged, nor a drag's landing in Difficult Terrain.

@@ -12,7 +12,7 @@ import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
 import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
 import {registerUndoQueue} from "./module/adapters/foundry-v14-undo-queue.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
-import {focusActionBar, focusTurnOrder, followHotbar, keepKeyboardFocus, pressEndTurn} from "./module/applications/hud-focus.mjs";
+import {focusActionBar, focusPartyFrame, focusTurnOrder, followHotbar, keepKeyboardFocus, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPlaceRules} from "./module/applications/place-rules.mjs";
@@ -339,6 +339,10 @@ Hooks.once("init", () => {
   // Each player's own choice: whether End Turn asks while their Action is unspent (applications/combat-carousel.mts).
   setting("askEndTurn", {scope: "client", type: Boolean, default: true});
 
+  // Each player's own choice: whether the party frame shows (applications/party-frame.mts).
+  setting("partyFrame", {scope: "client", type: Boolean, default: true,
+    onChange: () => import("./module/applications/party-frame.mjs").then(({refreshPartyFrame}) => refreshPartyFrame())});
+
   // Sheet registration
   const {DocumentSheetConfig} = foundry.applications.apps;
   DocumentSheetConfig.registerSheet(WildPathActor, "wildpath", WildPathActorSheet, {
@@ -381,6 +385,17 @@ Hooks.once("init", () => {
     editable: [{key: "KeyN", modifiers: ["Shift"]}],
     onDown: () => pressEndTurn()
   });
+  game.keybindings.register("wildpath", "partyFrame", {
+    name: "WILDPATH.PARTY.Toggle",
+    editable: [{key: "KeyP", modifiers: ["Shift"]}],
+    onDown: () => { void game.settings.set("wildpath", "partyFrame", !game.settings.get("wildpath", "partyFrame")); return true; }
+  });
+  game.keybindings.register("wildpath", "focusPartyFrame", {
+    name: "WILDPATH.PARTY.Focus",
+    hint: "WILDPATH.PARTY.FocusHint",
+    editable: [{key: "KeyG", modifiers: ["Shift"]}],
+    onDown: () => focusPartyFrame()
+  });
   Hooks.on("hotbarDrop", onHotbarDrop);
   Hooks.on("renderHotbar", (_app, element) => followHotbar(element));
   keepKeyboardFocus();
@@ -409,7 +424,9 @@ Hooks.once("ready", async () => {
   const {registerActionBar} = await import("./module/applications/action-bar.mjs");
   const {registerCombatCarousel} = await import("./module/applications/combat-carousel.mjs");
   const {registerFloatingText} = await import("./module/applications/floating-text.mjs");
+  const {registerPartyFrame} = await import("./module/applications/party-frame.mjs");
   registerCombatCarousel();
+  registerPartyFrame();
   registerActionBar();
   registerFloatingText();
   const {registerLandingPage} = await import("./module/applications/landing-page.mjs");
