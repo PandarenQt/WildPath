@@ -790,7 +790,8 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-pools { color: var(--wp-hud-muted); }
 #wildpath-action-bar .bar-pools .bar-resource:is(.depleted, .would-spend) { color: var(--wp-hud-text); }
 #wildpath-action-bar .bar-spell-slots { display: inline-flex; flex-wrap: wrap; align-items: center; padding-left: 4px; }
-#wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
+#wildpath-action-bar .bar-resource.depleted { opacity: 0.5; }
+#wildpath-action-bar .depleted .bar-counter { text-decoration: line-through; }
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource:is(.would-spend, .planned) { border-color: var(--wp-hud-accent); }
@@ -809,7 +810,7 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-meter { width: 40px; height: 6px; border: 1px solid var(--wp-hud-muted); border-radius: 3px;
   background: linear-gradient(to right, var(--wp-hud-text) min(var(--after, 100%), var(--left)), var(--wp-hud-accent) 0 var(--left), transparent 0); }
 /* A counter is a button that shows only what spends it; it looks as the plain counter did. */
-#wildpath-action-bar .bar-counter { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
+#wildpath-action-bar .bar-counter { position: relative; display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: inherit; text-shadow: none; }
 #wildpath-action-bar .bar-counter:hover { background: color-mix(in srgb, var(--wp-hud-text) 18%, transparent); }
 #wildpath-action-bar .bar-counter[aria-pressed="true"] { color: var(--wp-hud-accent); text-decoration: underline; text-underline-offset: 3px; }
