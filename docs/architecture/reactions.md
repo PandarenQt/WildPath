@@ -98,8 +98,17 @@ one switched off or set to Never):
   `flags.wildpath.commonPolicies.opportunity`, set from the Common group on the action bar.
 
 A reaction's attack now rolls with the same advantage, disadvantage and forced critical hits as any attack:
-`attackRollMode` and `attackForcesCritical` (combat-statistics.mjs) serve the Action runtime and reaction children
+`attackRollModeSources` and `attackForcedOutcome` (combat-statistics.mjs) serve the Action runtime and reaction children
 alike. Predicates see `attack.adjacent` from the two footprints.
+
+**A reaction's own d20 has a declared Action's offers (2026-12-30).** The runtime's `ownRollInput` prepares both: an
+attack roll's or a check's Heroic Inspiration (the GM's pick of a player's for a monster), added dice, own and allies'
+test offers, Portent, and a change of its mode before the d20. A reaction's check gets its creature's numbers there too,
+a DC read from its target, and its contest's other side. The reactor's controller is asked (an ally for its own),
+whatever the reaction's Ask/Always setting, which only answers whether to react. Payers are registered on the child's
+`targetActors`; what the Action it answers used up is not offered again (`metadata.spent`). Offers open no reaction
+window, so they never chain. shortcuts: a reaction's check asks no situational rules; one that picks its creature as it
+runs (`targetChoice.from: "creatures"`) gets no offer measured to its target. Tests: `test/counter-chain.test.mjs`.
 
 Live (two browsers): the GM set the Bandit Captain's Opportunity Attack to Always. When Player1's Prone caster left
 its reach, the Captain struck with its Scimitar, rolling 2d20kh + 5, with no prompt. Moving towards it provoked

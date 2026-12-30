@@ -7,7 +7,8 @@ import {publicName} from "../helpers/entity-refs.mjs";
 import {stagedMovementPersistence} from "./foundry-v14-staged-movement-commit.mjs";
 import {clonePlainData} from "../helpers/multiplayer-authority.mjs";
 import {foundryMovementReactionServices, footprintPositionUpdates,
-  type Actor, type MovementReactionGame, type Observer, type Scene, type Token} from "./foundry-v14-reaction-services.mjs";
+  type Actor, type MovementReactionGame, type Observer, type PrepareSave, type Scene, type Token} from "./foundry-v14-reaction-services.mjs";
+import {preparedSaveInput} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
 export interface StagedMovementRuleServices {
@@ -59,7 +60,7 @@ export async function foundryMovementIntentToStagedOptions({intent, resolutionId
   const measurementMode = game.settings?.get("wildpath", "movementMeasurementMode") === "fields" ? "fields" : "distance";
   // Its public name: an Opportunity Attack's prompt says who is moving.
   const source = {actorId: actor.id, actorRef: actor.uuid, tokenId: token.id, tokenRef: token.uuid, ...publicName(token)};
-  const {services, controllers} = foundryMovementReactionServices({game, token, supplied, adapter,
+  const {services, controllers} = foundryMovementReactionServices({game, token, supplied, adapter, prepareSave: preparedSaveInput as unknown as PrepareSave,
     sceneContext: translated.sceneContext, targetPosition: footprint => ({...original, ...positionUpdates(footprint)})});
   const ownerIds = controllers[actor.uuid] ?? [];
   const host = createMovementResolutionHost({id: resolutionId, path: translated.path, source,

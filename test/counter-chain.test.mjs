@@ -8,7 +8,7 @@ import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {afterActionCancelled, buildFoundryActionUseIntent, preparedSaveInput} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {actorSystemAfterPayments} from "../module/resolvers/resource-resolver.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
-import {actorSystem, fakeActor, counterattackFixture, fakeTokenDocument, runtimeClients, settled, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
+import {actorSystem, fakeActor, counterattackFixture, fakeTokenDocument, runtimeClients, runtimeStatistic, settled, setGlobal, syntheticRuntimeFixture} from "./fixtures/action-runtime.mjs";
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
@@ -176,6 +176,137 @@ test("a save a reaction to a step forces offers its mover Heroic Inspiration, an
   for ( let tick = 0; (tick < 50) && !done; tick++ ) await settled();
   assert.equal(done?.results.reactions[0].childStatus, "completed", JSON.stringify(done?.errors));
   assert.deepEqual([sourceActor.system.pools[0].value, sourceActor.system.resources.health.value], [0, before], "the reroll saves");
+});
+
+const INSPIRATION = value => ({id: "heroic-inspiration", label: "Heroic Inspiration", base: 4, value, max: 4, recovery: "none"});
+
+/**
+ * player-a's `fighter` (in the reactor's place) answers a step of `mover`, the GM's, with `d20`s in order; `answer` picks among the
+ * values each question offers. `npc`: the reactor is the GM's and the mover the character. Returns what was asked of whom.
+ */
+async function stepAnswered(t, {d20, answer, points=1, npc=false, policy=null, define=null, tweak=null}) {
+  const {scene, sourceActor: mover, targetActor: fighter, sourceToken, targetToken, game} = counterattackFixture(t, {event: "movement.transition-proposed"});
+  const [counter] = fighter.items;
+  counter.system.ruleElements[0].data.match = {phase: "interrupt"};
+  if ( policy ) counter.system.ruleElements[0].data.policy = policy;
+  define?.(counter.system.definition);
+  const [character, monster] = npc ? [mover, fighter] : [fighter, mover];
+  Object.assign(character, {type: "character", hasPlayerOwner: true, testUserPermission: user => user?.isGM || (user?.id === "player-a")});
+  Object.assign(monster, {type: "npc", hasPlayerOwner: false, testUserPermission: user => user?.isGM === true});
+  character.system.pools = [INSPIRATION(points)];
+  fighter.toObject = () => ({system: structuredClone({...fighter.system})});
+  mover.items = [];
+  sourceToken.disposition = 1;
+  mover.system.defenses = {ac: {value: 15}};
+  for ( const token of [sourceToken, targetToken] ) token.toObject = () => ({x: token.x, y: token.y, width: 1, height: 1});
+  tweak?.({mover, fighter, scene, counter});
+  const supplied = {...createFoundryReactionProvider()({scene, token: sourceToken}), movement: {observers: [{id: targetToken.id, token: targetToken, reachFields: 1}]}};
+  const {footprint} = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(sourceToken, {position: sourceToken.toObject()});
+  const {event, services} = foundryBeforeStepReaction({game, scene, token: sourceToken, supplied, eventId: "step", prepareSave: preparedSaveInput,
+    movement: {movementId: "move", movementKind: "voluntary", movementMode: "walk"},
+    step: {transitionIndex: 0, previous: footprint, proposed: footprint, transition: {}, cumulativeCost: 0}});
+  const asked = [];
+  const rolls = [...d20];
+  const portsOf = who => ({promptPorts: [createTestPromptAdapter({id: who, queue: Array.from({length: 9}, () => request => {
+    if ( request.payload.candidates ) return request.payload.options[0].value;
+    const values = request.payload.options.map(option => option.value);
+    asked.push([who, ...values]);
+    return {choices: {[request.payload.id]: answer(values, who)}};
+  })})], rollProviders: [{...createTestRollProvider(), execute: request => {
+    const natural = rolls.shift();
+    return createTestRollProvider({result: {natural, total: natural + (request.expected?.modifierTotal ?? 0)}}).execute(request);
+  }}]});
+  let child = null;
+  const {gm} = runtimeClients({game, player: portsOf("player"), gm: {...portsOf("gm"), afterChildCompleted: ({state}) => { child = state; }}});
+  let done = null;
+  const health = mover.system.resources.health.value;
+  await gm.resolveTriggeredEvent({event, services, options: {persistencePort: createTestDocumentPersistenceAdapter(), targetActors: services.targetActors},
+    onComplete: ({state}) => { done = state; }});
+  for ( let tick = 0; (tick < 80) && !done; tick++ ) await settled();
+  assert.equal(done?.results.reactions?.[0]?.childStatus, "completed", JSON.stringify([asked, done?.errors, done?.trace?.at(-1)]));
+  return {asked, rolls, points: character.system.pools[0].value, lost: health - mover.system.resources.health.value,
+    check: child?.results.checkResolution ?? null, fighter, mover};
+}
+
+const spend = values => values.find(value => value.startsWith("spend:")) ?? "keep";
+
+for ( const policy of ["ask", "always"] ) test(`a missed Opportunity Attack offers its attacker's own Heroic Inspiration, its reaction set to ${policy}`, async t => {
+  const {asked, rolls, points, lost, fighter} = await stepAnswered(t, {d20: [2, 18], answer: spend, points: 2, policy});
+  assert.deepEqual(asked, [["player", `spend:${fighter.uuid}`, "keep"]], "its player, once");
+  assert.deepEqual([rolls.length, points, lost], [0, 1, 3], "one point, and the reroll hits");
+});
+
+test("a declined Heroic Inspiration on a reaction's attack costs nothing, and a hit asks nobody", async t => {
+  const kept = await stepAnswered(t, {d20: [2], answer: () => "keep"});
+  assert.deepEqual([kept.asked.length, kept.points, kept.lost], [1, 1, 0]);
+  const hit = await stepAnswered(t, {d20: [18], answer: spend});
+  assert.deepEqual([hit.asked.length, hit.points, hit.lost], [0, 1, 3]);
+});
+
+test("a monster's Opportunity Attack asks the GM whether a character's Heroic Inspiration rerolls it", async t => {
+  const {asked, points, lost, mover} = await stepAnswered(t, {npc: true, d20: [18, 2], answer: spend});
+  assert.deepEqual(asked, [["gm", `spend:${mover.uuid}`, "keep"]]);
+  assert.deepEqual([points, lost], [0, 0], "the character pays, and the reroll misses");
+});
+
+test("a reaction's attack takes its creature's added die, which is then spent", async t => {
+  const {asked, lost, points, fighter} = await stepAnswered(t, {d20: [12, 5], answer: values => values.find(value => value.startsWith("add:")) ?? "keep",
+    tweak: ({fighter}) => {
+      const effect = {id: "bardic", name: "Bardic Inspiration", disabled: false, statuses: new Set(),
+        flags: {wildpath: {conditionEffect: {conditionId: "bardic", metadata: {addDie: {faces: 6}}}}}};
+      fighter.effects = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["bardic", effect]]);
+    }});
+  assert.deepEqual(asked, [["player", `spend:${fighter.uuid}`, "add:bardic", "keep"]]);
+  assert.deepEqual([lost, points, fighter.effects.get("bardic").deleted], [3, 1, true], "12 + 5 hits, the die is gone, the point is kept");
+});
+
+for ( const spends of [true, false] ) test(`a riposte ${spends ? "never offers the point the attack it answers spent" : "offers the point the attack it answers left"}`, async t => {
+  const {sourceActor, targetActor, game, intent} = counterattackFixture(t);
+  Object.assign(sourceActor, {hasPlayerOwner: false});
+  Object.assign(targetActor, {type: "character", hasPlayerOwner: true, testUserPermission: user => user?.isGM || (user?.id === "player-a")});
+  targetActor.system.pools = [INSPIRATION(1)];
+  targetActor.toObject = () => ({system: structuredClone({...targetActor.system})});
+  sourceActor.system.defenses = {ac: {value: 15}};
+  const asked = [];
+  const rolls = spends ? [18, 17, 2] : [18, 2, 16];
+  const portsOf = who => ({promptPorts: [createTestPromptAdapter({id: who, queue: Array.from({length: 9}, () => request => {
+    if ( request.payload.candidates ) return request.payload.options[0].value;
+    asked.push(who);
+    return {choices: {[request.payload.id]: ((who === "gm") && !spends) ? "keep" : spend(request.payload.options.map(option => option.value))}};
+  })})], rollProviders: [{...createTestRollProvider(), execute: request => {
+    const natural = rolls.shift();
+    return createTestRollProvider({result: {natural, total: natural + (request.expected?.modifierTotal ?? 0)}}).execute(request);
+  }}]});
+  const {gm, player} = runtimeClients({game, player: portsOf("player"), gm: portsOf("gm")});
+  const declared = await player.declareActionIntent(intent);
+  const {state} = gm.getRecord(declared.resolutionId);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
+  assert.deepEqual([asked, rolls, targetActor.system.pools[0].value], [spends ? ["gm"] : ["gm", "player"], [], 0]);
+});
+
+test("the Concentration save an Opportunity Attack's damage forces offers its creature's Heroic Inspiration", async t => {
+  const {asked, rolls, points, lost, mover} = await stepAnswered(t, {npc: true, d20: [18, 2, 16], answer: (values, who) => ((who === "gm") ? "keep" : spend(values)),
+    tweak: ({mover}) => {
+      const bless = {id: "bless", uuid: "Effect.bless", name: "Bless", disabled: false, statuses: new Set(),
+        flags: {wildpath: {conditionEffect: {conditionId: "bless", concentration: {sourceRef: mover.uuid}}}}};
+      bless.toObject = () => ({_id: bless.id, name: bless.name, flags: bless.flags});
+      mover.effects = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["bless", bless]]);
+    }});
+  assert.deepEqual(asked.map(([who]) => who), ["gm", "player"], "the GM for the monster's hit, the mover's player for its save");
+  assert.deepEqual([rolls.length, points, lost, mover.effects.get("bless").deleted], [0, 0, 3, undefined], "the reroll keeps it");
+});
+
+test("a reaction's own ability check is rolled with its creature's bonus and offers its Heroic Inspiration", async t => {
+  const {asked, points, check} = await stepAnswered(t, {d20: [2, 11], answer: spend,
+    define: definition => {
+      delete definition.attack;
+      delete definition.damage;
+      definition.check = {skill: "athletics", dc: {value: 14}};
+    },
+    tweak: ({fighter}) => { fighter.getStatistic = domains => runtimeStatistic([domains].flat()[0], 4); }});
+  assert.equal(asked.length, 1);
+  assert.equal(points, 0);
+  assert.deepEqual([check.roll.total, check.success], [15, true], "11 + 4 against 14");
 });
 
 test("with one spell slot per turn on, a caster can't counter on the turn they cast with a slot", async t => {

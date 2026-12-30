@@ -57,6 +57,9 @@
 - Perfect Focus and Superior Inspiration give their uses back. Before, they were refused as a broken Action.
 - A Trigger that an unidentified item gives to a summoned creature goes by the name players know the item by.
 - The chat card names the feature that changed a roll's result or its d20.
+- An attack roll or check made as a reaction, such as an Opportunity Attack, offers what any other does: your Heroic Inspiration, dice you can add, and help from allies. The GM is asked for a monster's.
+- A concentration save against a reaction's damage offers them too.
+- A check made as a reaction counts your full bonus.
 - An Opportunity Attack's Graze and Topple now work. Before, only attacks on your own turn had them.
 - A class, species or feat that is refused is now just said not to be added. Before, the notice always blamed closed choices.
 

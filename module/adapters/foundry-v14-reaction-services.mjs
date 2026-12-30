@@ -2,7 +2,7 @@ import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { createActionResolutionState, createActionReactionChildState, usedUp } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
-import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, dropVerdict, ignoredDefenses, slotRecallFor } from "../helpers/combat-statistics.mjs";
+import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, damageMultiplier, dropVerdict, ignoredDefenses, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { feetApart } from "../helpers/grid-footprints.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
@@ -12,9 +12,10 @@ import { createAutomationEvent } from "../helpers/automation-events.mjs";
 import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
 import { zeroHpAgainst } from "./foundry-v14-zero-hp.mjs";
-import { tokensHostile } from "./foundry-v14-hostility.mjs";
+import { combineRollModes } from "../helpers/rolls.mjs";
+import { hostileTurns, tokensHostile } from "./foundry-v14-hostility.mjs";
 import { actingOrigins, actingSight, standingFrom } from "./foundry-v14-acting-origin.mjs";
-import { addConcentrationHolders, attackFacts, effectDcBonuses, foundryConcentrationContext, reducedToZeroFor, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { addConcentrationHolders, attackFacts, concentrationOffer, effectDcBonuses, foundryConcentrationContext, ownRollInput, reducedToZeroFor, rerollPayers, withActorDefense } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
 const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "secret" };
 /**
@@ -99,7 +100,9 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
             // Disadvantage), or one a feature makes as one (Sentinel's, tagged "opportunity").
             opportunity: ((args.baseChildState.sourceEvent ?? args.candidate.event)?.type === PROPOSED_EVENT)
                 || attackDefinitionTags.includes("opportunity") } };
-    const rollMode = definition.attack ? attackRollMode(reactor.actor, actor, { type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context }) : null;
+    const rollModeSources = definition.attack ? attackRollModeSources(reactor.actor, actor, { type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context }) : null;
+    const rollMode = rollModeSources ? combineRollModes(rollModeSources) : null;
+    const attackContext = { ...context, attack: { ...context.attack, rollMode } };
     const criticalBy = { type, context, attacker: reactor.actor, definition, item: reactionItem };
     const forced = definition.attack ? attackForcedOutcome(actor, criticalBy) : null;
     // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
@@ -111,7 +114,7 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
     // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
     // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
     const statistics = actionCombatStatistics(reactor.actor, definition, { item: reactionItem,
-        turn: combatTurnKey(reactor.actor), context: { ...context, attack: { ...context.attack, rollMode } }, target: actor });
+        turn: combatTurnKey(reactor.actor), context: attackContext, target: actor });
     // Its Modifiers only make up `modifierTotal`; the rest goes with it as on a declared attack (its critical range, its weapon
     // and working bindings, which its attack events carry).
     const { modifiers: _modifiers, ...attackStatistics } = (statistics.attack ?? {});
@@ -136,16 +139,26 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
     // Its save, prepared as an Action's target's is (its bonus, modes, forced outcomes, cover, offers).
     const save = definition.save ? prepareSave?.({ definition, actor: reactor.actor, item: reactionItem, sourceToken: reactor,
         savers: savers.map(token => ({ actor: token.actor, token })), register, game }) ?? null : null;
+    const payersOf = register ? rerollPayers(game, reactor.parent, register) : null;
+    // Its own attack roll or check, with the offers a declared Action's has (ownRollInput); nobody asks for its situational
+    // rules, as for its save. A creature picked as it runs (`targetChoice.from: "creatures"`) is not known yet.
+    const reactorSystem = foundryActorSystemSnapshot(reactor.actor);
+    const known = (definition.targetChoice?.from === "creatures") ? [] : [{ actor, token: target }];
+    const ownRoll = register ? ownRollInput({ definition,
+        actor: reactor.actor, actorSystem: reactorSystem, item: reactionItem, sourceToken: reactor, targets: known,
+        contestant: definition.check?.contest ? known[0] ?? null : null,
+        context: definition.attack ? attackContext : {}, turns: definition.attack ? hostileTurns(reactor, [target], game) : [],
+        situations: [], payers: payersOf, register, game }) : {};
     // Its damage makes a concentrating creature's Concentration check as an Action's does (its target, or another it moves
-    // to), and the effects a broken one ends are committed on their holders.
+    // to), with that save's offers, and the effects a broken one ends are committed on their holders.
     const concentration = foundryConcentrationContext({ game: game, scene: reactor.parent, sourceToken: reactor,
-        targetEntries: [{ actor: actor, hint: { tokenId: target.id, sceneId: target.parent?.id ?? null } }] });
+        targetEntries: [{ actor: actor, hint: { tokenId: target.id, sceneId: target.parent?.id ?? null } }],
+        ...(register ? { offers: ((saver, saverToken) => concentrationOffer(saver, saverToken, game, { payers: payersOf, register })) } : {}) });
     if (concentration && args.services?.targetActors)
         addConcentrationHolders(args.services.targetActors, concentration);
     // What keeps its target up at 0 Hit Points or from an instant death, and its own reward for dropping a hostile creature
     // (Dark One's Blessing on a Hellish Rebuke), as for a declared Action.
     const { zeroHp, deathWard } = zeroHpAgainst(actor, targetSystem, definition, payer => { register?.(payer); });
-    const reactorSystem = foundryActorSystemSnapshot(reactor.actor);
     const onReduce = definition.damage?.length ? reducedToZeroFor(reactor.actor, reactorSystem) : null;
     // Every hostile creature's Token, as its target may still be picked or changed (`targetChoice`, `retarget`).
     const hostileKeys = onReduce ? [...(reactor.parent?.tokens ?? [])]
@@ -167,9 +180,10 @@ function reactionChildState({ args, game, reactor, measured = reactor, target, t
         attack: (statistics.attack || rollMode) ? {
             ...attackStatistics,
             ...(attackedBonus ? { bonusByTarget: { [target.id]: attackedBonus } } : {}),
-            ...(rollMode ? { rollMode } : {}), ...(forced ? { outcomesByTarget: { [target.id]: forced } } : {})
+            ...(rollMode ? { rollMode, rollModeSources } : {}), ...ownRoll.attack, ...(forced ? { outcomesByTarget: { [target.id]: forced } } : {})
         } : null,
         save,
+        ...(ownRoll.check ? { check: ownRoll.check } : {}),
         // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.
         damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))
             ? { ...(statistics.damage ?? {}), critical: true } : statistics.damage,
@@ -232,7 +246,7 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
                     if (!own.ok || !("tokenFootprint" in own) || !own.tokenFootprint)
                         throw new Error("Reaction source footprint is invalid.");
                     return reactionChildState({ args, game, reactor, target: reactor, targetFootprint: own.tokenFootprint,
-                        sourceFootprint: sourceResult.footprint, sceneContext });
+                        sourceFootprint: sourceResult.footprint, sceneContext, prepareSave, savers: [reactor] });
                 }
                 const targetResult = adapter.tokenToTargetFootprint(token, { position: targetPosition(previous) });
                 if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint)

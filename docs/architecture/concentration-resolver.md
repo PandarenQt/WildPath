@@ -58,9 +58,9 @@ on every damaging Action:
   builds them with the save targets' own chain (`saveOffers`). A test offer's predicate sees `save.ability` "fortitude" and
   `save.concentration: true`, and no Action's tags, so only an offer whose predicate allows it is offered (Tasha's
   Mind Sharpener: `{equals: {path: "save.concentration", value: true}}`; Ring of Evasion's Agility save is not).
-  - shortcut: Portent and roll-mode offers (Restore Balance) are not asked on a Concentration save, and a
-    reaction's child (an Opportunity Attack's damage) asks none. Upgrade when the stage takes them as the save stage
-    does.
+  - A reaction's child (an Opportunity Attack's damage) asks the same offers (2026-12-30).
+  - shortcut: Portent and roll-mode offers (Restore Balance) are not asked on a Concentration save. Upgrade when the
+    stage takes them as the save stage does.
 - `resolveConcentrationCheckResults()` turns a failed check into `concentration.broken`.
 - `planEffectLifecycle()` ends every dependent effect in the same transaction as the damage.
 

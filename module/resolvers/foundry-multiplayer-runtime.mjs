@@ -1258,12 +1258,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const deathWardsByTarget = {};
   const hostileKeys = [];
   const maximumByTarget = {};
-  // Player characters who may pay for a monster's reroll (Heroic Inspiration), found once when first asked.
-  let inspirationPayers = null;
-  const payers = () => (inspirationPayers ??= monsterRerollPayers(game, sourceToken?.parent ?? null));
-  // Allies paying for a target's reroll (Countercharm), committed on like targets.
-  const allyPayers = [];
-  const register = payer => { allyPayers.push(payer); };
+  // Who pays for an offer on a roll (an ally's Countercharm, a player's Heroic Inspiration), committed on like targets.
+  const offerPayers = [];
+  const register = payer => { offerPayers.push(payer); };
+  const payers = rerollPayers(game, sourceToken?.parent ?? null, register);
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
   // The level it is cast at (its slot's, or its charges'): an Unaffected rule or an area's bars test it (actionFacts, a spell's only).
   const castLevel = configured?.castingLevel ?? null;
@@ -1611,51 +1609,19 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       register})});
   addConcentrationHolders(targetActors, concentration);
   if ( controller.actor ) targetActors[controller.actor.uuid] = controller.actor;
-  const ownRoll = definition?.check ? "check" : definition?.attack ? "attack" : null;
-  const ownOffer = ownRoll
-    ? withAddedDice(inspirationOffer(actor, actorSystem, game, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, payers}), actor, game,
-      {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, target: {id: actor.id, actorId: actor.id, actorRef: actor.uuid, uuid: actor.uuid,
-        tokenId: sourceToken?.id ?? null}, test: ownRoll, context: ownAttackContext, tags: chosenTags ?? []}) : null;
   // Its check as configured (an Escape's chosen hold), whose skill its numbers and offers are for.
   const ownCheck = configured?.effectiveDefinition?.check ?? definition?.check ?? null;
-  // An ally's on its check too (Flash of Genius), each paying creature committed on like a target.
-  // A test offer's predicate reads the attack's context (ownAttackContext), the Action's tags, the Item it came from
-  // (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (checkContext).
-  const ownTestContext = {...ownAttackContext, tags: definition?.attack
-    ? attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})}).tags : definition?.tags ?? [],
-    identifier: action?.flags?.wildpath?.source?.identifier ?? null,
-    ...(ownCheck ? {check: checkContext(actor, ownCheck)} : {})};
   // An attack turns a neutral attacker hostile to its targets' sides, and a neutral target to its attacker's (Q47): its own
   // reads see that from the start (Q110 (b) default: its very first attack counts), and the GM records it once it completes.
   const turns = definition?.attack ? hostileTurns(sourceToken, targetEntries.map(tokenOf), game) : [];
-  // shortcut: an offer measured to the attack's target (`rangeTo`) needs a single target; upgrade per target when one
-  // d20 against several targets needs it.
-  const onlyTarget = (targetEntries.length === 1) ? tokenOf(targetEntries[0]) : null;
-  const ownInspirationFor = context => (ownRoll ? withAllyTestOffers(withTestOffers(ownOffer, actor, actorSystem, game,
-    ownRoll, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, tags: definition?.tags ?? [], context, register}),
-    sourceToken, definition, game, ownRoll,
-    {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, register, context, turns, targetToken: onlyTarget}) : null);
-  const ownInspiration = ownInspirationFor(ownTestContext);
-  // Portent: a Diviner who sees the acting creature may replace its attack's or check's d20.
-  const ownPortent = ownRoll ? portentOffer(sourceToken, game, {register}) : null;
-  // Restore Balance: a creature that sees it may cancel its attack's or check's mode before the d20, each its own test;
-  // Lucky's Disadvantage answers an attack on its bearer (`targeted`, its one target, as rangeTo above).
-  const ownModeOffer = test => withRollModeOffers(sourceToken, game, test, {chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, turns,
-    register, targetToken: (test === "attack") ? onlyTarget : null, context: ownTestContext});
-  const attackModeOffer = definition?.attack ? ownModeOffer("attack") : null;
-  const checkModeOffer = definition?.check ? ownModeOffer("check") : null;
-  // The number of its one target the check must meet (`dc.against`, an expression about its `target`).
-  const targetDC = targetEntries[0] ? checkDCOf(ownCheck?.dc, {actor, actorSystem, target: targetEntries[0].actor, token: tokenOf(targetEntries[0]),
-    tags: definition?.tags ?? []}) : null;
   // A contest's other side: the creature it names (`by`: a hold's grappler), else the Action's one target.
   const contestBy = ownCheck?.contest?.by ? await resolveFoundryDocumentRef(ownCheck.contest.by, {game, kind: "actor"}) : null;
-  const contestToken = contestBy ? (contestBy.token ?? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.actor === contestBy) ?? null) : onlyTarget;
+  const contestToken = contestBy ? (contestBy.token ?? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.actor === contestBy) ?? null)
+    : (targetEntries.length === 1) ? tokenOf(targetEntries[0]) : null;
   const contestActor = contestBy ?? (ownCheck?.contest ? targetEntries[0]?.actor : null) ?? null;
-  const opponent = contestActor ? contestOpponentInput({contest: ownCheck.contest, actor: contestActor, token: contestToken, game, payers, register,
-    name: publicName(contestToken).name}) : null;
-  // A character paying for a reroll is committed on like a target, its uuid its key: the acting creature for its own
-  // roll, or a player character for a monster's.
-  if ( ownInspiration?.own ) targetActors[actor.uuid] ??= actor;
+  const ownRoll = ownRollInput({definition, check: ownCheck, actor, actorSystem, item: action, sourceToken, context: ownAttackContext, turns,
+    targets: targetEntries.map(entry => ({actor: entry.actor, token: tokenOf(entry)})), contestant: contestActor ? {actor: contestActor, token: contestToken} : null,
+    spentTags: chosenTags ?? [], payers, register, game});
   // Its own reward for dropping a creature (Dark One's Blessing) is committed on it, its uuid its key.
   const onReduce = (definition?.damage?.length && !sourceless) ? reducedToZeroFor(actor, actorSystem) : null;
   if ( onReduce ) targetActors[actor.uuid] ??= actor;
@@ -1689,7 +1655,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const lifeBonds = definition?.healing?.length
     ? [...targetEntries.flatMap(({actor: healed, hint}) => bondedSteeds(healed, targetTokenFor(healed, hint, game))),
       ...((healsSource(definition) && !targetEntries.some(entry => entry.actor === actor)) ? bondedSteeds(actor, sourceToken) : [])] : [];
-  for ( const payer of [...(inspirationPayers ?? []), ...allyPayers] ) targetActors[payer.uuid] ??= payer;
+  for ( const payer of offerPayers ) targetActors[payer.uuid] ??= payer;
   // Reactors on the Scene (Trigger RuleElements on Action events) and the acting creature they may answer.
   const scene = sourceToken?.parent ?? null;
   const reactions = scene ? foundryActionReactionServices({game, scene, token: sourceToken, prepareSave: preparedSaveInput,
@@ -1750,9 +1716,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...((statistics.attack || attackRollMode) ? {attack: {...(statistics.attack ?? {}),
         ...(attackRollMode ? {rollMode: attackRollMode, rollModeSources: attackRollModeSourceList} : {}),
         ...(attackRollModeSourcesByTarget ? {rollModeSourcesByTarget: attackRollModeSourcesByTarget} : {}),
-        ...(ownInspiration ? {inspiration: ownInspiration} : {}),
-        ...(ownPortent ? {portent: ownPortent} : {}),
-        ...(attackModeOffer ? {rollModeOffer: attackModeOffer} : {}),
+        ...ownRoll.attack,
         ...(attackOutcomes ? {outcomesByTarget: attackOutcomes} : {}),
         ...attackBonuses}} : {}),
       ...(saveInput.rollModesByTarget ? {save: {...saveInput,
@@ -1760,13 +1724,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(spellDcBonus ? {dcBonus: spellDcBonus} : {})}} : {}),
       // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
       ...effectDcBonuses(actor, definition, action),
-      ...(definition?.check ? {check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
-        const picked = {...ownCheck, ...checkPick(skill)};
-        const inspiration = ownInspirationFor({...ownTestContext, check: checkContext(actor, picked)});
-        return {...actionCheckInput(actor, picked, sourceToken, null, tags), ...(inspiration ? {inspiration} : {})};
-      }) : {...actionCheckInput(actor, ownCheck, sourceToken, null, tags), ...(ownInspiration ? {inspiration: ownInspiration} : {})}),
-        ...(ownPortent ? {portent: ownPortent} : {}), ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {}),
-        ...((targetDC != null) ? {dc: {value: targetDC}} : {}), ...(opponent ? {opponent} : {})}} : {}),
+      ...(ownRoll.check ? {check: ownRoll.check} : {}),
       ...(definition?.summon && Array.isArray(intent.summon?.points) ? {summonPoints: intent.summon.points.slice(0, 20)
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
@@ -4180,6 +4138,12 @@ export function monsterRerollPayers(game, scene) {
   return [...new Set(partyMembers(tokens.map(token => token.actor)))];
 }
 
+/** Those payers (monsterRerollPayers), found once when an offer first asks for them, each then registered (`register`) to be committed on. */
+export function rerollPayers(game, scene, register) {
+  let payers = null;
+  return () => (payers ??= monsterRerollPayers(game, scene).map(payer => { register(payer); return payer; }));
+}
+
 /** What a save's preparation (prepareTargetSave) leaves out when it has none: a second one, laid over the first, clears it. */
 const UNPREPARED_SAVE = Object.freeze({abilityByTarget: null, rollModeSourcesByTarget: null, diceByTarget: null, naturalMinimumByTarget: null,
   totalMinimumByTarget: null, evasionByTarget: null, legendaryByTarget: null, situationsByTarget: null});
@@ -4282,8 +4246,7 @@ export function preparedSaveInput({definition, actor, item=null, sourceToken=nul
   if ( !definition?.save ) return null;
   const actorSystem = foundryActorSystemSnapshot(actor);
   const save = {};
-  let monsterPayers = null;
-  const payers = () => (monsterPayers ??= monsterRerollPayers(game, sourceToken?.parent ?? null).map(payer => { register(payer); return payer; }));
+  const payers = rerollPayers(game, sourceToken?.parent ?? null, register);
   for ( const {actor: saver, token} of savers ) {
     let targetSystem;
     // One that can't be snapshotted is never a candidate either (redirectCandidates).
@@ -5374,6 +5337,55 @@ function addSaveOffers(save, key, {saver, system, token, target, context, defini
   for ( const [name, offer] of Object.entries(offers) ) if ( offer ) (save[name] ??= {})[key] = offer;
 }
 
+/**
+ * What the acting creature's own d20 is rolled with, a declared Action's and a reaction's alike: `{attack}`, the offers that
+ * may change its attack roll, and `{check}`, its check (`check`, as configured) with its numbers, its offers, a DC read from
+ * its target and its contest's other side (`contestant`). The offers are its Heroic Inspiration (the GM's pick of a player's
+ * for a monster), its effects' added dice, its own test offers and its allies' (`inspiration`), a Diviner's foretelling die
+ * (`portent`), and a change of its mode before the d20 (`rollModeOffer`: Restore Balance, or Lucky on an attack's target).
+ * Its controller decides, an ally for its own; each payer is registered (`register`) so its payment is committed on it.
+ * `context` is what the attack's rules see; a test offer's predicate reads it with the Action's tags, the Item it came from
+ * (`identifier`: Homing Strikes, only a Psychic Blade's miss) and its check (checkContext). `situations`: as actionCheckInput's.
+ */
+export function ownRollInput({definition, check: ownCheck=definition?.check ?? null, actor, actorSystem, item=null, sourceToken=null, targets=[],
+  contestant=null, context={}, turns=[], spentTags=[], situations=null, payers, register, game}) {
+  const test = definition?.check ? "check" : definition?.attack ? "attack" : null;
+  if ( !test ) return {};
+  const chooser = ROLL_AUTHORITY.SOURCE_CONTROLLER;
+  const tags = definition.tags ?? [];
+  // shortcut: an offer measured to the attack's target (`rangeTo`) needs a single target; upgrade per target when one
+  // d20 against several targets needs it.
+  const onlyTarget = (targets.length === 1) ? targets[0].token : null;
+  const base = withAddedDice(inspirationOffer(actor, actorSystem, game, {chooser, payers}), actor, game, {chooser, test, context, tags: spentTags,
+    target: {id: actor.id, actorId: actor.id, actorRef: actor.uuid, uuid: actor.uuid, tokenId: sourceToken?.id ?? null}});
+  const testContext = {...context, tags: definition.attack ? attackTags(actor, definition, {item, ability: attackAbility(actor, definition.attack, {tags})}).tags : tags,
+    identifier: item?.flags?.wildpath?.source?.identifier ?? null, ...(ownCheck ? {check: checkContext(actor, ownCheck)} : {})};
+  const inspirationFor = seen => {
+    const own = withTestOffers(base, actor, actorSystem, game, test, {chooser, tags, context: seen, register});
+    const inspiration = withAllyTestOffers(own, sourceToken, definition, game, test, {chooser, register, context: seen, turns, targetToken: onlyTarget});
+    if ( inspiration ) register(actor);
+    return inspiration ? {inspiration} : {};
+  };
+  const portent = portentOffer(sourceToken, game, {register});
+  const offers = kind => {
+    const rollModeOffer = withRollModeOffers(sourceToken, game, kind, {chooser, turns, register, targetToken: (kind === "attack") ? onlyTarget : null,
+      context: testContext});
+    return {...(portent ? {portent} : {}), ...(rollModeOffer ? {rollModeOffer} : {})};
+  };
+  const inspiration = inspirationFor(testContext);
+  const attack = definition.attack ? {...inspiration, ...offers("attack")} : null;
+  if ( !definition.check ) return {attack};
+  const numbers = picked => actionCheckInput(actor, picked, sourceToken, situations, tags);
+  // The number of its one target the check must meet (`dc.against`, an expression about its `target`).
+  const dc = targets[0] ? checkDCOf(ownCheck.dc, {actor, actorSystem, target: targets[0].actor, token: targets[0].token, tags}) : null;
+  return {attack, check: {...(((ownCheck.skills?.length > 1) || !(ownCheck.ability || ownCheck.skill)) ? skillChecks(ownCheck.skills, skill => {
+    const picked = {...ownCheck, ...checkPick(skill)};
+    return {...numbers(picked), ...inspirationFor({...testContext, check: checkContext(actor, picked)})};
+  }) : {...numbers(ownCheck), ...inspiration}), ...offers("check"), ...((dc != null) ? {dc: {value: dc}} : {}),
+  ...(contestant ? {opponent: contestOpponentInput({contest: ownCheck.contest, ...contestant, name: publicName(contestant.token).name, game, payers,
+    register, situations})} : {})}};
+}
+
 /** A check its roller makes with one of several skills, abilities or a d20 alone (checkPick): what each gives (`numbersOf`) with its label, the largest bonus preselected. */
 function skillChecks(skills, numbersOf) {
   const bySkill = Object.fromEntries(skills.map(skill => {
@@ -5407,7 +5419,7 @@ function checkDCOf(dc, {actor, actorSystem, target, token, tags}) {
  * each skill it may roll, answered by its own controller, else the GM. With `contest.incapacitatedFails` one that is
  * Incapacitated loses without a roll (2014 Grapple and Shove).
  */
-function contestOpponentInput({contest, actor, token, name, game, payers, register}) {
+function contestOpponentInput({contest, actor, token, name, game, payers, register, situations=null}) {
   const deciders = controllerAuthority(actor, game);
   const authority = deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM};
   const roller = {id: actor.id ?? null, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, uuid: actor.uuid ?? null,
@@ -5425,7 +5437,7 @@ function contestOpponentInput({contest, actor, token, name, game, payers, regist
     ...skillChecks(contest.skills, skill => {
       const offer = saveOffers(actor, system, token, game, {payers, target: roller, context: {check: checkContext(actor, checkPick(skill)), tags: []}, register, test: "check"});
       // The players' offer on a GM creature's roll stays the GM's to answer.
-      return {...actionCheckInput(actor, checkPick(skill), token), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
+      return {...actionCheckInput(actor, checkPick(skill), token, situations), ...(offer ? {inspiration: offer.own ? {...offer, authority} : offer} : {})};
     }), ...(lost ? {outcome: "automatic-failure"} : {})};
 }
 
