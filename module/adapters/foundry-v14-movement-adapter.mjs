@@ -432,7 +432,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
       reason: result.reason,
       waypoint
     };
-    return {ok: true, index, anchor: result.anchor};
+    return {ok: true, index, anchor: result.anchor, elevation: state.elevation ?? 0};
   });
   const failed = converted.find(entry => !entry.ok);
   if ( failed ) return failure(
@@ -441,10 +441,10 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
     {waypointIndex: failed.index}
   );
 
-  const anchors = dedupeAnchors(
-    [footprintResult.anchor, ...converted.map(entry => entry.anchor)],
-    footprintResult.topology
-  );
+  const key = ({anchor}) => fieldKey(anchor, footprintResult.topology);
+  const places = [{anchor: footprintResult.anchor, elevation: originState.elevation ?? 0}, ...converted]
+    .filter((place, index, all) => !index || (key(place) !== key(all[index - 1])));
+  const anchors = places.map(({anchor}) => clonePlain(anchor));
   const movementPath = createMovementPath({
     id: sanitized.movementId,
     anchors,
@@ -471,6 +471,8 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
     tokenFootprint: footprintResult.footprint,
     originState: clonePlain(originState),
     anchors: clonePlain(anchors),
+    // The height each anchor is reached at.
+    elevations: places.map(({elevation}) => elevation),
     path: movementPath
   };
 }
@@ -596,7 +598,7 @@ export async function authorizeFoundryMovementIntent({
       byGM: game?.users?.get?.(documents.intent.sourceUserId)?.isGM === true});
     const bars = transitionPolicy ? null : own.bars;
     transitionPolicy ??= own.transitionPolicy;
-    stepCostPolicy ??= own.stepCostPolicy;
+    stepCostPolicy ??= own.stepCostPolicy && (step => own.stepCostPolicy({...step, elevation: translated.elevations[step.transitionIndex + 1]}));
     occupancyPolicy ??= own.occupancyPolicy;
     // A move that only changes elevation keeps one anchor and so has no step to judge: its rise or drop through a banded
     // area's top or bottom is judged as one step in place.
@@ -733,10 +735,11 @@ function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
     const place = ({x, y, elevation}) => ({x, y, elevation: elevation ?? 0});
     const {distance} = scene.grid.measurePath([place(from), place(to)]);
     const terrain = (jumps && (waypoint.action === "jump")) ? null : ground;
+    const height = part => (from.elevation ?? 0) + (((to.elevation ?? 0) - (from.elevation ?? 0)) * part);
     const steps = terrain ? Math.max(Math.ceil(distance), 1) : 1;
     for ( let step = 0; step < steps; step++ ) {
       const at = part => ({x: from.x + ((to.x - from.x) * part) + centre.x, y: from.y + ((to.y - from.y) * part) + centre.y});
-      feet += terrain?.({points: [at((step + 0.5) / steps)], from: [at(step / steps)], defaultAmount: distance / steps, movementMode})?.amount ?? (distance / steps);
+      feet += terrain?.({elevation: height((step + 0.5) / steps), points: [at((step + 0.5) / steps)], from: [at(step / steps)], defaultAmount: distance / steps, movementMode})?.amount ?? (distance / steps);
     }
     from = to;
   }
@@ -1687,17 +1690,6 @@ function prependPointIfDifferent(origin, waypoints) {
   const first = normalizedWaypoints[0] ?? null;
   if ( first && samePoint(first, normalizedOrigin) ) return normalizedWaypoints;
   return [normalizedOrigin, ...normalizedWaypoints];
-}
-
-function dedupeAnchors(anchors, topology) {
-  const values = [];
-  for ( const anchor of anchors ) {
-    if ( !anchor ) continue;
-    const last = values.at(-1);
-    if ( last && fieldKey(last, topology) === fieldKey(anchor, topology) ) continue;
-    values.push(clonePlain(anchor));
-  }
-  return values;
 }
 
 function samePoint(left, right) {

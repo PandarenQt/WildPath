@@ -53,6 +53,10 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 4}}}], testPoint: ({x}) => x < 300}];
   ogre.actor.getStatistic = ([domain]) => ({totalModifier: (domain === "terrain.cost") ? -1 : 0});
   assert.deepEqual([[20, 2], [5, 4]].map(([core, j]) => actions.walk.getCostFunction(ogre)(core, {i: 0, j: 3}, {i: 0, j}, 5)), [15, 5]);
+  scene.regions[0].testPoint = ({elevation}) => elevation === 0;
+  scene.grid.getTopLeftPoint = ({k}) => ({elevation: k * 5});
+  assert.deepEqual([0, 1].map(k => actions.walk.getCostFunction(ogre)(20, {i: 0, j: 3, k: 0}, {i: 0, j: 2, k}, 5)), [15, 5], "as high as the step ends");
+  scene.regions[0].testPoint = ({x}) => x < 300;
   ogre.actor.system.abilities = {might: {value: 16}};
   assert.equal(actions.jump.getCostFunction(ogre)(20, {i: 0, j: 3}, {i: 0, j: 2}, 5), 5, "a jump goes over it");
   delete scene.regions;

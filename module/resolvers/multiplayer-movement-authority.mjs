@@ -474,14 +474,8 @@ export function createMultiplayerMovementAuthority({
     let reactionTriggers = [];
     let afterStepReactions = false;
     let stepReactions = null;
-    let areaEntries = [];
-    let areaExits = [];
-    let stepEnd = null;
-    let areaMoves = {};
-    let auraSweeps = [];
-    let areaPresses = [];
-    let airborne = false;
-    let airborneAt = null;
+    let crossing = {areaEntries: [], areaExits: [], areaExitPosition: null, areaMoves: {}, auraSweeps: [], areaPresses: [],
+      airborne: false, airborneAt: null};
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
       movementMode: record.approval.path.movementMode} : intent;
     const authorize = () => authorizeMovement({intent: authorizing, game, measurementMode: record?.progress?.measurementMode ?? measurementMode});
@@ -537,32 +531,17 @@ export function createMultiplayerMovementAuthority({
           // A step into a lasting area pauses after it, like an after-step reaction, so the area acts first.
           // A step that carries the mover's own aura over others makes it enter them; the mover is not held.
           if ( entryAreas ) {
-            // The step ends at the last passed waypoint: Foundry puts intermediate ones (a Region boundary) before it.
-            // `airborne`: a jump goes on over that place (areaCovers), as it did where the step before this one ended.
-            const passedCount = intent.foundry?.passedWaypoints?.length ?? 0;
-            airborne = canJump(documents.token.actor) && overGround(intent.waypoints ?? [], passedCount);
-            const step = {previous: {...intent.origin, airborne: record?.operations.at(-1)?.airborne === true},
-              position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {}), airborne}};
-            areaEntries = areas.entered(documents.token, step).map(({region}) => region.id);
-            areaExits = (areas.exited?.(documents.token, step) ?? []).map(({region}) => region.id);
-            if ( airborne ) airborneAt = {x: step.position.x, y: step.position.y};
-            // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
-            stepEnd = areaExits.length ? clonePlainData(step.position, "areaExitPosition") : null;
-            // How far the step moved in each area answering moving in it (Spike Growth); a teleport moves through none.
-            if ( approval.path.movementKind !== MOVEMENT_KINDS.TELEPORT ) {
-              areaMoves = Object.fromEntries((areas.moved?.(documents.token, step) ?? []).map(({region, feet}) => [region.id, feet]));
-            }
-            auraSweeps = (areas.swept?.(documents.token, step) ?? [])
-              .map(({region, tokens, event}) => ({regionId: region.id, tokenIds: tokens.map(token => token.id), event}));
-            // Its own areas this step carries across a creature they bar end once it commits (Antilife Shell).
-            areaPresses = (areas.pressed?.(documents.token, step) ?? []).map(region => region.id);
+            crossing = areaCrossings({documents, record, intent, movementKind: approval.path.movementKind});
           }
-          if ( (afterStepReactions || areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
+          if ( (afterStepReactions || crossing.areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
             approval.reactionBoundary = movementReactionBoundary(record?.progress ?? progress, intent.movementId, baseTransitionCount);
           }
           if ( beforeStep ) stepReactions = await resolveBeforeStepReactions({approval, intent, documents, supplied: services, triggers,
             progress: record?.progress ?? progress, transitionIndex: baseTransitionCount,
             usedTriggerIds: record?.usedReactionTriggerIds ?? [], reauthorize: authorize});
+        } else if ( entryAreas ) {
+          // A change of height alone (the Token HUD, a fall) has no step, but it takes the creature into and out of areas.
+          crossing = areaCrossings({documents, record, intent, movementKind: approval.path.movementKind});
         }
       }
     } catch (error) {
@@ -589,8 +568,7 @@ export function createMultiplayerMovementAuthority({
       const currentAuthority = verifyCurrentAuthority(authorityContext, intent);
       if ( !currentAuthority.ok ) return {...currentAuthority, approved: false, resolutionId: intent.resolutionId};
       const operation = {id: intent.movementId, chain, subpathId: intent.foundry?.subpathId ?? null,
-        reactionTriggers, afterStepReactions, areaEntries, areaExits, areaExitPosition: stepEnd, areaMoves, auraSweeps,
-        areaPresses, airborne, airborneAt, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
+        reactionTriggers, afterStepReactions, ...crossing, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
         intent: clonePlainData(intent), approval: clonePlainData(approval)};
       if ( chain.length ) record.operations.push(operation);
       else approvedMovements.set(key, {
@@ -620,6 +598,29 @@ export function createMultiplayerMovementAuthority({
       operationRoots.set(movementKey(intent), key);
     }
     return clonePlainData(approval, "movementApproval");
+  }
+
+  /** What the step an operation commits does with the Scene's lasting areas: those it enters, leaves, moves in, sweeps or presses. */
+  function areaCrossings({documents, record, intent, movementKind}) {
+    // The step ends at the last passed waypoint: Foundry puts intermediate ones (a Region boundary) before it.
+    // `airborne`: a jump goes on over that place (areaCovers), as it did where the step before this one ended.
+    const passedCount = intent.foundry?.passedWaypoints?.length ?? 0;
+    const airborne = canJump(documents.token.actor) && overGround(intent.waypoints ?? [], passedCount);
+    const step = {previous: {...intent.origin, airborne: record?.operations.at(-1)?.airborne === true},
+      position: {...intent.origin, ...(intent.foundry?.passedWaypoints?.at(-1) ?? {}), airborne}};
+    const areaEntries = areas.entered(documents.token, step).map(({region}) => region.id);
+    const areaExits = (areas.exited?.(documents.token, step) ?? []).map(({region}) => region.id);
+    // Exits resolve after the Token may have moved on: an area it left hands over what it held where this step ended.
+    const areaExitPosition = areaExits.length ? clonePlainData(step.position, "areaExitPosition") : null;
+    // How far the step moved in each area answering moving in it (Spike Growth); a teleport moves through none.
+    const areaMoves = (movementKind === MOVEMENT_KINDS.TELEPORT) ? {}
+      : Object.fromEntries((areas.moved?.(documents.token, step) ?? []).map(({region, feet}) => [region.id, feet]));
+    const auraSweeps = (areas.swept?.(documents.token, step) ?? [])
+      .map(({region, tokens, event}) => ({regionId: region.id, tokenIds: tokens.map(token => token.id), event}));
+    // Its own areas this step carries across a creature they bar end once it commits (Antilife Shell).
+    const areaPresses = (areas.pressed?.(documents.token, step) ?? []).map(region => region.id);
+    return {areaEntries, areaExits, areaExitPosition, areaMoves, auraSweeps, areaPresses, airborne,
+      airborneAt: airborne ? {x: step.position.x, y: step.position.y} : null};
   }
 
   function sentByPlayer(userId) {
@@ -939,16 +940,7 @@ export function createMultiplayerMovementAuthority({
       if ( event.type !== "movement.transition" || record.handledReactionEventIds.includes(event.id) ) continue;
       const operation = record.operations.find(entry => entry.baseTransitionCount === event.data.transitionIndex);
       record.handledReactionEventIds.push(event.id);
-      // Leaving an area never holds the mover; it applies before any area this step enters.
-      if ( operation?.areaExits?.length ) {
-        await resolveAreaCrossings(operation, operation.areaExits, "area.exited", {}, operation.areaExitPosition);
-      }
-      if ( operation?.areaPresses?.length ) pressed.push(...await resolveAreaPresses(operation));
-      if ( operation?.auraSweeps?.length ) await resolveAuraSweeps(operation);
-      // Moving in an area acts once per step, never holding the mover, before any area the step enters.
-      if ( Object.keys(operation?.areaMoves ?? {}).length ) {
-        await resolveAreaCrossings(operation, Object.keys(operation.areaMoves), "area.moved", operation.areaMoves);
-      }
+      if ( operation ) pressed.push(...await resolvePassedAreas(operation));
       // Only after-step subscriptions and entered areas pause here; before-step reactions resolved in the approval.
       if ( !operation?.afterStepReactions && !operation?.areaEntries?.length ) continue;
       const boundary = movementReactionBoundary(record.progress, operation.id, event.data.transitionIndex);
@@ -977,7 +969,27 @@ export function createMultiplayerMovementAuthority({
         await closeMovementReaction(record, boundary, {status: "failed", metadata: {}});
       }
     }
+    // A change of height alone told no transition: what it entered or left answers once it is done.
+    const [inPlace] = (record.committed && !record.progress.approvedTransitions.length) ? record.operations : [];
+    if ( inPlace && !inPlace.answered ) {
+      inPlace.answered = true;
+      pressed.push(...await resolvePassedAreas(inPlace));
+      await resolveAreaCrossings(inPlace, inPlace.areaEntries, "area.entered");
+    }
     await landStoppedJump(record);
+    return pressed;
+  }
+
+  /** What a step did with lasting areas before it entered any; returns those of the mover it ended (resolveAreaPresses). */
+  async function resolvePassedAreas(operation) {
+    // Leaving an area never holds the mover; it applies before any area this step enters.
+    if ( operation.areaExits.length ) await resolveAreaCrossings(operation, operation.areaExits, "area.exited", {}, operation.areaExitPosition);
+    const pressed = operation.areaPresses.length ? await resolveAreaPresses(operation) : [];
+    if ( operation.auraSweeps.length ) await resolveAuraSweeps(operation);
+    // Moving in an area acts once per step, never holding the mover, before any area the step enters.
+    if ( Object.keys(operation.areaMoves).length ) {
+      await resolveAreaCrossings(operation, Object.keys(operation.areaMoves), "area.moved", operation.areaMoves);
+    }
     return pressed;
   }
 

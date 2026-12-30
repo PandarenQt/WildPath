@@ -35,7 +35,7 @@ export function difficultTerrainPolicy(token) {
     const ignores = (domain) => (Number(token?.actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
     if (ignores("terrain.ignore"))
         return null;
-    const elevation = Number(token?.elevation) || 0;
+    const standing = Number(token?.elevation) || 0;
     // A lasting area's terrain slows only the side it `affects` (Conjure Minor Elementals: enemies), and never the creature
     // it is attached to, which is not inside its own area unless it `includesAnchor` (areaCovers: a gibbering mouther in its
     // Aberrant Ground). The core behavior knows no such creature; the Token ruler asks this policy instead (token-ruler.mts).
@@ -52,7 +52,7 @@ export function difficultTerrainPolicy(token) {
         const away = (points) => Math.hypot(...["x", "y"].map(axis => (points.reduce((sum, point) => sum + point[axis], 0) / points.length) - source[axis]));
         return away(after) >= away(before) - 1e-6;
     };
-    return ({ points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode }) => {
+    return ({ points: at, from, fromFootprint, toFootprint, defaultAmount, movementKind, movementMode, elevation = standing }) => {
         if ((movementKind && (movementKind !== "voluntary")) || (!at && !toFootprint?.fields?.length))
             return null;
         const points = at ?? centers(toFootprint);

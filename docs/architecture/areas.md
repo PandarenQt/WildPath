@@ -761,7 +761,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
 - **Moving in it (2026-11-14).** A step answers `area.moved` for each area it moves the creature in, with the feet it
   moved there (`moved`): one grid distance for each space of the step that ends in the area. A step in from outside
   counts only its part inside, a step out counts nothing, and a teleport moves in none. Distance is what movement
-  measures (any step to an adjacent space is one grid distance, diagonals too); Difficult Terrain's doubled cost is not
+  measures (any step to an adjacent space is one grid distance, diagonals and straight up or down too); Difficult Terrain's doubled cost is not
   distance. A trigger with `per: N` deals its damage once for every N feet of the step, rounded down, in one
   resolution and one roll (2d4 three times is 6d4, through the ordinary RollRequest, so physical dice too): Spike
   Growth's `{on: ["area.moved"], per: 5, action}`. Without `per` it acts once per step. Moving in an area never holds
@@ -840,6 +840,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
 - **Empty areas.** An area that catches nobody still happens: it is paid and leaves its lasting area.
   `targeting.required` now defaults to false for `area`, and the target-dependent stages pass through
   when nobody was targeted.
+- **Height alone.** A move that only changes elevation (typed in the Token HUD, a fall) has no transition and tells no
+  movement event, but the authority still works out what it enters, leaves, moves in, sweeps and presses
+  (`areaCrossings`), and those areas answer once it is done.
 - **Elevation.** The `elevation` band is relative to the floor of the caster's Level. A missing bound is
   open, so a ground hazard is `{bottom: 0, top: 0}`. A creature is inside only if its height overlaps
   the band. A floor between the area and a creature stops it too (Q168, 2026-12-28: `shutByFloor`): the area's own height

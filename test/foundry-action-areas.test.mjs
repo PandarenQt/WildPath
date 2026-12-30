@@ -2746,6 +2746,9 @@ test("moving in a lasting area counts the feet moved inside it on that step, and
   assert.deepEqual(feet(0, 3), [[region.id, 10]], "in from outside: only the two spaces inside count");
   assert.deepEqual(feet(0, 1), [], "outside it: nothing");
   assert.deepEqual(feet(6, 7), [], "a step out of it ends outside: nothing");
+  flag.band = {bottom: 0, top: 0};
+  const drop = (from, to) => areas.moved(scene.tokens.get("target-token"), {previous: {x: 150, y: 0, elevation: from}, position: {x: 150, y: 0, elevation: to}});
+  assert.deepEqual([drop(15, 0), drop(0, 15), drop(0, 0)].map(moves => moves.map(entry => entry.feet)), [[5], [], []], "straight down into it, up out of it");
   assert.deepEqual(flag.difficultTerrain, {types: []});
   assert.deepEqual(feet(3, 4), [[region.id, 5]], "Difficult Terrain costs double but is 5 feet moved, as one step");
   assert.deepEqual(areas.entered(scene.tokens.get("target-token"), {previous: {x: 0, y: 0}, position: {x: 150, y: 0}}), [],

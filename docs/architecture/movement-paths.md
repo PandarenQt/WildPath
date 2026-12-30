@@ -684,6 +684,8 @@ segment, before that segment plays, and holds the Token while the call is pendin
    A reaction nobody answers in those 10 minutes ends the move there: the authority cancels the hosted window with
    `RESOLUTION_UNANSWERED`, so every prompt of it closes, and mover and reactor are each told why. The initiator waits
    15 s longer than the authority, so that answer comes before its own "no GM".
+   A change of height alone crosses no field, so it is no checkpoint: it goes with the step after it, or at the end of
+   the route with the step before.
 2. In each segment's approval the authority builds the step's `movement.transition-proposed` event.
    The event carries the approved `previous`/`proposed` footprints and the relations to every
    observer's reach (`foundryBeforeStepReaction`). The authority hosts the event through the Action
@@ -784,7 +786,7 @@ wall between them its attacks had no Disadvantage.
   each base action (walk, fly, swim, burrow; crawl, climb and jump derive theirs, teleports stay 1), so Foundry's ruler
   shows the same cost.
 - **The cost.** The movement authority's step cost policy (`difficultTerrainPolicy`, for voluntary movement) makes a
-  step whose destination fields' centers lie in such a Region, at its creature's elevation, cost its default times the
+  step whose destination fields' centers lie in such a Region, at the height the step ends at, cost its default times the
   highest difficulty there for its movement mode. Difficulties don't stack (5e), and below 1 counts as 1. Forced
   movement and teleports cost no movement anyway.
 - **Ignoring it.** A `terrain.ignore` Modifier (value 1) ignores all of it: the converter writes one for dnd5e's
