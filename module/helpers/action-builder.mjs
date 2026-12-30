@@ -356,6 +356,49 @@ function transformFields(d, forms) {
         concentration: t?.concentration === true, limit: (typeof challenge === "number") ? "number" : challenge, challenge: (typeof challenge === "number") ? challenge : null,
         status: t?.status ?? "" };
 }
+/** What a summon's formulas may also name: the level it is cast at. */
+const CAST_LEVEL = { castlevel: { type: "context", path: "castLevel" } };
+const summonFormula = (value) => (isExpression(value) ? formatFormula(value, { variables: CAST_LEVEL }) : (value == null) ? "" : String(value));
+/** What its summoner's numbers add to each creature, by field. */
+export const SUMMON_BONUSES = ["hp", "ac", "attackDamage", "saveDamage", "healing"];
+/** The early endings of a summon with nothing more to say, and those told by feet. */
+export const SUMMON_ENDINGS = Object.freeze(["damaged", "itemGone", "itemLost"]);
+const SUMMON_DISTANCES = [["far", "sourceFar"], ["placeFar", "placeFar"]];
+/** What a creature that acts only when told costs its summoner. */
+const COMMANDED = { allOf: [{ capability: "bonus-action", amount: 1 }] };
+/** How many come: the one number, or the formula each creature on its list shares; null when they differ. */
+function summonCount(summon, creatures) {
+    const counts = summon?.counts ?? [];
+    if (!counts.length)
+        return String(summon?.count ?? 1);
+    const shared = creatures?.length && (counts.length === creatures.length)
+        && counts.every(entry => creatures.includes(entry?.actorRef) && same(entry.count, counts[0].count));
+    return shared ? summonFormula(counts[0].count) : null;
+}
+/** A summon's early endings as fields, or null when one says more. */
+function summonEndings(endsWhen) {
+    const found = { ends: [], far: null, placeFar: null };
+    for (const ending of [endsWhen ?? []].flat()) {
+        const distance = SUMMON_DISTANCES.find(([, when]) => Number.isFinite(ending?.feet) && same(ending, { when, feet: ending.feet }));
+        if (distance && (found[distance[0]] === null))
+            found[distance[0]] = ending.feet;
+        else if (SUMMON_ENDINGS.includes(ending))
+            found.ends.push(ending);
+        else
+            return null;
+    }
+    return found;
+}
+/** A summon as fields: which creatures, how many, how long, and what they are to their summoner. */
+function summonFields(d, creatures, abilities) {
+    const s = d.summon ?? null;
+    return { creatures: creatures ?? [], count: summonCount(s, creatures) ?? "", rounds: summonFormula(s?.rounds) ?? "", concentration: s?.concentration === true,
+        initiative: s?.initiative ?? "", uncontrolled: s?.uncontrolled === true, commanded: same(s?.controllerCosts, COMMANDED), leavesAtDeath: s?.leavesAtDeath === true,
+        limit: (typeof s?.limit === "number") ? s.limit : null, matchAttacks: Boolean(s?.match?.attacks), matchSaves: Boolean(s?.match?.saves),
+        ...(summonEndings(s?.endsWhen) ?? { ends: [], far: null, placeFar: null }), fades: s?.fades ?? null,
+        ...Object.fromEntries(SUMMON_BONUSES.map(key => [key, summonFormula(s?.bonuses?.[key]) ?? ""])),
+        rules: rulesToRows(s?.rules, { abilities }) };
+}
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
 export function definitionToBuilder(definition, { abilities = null } = {}) {
     const d = definition ?? {};
@@ -381,6 +424,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
     const requires = requirement(d.requires);
     const properties = d.attack?.properties ?? [];
     const forms = creaturesOf(d, d.transform, "formRef");
+    const summoned = creaturesOf(d, d.summon, "actorRef");
     return {
         basics: { spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
             somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
@@ -482,11 +526,15 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             onSuccess: saveSuccessDamage(damage)
         },
         dcReadOnly: dc === null,
-        // The creature it summons (by UUID), how many, for how long; one chosen when cast (`choiceId`) or a copy of its target
-        // (`copyTarget`) is Advanced only.
-        summon: { creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: isExpression(d.summon?.rounds) ? formatFormula(d.summon.rounds) : d.summon?.rounds ?? null,
-            concentration: d.summon?.concentration === true },
-        summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
+        // The creatures it summons (by UUID; more than one: its user chooses), how many, for how long; those a die or a search
+        // decides, and a copy of its target (`copyTarget`), are Advanced only.
+        summon: summonFields(d, summoned, abilities),
+        summonReadOnly: d.summon?.copyTarget != null,
+        summonedReadOnly: summoned === null,
+        summonCountReadOnly: summonCount(d.summon, summoned) === null,
+        summonEndingsReadOnly: summonEndings(d.summon?.endsWhen) === null,
+        // The parts of it whose stored value no field shows, kept until something is written there.
+        summonUnshown: [...(summonFormula(d.summon?.rounds) === null ? ["rounds"] : []), ...SUMMON_BONUSES.filter(key => summonFormula(d.summon?.bonuses?.[key]) === null)],
         transform: transformFields(d, forms),
         // Forms a search or a die decides, a duration by class level, and limits that grow with a class level are Advanced only.
         formsReadOnly: forms === null,
@@ -736,29 +784,81 @@ const WRITERS = {
         if (view.summonReadOnly)
             return;
         const { value, changed } = fields(submitted, model);
-        const creature = String(value("creature") ?? "").trim();
-        if (!creature) {
+        const creatures = view.summonedReadOnly ? null : rowsOf(value("creatures")).map(String);
+        if (creatures && !creatures.length) {
+            dropCreatureChoice(next, next.summon);
             next.summon = null;
             return;
         }
-        const summon = { ...(next.summon ?? {}), actorRef: creature,
-            count: Math.min(20, Math.max(1, Math.trunc(number(value("count")) ?? 1))) };
-        // A number of rounds, or a formula of them ("1d4 + 1"). One the field can't show stays while it is left empty.
-        const text = String(value("rounds") ?? "").trim();
-        const rounds = text ? number(text) : 0;
-        if (rounds === null) {
-            const expression = changed("rounds") ? readFormula(text, "summon.rounds", errors, { abilities: options.abilities ?? null }) : summon.rounds;
-            if (expression)
-                summon.rounds = expression;
+        let summon = { ...(next.summon ?? {}), count: next.summon?.count ?? 1 };
+        if (creatures && changed("creatures")) {
+            summon = withCreatures(next, summon, "actorRef", creatures, { id: "summon-creature", label: "WILDPATH.BUILDER.Summon.Choice", nameOf: options.nameOf });
+            if (summon.counts)
+                summon.counts = summon.counts.filter((entry) => creatures.includes(entry?.actorRef));
         }
-        else if (rounds >= 1)
-            summon.rounds = Math.trunc(rounds);
-        else if (text || changed("rounds") || !isExpression(summon.rounds))
-            delete summon.rounds;
-        if (value("concentration"))
-            summon.concentration = true;
-        else
-            delete summon.concentration;
+        const set = (key, content) => {
+            if ((content === null) || (content === undefined) || (content === false) || (content === ""))
+                delete summon[key];
+            else
+                summon[key] = content;
+        };
+        const formula = (field, dice = true) => readFormula(value(field), `summon.${field}`, errors, { dice, abilities: options.abilities ?? null, variables: CAST_LEVEL });
+        // A number, or a formula each creature has as its own count.
+        const count = String(value("count") ?? "").trim();
+        if (creatures && !view.summonCountReadOnly && (changed("count") || (changed("creatures") && summon.counts))) {
+            const expression = count ? formula("count", false) : null;
+            const fixed = !expression ? 1 : (expression.type === "constant") ? Number(expression.value) : null;
+            summon.count = Math.min(20, Math.max(1, Math.trunc(fixed ?? 1)));
+            set("counts", (fixed === null) && creatures.map(actorRef => ({ actorRef, count: expression })));
+        }
+        if (changed("rounds")) {
+            const expression = String(value("rounds") ?? "").trim() ? formula("rounds") : null;
+            const fixed = (expression?.type === "constant") ? Math.trunc(Number(expression.value)) : null;
+            set("rounds", (fixed === null) ? expression : (fixed >= 1) && fixed);
+        }
+        for (const field of ["concentration", "uncontrolled", "leavesAtDeath"])
+            if (changed(field))
+                set(field, Boolean(value(field)));
+        if (changed("initiative"))
+            set("initiative", value("initiative"));
+        if (changed("commanded"))
+            set("controllerCosts", Boolean(value("commanded")) && clone(COMMANDED));
+        for (const field of ["limit", "fades"])
+            if (changed(field))
+                set(field, Math.max(0, Math.trunc(number(value(field)) ?? 0)) || null);
+        if (changed("matchAttacks") || changed("matchSaves")) {
+            const match = { ...(summon.match ?? {}) };
+            for (const [field, key] of [["matchAttacks", "attacks"], ["matchSaves", "saves"]])
+                if (changed(field)) {
+                    if (value(field))
+                        match[key] = true;
+                    else
+                        delete match[key];
+                }
+            set("match", (match.attacks || match.saves) && match);
+        }
+        if (["ends", "far", "placeFar"].some(changed) && !view.summonEndingsReadOnly) {
+            const endings = [...rowsOf(value("ends")), ...SUMMON_DISTANCES.flatMap(([field, when]) => ((number(value(field)) ?? 0) > 0 ? [{ when, feet: number(value(field)) }] : []))];
+            set("endsWhen", (endings.length > 1) ? endings : endings[0]);
+        }
+        if (SUMMON_BONUSES.some(changed)) {
+            const bonuses = { ...(summon.bonuses ?? {}) };
+            for (const key of SUMMON_BONUSES)
+                if (changed(key)) {
+                    const expression = String(value(key) ?? "").trim() ? formula(key, key.endsWith("Damage")) : null;
+                    if (expression)
+                        bonuses[key] = expression;
+                    else
+                        delete bonuses[key];
+                }
+            set("bonuses", Boolean(Object.keys(bonuses).length) && bonuses);
+        }
+        if (submitted.rules !== undefined) {
+            const rules = rowsToRules(submitted.rules, summon.rules ?? [], { field: "summon.rules", abilities: options.abilities ?? null, label: next.label ?? null });
+            errors.push(...rules.errors);
+            if (rules.changed)
+                set("rules", rules.ruleElements.length ? rules.ruleElements : null);
+        }
         next.summon = summon;
     },
     transform({ next, submitted, model, view, options }) {
@@ -1764,7 +1864,7 @@ export function removeBuilderRow(definition, section, index) {
     return next;
 }
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", teleport: "teleport", push: "push", rider: "reroll" };
+    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", teleport: "teleport", push: "push", rider: "reroll" };
 /** What the engine refuses, in the Builder's own words. */
 const PLAIN_ISSUES = [[/^effects\.\d+\.toggle$/, { key: "Toggle" }], [/^transform$/, { key: "NoForm" }],
     [/^transform\.formFrom$/, { key: "NeedsOneTarget" }]];
@@ -1795,7 +1895,7 @@ export function builderIssues(definition, { pools = null, offered = true } = {})
     if (definition.check?.contest && !((definition.targeting?.type === "single") && ((definition.targeting.count ?? 1) === 1))) {
         issues.push({ level: "warning", section: "roll", key: "ContestNeedsTarget" });
     }
-    if (definition.summon?.actorRef && !/(^|\.)Actor\./.test(definition.summon.actorRef))
+    if (creaturesOf(definition, definition.summon, "actorRef")?.some(uuid => !/(^|\.)Actor\./.test(uuid)))
         issues.push({ level: "warning", section: "summon", key: "NoCreature" });
     const ways = costGroups(definition.costs);
     if (!offered && ways.length && ways.every(way => way.some(cost => cost?.capability === "reaction"))) {
@@ -1822,6 +1922,8 @@ const gapIf = (gap) => (gap ? [""] : []);
 const distance = { value: true, unit: true };
 const isExpression = (value) => Boolean(value) && (typeof value === "object");
 const formulaSpec = (value) => gapIf(formatFormula(value) === null);
+const summonSpec = (value) => gapIf(summonFormula(value) === null);
+const onOff = (value) => gapIf(typeof value !== "boolean");
 const dcSpec = (dc) => gapIf(dcText(dc) === null);
 const endingGap = (endsWhen) => gapIf(endingKeys(endsWhen) === null);
 /** What a trigger's row does not show of the Action it runs: anything but one damage row, one condition and a save. */
@@ -1862,7 +1964,11 @@ const GAP_SPEC = {
     teleport: { distance: true, withTargets: true, to: { marks: true, random: true }, who: true },
     rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.
-    summon: { actorRef: true, count: (count) => gapIf(!Number.isInteger(count)), rounds: (rounds) => gapIf(isExpression(rounds) && (formatFormula(rounds) === null)), concentration: true, spellLevel: true },
+    summon: { actorRef: true, choiceId: true, count: (count) => gapIf(!Number.isInteger(count)), counts: true, rounds: summonSpec, concentration: true, spellLevel: true,
+        initiative: true, uncontrolled: true, leavesAtDeath: true, limit: (limit) => gapIf(typeof limit !== "number"), fades: true,
+        controllerCosts: (costs) => gapIf(!same(costs, COMMANDED)), match: { attacks: onOff, saves: onOff }, endsWhen: (endsWhen) => gapIf(summonEndings(endsWhen) === null),
+        bonuses: Object.fromEntries(SUMMON_BONUSES.map(key => [key, summonSpec])),
+        rules: (rules, { abilities }) => ruleGaps(rules, { abilities: abilities ?? null }).map(gap => `.${gap}`) },
     // Its list of forms is checked whole, below.
     transform: { formRef: true, choiceId: true, formFrom: true, revert: true, targets: true, takes: true, keepItemTypes: true, copies: true, keepsSpellcasting: true,
         temporaryHealth: true, untilTemporaryHealthLost: true, hitPoints: true, duration: { value: (value) => gapIf(typeof value !== "number"), units: true },
@@ -1933,9 +2039,13 @@ export function builderGaps(definition, options = {}) {
     const charges = chargeChoice(d.configuration);
     if (view.formsReadOnly)
         gaps.add("transform.choiceId");
+    if (view.summonedReadOnly)
+        gaps.add("summon.choiceId");
+    else if (view.summonCountReadOnly)
+        gaps.add("summon.counts");
     // A creature whose choosing changes something else too has a list, and no field for that.
-    const lists = [d.transform].map(part => creatureChoice(d, part)).filter((entry) => Boolean(entry) && !entry.options?.some((option) => option?.effects));
-    const editable = (entry) => (lists.includes(entry) && !view.formsReadOnly) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
+    const lists = [view.formsReadOnly ? null : d.transform, view.summonedReadOnly ? null : d.summon].map(part => creatureChoice(d, part)).filter((entry) => Boolean(entry) && !entry.options?.some((option) => option?.effects));
+    const editable = (entry) => lists.includes(entry) || (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
         || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
     if ((d.configuration ?? []).some((entry) => !editable(entry)))
         gaps.add("configuration");

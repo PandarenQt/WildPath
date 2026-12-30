@@ -2653,12 +2653,46 @@
       },
       "Summon": {
         "Legend": "Does it summon a creature?",
-        "Creature": "Creature (UUID)",
+        "Creatures": "Creatures",
+        "Choice": "Creature",
         "Count": "How many",
+        "CountHint": "A number, or a formula without dice, such as castlevel - 1. castlevel is the level the spell is cast at.",
         "Rounds": "Rounds",
-        "RoundsHint": "A number, or a formula such as 1d4 or level. A round is 6 seconds, so 10 rounds are 1 minute.",
+        "RoundsHint": "A number, or a formula such as 1d4, level or 10 * castlevel. A round is 6 seconds, so 10 rounds are 1 minute.",
         "UntilDismissed": "until dismissed",
-        "Hint": "Paste the creature's UUID: its sheet's header copies it. Leave it empty for no summon."
+        "Hint": "With more than one, the user chooses when using it. Leave it empty for no summon.",
+        "More": "Its turn, when it leaves and its numbers",
+        "Initiative": {
+          "Label": "Its turn",
+          "NotSet": "its own, if it has Actions",
+          "own": "its own Initiative",
+          "summoner": "right after its summoner",
+          "none": "none"
+        },
+        "Commanded": "Acts only when its summoner spends a Bonus Action",
+        "Uncontrolled": "Its summoner does not control it",
+        "LeavesAtDeath": "Gone when it dies",
+        "Limit": "Most at one time",
+        "Ends": "Leaves early when",
+        "End": {
+          "damaged": "It takes damage",
+          "itemGone": "The item is unequipped, unattuned or gone",
+          "itemLost": "The item is unattuned or gone, not when unequipped"
+        },
+        "Far": "Leaves when this far from its summoner (ft)",
+        "PlaceFar": "Leaves when this far from where it appeared (ft)",
+        "Fades": "Rounds it stays after its spell ends",
+        "MatchAttacks": "Attacks with its summoner's spell attack bonus",
+        "MatchSaves": "Its save DCs are its summoner's",
+        "BonusHint": "Added to the creature's own numbers. Formulas read the summoner, and castlevel is the level the spell is cast at.",
+        "Bonus": {
+          "hp": "Hit Points",
+          "ac": "Armor Class",
+          "attackDamage": "Damage of its attacks",
+          "saveDamage": "Its other damage",
+          "healing": "Its healing"
+        },
+        "Rules": "Each creature it summons has:"
       },
       "Grants": {
         "Legend": "Does it give its user Items?",

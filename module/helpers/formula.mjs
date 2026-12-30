@@ -15,6 +15,8 @@
  * the damage dealt. An Action no such event runs has none, and fails to resolve with it.
  */
 const EVENT_DAMAGE = "event.data.damage";
+/** The words a field has for its own context paths while `formatFormula` writes it (`variables`, as parseFormula reads them). */
+let fieldWords = {};
 class FormulaFailure extends Error {
     key;
     data;
@@ -251,12 +253,16 @@ export function parseFormula(text, { dice = true, abilities = null, variables = 
 // A dice term's reroll as text, as rolls.mjs rolls it: "r1", or "r<=2".
 const rerollText = (reroll) => (Number(reroll) >= 1 ? (Number(reroll) === 1 ? "r1" : `r<=${Number(reroll)}`) : "");
 /** The builder text of a ValueExpression, or null when it is outside the grammar (shown read-only, edited as JSON). */
-export function formatFormula(expression) {
+export function formatFormula(expression, { variables = {} } = {}) {
+    fieldWords = variables;
     try {
         return format(expression, 0);
     }
     catch {
         return null;
+    }
+    finally {
+        fieldWords = {};
     }
 }
 /** A pool's id as the evaluator reads it (value-expressions.mjs evaluateResource). */
@@ -289,6 +295,9 @@ function format(expression, parent) {
             return "spellmod";
         case "character-level": return "level";
         case "context":
+            for (const [word, value] of Object.entries(fieldWords))
+                if (value.path === e.path)
+                    return word;
             if (e.path !== EVENT_DAMAGE)
                 throw new Error("not a formula");
             return "damage";

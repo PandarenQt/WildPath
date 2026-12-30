@@ -7,7 +7,7 @@ import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES, damageTypeKey} from "../helpers/damage-type-label.mjs";
 import {AREA_ENDS_WHEN, AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
-import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
+import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, SUMMON_BONUSES, SUMMON_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow, withBuilderDraft} from "../helpers/action-builder.mjs";
 import {advancementProblems, undoableLevel, WEAPONS} from "../helpers/level-up.mjs";
 import {ACTING_BONDS} from "../helpers/acting-origin.mjs";
@@ -387,12 +387,13 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     return this.item.update({system: {definition: this.#replacement(definition)}});
   }
 
-  /** Add or remove a rule row: on the Rules tab (`item`) or in an Action's custom effect (`effect:<index>`). */
+  /** Add or remove a rule row: on the Rules tab (`item`), in an Action's custom effect (`effect:<index>`) or on what it summons (`summon`). */
   async #editRules(target, change) {
     const {list, path} = ruleButtonPath(target);
     if ( list !== "item" ) {
       const index = Number(list.split(":")[1]);
       return this.#editDefinition(definition => {
+        if ( (list === "summon") && definition.summon ) definition.summon.rules = change(definition.summon.rules ?? [], path);
         const effect = definition.effects?.[index];
         if ( effect ) effect.ruleElements = change(effect.ruleElements ?? [], path);
         return definition;
@@ -790,7 +791,17 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"])],
       damageTypes: DAMAGE_TYPES,
       weapons: [...WEAPONS.simple, ...WEAPONS.martial],
-      summonName: documentName(values.summon.creature) ?? "",
+      summonCreatures: values.summon.creatures.join(","),
+      summons: values.summonedReadOnly || (values.summon.creatures.length > 0),
+      summonErrors: Object.fromEntries(["count", "rounds", ...SUMMON_BONUSES].map(field => [field, fieldErrors[`summon.${field}`]])),
+      // What it shows first are the common questions; the rest opens by itself once one of them is answered.
+      summonMore: ["initiative", "uncontrolled", "commanded", "leavesAtDeath", "limit", "matchAttacks", "matchSaves", "far", "placeFar", "fades", ...SUMMON_BONUSES]
+        .some(field => values.summon[field]) || (values.summon.ends.length > 0) || Boolean(definition.summon?.rules?.length),
+      summonRoundsUnshown: values.summonUnshown.includes("rounds"),
+      summonBonuses: SUMMON_BONUSES.map(field => ({field, label: `WILDPATH.BUILDER.Summon.Bonus.${field}`, value: values.summon[field], error: fieldErrors[`summon.${field}`],
+        unshown: values.summonUnshown.includes(field)})),
+      summonRules: ruleRowsContext(definition.summon?.rules, {prefix: "wildpath.builder.summon.rules", field: "summon.rules", list: "summon", errors: draft?.errors ?? [],
+        draft: draft?.values?.summon?.rules, stages: stageNames(this.item), editable: this.#mechanicsEditable}),
       showSpell: basics.spell || Boolean(basics.school),
       conditionIds: Object.keys(conditions),
       ammunition: AMMUNITION_KINDS,
@@ -817,7 +828,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       dcError: fieldErrors["roll.dc"],
       scaleErrors: Object.fromEntries(["slot", "charges"].map(section => [section,
         {upcast: fieldErrors[`${section}.upcast`], healing: fieldErrors[`${section}.healing`]}])),
-      rerollError: fieldErrors["reroll.count"], summonRoundsError: fieldErrors["summon.rounds"], grantsError: fieldErrors["grants.quantity"],
+      rerollError: fieldErrors["reroll.count"], grantsError: fieldErrors["grants.quantity"],
       transforms: ["form", "target"].includes(values.transform.into), transformsToForm: values.transform.into === "form",
       transformForms: values.transform.forms.join(","), transformsToNumber: values.transform.limit === "number",
       grantsForTime: values.grants.lasts === "time",
@@ -858,6 +869,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         endings: choices(EFFECT_ENDINGS, "WILDPATH.BUILDER.Ending."),
         endsSpells: keep({"": "WILDPATH.BUILDER.Ends.NoSpells", slot: "WILDPATH.BUILDER.Ends.SlotLevel", ...Object.fromEntries(Array.from({length: 9}, (_, i) => [i + 1,
           game.i18n.format("WILDPATH.BUILDER.Ends.UpTo", {level: i + 1})]))}, values.ends.spells),
+        summonEnds: choices(SUMMON_ENDINGS, "WILDPATH.BUILDER.Summon.End."),
+        summonInitiative: choices(["", "own", "summoner", "none"], "WILDPATH.BUILDER.Summon.Initiative."),
         transformInto: choices(["", "form", "target", "revert"], "WILDPATH.BUILDER.Transform.Into."),
         transformHitPoints: keep(choices(["", ...((values.transform.into === "target") ? ["form"] : ["temporary", "temporaryKept", "fresh"])], "WILDPATH.BUILDER.Transform.HitPoints."),
           values.transform.hitPoints),

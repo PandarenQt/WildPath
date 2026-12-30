@@ -604,21 +604,56 @@
   <fieldset>
     <legend>{{localize "WILDPATH.BUILDER.Summon.Legend"}}</legend>
     {{#if b.values.summonReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>{{else}}
-    <label>{{localize "WILDPATH.BUILDER.Summon.Creature"}}
-      <input type="text" name="wildpath.builder.summon.creature" value="{{b.values.summon.creature}}"
-             placeholder="Compendium.wildpath.srd-creatures.Actor..."></label>
-    {{#if b.summonName}}<span class="hint">{{b.summonName}}</span>{{/if}}
-    {{#if b.values.summon.creature}}
+    {{#if b.values.summonedReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Creatures"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    {{> documents name="wildpath.builder.summon.creatures" type="Actor" value=b.summonCreatures label="WILDPATH.BUILDER.Summon.Creatures"}}
+    <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
+    {{/if}}
+    {{#if b.summons}}
+    {{#if b.values.summonCountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Count"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
     <label>{{localize "WILDPATH.BUILDER.Summon.Count"}}
-      <input type="number" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" min="1" max="20" step="1"></label>
+      <input type="text" class="formula" name="wildpath.builder.summon.count" value="{{b.values.summon.count}}" data-tooltip="WILDPATH.BUILDER.Summon.CountHint"
+             {{#if b.summonErrors.count}}aria-invalid="true" aria-describedby="{{b.listId}}-summon-count-error"{{/if}}></label>
+    {{#if b.summonErrors.count}}<span class="field-error" id="{{b.listId}}-summon-count-error">{{b.summonErrors.count}}</span>{{/if}}
+    {{/if}}
     <label>{{localize "WILDPATH.BUILDER.Summon.Rounds"}}
       <input type="text" class="formula" name="wildpath.builder.summon.rounds" value="{{b.values.summon.rounds}}"
-             placeholder="{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
-             {{#if b.summonRoundsError}}aria-invalid="true"{{/if}}></label>
-    {{#if b.summonRoundsError}}<span class="field-error">{{b.summonRoundsError}}</span>{{/if}}
+             placeholder="{{#if b.summonRoundsUnshown}}{{localize "WILDPATH.BUILDER.EditInAdvanced"}}{{else}}{{localize "WILDPATH.BUILDER.Summon.UntilDismissed"}}{{/if}}" data-tooltip="WILDPATH.BUILDER.Summon.RoundsHint"
+             {{#if b.summonErrors.rounds}}aria-invalid="true" aria-describedby="{{b.listId}}-summon-rounds-error"{{/if}}></label>
+    {{#if b.summonErrors.rounds}}<span class="field-error" id="{{b.listId}}-summon-rounds-error">{{b.summonErrors.rounds}}</span>{{/if}}
     {{> checkbox name="wildpath.builder.summon.concentration" on=b.values.summon.concentration label="WILDPATH.BUILDER.Concentration"}}
+    <details class="advanced"{{#if b.summonMore}} open{{/if}}>
+      <summary>{{localize "WILDPATH.BUILDER.Summon.More"}}</summary>
+      {{> choice name="wildpath.builder.summon.initiative" from=b.choices.summonInitiative selected=b.values.summon.initiative label="WILDPATH.BUILDER.Summon.Initiative.Label"}}
+      {{> checkbox name="wildpath.builder.summon.commanded" on=b.values.summon.commanded label="WILDPATH.BUILDER.Summon.Commanded"}}
+      {{> checkbox name="wildpath.builder.summon.uncontrolled" on=b.values.summon.uncontrolled label="WILDPATH.BUILDER.Summon.Uncontrolled"}}
+      {{> checkbox name="wildpath.builder.summon.leavesAtDeath" on=b.values.summon.leavesAtDeath label="WILDPATH.BUILDER.Summon.LeavesAtDeath"}}
+      <label>{{localize "WILDPATH.BUILDER.Summon.Limit"}}
+        <input type="number" name="wildpath.builder.summon.limit" value="{{b.values.summon.limit}}" min="0" step="1"></label>
+      {{#if b.values.summonEndingsReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.Summon.Ends"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+      <label class="multi">{{localize "WILDPATH.BUILDER.Summon.Ends"}}
+        <multi-select name="wildpath.builder.summon.ends" aria-label="{{localize "WILDPATH.BUILDER.Summon.Ends"}}">{{selectOptions b.choices.summonEnds selected=b.values.summon.ends localize=true}}</multi-select></label>
+      <label>{{localize "WILDPATH.BUILDER.Summon.Far"}}
+        <input type="number" name="wildpath.builder.summon.far" value="{{b.values.summon.far}}" min="0" step="5"></label>
+      <label>{{localize "WILDPATH.BUILDER.Summon.PlaceFar"}}
+        <input type="number" name="wildpath.builder.summon.placeFar" value="{{b.values.summon.placeFar}}" min="0" step="5"></label>
+      {{/if}}
+      <label>{{localize "WILDPATH.BUILDER.Summon.Fades"}}
+        <input type="number" name="wildpath.builder.summon.fades" value="{{b.values.summon.fades}}" min="0" step="1"></label>
+      {{> checkbox name="wildpath.builder.summon.matchAttacks" on=b.values.summon.matchAttacks label="WILDPATH.BUILDER.Summon.MatchAttacks"}}
+      {{> checkbox name="wildpath.builder.summon.matchSaves" on=b.values.summon.matchSaves label="WILDPATH.BUILDER.Summon.MatchSaves"}}
+      <p class="hint">{{localize "WILDPATH.BUILDER.Summon.BonusHint"}}</p>
+      {{#each b.summonBonuses as |bonus|}}
+      <label>{{localize bonus.label}}
+        <input type="text" class="formula" name="wildpath.builder.summon.{{bonus.field}}" value="{{bonus.value}}"
+               {{#if bonus.unshown}}placeholder="{{localize "WILDPATH.BUILDER.EditInAdvanced"}}"{{/if}} {{#if bonus.error}}aria-invalid="true" aria-describedby="{{../b.listId}}-summon-{{bonus.field}}-error"{{/if}}></label>
+      {{#if bonus.error}}<span class="field-error" id="{{../b.listId}}-summon-{{bonus.field}}-error">{{bonus.error}}</span>{{/if}}
+      {{/each}}
+    </details>
+    <div class="effect-rules">
+      <span class="hint">{{localize "WILDPATH.BUILDER.Summon.Rules"}}</span>
+      {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=b.summonRules.rows ctx=b.summonRules.ctx path=""}}
+    </div>
     {{/if}}
-    <p class="hint">{{localize "WILDPATH.BUILDER.Summon.Hint"}}</p>
     {{/if}}
   </fieldset>
 

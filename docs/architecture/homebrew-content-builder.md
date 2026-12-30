@@ -334,8 +334,8 @@ Then (the second round):
 - **Items it gives** (2026-12-29): the Items by UUID, how many of each (a number or a formula), how long they last (for
   good, until its user's rest, or a time) and whether new ones end the earlier ones (`grantItems`). Those a choice picks
   are Advanced only.
-- **Summon:** the creature by UUID (its name is shown when it resolves), how many (1-20), rounds (blank: until
-  dismissed), and concentration. A creature chosen when cast (`choiceId`) and bonuses by level stay Advanced.
+- **Summon:** how many (1-20), rounds (blank: until dismissed), and concentration. Its creatures and the rest: "Forms,
+  creatures and choices" below.
 
 | Fully editable | First run | First fields | Second round (summon, skills) |
 | --- | --- | --- | --- |
@@ -770,3 +770,12 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
   `untilTemporaryHealthLost` and `hitPoints` as one question), what is taken, copied and kept (their defaults shown), how
   long, concentration and the status it has. Limits and a duration that grow with a class level, and `inPlace`, are kept
   and Advanced only.
+- **"Does it summon a creature?"** (`summon`): its creatures (`summon-creature`), how many, rounds, concentration, whose turn
+  (`initiative`), commanded with a Bonus Action (`controllerCosts`), uncontrolled, gone at death, the most at once
+  (`limit`), its early endings and `fades`, its summoner's attack bonus and save DC (`match`), numbers added (`bonuses`)
+  and rule rows for each creature (`rules`).
+  - A formula for how many is written to `counts`, the same for each creature on the list; counts that differ are read-only.
+  - These formulas know one more word, `castlevel` (`CAST_LEVEL`, given to parseFormula and formatFormula as `variables`),
+    the level the summons adapter writes in. A damage formula has no such word: its slot scaling is a field.
+  - A copy of the target, a corpse that rises (`fromKilled`), a carried `area`, `replacesSource`, `variantChoiceId` and
+    `system` are kept and Advanced only.

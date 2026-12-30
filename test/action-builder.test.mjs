@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
+import {ACTION_TEMPLATES, EFFECT_ENDINGS, SUMMON_BONUSES, SUMMON_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
   removeBuilderRow, withBuilderDraft} from "../module/helpers/action-builder.mjs";
+import {addRule} from "../module/helpers/rule-builder.mjs";
 import {nextRowId} from "../module/helpers/builder-rows.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
 import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -381,30 +382,68 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     "a push out of its area has no distance and is kept");
 });
 
-test("a summon's creature, count, rounds and concentration are Builder fields; one chosen when cast stays Advanced", () => {
+test("a summon's creatures, count, rounds and concentration are Builder fields; a copy of its target stays Advanced", () => {
   const familiar = {schemaVersion: 1, id: "action:find-familiar", label: "Find Familiar", costs: {allOf: [{capability: "action", amount: 1}]},
     summon: {actorRef: "Compendium.wildpath.srd-creatures.Actor.owl", count: 1, rounds: 600, spellLevel: 1}};
   assert.deepEqual(builderGaps(familiar), []);
   assert.equal(submit(familiar, {}).changed, false);
   const changed = submit(familiar, {summon: {count: "3", rounds: "", concentration: true}});
   assert.deepEqual(changed.definition.summon, {actorRef: "Compendium.wildpath.srd-creatures.Actor.owl", count: 3, spellLevel: 1, concentration: true});
-  assert.equal(submit(familiar, {summon: {creature: ""}}).definition.summon, null, "no creature: no summon");
+  assert.equal(submit(familiar, {summon: {creatures: []}}).definition.summon, null, "no creature: no summon");
   // Its rounds may be a formula, one the field can't show kept until something is typed there.
   const rolled = submit(familiar, {summon: {rounds: "1d4 + 1"}}).definition;
   assert.deepEqual([typeof rolled.summon.rounds, definitionToBuilder(rolled).summon.rounds, builderGaps(rolled)], ["object", "1d4 + 1", []]);
   assert.equal("rounds" in submit(rolled, {summon: {rounds: ""}}).definition.summon, false);
   assert.deepEqual(submit(familiar, {summon: {rounds: "1d"}}).errors.map(({field}) => field), ["summon.rounds"]);
-  const byLevel = {...familiar, summon: {...familiar.summon, rounds: {type: "multiply", terms: [10, {type: "context", path: "castLevel"}]}}};
+  const byLevel = {...familiar, summon: {...familiar.summon, rounds: {type: "multiply", terms: [10, {type: "context", path: "targets"}]}}};
   assert.deepEqual(builderGaps(byLevel), ["summon.rounds"]);
   assert.deepEqual(submit(byLevel, {summon: {count: "2", rounds: ""}}).definition.summon.rounds, byLevel.summon.rounds);
-  const chosen = {...familiar, summon: {choiceId: "form", count: 1}, configuration: [{id: "form", type: "option", options: []}]};
-  assert.equal(definitionToBuilder(chosen).summonReadOnly, true);
-  assert.deepEqual(submit(chosen, {summon: {creature: "x"}}).definition.summon, chosen.summon, "a read-only summon is never written");
+  // A search among creatures decides it, or a die: the list is Advanced's, the rest is not.
+  const chosen = {...familiar, summon: {choiceId: "form", count: 1}, configuration: [{id: "form", type: "option", options: [], optionsFrom: {creatures: true}}]};
+  assert.equal(definitionToBuilder(chosen).summonedReadOnly, true);
+  assert.deepEqual(submit(chosen, {summon: {creatures: ["x"], concentration: true}}).definition.summon, {...chosen.summon, concentration: true}, "a read-only list is never written");
   assert.deepEqual(builderGaps(chosen), ["configuration", "summon.choiceId"]);
   // A copy of its target has no creature to type: Advanced only, never given an actorRef beside it.
   const copy = {...familiar, summon: {copyTarget: true}};
   assert.equal(definitionToBuilder(copy).summonReadOnly, true);
-  assert.deepEqual(submit(copy, {summon: {creature: "x"}}).definition.summon, copy.summon);
+  assert.deepEqual(submit(copy, {summon: {creatures: ["x"]}}).definition.summon, copy.summon);
+});
+
+test("a summon chosen when used: several creatures, how many by the spell's level, its turn, its endings and its numbers", () => {
+  const [owl, bat, cat] = ["Compendium.wildpath.srd-creatures.Actor.owl", "Compendium.wildpath.srd-creatures.Actor.bat", "Actor.cat"];
+  const both = built(invented(), {summon: {creatures: [owl, bat], count: "castlevel - 1", rounds: "10 * castlevel"}});
+  assert.deepEqual(both.configuration, [{id: "summon-creature", type: "select-one", label: "WILDPATH.BUILDER.Summon.Choice", required: true, options: [{id: owl, label: owl}, {id: bat, label: bat}]}]);
+  const count = {type: "subtract", terms: [{type: "context", path: "castLevel"}, {type: "constant", value: 1}]};
+  assert.deepEqual([both.summon.choiceId, both.summon.count, both.summon.counts, "actorRef" in both.summon],
+    ["summon-creature", 1, [{actorRef: owl, count}, {actorRef: bat, count}], false]);
+  assert.deepEqual(definitionToBuilder(both).summon.rounds, "10 * castlevel");
+  // One more creature comes in the same number; one less takes its number along; a plain number is everyone's.
+  assert.deepEqual(built(both, {summon: {creatures: [owl, bat, cat]}}).summon.counts.map(({actorRef}) => actorRef), [owl, bat, cat]);
+  assert.deepEqual(built(both, {summon: {creatures: [bat]}}).summon.counts, [{actorRef: bat, count}]);
+  const three = built(both, {summon: {count: "3"}}).summon;
+  assert.deepEqual([three.count, "counts" in three], [3, false]);
+  assert.deepEqual(submit(both, {summon: {count: "1d4"}}).errors.map(({field, key}) => [field, key]), [["summon.count", "DiceNotAllowed"]]);
+  // Each its own number: kept, and Advanced only, while a creature is added.
+  const uneven = {...both, summon: {...both.summon, counts: [{actorRef: owl, count: 4}, {actorRef: bat, count: 1}]}};
+  assert.deepEqual([builderGaps(uneven), submit(uneven, {}).changed, submit(uneven, {summon: {creatures: [owl]}}).definition.summon.counts], [["summon.counts"], false, [{actorRef: owl, count: 4}]]);
+  // No creature is no summon, and no choice of one.
+  const none = built(both, {summon: {creatures: []}});
+  assert.deepEqual([none.summon, none.configuration], [null, []]);
+
+  const full = built(invented(), {summon: {creatures: [owl], initiative: "summoner", commanded: true, uncontrolled: true, leavesAtDeath: true, limit: "1", matchAttacks: true,
+    ends: ["damaged"], far: "120", placeFar: "", fades: "10", hp: "5 * castlevel", attackDamage: "1d4 + spellmod"}});
+  const {bonuses, ...rest} = full.summon;
+  assert.deepEqual(rest, {actorRef: owl, count: 1, initiative: "summoner", controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}, uncontrolled: true, leavesAtDeath: true,
+    limit: 1, fades: 10, match: {attacks: true}, endsWhen: ["damaged", {when: "sourceFar", feet: 120}]});
+  assert.deepEqual(Object.keys(bonuses), ["hp", "attackDamage"]);
+  const bare = built(full, {summon: {initiative: "", commanded: false, uncontrolled: false, leavesAtDeath: false, limit: "", matchAttacks: false, ends: [], far: "", fades: "", hp: "", attackDamage: ""}});
+  assert.deepEqual(bare.summon, {actorRef: owl, count: 1});
+  // What each creature has is rule rows; a stored ending with more to it, and a fixed save DC, are kept.
+  const hardy = built({...full, summon: {...full.summon, rules: addRule([], "bonus")}}, {summon: {rules: {0: {amount: "2"}}}});
+  assert.deepEqual(hardy.summon.rules.map(({type, data}) => [type, data.value]), [["Modifier", 2]]);
+  const odd = {...full, summon: {...full.summon, endsWhen: {when: "sourceFar"}, match: {saves: 15}, controllerCosts: {allOf: [{capability: "action", amount: 1}]}}};
+  assert.deepEqual(builderGaps(odd), ["summon.controllerCosts", "summon.endsWhen", "summon.match.saves"]);
+  assert.deepEqual(submit(odd, {summon: {ends: ["damaged"], far: "5", leavesAtDeath: false}}).definition.summon.endsWhen, odd.summon.endsWhen);
 });
 
 test("the Builder edits a damage row's type chosen when used, and \"apply one of these effects\"; grouped options stay Advanced", () => {
@@ -881,7 +920,8 @@ test("every word the Builder tab uses is in the language file", () => {
   for ( const ending of EFFECT_ENDINGS ) keys.add(`WILDPATH.BUILDER.Ending.${ending}`);
   for ( const event of AREA_PERSISTENCE_EVENTS ) keys.add(`WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`);
   for ( const [group, words] of Object.entries({"Transform.Into": ["NotSet", "form", "target", "revert"], "Transform.Limits": ["NotSet", "self", "number"],
-    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoForm", "NeedsOneTarget"], Section: ["transform"]}) ) {
+    "Transform.HitPoints": ["NotSet", "temporary", "temporaryKept", "fresh", "form"], Issue: ["NoForm", "NeedsOneTarget"], Section: ["transform"], "Summon.Initiative": ["NotSet", "own", "summoner", "none"],
+    "Summon.End": SUMMON_ENDINGS, "Summon.Bonus": SUMMON_BONUSES}) ) {
     for ( const word of words ) keys.add(`WILDPATH.BUILDER.${group}.${word}`);
   }
   assert.deepEqual([...keys].filter(key => typeof key.split(".").reduce((node, part) => node?.[part], lang) !== "string"), []);
