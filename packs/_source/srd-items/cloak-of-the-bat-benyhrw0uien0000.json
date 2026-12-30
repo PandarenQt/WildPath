@@ -1,6 +1,6 @@
 {
-  "_id": "dmgCloakOfTheBat",
-  "_key": "!items!dmgCloakOfTheBat",
+  "_id": "benyhrw0uien0000",
+  "_key": "!items!benyhrw0uien0000",
   "name": "Cloak of the Bat",
   "type": "gear",
   "img": "icons/equipment/back/cloak-layered-tattered-purple.webp",
@@ -43,11 +43,11 @@
       },
       "conversion": {
         "notes": [
-          "\"Grip Edges\" is passive or triggered: not automated",
-          "transform: a Beast the caster chooses; what the creature may do in its form is by hand"
+          "transform: what the creature may do in its form is by hand"
         ]
       },
       "grants": [
+        "dmgCloakOfTheBat",
         "11gegsb1o5e6vx00"
       ]
     }

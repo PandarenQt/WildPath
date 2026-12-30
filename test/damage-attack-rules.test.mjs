@@ -247,6 +247,8 @@ test("ammunition not used up, or several pieces at once, over two stacks", async
   assert.deepEqual(await shoot([], [2, 2]), [false, [1, 2], {s0: 1}]);
   assert.deepEqual(await shoot([modifier("ammunition", -1)], [2]), [false, [2], null], "not used up");
   assert.deepEqual(await shoot([modifier("ammunition", -1)], [0]), [true, [0], null], "it still needs one");
+  assert.deepEqual(await shoot([modifier("ammunition", -2)], [0]), [false, [0], null], "its weapon makes its own");
+  assert.deepEqual(await shoot([modifier("ammunition", -2)], [2]), [false, [2], null], "and leaves what its creature carries");
   assert.deepEqual(await shoot([modifier("ammunition", 2)], [2, 2]), [false, [0, 1], {s0: 2, s1: 1}]);
   assert.deepEqual(await shoot([modifier("ammunition", 2)], [1, 1]), [true, [1, 1], null], "three are needed");
   const near = Object.assign(creature([], {items: [stack("s0", 1)]}), {type: "character", auraOwners: () => [{ruleElements: [modifier("ammunition", 1)], source: null}]});

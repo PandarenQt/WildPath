@@ -400,6 +400,25 @@ test("a summon's carried area grows with the slot too: Flaming Sphere at 3rd lev
   assert.equal(definition.summon.area.persistence.triggers[0].action.damage[0].expression.number, 2, "the stored definition is untouched");
 });
 
+test("Conjure Elemental's spirit deals its own type to the creature it holds, a slot's dice on the save and on each failed repeat", () => {
+  const definition = srdItem("conjure-elemental-phbsplConjureEle").system.definition;
+  const [air, , , water] = definition.configuration.find(choice => choice.id === "summon-creature").options;
+  const cast = (creature, slot) => {
+    const pools = [5, 6].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}));
+    const result = resolveActionConfiguration({definition, actorSystem: {...actorSystem(), pools}, choices: {"summon-creature": creature.id, "spell-slot": {resourceId: slot}}});
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    const {action} = result.configuration.effectiveDefinition.summon.area.persistence.triggers[0];
+    return [...action.damage, ...action.effects[0].repeatDamage].map(part => [part.expression.number, part.damageType]);
+  };
+  assert.deepEqual(cast(air, "spell-slot.5"), [[8, "lightning"], [4, "lightning"]]);
+  assert.deepEqual(cast(water, "spell-slot.6"), [[9, "cold"], [5, "cold"]]);
+  // It saves only while the spirit holds nobody, itself included.
+  const {eligible} = definition.summon.area.persistence.triggers[0].action.targeting;
+  const saves = (held, others) => evaluatePredicate({all: eligible.all.slice(1)}, {conditions: held ? ["held-by-spirit"] : [],
+    actor: {countCreatures: ({status}) => ((status === "held-by-spirit") ? others : 0)}}).ok;
+  assert.deepEqual([saves(false, 0), saves(true, 0), saves(false, 1)], [true, false, false]);
+});
+
 test("an effect's failed repeated save grows with the slot too: Phantasmal Killer at 5th level repeats 5d10", () => {
   const damage = [{id: "damage-1", expression: {type: "dice", number: 4, faces: 10}, damageType: "psychic"}];
   const definition = {schemaVersion: 1, id: "action:killer", tags: ["spell"], costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},

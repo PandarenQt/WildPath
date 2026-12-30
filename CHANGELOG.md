@@ -132,6 +132,7 @@
 - Fire Shield, Shining Smite, Sunbeam, Flame Tongue, Mace of Disruption and Rod of Lordly Might shed their light while they are active or held. Flame Tongue is attuned once and has a Bonus Action that lights its flames or puts them out; they also go out when you put it away. Use Refresh items, then use its Action on your weapon again. The rod has one for its fiery blade, and Frost Brand has one for its light in the cold.
 - The Alert feat has an Action to swap your Initiative with an ally's, once after you roll it and before your first turn.
 - Fear, Wand of Fear and Mace of Terror make a Frightened creature Dash and run away at the start of its turns. A Prone one stands up first, or crawls. The GM is asked first.
+- Command's Approach and Flee move the creature as its turn starts; one that flees Dashes first. The GM is asked first. Use Refresh items.
 - Dissonant Whispers makes the target run away at once with its Reaction, if it has one. The GM is asked first.
 - Compulsion gives its caster a Bonus Action that sends the Charmed creatures in one of eight directions. Each moves on its next turn and then repeats the save.
 - A Harpy's Luring Song makes a creature walk toward the harpy on its turns, and damage from anyone else lets it repeat the save.
@@ -157,6 +158,21 @@
 - A creature can no longer be thrown to a space its thrower can't see, such as one in darkness its senses don't reach, or while the thrower is Blinded (a Kraken's Fling).
 - An attack on several targets (rays, beams) works out its attacker's extra damage for each target: a bonus that holds against one creature only, such as one for a nearby target, no longer goes to all of them or to none. Extra damage you deal once a turn goes to the first creature hit that it counts against, once.
 - A player who rolls Initiative for their own summoned creature from the combat tracker is no longer refused: the GM's Foundry rolls it, so a GM must be connected.
+- Energy Bow: put its magic on your longbow or shortbow with its Action. That bow then deals Force damage and makes its own arrows. On a hit you can restrain the creature instead of dealing damage, and Arrow of Transport teleports a willing creature to a space you click near you.
+- Nature's Ward gives the Resistance of the land you chose at your last Long Rest, and Nature's Sanctuary gives the same to your allies without asking. Use Refresh items.
+- An Arcane Hand that interposes itself makes its space Difficult Terrain for your enemies. Its Half Cover comes from where the hand stands, so it is no longer a choice.
+- Cloak of the Bat: grip its edges, a free Action, to fly at 40 feet until you are in Bright Light or take it off. Its Polymorph turns you into a Bat that keeps your mind, without a save.
+- Prismatic Wall blinds creatures that come within 20 feet of it or start their turn there, if they fail a save.
+- Thunderous Greatclub, Horn of Blasting and Freezing Sphere give the GM a card with buttons for what only the GM can judge: objects struck, a fissure, who was concentrating, and who was swimming where the water froze.
+- Conjure Elemental's spirit now acts: an enemy that starts its turn within 5 feet saves or takes damage of the spirit's type and is Restrained, and repeats the save each turn. The spirit holds one creature at a time.
+- Divine Word sends a Celestial, Elemental, Fey or Fiend that fails away. It stays away until the GM removes Banished.
+- With Persistent Rage, a Rage lasts through being Stunned or otherwise Incapacitated, and ends only when you fall Unconscious.
+- A Nalfeshnee's Horror Nimbus ends when the creature ends its turn out of the demon's line of sight. In the item builder, any effect can end this way.
+- Pale Tincture asks for its save again every 24 hours, until seven have succeeded.
+- Fixed: a creature that fails a lasting area's save as its turn starts or ends no longer makes the repeated save at once. Its first repeat is a turn later.
+- A Sphere of Annihilation is controlled with an Arcana check, and only its controller can send it into a creature.
+- A Flesh or Clay Golem that goes berserk walks to the nearest creature it sees and attacks it with its Multiattack as its turns start. The GM is asked first.
+- Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
 **For homebrew**
 
@@ -242,6 +258,8 @@
 - Fixed: finding a creature's way, for a click-to-attack or a forced move, no longer stops the page for seconds, and a fast creature that flees uses all its movement.
 - Fixed: attuning to magic on a weapon, such as Flame Tongue, now frees its Action on the action bar at once.
 - Fixed: a creature repeating its save against a spell, or a lasting spell area reaching a creature, no longer asks a spellcaster for a Counterspell. Nothing is cast then.
+- A reaction on a hit can give up the attack's damage (`rider.forgoDamage`), a push can teleport its creature (`push.teleport`), and -2 on `ammunition` is a weapon that needs none.
+- A rule can ask what a feature was granted by: `hasFeature` with `<feature>:<choice>`.
 - A damage part can drop its creature to 0 Hit Points (`toZero`), and an ability score rule can be fatal when it leaves the score at 0 (`fatal`).
 - A Trigger on damage taken can ask that it came from a failed save (the tag `failed-save`).
 

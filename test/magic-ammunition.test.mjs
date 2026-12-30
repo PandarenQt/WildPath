@@ -49,6 +49,26 @@ test("the piece a shot fires is its character's equipped piece of that kind firs
   assert.equal(firedAmmunition(actor, {...bow, attack: undefined}), null, "no attack");
 });
 
+test("a weapon that makes its own ammunition (ammunition -2 or lower) fires no piece, so a magic piece's rules stay out", () => {
+  const own = {schemaVersion: 1, id: "own-arrows", type: "Modifier", predicate: {tagsAll: ["weapon:energy"]}, data: {domains: ["ammunition"], value: -2}};
+  const feature = {id: "feat", uuid: "Actor.archer.Item.feat", type: "feature", system: {active: true, modifiers: [], ruleElements: [own]}};
+  const fired = id => actionCombatStatistics(archer([feature, arrows("magic", 5, {active: true})]), bow, {item: {id, flags: {}}}).attack.ammunitionId ?? null;
+  assert.deepEqual([fired("energy"), fired("longbow")], [null, "magic"]);
+});
+
+test("Energy Bow: a template on its wielder's bow, Force and arrows of its own; Restraint gives up a hit's damage, Transport teleports the willing", async () => {
+  const {srdItem} = await import("./fixtures/packed.mjs");
+  const bowItem = srdItem("energy-bow-863b1z18q5rbr000").system.definition;
+  const rules = bowItem.enchant.effects[0].ruleElements;
+  assert.deepEqual(rules.filter(rule => rule.type !== "Trigger").map(rule => [rule.data.domains[0], rule.data.damageTypes ?? rule.data.value]),
+    [["attack", 1], ["damage", 1], ["damage.weapon", ["force"]], ["ammunition", -2]]);
+  const {data} = rules.find(rule => rule.type === "Trigger");
+  assert.deepEqual([data.event, data.policy, data.action.rider, data.action.save], ["attack.hit", "ask", {forgoDamage: true}, {ability: "might", dc: {value: 15}}]);
+  const {push, targeting} = srdItem("energy-bow-arrow-of-transport-").system.definition;
+  assert.deepEqual([push, targeting.maxSize, targeting.notHostile], [{distance: 10, choose: "space", thrown: true, teleport: true, seen: true}, "medium", true]);
+  assert.equal(validateActionDefinition(bowItem).ok, true);
+});
+
 test("a shot carries its piece as a weapon of its own, with the piece's working bindings, so a rule on that piece counts", () => {
   // A rule reading the piece's tag (as a binding's own `weapon:{{host}}` reads, hosted) and one reading its binding's key.
   const onPiece = {schemaVersion: 1, id: "on-piece", type: "ExtraDamage", predicate: {tagsAll: ["weapon:magic"]},

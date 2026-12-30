@@ -9,6 +9,7 @@ import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-e
 import {creatureRefs} from "../module/helpers/effect-sources.mjs";
 import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
   sustainedEffects}
@@ -92,6 +93,18 @@ test("an effect ends once its creature, or its giver, is Incapacitated or dies (
   assert.deepEqual([cleric.deleted, zombie.deleted], [[], []], "Prone, or another client");
   await Promise.all(["unconscious", "dead"].map(type => endConcentrationOnIncapacitation({system: {type}, parent: cleric}, game)));
   assert.deepEqual([cleric.deleted, zombie.deleted], [["rage", "incapacitated"], ["turned", "incapacitated"]], "two at once end each once");
+});
+
+test("a Rage ends once its barbarian is Incapacitated, with Persistent Rage only once Unconscious or dead (incapacitated's where)", async () => {
+  const {endsWhen} = srdItem("rage-phbbrbRage000000").system.definition.effects[0].metadata;
+  const ends = async (type, items) => {
+    const barbarian = {...holder("barbarian"), items};
+    barbarian.effects = [{id: "rage", uuid: "Effect.rage", parent: barbarian, flags: {wildpath: {conditionEffect: {metadata: {endsWhen}}}}}];
+    return (await endConcentrationOnIncapacitation({system: {type}, parent: barbarian}, {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [barbarian], scenes: []})).length;
+  };
+  const persistent = [srdItem("persistent-rage-phbbrbPersistent")];
+  assert.deepEqual([await ends("stunned", []), await ends("unconscious", []), await ends("stunned", persistent), await ends("unconscious", persistent),
+    await ends("dead", persistent)], [1, 1, 0, 1, 1]);
 });
 
 test("the incapacitated ending is its creature's or its giver's, nothing else", () => {

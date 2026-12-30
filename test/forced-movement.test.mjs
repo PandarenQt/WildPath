@@ -359,6 +359,8 @@ test("a thrown landing (push.thrown): from its thrower, over creatures and walls
   assert.equal(land({x: 1950, y: 1050}).ok, true, "behind a wall, unseen allowed");
   assert.deepEqual(land({x: 1950, y: 1050}, {...throws, seen: true}), {ok: false, key: "WILDPATH.PUSH.NotSeen"});
   assert.equal(land({x: 1550, y: 1150}, {...throws, seen: true}).ok, true);
+  assert.deepEqual([land({x: 1650, y: 1050}, {...throws, teleport: true}), land({x: 1550, y: 1150}, {...throws, teleport: true}).ok],
+    [{ok: false, key: "WILDPATH.TELEPORT.Occupied"}, true], "teleported: onto a free space only");
   assert.deepEqual(land({x: 1550, y: 1150}, {distance: 60, choose: "space"}), {ok: false, key: "WILDPATH.PUSH.Blocked"},
     "a walked aimed push is still stopped by the creature on the way");
 });

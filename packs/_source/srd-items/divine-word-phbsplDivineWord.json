@@ -233,6 +233,23 @@
               }
             ]
           }
+        },
+        {
+          "id": "effect-8",
+          "type": "condition",
+          "conditionId": "banished",
+          "saveOutcomePolicy": "failure",
+          "predicate": {
+            "oneOf": {
+              "path": "actorSystem.details.type",
+              "values": [
+                "celestial",
+                "elemental",
+                "fey",
+                "fiend"
+              ]
+            }
+          }
         }
       ],
       "configuration": [
@@ -296,7 +313,7 @@
       },
       "conversion": {
         "notes": [
-          "save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand"
+          "banished: a creature already on its plane of origin is sent off too (by hand)"
         ]
       }
     }

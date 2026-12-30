@@ -297,7 +297,9 @@ gear of that kind (`flags.wildpath.source.subtype`) supplies it (`adapters/found
 - Each attack spends one on the authority, after it resolves. In combat it is counted on its creature
   (`flags.wildpath.ammunitionSpent`, by Item).
 - Modifiers on `ammunition` change how many one attack spends (2026-12-29), as its tags select: -1 spends none (one must
-  still be there to fire), +2 spends three, over several stacks if needed. Too few left refuses the attack.
+  still be there to fire), +2 spends three, over several stacks if needed. Too few left refuses the attack. At -2 or
+  lower none is needed or fired, as the weapon makes its own (an Energy Bow): the pieces its creature carries keep their
+  magic to themselves (2026-12-30).
 - When the combat ends, the active GM is asked whether its creatures recover half of what they spent (2024: a minute's
   search, rounded down); the count is cleared either way.
 - Only characters: a stat block's attacks need none.
@@ -491,8 +493,9 @@ the local book module.
     other Actions (Luck Blade's Wish, Hammer of Thunderbolts' Hurl) are its binding's `grantedActions` (below), and those
     of a weapon whose binding needs attunement (an Oathbow's Swear Oath, an Energy Bow's Energy Ladder) and a template's
     reaction (Sword of Wounding's save) require a working binding of its key (requiresContext's `enchantments`,
-    action-definitions.md "Requires"): a creature without the bound weapon cannot use them (Q107 (b)'s default). shortcut: the Energy Bow's own
-    attack, which carries its +1, is gated too, so an unattuned Energy Bow is not shot as a plain longbow. An item
+    action-definitions.md "Requires"): a creature without the bound weapon cannot use them (Q107 (b)'s default). Such a
+    weapon has no attack of its own beside its template: the weapon its enchantment is put on makes it (2026-12-30: an Energy
+    Bow's Longbow or Shortbow, its damage Force, with its own arrows and Arrow of Restraint offered on a hit). An item
     needing attunement whose attunement sits on an enchantment restating the item itself (Flame Tongue's template,
     beside Engulf in Flames) has its other enchantment's binding carry it, as that binding stands for the item
     (it stays on the weapon, attuned once; its flames are an effect of the Action it gives); one whose

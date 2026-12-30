@@ -477,6 +477,18 @@ test("a hold escaped against its save's DC (escapeDC \"save\") keeps the DC that
   assert.deepEqual(condition?.metadata?.escapeSkills, ["athletics"]);
 });
 
+test("a hold's escape DC worked out from its user (escapeDC {valueExpression}) is a number once it lands, its Action without a save", () => {
+  const freeze = {schemaVersion: 1, id: "action:freeze", label: "Freeze", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    effects: [{id: "effect-1", type: "condition", conditionId: "restrained", metadata: {escapeDC: {valueExpression: {type: "add",
+      terms: [{type: "constant", value: 8}, {type: "context", path: "actorSystem.resources.action.max"}]}}}}]};
+  assert.equal(validateActionDefinition(freeze).ok, true);
+  assert.equal(validateActionDefinition({...freeze, effects: [{...freeze.effects[0], metadata: {escapeDC: {value: 12}}}]}).ok, false);
+  const {state} = planStagedActionResolution({id: "resolution:freeze", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: freeze.id, type: "action", name: freeze.label, system: {definition: freeze}}, source: {actorId: "actor-source"},
+    targets: [{id: "orc", actorId: "actor-orc", tokenId: "token-orc", disposition: "enemy"}]});
+  assert.equal(state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.escapeDC, 9);
+});
+
 test("an affliction's own save takes the ability and DC it leaves out from its Action's as it lands", () => {
   const infect = fight => {
     const definition = {schemaVersion: 1, id: "action:infect", label: "Infect", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},

@@ -18,7 +18,7 @@ import {tokenSees} from "./foundry-v14-senses.mjs";
 type Data = Record<string, unknown>;
 type Move = "away" | "toward" | "within" | "outside";
 export interface Compulsion {id?: string; move?: Move | "random" | "heading"; feet?: number; attack?: "nearest" | "anchor" | "random";
-  anchor?: "nearest" | {condition: string}; forced?: true; heading?: string; dash?: true; reaction?: true; saves?: string}
+  anchor?: "nearest" | {condition: string}; forced?: true; heading?: string; dash?: true; reaction?: true; saves?: string; multiattack?: true}
 interface FearEffect {id?: string; name?: string; disabled?: boolean; isSuppressed?: boolean; statuses?: Iterable<string>; system?: unknown}
 interface FearActor {uuid?: string; name?: string; effects?: Iterable<FearEffect>; statuses?: Iterable<string>}
 interface FearToken {id: string; hidden?: boolean; actor?: FearActor | null; parent?: FearScene | null}

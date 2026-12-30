@@ -7,7 +7,7 @@
  */
 import { actionUnavailableReason } from "../helpers/action-bar-context.mjs";
 import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
-import { chooseClickAttack, isPlainWeaponAttack } from "../helpers/click-attack.mjs";
+import { ATTACK_POOL, chooseClickAttack, isPlainWeaponAttack } from "../helpers/click-attack.mjs";
 import { commonAction, reactionMove } from "../helpers/common-actions.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { freeMovementFeet, movementAllowance, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
@@ -179,7 +179,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
      * Its one attack: on the nearest it can see, on one at random (of those it can attack where it stands, else of all it can
      * walk to) or on its anchor. Unless its rule moved it already, it first walks until the attack reaches.
      */
-    async function attack(token, effect, rule) {
+    async function attack(token, effect, rule, holds, all = Boolean(rule.multiattack)) {
         const seen = visibleCreatures(token, { hidden: false });
         const anchors = (rule.attack === "anchor") ? new Set(anchorsOf(token, effect, rule).map(({ id }) => id)) : null;
         const options = seen.filter(({ id }) => !anchors || anchors.has(id)).flatMap(target => {
@@ -203,11 +203,31 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
         }
         if (chosen?.state !== "ready")
             return false;
+        const multiattack = all ? multiattackFor(token, chosen.action) : null;
+        if (multiattack)
+            await use(token, multiattack.action);
         const actor = token.actor;
         const sceneId = token.parent?.id ?? null;
         const declared = await coordinator.declareActionIntent({ actorRef: actor.uuid, actionRef: chosen.action.uuid ?? `Item.${chosen.action.id}`,
             source: { tokenId: token.id, tokenRef: token.uuid ?? null, sceneId }, targetRefs: [{ actorRef: target.actor?.uuid ?? null, actorId: target.actor?.id ?? null, tokenId: target.id, sceneId }] });
+        // The rest of its Multiattack, each on whoever is the one to attack by then.
+        for (let more = (multiattack?.count ?? 1) - 1; (more > 0) && holds(); more--)
+            if (!await attack(token, effect, rule, holds, false))
+                break;
         return declared?.ok !== false;
+    }
+    /**
+     * The Multiattack `token`'s creature can use that pays for `attack` (the first: a clay golem's third Slam needs its Hasten), and
+     * how many of it that gives; null with none.
+     */
+    function multiattackFor(token, attack) {
+        const pools = (attack.system?.definition?.costs?.anyOf ?? []).flat().map(({ capability }) => capability).filter(pool => ATTACK_POOL.test(pool));
+        for (const action of token.actor.items) {
+            const given = (action.type === "action") ? action.system?.definition?.restores?.find(({ resourceId }) => pools.includes(resourceId)) : null;
+            if (given && usable(token, action))
+                return { action, count: Number(given.amount) || 1 };
+        }
+        return null;
     }
     /**
      * As a creature's turn starts, after what else answers it: each `forced` compulsion on it, one after another, asked of the
@@ -231,7 +251,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
                 await tell(token, data);
                 if (rule.move && !await move(token, effect, rule))
                     gmNotice("WILDPATH.NOTICE.ForcedNoMove", data, undefined, { logger });
-                if (rule.attack && holds() && !await attack(token, effect, rule)) {
+                if (rule.attack && holds() && !await attack(token, effect, rule, holds)) {
                     gmNotice("WILDPATH.NOTICE.ForcedNoAttack", data, undefined, { logger });
                 }
             }

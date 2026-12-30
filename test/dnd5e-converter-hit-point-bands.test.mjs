@@ -90,7 +90,7 @@ test("Power Word Stun's wording: Stunned at 150 with its own repeated save, Spee
     misses: [{text: "A Restrained target makes another Constitution saving throw at the end of each of its turns. If it fails its saves three times, it is turned to stone."}]});
 });
 
-test("Divine Word's table: each row on its own Hit Points at both edges, on any creatures in range, no choice, its banishment noted", () => {
+test("Divine Word's table: each row on its own Hit Points at both edges, on any creatures in range, no choice; a Fiend is sent home", () => {
   const text = "Each creature of your choice in range makes a Charisma saving throw. On a failed save, a target that has 50 Hit Points or fewer suffers an effect based on its current Hit Points. "
     + "Regardless of its Hit Points, a Celestial, a Fey, or a Fiend target that fails its save is forced back to its plane of origin. 0–20 The target dies. "
     + "21–30 The target has the Blinded, Deafened, and Stunned conditions for 1 hour. 31–40 The target has the Blinded and Deafened conditions for 10 minutes. 41–50 The target has the Deafened condition for 1 minute.";
@@ -100,7 +100,9 @@ test("Divine Word's table: each row on its own Hit Points at both edges, on any 
   const bands = [["dead"], ["blinded", "deafened", "stunned"], ["blinded", "deafened"], ["deafened"], []];
   assert.deepEqual([0, 20, 21, 30, 31, 40, 41, 50, 51].map(value => landing(definition, value)), [0, 0, 1, 1, 2, 2, 3, 3, 4].map(index => bands[index]));
   assert.deepEqual([definition.targeting.type, definition.targeting.refinementPolicy, definition.range.normal.value, asks(definition)], ["multiple", {minSelections: 1}, 30, false]);
-  assert.deepEqual(notes, ["save: sending a Celestial, Fey, or Fiend that fails to its plane of origin is by hand"]);
+  assert.deepEqual(definition.effects.find(row => row.conditionId === "banished"), {id: "effect-8", type: "condition", conditionId: "banished",
+    saveOutcomePolicy: "failure", predicate: {oneOf: {path: "actorSystem.details.type", values: ["celestial", "fey", "fiend"]}}}, "whatever its Hit Points");
+  assert.deepEqual(notes, ["banished: a creature already on its plane of origin is sent off too (by hand)"]);
 });
 
 test("each creature of your choice you can see within range is several targets (Compulsion, Seeming, Rod of Rulership, Beacon of Hope); one creature is one", () => {

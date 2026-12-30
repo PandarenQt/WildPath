@@ -2356,7 +2356,7 @@
         "rangeNormal": "Normal range (ft)",
         "rangeLong": "Long range (ft)",
         "rangeMultiplier": "Range, times",
-        "ammunition": "Extra ammunition each attack uses (-1: none is used up)",
+        "ammunition": "Extra ammunition each attack uses (-1: none is used up, -2: none is needed)",
         "damageThreshold": "Damage Threshold",
         "healingCeiling": "Most it can be healed to (share of its Hit Point maximum: 0.5 is half)",
         "temporaryHealthReceived": "Temporary Hit Points it gains",
@@ -3020,6 +3020,7 @@
         "dismounts": "It no longer rides a mount",
         "sourceAttacksOther": "The giver attacks another creature",
         "sourceTurnWithoutAttack": "The giver ends a turn without attacking it",
+        "turnEndOutOfSight": "It ends its turn with the giver out of its line of sight",
         "sourceIncapacitated": "The giver is Incapacitated or dies",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"

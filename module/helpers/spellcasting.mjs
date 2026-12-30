@@ -314,8 +314,7 @@ export function preparesSpell(item) {
 export const isUnprepared = (item) => preparesSpell(item) && (item?.system?.prepared === false);
 /**
  * Whether an Action goes on with a spell already cast rather than casting it: marked `metadata.followUp` (Dispel Evil
- * and Good's Dismissal) or with a `fromCast` choice (Flame Blade's attack). shortcut: the converter marks only a leveled
- * spell's follow-ups, so a cantrip's (Produce Flame's Hurl Fire) reads as a cast; upgrade when one is marked.
+ * and Good's Dismissal, Produce Flame's Hurl Fire) or with a `fromCast` choice (Flame Blade's attack).
  */
 export const isFollowUp = (definition) => !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
     && definition.configuration.some(choice => !!choice?.fromCast));

@@ -3215,6 +3215,29 @@ test("a summon's carried area: attached to its creature, drawn as it is worked o
   assert.deepEqual(await areas.carry(event, [sphere]), [], "only the active GM");
 });
 
+for ( const [where, offset, netted] of [["beside the spirit", {i: 2, j: 0}, false], ["in the spirit's own space", {i: 1, j: 0}, false],
+  ["Restrained by a net too", {i: 2, j: 0}, true]] ) {
+  test(`Conjure Elemental's spirit holds an enemy ${where}, and one successful repeat ends all of its hold`, async t => {
+    const fixture = lastingAreaFixture(t, {rollProviders: [createTestRollProvider({queue: [{natural: 2, total: 2}, {total: 20}, {natural: 20, total: 40}], result: {natural: 20, total: 40}})]});
+    const {sourceToken, targetActor, targetToken, areas, automation, game} = fixture;
+    const definition = structuredClone(srdItem("conjure-elemental-phbsplConjureEle").system.definition);
+    definition.summon.area.persistence.triggers[0].action.save.dc = {value: 15};
+    if ( netted ) targetActor.effects = [{id: "net", type: "condition", name: "Restrained", statuses: new Set(["restrained"]), system: {type: "restrained"},
+      flags: {wildpath: {conditionEffect: {conditionId: "restrained", sourceRef: "uuid:Actor.hunter", metadata: {actionDefinitionId: "action:net"}}}}}];
+    sourceToken.disposition = 1;
+    await areas.carry({state: {source: {tokenId: sourceToken.id}, actionDefinition: definition}}, [summonedToken(fixture, "spirit", offset, definition.id)]);
+    targetActor.deleteEmbeddedDocuments = async (_type, ids) => { targetActor.effects = [...targetActor.effects].filter(({id}) => !ids.includes(id)); };
+    const others = () => [...targetActor.effects].filter(({id}) => id !== "net").flatMap(({statuses}) => [...statuses]).sort();
+    await areas.onTurn("turn.started", {combatant: {actor: targetActor, token: targetToken, combat: game.combat}, context: {round: 1, turn: 0}});
+    assert.deepEqual(others(), ["held-by-spirit", "restrained"]);
+    const effects = [...targetActor.effects];
+    effects.get = id => effects.find(effect => effect.id === id);
+    targetActor.effects = effects;
+    await automation.dispatch("turn.started", {actor: targetActor, token: targetToken, data: {hadEffects: effects.map(({id}) => id), round: 2, turn: 0}});
+    assert.deepEqual([others(), [...targetActor.effects].length], [[], netted ? 1 : 0], "the spirit is free to hold another; the net stays");
+  });
+}
+
 /** A CarriedArea rule (a gibbering mouther's Aberrant Ground: 10-foot Difficult Terrain around it), `rest` its other rule keys. */
 const aberrantGround = (rest={}) => ({schemaVersion: 1, id: "aberrant-ground", type: "CarriedArea", data: {label: "Aberrant Ground",
   area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {difficultTerrain: {types: []}, triggers: []}}}, ...rest});

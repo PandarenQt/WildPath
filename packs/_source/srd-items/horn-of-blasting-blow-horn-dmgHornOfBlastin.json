@@ -69,6 +69,34 @@
           }
         }
       ],
+      "gmPrompt": [
+        {
+          "for": "picked",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-horn-of-blasting-blow-horn:object-damage",
+            "label": "Object Damage",
+            "costs": {
+              "allOf": []
+            },
+            "tags": [
+              "magical",
+              "affects:objects"
+            ],
+            "damage": [
+              {
+                "id": "objects",
+                "expression": {
+                  "type": "dice",
+                  "number": 10,
+                  "faces": 8
+                },
+                "damageType": "thunder"
+              }
+            ]
+          }
+        }
+      ],
       "label": "Horn of Blasting (Blow Horn)"
     },
     "ruleElements": [

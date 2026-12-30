@@ -173,7 +173,7 @@ export function wordsOf(items) {
     say("tag", value.tagsAny ?? [], value.tagsAll ?? [], value.notTagsAny ?? []);
     say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
     say("spent", value.poolEmpty ?? [], value.poolLeft?.pool ?? value.poolLeft ?? [], value.poolBelowMax ?? []);
-    say("named", value.hasFeature, value.itemCount?.items ?? []);
+    say("named", String(value.hasFeature ?? "").split(":")[0] || [], value.itemCount?.items ?? []);
     for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) { fact(value[key].path, value[key].valuesPath); expression(value[key].value); }
     say("skill", value.proficientSkill);
     say("language", value.knowsLanguage);

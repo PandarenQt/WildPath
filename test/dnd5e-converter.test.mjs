@@ -4387,6 +4387,8 @@ test("Command's five commands and Bestow Curse's curses: chosen when used, appli
   assert.deepEqual(effects.filter(effect => effect.slug).map(effect => [effect.slug, effect.ruleElements.flatMap(rule => rule.data.resources ?? []),
     effect.ruleElements.filter(rule => rule.type === "Compel").map(rule => rule.data.move)]),
   [["commanded-approach", ["action", "bonus"], ["toward"]], ["commanded-drop", ["movement", "action", "bonus"], []], ["commanded-flee", [], ["away"]]]);
+  assert.deepEqual(["effect-1", "effect-3"].map(id => srdItem("command-phbspl").system.definition.effects.find(effect => effect.id === id).ruleElements.at(-1).data),
+    [{move: "toward", forced: true}, {move: "away", forced: true, dash: true}], "both carried out as its turn starts, Flee with a Dash");
   assert.equal(effects.filter(effect => (effect.name === "Commanded: Grovel")).length, 1, "Grovel ends its turn too");
   assert.ok(effects.every(effect => effect.saveOutcomePolicy === "failure"));
   assert.equal(validateActionDefinition(command.system.definition).ok, true);
@@ -5609,6 +5611,17 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([srdItem("dancing-lights-move-lights-"), hag.items.find(item => item.name === "Dancing Lights")]
     .map(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("concentration: nothing"))), [false, false],
     "a cantrip's later activity goes on with its first's concentration");
+  // At a cost of its own it is no casting, and only while the spell runs; Elementalism's other uses are castings.
+  assert.deepEqual(["dancing-lights-move-lights-", "produce-flame-hurl-fire-", "elementalism-sculpt-"].map(prefix => srdItem(prefix).system.definition)
+    .map(({metadata, requires, tags}) => [metadata.followUp, requires?.hasCondition, tags.filter(tag => tag.startsWith("component:"))]),
+  [[true, "dancing-lights", ["component:none"]], [true, "produce-flame", ["component:none"]], [undefined, undefined, ["component:verbal", "component:somatic"]]]);
+  assert.equal(srdItem("produce-flame-cast-").system.definition.effects[0].slug, "produce-flame", "its flame is that marker");
+  // The hand interposed: its own space is Difficult Terrain for its caster's enemies, who can enter it.
+  const [interposed] = packed("srd-creatures", "arcane-hand-").items.find(item => item.name === "Interposing Hand").system.definition.effects;
+  assert.deepEqual(interposed.ruleElements.map(rule => rule.data.domains?.[0] ?? rule.data.area.persistence), ["occupancy.share",
+    {includesSpace: true, affects: "enemies", difficultTerrain: {types: []}, triggers: []}]);
+  // An item's copies of a spell's two castings keep each its own gaps.
+  assert.deepEqual(["staff-of-frost-wall-of-ice-98", "staff-of-frost-wall-of-ice-create-panels-"].map(prefix => srdItem(prefix).flags.wildpath.conversion.notes.length), [1, 0]);
   const cube = packed("srd-creatures", "gelatinous-cube-mmGelatinousCube");
   const engulf = cube.items.find(item => item.name === "Engulf (Save)").system.definition;
   assert.deepEqual([engulf.targeting.type, engulf.range.type], ["single", "special"], "the engulfed creature saves, not the cube");
@@ -5621,8 +5634,6 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([srdItem("scrying-secondhand-and-picture-phbspl").system.definition, srdItem("crystal-ball-scrying-1").system.definition,
     hag.items.find(item => item.name === "Scrying").system.definition].map(({targeting, range}) => [targeting.type, range.type]),
   [["single", "special"], ["single", "special"], ["single", "special"]], "the scried creature saves, not its caster");
-  assert.deepEqual(srdItem("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
-    "a magic weapon with no damage of its own has its base weapon's (a longbow)");
   const burst = srdItem("sorcerous-burst-").system.definition;
   assert.deepEqual([burst.damage[0].expression.rows[1], burst.configuration[0].type], [{type: "dice", number: 1, faces: 8}, "damage-type"],
     "Sorcerous Burst: its 1d8 of a chosen type (its dice don't explode)");
@@ -5650,9 +5661,39 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     assert.ok(srdItem(prefix).flags.wildpath.conversion.notes.includes("collapse: what else its sentence says is by hand"), prefix);
   }
   assert.ok(!srdItem("earth-ring-of-elemental-command-earthquake-").flags.wildpath.conversion.notes.some(note => note.includes("passive")));
-  // The Thunderous Greatclub's Earthquake is an instant area: no openings and no structures read (by hand).
+  // The Thunderous Greatclub's Earthquake is an instant area: its structures, who concentrates and its fissure are its GM's
+  // card (ACTIONS_BY_HAND), as are the Horn of Blasting's glass objects and what swims where a Freezing Sphere strikes water.
   const club = srdItem("thunderous-greatclub-earthquake-save-").system.definition;
-  assert.deepEqual([club.gmPrompt, club.area.persistence], [undefined, undefined]);
+  assert.deepEqual([club.gmPrompt.map(({for: picks, action}) => [picks, action.label, action.save?.dc.value, action.ends ?? action.fall ?? action.damage[0].expression]), club.area.persistence],
+    [[["picked", "Object Damage", undefined, {type: "constant", value: 50}], ["picked", "Concentration Save", 20, {concentration: true, on: "failure"}],
+      ["picked", "Fissure", 20, {feet: 30}]], undefined]);
+  assert.deepEqual(["horn-of-blasting-blow-horn-", "freezing-sphere-cast-and-fire-", "freezing-sphere-throw-"].map(prefix =>
+    srdItem(prefix).system.definition.gmPrompt.map(entry => entry.action.label)), [["Object Damage"], ["Freeze Water"], ["Freeze Water"]]);
+  const [{action: {effects: [frozen]}}] = srdItem("freezing-sphere-cast-and-fire-").system.definition.gmPrompt;
+  assert.deepEqual([frozen.conditionId, frozen.metadata.escapeDC], ["restrained", srdItem("freezing-sphere-cast-and-fire-").system.definition.save.dc]);
+  // The Cloak of the Bat flies once its edges are gripped, until Bright Light or without it, and changes shape only out of
+  // Bright Light, into a Bat that keeps its wearer's mind, without a save.
+  const dim = {not: {equals: {path: "inBrightLight", value: true}}};
+  const grip = srdItem("cloak-of-the-bat-grip-edges-");
+  const {costs, requires, effects: [flies]} = grip.system.definition;
+  assert.deepEqual([costs.allOf, requires, flies.ruleElements.map(({type, data}) => [type, data]), flies.metadata.endsWhen, grip.flags.wildpath.conversion.notes],
+    [[], dim, [["GrantMovement", {mode: "fly", distance: 40}]], [{when: "place", where: dim.not}, "itemGone"], []]);
+  const bat = srdItem("cloak-of-the-bat-polymorph-").system.definition;
+  assert.deepEqual([bat.save, bat.requires, bat.configuration[0].options.map(option => option.label), bat.transform.takes.some(path => path.includes("wits"))],
+    [undefined, dim, ["Bat (CR 0)"], false]);
+  // Prismatic Wall blinds whoever comes within 20 feet of it or starts its turn there, once a turn, unless already Blinded.
+  for ( const prefix of ["prismatic-wall-create-wall-", "prismatic-wall-create-globe-"] ) {
+    const {distance, persistence} = srdItem(prefix).system.definition.area.persistence.margin;
+    const [{on, action}] = persistence.triggers;
+    assert.deepEqual([distance, persistence.affects, on, action.save.ability, action.effects[0].conditionId, action.targeting.eligible],
+      [20, "enemies", ["area.entered", "turn.started"], "fortitude", "blinded", {not: {hasCondition: "blinded"}}], prefix);
+  }
+  // A Sphere of Annihilation is sent into a creature only by whoever took control of it.
+  const control = srdItem("sphere-of-annihilation-control-").system.definition;
+  const sent = srdItem("sphere-of-annihilation-engulfed-").system.definition;
+  assert.deepEqual([control.check, control.effects[0].slug], [{ability: "intellect", skill: "arcana", dc: {value: 25}}, sent.requires.hasCondition]);
+  assert.deepEqual([sent.costs.allOf[0].capability, sent.save.dc.value, sent.damage[0].saveOutcomePolicy, sent.killsAtZero], ["bonus-action", 19, {success: "none", failure: "full"}, true]);
+  assert.match(srdItem("sphere-of-annihilation-control-").flags.wildpath.conversion.notes.join(), /moving it.*by hand/);
   // What breaks concentration: Earthquake, its copy and Sleet Storm on a failed save (Sleet Storm's triggers only); the
   // Tarrasque's World-Shaking Movement on every creature in it; not the Greatclub's Earthquake, whose second save does it.
   const failed = {concentration: true, on: "failure"};

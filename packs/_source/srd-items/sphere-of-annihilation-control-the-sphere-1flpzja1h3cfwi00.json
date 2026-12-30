@@ -28,8 +28,24 @@
         "ability": "intellect",
         "dc": {
           "value": 25
-        }
+        },
+        "skill": "arcana"
       },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Controls the Sphere",
+          "slug": "sphere-control",
+          "img": "icons/svg/downgrade.svg",
+          "ruleElements": [],
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "targetTurnStart"
+          }
+        }
+      ],
       "label": "Sphere of Annihilation (Control the Sphere)"
     },
     "ruleElements": []
@@ -48,7 +64,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "sphere: moving it, and another creature's loss of control over it, are by hand"
+        ]
       },
       "price": 200000,
       "rarity": "legendary"

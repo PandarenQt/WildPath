@@ -468,88 +468,49 @@
             {
               "id": "effect-1",
               "type": "effect",
-              "name": "Half Cover",
-              "img": "icons/svg/shield.svg",
+              "name": "Interposed",
+              "img": "icons/magic/earth/barrier-stone-explosion-debris.webp",
               "ruleElements": [
                 {
                   "schemaVersion": 1,
-                  "id": "half-cover-1",
+                  "id": "shares-space",
                   "type": "Modifier",
                   "data": {
                     "domains": [
-                      "defense.ac"
+                      "occupancy.share"
                     ],
                     "modifierType": "untyped",
-                    "value": 2
+                    "value": 1
                   }
                 },
                 {
                   "schemaVersion": 1,
-                  "id": "half-cover-2",
-                  "type": "Modifier",
+                  "id": "interposed",
+                  "type": "CarriedArea",
                   "data": {
-                    "domains": [
-                      "save.agility"
-                    ],
-                    "modifierType": "untyped",
-                    "value": 2
+                    "area": {
+                      "shape": "emanation",
+                      "size": {
+                        "value": 0,
+                        "unit": "ft"
+                      },
+                      "persistence": {
+                        "includesSpace": true,
+                        "affects": "enemies",
+                        "difficultTerrain": {
+                          "types": []
+                        },
+                        "triggers": []
+                      }
+                    }
                   }
                 }
               ],
-              "duration": {
-                "value": 1,
-                "units": "turns",
-                "expiry": "turnStart"
-              }
-            },
-            {
-              "id": "effect-2",
-              "type": "effect",
-              "name": "Interposed",
-              "img": "icons/magic/earth/barrier-stone-explosion-debris.webp",
-              "ruleElements": [],
               "duration": {
                 "value": 60,
                 "units": "seconds",
                 "expiry": "turnStart"
               }
-            }
-          ],
-          "configuration": [
-            {
-              "id": "effect-choice",
-              "type": "option",
-              "label": "Effect",
-              "required": true,
-              "options": [
-                {
-                  "id": "effect-option-1",
-                  "label": "Half Cover",
-                  "value": "effect-option-1"
-                },
-                {
-                  "id": "effect-option-2",
-                  "label": "Interposed",
-                  "value": "effect-option-2"
-                }
-              ],
-              "effects": [
-                {
-                  "type": "keepEffect",
-                  "effectIds": [
-                    "effect-1",
-                    "effect-2"
-                  ],
-                  "keep": {
-                    "effect-option-1": [
-                      "effect-1"
-                    ],
-                    "effect-option-2": [
-                      "effect-2"
-                    ]
-                  }
-                }
-              ]
             }
           ],
           "label": "Interposing Hand"
@@ -570,10 +531,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "effect: \"Interposed\" marks its creature (narrative)",
-              "unread: its Difficult Terrain, which its text names, is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -593,8 +551,7 @@
       },
       "conversion": {
         "notes": [
-          "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand",
-          "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)"
+          "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand"
         ]
       }
     }

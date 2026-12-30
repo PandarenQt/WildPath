@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {createFoundryForcedTurns} from "../module/adapters/foundry-v14-forced-turns.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
@@ -181,4 +182,25 @@ test("with a Speed of 0 or no way out it spends nothing, its Reaction neither", 
     assert.deepEqual([did, notices], [[], ["WILDPATH.NOTICE.ForcedNoMove"]]);
   }
   assert.deepEqual((await turn(t, {move: "toward", forced: true, reaction: true}, {lands: true, others: {witch: 1}})).did, [], "as near as it can be");
+});
+
+test("with a Multiattack it uses the first it can and makes all its attacks; out of reach it spends none", async t => {
+  // Its Slam is the pool's or an Action's, as a converted stat block's is.
+  const slam = structuredClone(blade);
+  slam.system.definition.costs = {anyOf: [[{capability: "multiattack-slam", amount: 1}], [{capability: "action", amount: 1}]]};
+  const multi = (id, amount, cost="action") => ({id, uuid: `Actor.brute.Item.${id}`, type: "action", name: id, system: {definition: {schemaVersion: 1,
+    id: `action:${id}`, label: id, tags: ["multiattack"], costs: {allOf: [{capability: cost, amount: 1}]}, targeting: {type: "self"}, range: {type: "self"},
+    restores: [{resourceId: "multiattack-slam", amount}]}}});
+  const rule = {attack: "nearest", forced: true, multiattack: true};
+  const berserk = async (data, others) => (await turn(t, data, {others, before: ({brute}) => {
+    const items = [slam, multi("hasty", 3, "reaction"), multi("flurry", 2)];
+    for ( const item of items ) item.system.getActionDefinition = () => actionDefinitionFromItem(item);
+    brute.actor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+    brute.actor.system.resources.reaction.value = 0;
+    brute.actor.system.resources.custom = {"multiattack-slam": {value: 0, max: 3}};
+  }})).did;
+  const hit = ["Actor.brute.Item.blade", "witch"];
+  assert.deepEqual(await berserk(rule, {witch: 1}), [["action:flurry", "action"], hit, hit], "not the one it can't pay for");
+  assert.deepEqual((await berserk(rule, {witch: 12})).filter(([what]) => what !== "dragging"), []);
+  assert.deepEqual(await berserk({attack: "nearest", forced: true}, {witch: 1}), [hit], "one attack without the rule");
 });

@@ -295,7 +295,7 @@ test("what its user gets ends once it is Incapacitated, and a Rage bars spells a
   ]});
   const rage = srdItem("rage-phbbrbRage000000").system.definition;
   assert.deepEqual([rage.ends, rage.effects[0].metadata.endsWhen, rage.effects[0].ruleElements.at(-1).data],
-    [{concentration: true}, ["incapacitated"], {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}}]);
+    [{concentration: true}, [{when: "incapacitated", where: {not: {hasFeature: "persistent-rage"}}}, {when: "incapacitated", status: ["unconscious", "dead"]}], {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}}]);
   valid(rage);
   // A potion that gives "the effect of" a spell is drunk, not cast; one its drinker casts a spell from, and a wand, are not.
   const raging = [{ruleElements: rage.effects[0].ruleElements}];
@@ -311,7 +311,7 @@ test("what its user gets ends once it is Incapacitated, and a Rage bars spells a
     const {definition} = srdItem(name).system;
     assert.deepEqual([definition.ends, definition.effects[0].metadata.endsWhen], [undefined, ["incapacitated"]], name);
   }
-  assert.match(srdItem("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes.join(), /until Unconscious/u);
+  assert.deepEqual(srdItem("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes, []);
 });
 
 const srd = (pack, file, name=null) => {

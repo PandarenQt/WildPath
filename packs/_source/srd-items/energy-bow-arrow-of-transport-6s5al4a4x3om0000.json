@@ -21,6 +21,33 @@
           }
         ]
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 60,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1,
+        "maxSize": "medium",
+        "notHostile": true,
+        "eligible": {
+          "equals": {
+            "path": "seenBySource",
+            "value": true
+          }
+        }
+      },
+      "push": {
+        "distance": 10,
+        "choose": "space",
+        "thrown": true,
+        "teleport": true,
+        "seen": true
+      },
       "label": "Energy Bow (Arrow of Transport)",
       "requires": {
         "equals": {
@@ -45,9 +72,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "not automated (utility): using it spends its cost; its description says the rest"
-        ]
+        "notes": []
       },
       "price": 40000,
       "rarity": "veryRare"

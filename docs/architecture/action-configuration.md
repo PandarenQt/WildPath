@@ -78,7 +78,7 @@ its own `id` (`save.id`), as a draw's already did. A part it does not list is un
 the lasting areas configuration reaches (wave E S2; `configuredAreaPersistences`: the Action's own area, what an opened
 section leaves, what its spent budget leaves and a summon's carried area): a trigger by its optional `id` (dropped whole
 when listed and not kept), and the effect rows and damage components of those triggers' Actions. So a held zone keeps
-the chosen one of its effects (Nature's Sanctuary's vines or trees), and an area with one trigger per option keeps only
+the chosen one of its effects (a homebrew grove's vines or trees), and an area with one trigger per option keeps only
 the chosen trigger (a homebrew aura of fire or of cold, each with its own events). An id-less trigger is never dropped.
 Every part bearing a listed id is kept or dropped together, so one row id repeated on a zone's entering and turn triggers
 (as Grease and Web repeat `effect-1`) is one part. A rolled draw's keep (applied by the draw stage, not as a selection)
@@ -151,7 +151,7 @@ added per level above the base; `bonus` (2026-11-08, optional, absent is 0) is a
 alone (Heal: "increases by 10 for each spell slot level above 6", 70 becomes 90 at 8th) or beside dice. A
 constant folds into the component's constant; anything else gains an added constant term. The Action Builder
 shows a scale with `bonus` read-only (a gap). Like `replaceDamageType`, it reaches every place the Action's damage lives
-(`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` and, since wave E B26, the damage
+(`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` (a lasting area's own too) and, since wave E B26, the damage
 it adds to an Action it uses (`uses[].with.damage`), and since lane "economy" the damage a reaction adds to the Action it
 answers (`rider.damage`). `componentIds` names a rider's component by its `id`; without `componentIds` (or `tags`) every
 component is reached, the rider's too.
@@ -621,8 +621,9 @@ its pool so: options valued at the spell's level and up, each above the first ad
   `storeSpell`, action-definitions.md "Spells gear holds"), a homebrew item that empowers one of its
   wielder's spells of 3rd level or lower. Shortcut: the converter marks a follow-up only where dnd5e's activity spends no slot
   or the spell's text names the activity in a sentence giving it "on your next turn" or "on your later turns" (Detect
-  Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), so a cantrip's later activity that costs an Action (Produce Flame's Hurl Fire)
-  and a leveled spell's that dnd5e writes as spending one are listed as casts, except a mishap the text deals to the caster
+  Thoughts' Probe Deeper, `laterTurnUse`, which requires the cast's marker on its caster), or, since
+  2026-12-30, where a cantrip's later activity has a cost of its own (Produce Flame's Hurl Fire, Dancing Lights' Move Lights), so a
+  leveled spell's that dnd5e writes as spending one is listed as a cast, except a mishap the text deals to the caster
   (`casterMishaps`: Dimension Door's failed arrival, being expelled from Meld into Stone's stone), a follow-up since 2026-12-28;
   Q92(f)'s one-Action limit is held for the rest until the converter marks them.
 

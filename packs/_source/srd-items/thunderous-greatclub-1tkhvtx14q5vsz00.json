@@ -41,11 +41,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "\"Earthquake: Fissure\" is passive or triggered: not automated",
-          "\"Earthquake: Concentration Save\" is passive or triggered: not automated",
-          "\"Earthquake: Object Damage\" is passive or triggered: not automated"
-        ]
+        "notes": []
       },
       "grants": [
         "dmgThunderousGre",

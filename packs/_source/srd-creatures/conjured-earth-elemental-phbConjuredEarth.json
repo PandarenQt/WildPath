@@ -84,10 +84,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "\"Initial Save\" is passive or triggered (narrative): not automated",
-              "\"Save while Restrained\" is passive or triggered (narrative): not automated"
-            ]
+            "notes": []
           }
         }
       }
@@ -106,10 +103,7 @@
         "challenge": 0
       },
       "conversion": {
-        "notes": [
-          "Earth Element: \"Initial Save\" is passive or triggered (narrative): not automated",
-          "Earth Element: \"Save while Restrained\" is passive or triggered (narrative): not automated"
-        ]
+        "notes": []
       }
     }
   }

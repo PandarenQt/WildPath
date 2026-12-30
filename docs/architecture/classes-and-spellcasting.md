@@ -1511,7 +1511,8 @@ nothing, so their chat card offers what an Action's d20 is offered after its rol
 - **Survivor (Heroic Rally):** a `turn.started` Trigger healing 5 + its Constitution modifier while Bloodied and above
   0 Hit Points (the `bloodied` predicate, rule-elements.md).
 - **Converter fixes:**
-  - Nature's Ward's dnd5e "poison" condition immunity is Poisoned. shortcut: its land's Resistance is by hand.
+  - Nature's Ward's dnd5e "poison" condition immunity is Poisoned; its Resistance is the chosen land's (rule-elements.md,
+    `hasFeature`).
   - A climb or swim Speed of `@attributes.movement.speed` equals its walking Speed (Second-Story Work, Alter Self's
     Aquatic Adaptation).
   - `(@abilities.wis.mod)d8` is dice as many as that modifier (Sear Undead).

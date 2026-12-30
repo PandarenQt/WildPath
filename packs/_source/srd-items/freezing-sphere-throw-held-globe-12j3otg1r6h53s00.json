@@ -135,6 +135,55 @@
           "wizard"
         ]
       },
+      "gmPrompt": [
+        {
+          "for": "picked",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-freezing-sphere-throw-held-globe:freeze-water",
+            "label": "Freeze Water",
+            "costs": {
+              "allOf": []
+            },
+            "tags": [
+              "spell"
+            ],
+            "effects": [
+              {
+                "id": "frozen",
+                "type": "condition",
+                "conditionId": "restrained",
+                "duration": {
+                  "value": 1,
+                  "units": "minutes"
+                },
+                "metadata": {
+                  "escapeDC": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  },
+                  "escapeSkills": [
+                    "athletics"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
       "label": "Freezing Sphere (Throw Held Globe)"
     },
     "ruleElements": [

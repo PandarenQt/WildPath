@@ -809,6 +809,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
   }
 
   async #applyTurnEvent(event, combatant, context) {
+    const hadEffects = [...(combatant?.actor?.effects ?? [])].map(effect => effect.id);
     // Each on its own: an area that fails (its Region deleted meanwhile) takes no Trigger with it.
     try {
       await globalThis.game?.wildpath?.areas?.onTurn?.(event, {combatant, context});
@@ -818,7 +819,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
     try {
       await globalThis.game?.wildpath?.automation?.dispatch?.(event, {actor: combatant?.actor ?? null, token: combatant?.token ?? null,
         // Its own round and turn: a turn that ended has already passed the combat on.
-        data: {round: context?.round ?? null, turn: context?.turn ?? null, combatantId: combatant?.id ?? null}});
+        data: {round: context?.round ?? null, turn: context?.turn ?? null, combatantId: combatant?.id ?? null, hadEffects}});
     } catch (error) {
       console.warn(`Wild Path | Automatic triggers failed on ${event}`, error);
     }

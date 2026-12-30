@@ -229,7 +229,7 @@ itself is `dnd5e-to-wildpath.mjs`.
   - A creature's own effects that are on: `invisible` only (Arcane Eye), and an AC set to "mage" or "mage + N" (Mage,
     Archmage). Its other statuses are not read: an Invisible Sensor's are the senses its caster picks between.
   - A versatile weapon whose two-handed dice are weaker than its own has no two-handed form (Ettin).
-  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's growing range is by hand, with a note.
+  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's range grows by level.
 - **Proficiency.** Converted attacks are proficient (`attack.proficient`), and a creature's proficient saves carry
   over (`saveProficient`). So a stat block's to-hit matches: the Bandit Captain's Scimitar is +5.
 - **Descriptions** are the SRD's own text, copied as placeholders (maintainer decision; AGENTS §22 forbids only
@@ -632,7 +632,7 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   (Potion of Longevity) and "Once the bands are used ... until the next dawn" as one use a day (Iron Bands); a magic potion
   drunk as a Bonus Action; "Applying the oil takes 10 minutes" as a `longUse` (Oils of Etherealness, Slipperiness, Sharpness);
   and how long its one effect lasts ("For 1 minute after you drink this potion", "have the Invisible condition for 2d4
-  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen, Torpor's halved Speed,
+  minutes", which is rolled as it lands). By hand: a Philter of Love's wait for the first creature seen,
   and the hour an Oil of Sharpness lasts (a binding has no time limit).
 - **Items that bind a creature (2026-12-28, `bindingOf`, `withBinding`).** A Chain, Rope, Manacles and Dimensional Shackles take one
   creature within 5 feet with a condition and of a size their text asks (`targeting.eligible`). The hold carries its ways out:
@@ -1409,8 +1409,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").
   - **Command enforced (2026-10-20).** Each command is a status:
-    - `commanded-approach`: no action; a step away from the commander is refused (movement-paths.md).
-    - `commanded-flee`: a step closer is refused; only Dash or Disengage may be its action.
+    - `commanded-approach`: no action; a step away from the commander is refused (movement-paths.md). Since 2026-12-30 it walks there as its turn starts (`forced`), once the GM agrees.
+    - `commanded-flee`: it Dashes and runs as its turn starts, asked the same way; a step closer is refused; only Dash or Disengage may be its action.
     - `commanded-drop`: when its turn starts it lets go of what it holds (`WildPathActor#dropHeld`: equipped Shields and
       weapon gear; a stat block's manufactured weapons), and it can't move or act.
     - Grovel also ends its turn.
@@ -1542,7 +1542,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Emblem).
 - **Smaller features (2026-10-20):**
   - Steady Aim, Superior Defense and Survivor are automated.
-  - Nature's Ward, Second-Story Work, Alter Self's swim Speed and Sear Undead's dice now convert
+  - Nature's Ward (its Resistance by the land chosen since 2026-12-30), Second-Story Work, Alter Self's swim Speed and Sear Undead's dice now convert
     (classes-and-spellcasting.md).
 - **Metamagic (2026-10-19):** its options are features flagged `metamagic`, which a sorcerer's spells offer
   (classes-and-spellcasting.md). Since 2026-12-05 each also carries its `castOption` (the data the engine reads). Empowered Spell is a choice on the cast (2026-10-20: its Action is gone). The class lists only what brings its Actions
@@ -1687,8 +1687,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you
   can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
   it starts (`ends.concentration`). A potion or oil that gives "the effect of" a spell is not cast: its Actions carry the tag
-  `spell-effect` beside `spell`, which that rule lets through, as do untrained armor's and a transformation's. Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
-  Wild Shape's end, which nothing reads.
+  `spell-effect` beside `spell`, which that rule lets through, as do untrained armor's and a transformation's. Persistent Rage's exception (only
+  Unconscious ends the Rage) is a `where` on the Rage's own ending since 2026-12-30. Wild Shape's end, which nothing reads, is by hand.
 - **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
   (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).
   In a text saying "until the grapple ends" or "While Grappled, the target has the", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
@@ -1710,13 +1710,25 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - "The <creature> can't take this action again until the start of its next turn" (`oncePerRound`, 40 Legendary Actions, 18 of
     them cast) is a pool of 1, `once-<item name>`, back at the creature's turn start, spent beside `legendary-action`. The same
     spell cast through Spellcasting or a Multiattack does not spend it.
+- **Follow-ups that were passive notes (2026-12-30, `ACTIONS_BY_HAND`).** An item's cast may be written there too, by its
+  Action's whole name (`cloak-of-the-bat/Cloak of the Bat: Polymorph`).
+  - What only a GM can judge is a button on the GM's card (`gmPick`): a Greatclub's structures and fissure, a Horn's glass, the
+    water a Freezing Sphere freezes. Interposing Hand's space is Difficult Terrain its hand carries.
+  - A save within a distance of a wall is that wall's `margin` (Prismatic Wall's blinding save). A golem gone berserk is
+    compelled with `forced` and `multiattack`.
+  - The Cloak of the Bat's Fly Speed is a free Action (Grip Edges) whose effect ends in Bright Light: a `GrantMovement` rule
+    reads no light. A Sphere of Annihilation's movement, and another creature's loss of control over it, are by hand.
+  - Conjure Elemental's spirit carries its save as its summon's area (`carries`: its creature's own passive saves are that
+    one), its own space included. A save on entering its space is by hand.
+  - Pale Tincture repeats its save by a `time.elapsed` Trigger, as Befuddlement does, on a marker that counts to seven.
 - **What a target's Hit Points decide (2026-12-27).** "If the target has N Hit Points or fewer, it dies" or "it has the <X>
   condition", "Otherwise, its Speed is 0", and Divine Word's table are read by `hitPointBands`: each effect row gets a
   `predicate` on its target's current Hit Points, a Dead row is added where dnd5e has none, and the rows are no longer a choice
   (Power Word Kill and Stun, also the Lich's and the Glabrezu's, Divine Word, Slaying Bow, the Incubus's Nightmare).
   - "Otherwise, it takes" gives each damage part the `predicate` above that limit, so what dies or sleeps takes none. Its
     dice are still rolled.
-  - By hand, each noted: the Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
+  - By hand, noted: the Sea Hag's Death Glare dropping its target to 0. Divine Word's Celestial, Elemental, Fey or Fiend is
+    Banished with no end since 2026-12-30: its GM brings it back, also one that was already at home.
   - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
     (`metadata.repeatSave`).
   - "Each creature of your choice in range", or "that you can see within range" (Compulsion, both Seeming Actions), is
@@ -1827,7 +1839,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **A later use needs its spell running (2026-12-27, `gateFollowUps`).** A concentration spell's later use that nothing
   else gates requires a marker its cast leaves on its caster, held by the same concentration: Hunter's Mark and its
   Favored Enemy copy, Hex, Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good, Conjure Woodland
-  Beings, Control Weather.
+  Beings, Control Weather, and since 2026-12-30 a cantrip's at a cost of its own (Dancing Lights' Move Lights; Produce
+  Flame's Hurl Fire, whose flame is its caster's timed effect with no concentration).
   - The marker is the spell's identifier, or `<identifier>-caster` where the mark on the target has that one (Hunter's
     Mark, Hex). A cast whose own effect is on its caster (Flame Blade) is marked by that effect.
   - Of several casts, the ones whose paragraph names the later use's thing leave it: Alter Self's claws need Natural

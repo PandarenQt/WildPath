@@ -682,7 +682,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
       (the table-row reader `tableOptions`, shared with a drawn table) an `area.entered` trigger with the save of the
       passive save whose parts every row names, `oncePerTurn: false`; "You and creatures you designate" is `affects:
       "enemies"` (Q150 (d) default), "sheds Bright Light within N feet and Dim Light for an additional M feet" its light
-      (Prismatic Wall). Its 20-ft blinding zone (a `margin`) is not converted and stays a passive note.
+      (Prismatic Wall). Its 20-ft blinding zone is its `margin`.
     - *Rings and globes* (`targetingOf`): a dnd5e `ring` template is radial with its width (else 5 ft), a `sphere` with a
       width below its size hollow with at least 5 ft (Blade Barrier's Blade Ring; Prismatic Wall's globe).
     - *Ended by* (`areaEndings`, 2026-11-29): "until a strong wind ... disperses it" is `endsWhenReached` a `wind` Action, and
@@ -1658,7 +1658,7 @@ tool (`applications/place-object.mjs`); the rules are `adapters/foundry-v14-lock
 
 ## Forced Movement (2026-10-15)
 
-An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
+An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, teleport?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
 (`module/adapters/foundry-v14-forced-movement.mts`). Thunderwave is `{distance: 10}`, and the Merrow's Harpoon is
 `{distance: 15, toward: true, maxSize: "large"}`.
 
@@ -1753,6 +1753,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
     its source sees (`WILDPATH.PUSH.NotSeen`): no sight-blocking wall between the two centres, and the space seen as a creature there
     would be (`seesPlace`: darkness, fog, the thrower's senses, Blinded). shortcut: walls from centre to centre, not for each field the
     creature covers; upgrade with `coverBetween`.
+  - `teleport: true` (2026-12-30) sends the creature there instead (an Energy Bow's Arrow of Transport): the space must be
+    free, and the lasting areas that bar teleporting judge the arrival, not those that bar a forced move.
   - A landing with living creatures on the ground of its Level and plane (`occupants`; one in the air above, on another
     Level, dead or on the other plane is not there, Q106 (d) default) puts the thrown creature in the nearest free space
     beside it (`spaceBeside`, Q106 (a) default) that the throw also reaches (within `distance`, seen with `seen`, no wall

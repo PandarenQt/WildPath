@@ -1855,10 +1855,11 @@ export const COMPEL_ATTACKS = Object.freeze(["nearest", "anchor", "random"]);
  * or mark from the giver). `forced`: it does so as its turn starts (foundry-v14-forced-turns.mts), and only then may
  * `move` or `attack` be `"random"`. With a forced move: `heading` (a COMPEL_HEADINGS way) in place of `move`; `dash`, it Dashes
  * first; `reaction`, it moves at once with its Reaction instead, up to its Speed; `saves`, having moved it repeats the save of
- * its giver's effects with that condition. Read from effects only, where its giver is known.
+ * its giver's effects with that condition. With a forced attack: `multiattack`, it uses a Multiattack that has that attack
+ * first, and makes them all. Read from effects only, where its giver is known.
  */
 function compelRuleElement(ruleElement) {
-  const {move, feet, attack, anchor, forced, heading, dash, reaction, saves} = ruleElement.data;
+  const {move, feet, attack, anchor, forced, heading, dash, reaction, saves, multiattack} = ruleElement.data;
   if ( (move == null) && (attack == null) && (heading == null) ) return handlerFailure("A Compel RuleElement requires move, attack or heading.");
   if ( (heading != null) && ((move != null) || !Object.hasOwn(COMPEL_HEADINGS, heading)) ) {
     return handlerFailure(`A Compel RuleElement's heading is one of ${Object.keys(COMPEL_HEADINGS).join(", ")}, in place of move.`);
@@ -1870,6 +1871,9 @@ function compelRuleElement(ruleElement) {
     return handlerFailure("A Compel RuleElement's heading, dash, reaction and saves go with a forced move.");
   }
   if ( reaction && (dash || attack) ) return handlerFailure("A Compel RuleElement's reaction pays for its move alone.");
+  if ( (multiattack !== undefined) && ((multiattack !== true) || !forced || !attack) ) {
+    return handlerFailure("A Compel RuleElement's multiattack is true, with a forced attack.");
+  }
   if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
     return handlerFailure(`A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
   }
@@ -1889,7 +1893,7 @@ function compelRuleElement(ruleElement) {
   }
   return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
     ...(anchor ? {anchor} : {}), ...(forced ? {forced} : {}), ...(heading ? {move: "heading", heading} : {}), ...(dash ? {dash} : {}),
-    ...(reaction ? {reaction} : {}), ...(saves ? {saves} : {}), source: ruleElementSource(ruleElement)}]});
+    ...(reaction ? {reaction} : {}), ...(saves ? {saves} : {}), ...(multiattack ? {multiattack} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /** The failure for the first invalid or unknown rule a rule grants (an Aura's, a SummonRules'), or null. */

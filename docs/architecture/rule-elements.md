@@ -507,6 +507,9 @@ included, also has:
   - `initiative.rolled` tells `event.data.natural`, its d20 as rolled (null for a typed formula, or a roll shared later).
   - An attack's Modifiers, extra damage and outcomes see `attack.longRange`, `attack.enemyNear`, `attack.enemyNearIgnored` and
     the underwater facts too, which only its roll modes saw before.
+- **`hasFeature: "<identifier>:<choice>"`** (2026-12-30) holds while that feature's granted Items are those of that choice
+  (`grantItems`' `flags.wildpath.grantChoice`): Nature's Ward's Resistance follows the land chosen at the last Long Rest
+  (`circle-of-the-land-spells:arid-land`), and Nature's Sanctuary gives its druid's through `related`'s giver.
 - **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
   number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
   the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).
@@ -772,6 +775,9 @@ Wish spell") ends when a creature is targeted by that spell, whose Action ends t
 
 An effect with a bare `metadata.repeatSave: {}` keeps the Action's ability and DC with no moment of its own, for what asks for that
 save (`Compel`'s `saves`, `ends.instead`).
+
+An effect a lasting area gives as a turn starts or ends (Conjure Elemental's Restrained) repeats no save at that same moment: the
+Combat hands the dispatcher the effects its creature had before its areas answered (`data.hadEffects`, 2026-12-30).
 
 A repeat may also deal damage on a failure (2026-11-12): an effect row's `repeatDamage` (damage components, only beside
 `repeatSave`: a save its damage repeated would repeat on that damage again) is stored as `metadata.repeatSave.damage`
@@ -3120,7 +3126,8 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
 - **Uses.** A gibbering mouther's Aberrant Ground, a Fire Elemental's Fire Form (size 0, `includesSpace`, a trigger with
   `mover: "anchor"`), a gelatinous cube's Ooze Cube (size 0, `includesSpace`, a trigger with `mover: "creature"` running
   its Engulf at Disadvantage), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike
-  Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
+  Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`), an
+  Arcane Hand interposed (size 0, `includesSpace`, Difficult Terrain for enemies).
 - **Cover in a paladin's aura (2026-12-27, `auraCoverCast`: Smite of Protection).** "Whenever you cast Divine Smite, you
   and your allies have Half Cover while in your Aura of Protection ... until the start of your next turn": an
   `action.cast` Trigger on that spell's tag puts on the paladin an effect carrying an allies-only area
@@ -3147,10 +3154,11 @@ condition rules read live), so a Compel on an Item, with no giver, does nothing.
 | `attack: "anchor"` | while it can see an anchor, its attacks may target only that (`WILDPATH.REFUSAL.CompelledAnchor`) | homebrew |
 | `anchor: "nearest"` | measured from the nearest creature it can see, not the giver | homebrew |
 | `anchor: {condition}` | measured from the creatures (or object Tokens) with that condition or custom status from the giver; from anyone, for an effect with no giver | homebrew |
-| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | a Harpy's Luring Song (`within` 5) |
-| `dash: true` | having somewhere to go, it Dashes first (its action) | Fear, Wand of Fear, Mace of Terror |
+| `forced: true` | the system does it as the creature's turn starts (below); only then may `move` or `attack` be `"random"` | a Harpy's Luring Song (`within` 5), Command's Approach |
+| `dash: true` | having somewhere to go, it Dashes first (its action) | Command's Flee, Fear, Wand of Fear, Mace of Terror |
 | `heading: "north"` and the seven others, in place of `move` | as far that way as it can go on this turn; no limit on its other moves | Compulsion |
 | `reaction: true` | at once, as the effect lands, with its Reaction and up to its Speed; not on its turns | Dissonant Whispers |
+| `multiattack: true` | with `forced` and `attack`: it uses the first Multiattack it can that has that attack, and makes them all | a Clay or Flesh Golem's Berserk |
 | `saves: "<condition>"` | having moved, it repeats the save of its giver's effects with that condition | Compulsion |
 
 - The movement half is the movement authority's `directedMovementPolicy` (movement-paths.md); forced movement is not
@@ -3182,7 +3190,7 @@ table can give the effect that forces this very turn.
   (`reactionMove`) and it walks within the feet that gives. With no Reaction left nothing is asked. shortcut: taking back the
   Action that gave the effect leaves the move.
 - shortcut: "the safest route" is the shortest one to the best place, as nothing tells an area's harm beforehand; the GM is asked first.
-- shortcut: one attack, never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
+- shortcut: one attack (or one Multiattack's attacks of its kind), never a spell or an object when no creature is near; upgrade when a rule needs more. Without a grid
   it walks in a straight line only.
 - shortcut: an effect does not know its lasting area, so a compulsion from a place needs an object Token with a status as
   its `{condition}` anchor.

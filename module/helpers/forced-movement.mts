@@ -14,7 +14,7 @@ type Data = Record<string, unknown>;
  * straight line through its source, toward or away), `inRange`: a landing within the Action's range of its source too.
  * `thrown` (with "space"): the creature flies there, `distance` measured from its source, onto any field (one already
  * occupied puts it in the nearest free space beside, and the creatures there are targets too), whatever its roll;
- * `seen`: a landing its source sees. `out` (no `distance`): the creature steps out of the Action's area to the nearest
+ * `teleport` (with `thrown`): it is teleported there, onto a free field only. `seen`: a landing its source sees. `out` (no `distance`): the creature steps out of the Action's area to the nearest
  * free space beside it (stepOut). `from: "area"`: the way is measured from the centre of the Action's area (or of the
  * lasting area whose trigger runs it), not from its source. `half`: a creature that succeeds on its save moves too, half
  * as far. `from: "nearest"`: from the part of that area nearest the creature (a wall, a line). `random`: a direction rolled
@@ -23,7 +23,7 @@ type Data = Record<string, unknown>;
  * `up`: the feet it is then lifted, from where one that can't fly falls.
  */
 export interface PushSpec {distance?: number; distanceExpression?: unknown; toward?: boolean; maxSize?: string; on?: string;
-  choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest" | "line";
+  choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; teleport?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest" | "line";
   half?: boolean; success?: number; failedBy?: {by: number; distance: number}; up?: number; self?: boolean; random?: boolean; impact?: PushImpact}
 
 /**
