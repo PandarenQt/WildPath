@@ -3,11 +3,14 @@ import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} fr
 import {canCraft, enlargeFacility, shareBastion} from "./bastions.mjs";
 import {askGive, askSearch} from "./give-take.mjs";
 import {receiveItem} from "./hand-over.mjs";
-import {itemActionLines} from "./action-facts.mjs";
+import {gearFacts, itemActionLines} from "./action-facts.mjs";
+import {descriptionOf, describeTooltips} from "./tooltips.mjs";
+import {actionTip, conditionTip, itemTip, rollTip} from "../helpers/tooltips.mjs";
+import {shownContributionName} from "../helpers/contribution-names.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
-import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
-import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
+import {actorProficiencyBonus, checkRollModeDomains, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
+import {armorClassBreakdown, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {HOTBAR_DRAG} from "./item-macro.mjs";
 import {changeRestPicks, levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
@@ -209,8 +212,6 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     // Limited ownership shows who a creature is, never its numbers.
     context.limited = this.actor.limited;
     if ( context.limited ) return context;
-    // Where a number comes from, a part a line.
-    const parts = breakdown => breakdownTooltip(breakdown, {localize: key => game.i18n.localize(key), escape: foundry.utils.escapeHTML});
     const armorClass = armorClassBreakdown(this.actor);
     const sheet = createActorSheetViewModel({
       actor: this.actor,
@@ -226,9 +227,8 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     context.defenses = defenseParts(creatureDefenses(this.actor), {damage: type => damageTypeLabel(type, game.i18n),
       condition: id => game.i18n.localize(CONFIG.WILDPATH.CONDITIONS[id]?.name ?? id), format: (key, data) => game.i18n.format(key, data)}).join("; ");
     Object.assign(context, sheet);
-    context.acParts = armorClass ? parts(armorClass) : "";
     context.spellDcs = (this.actor.type === "character")
-      ? spellDcBreakdowns(this.actor).map(breakdown => ({total: breakdown.total, parts: parts(breakdown)})) : [];
+      ? spellDcBreakdowns(this.actor).map(({total}) => ({total})) : [];
     // Its Bastion's facilities, a special one with the orders it may be issued: its own, or maintain. A Craft order shows
     // what it makes (an Item dropped on the facility); a basic facility short of Vast can be enlarged.
     const facilities = this.actor.items.filter(item => item.type === "facility");
@@ -278,19 +278,18 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       ability.saveGranted = !mine && (saveProficiency(this.actor, ability.key) > 0);
       ability.saveProficient = mine;
       ability.hint = CONFIG.WILDPATH.ABILITIES[ability.key]?.hint;
-      const [check, save] = [checkBreakdown(this.actor, {ability: ability.key}), saveBreakdown(this.actor, ability.key)];
-      ability.check = {total: signed(check.total), parts: parts(check)};
-      ability.save = {total: signed(save.total), parts: parts(save)};
+      ability.check = {total: signed(checkBreakdown(this.actor, {ability: ability.key}).total)};
+      ability.save = {total: signed(saveBreakdown(this.actor, ability.key).total)};
     }
     // Each skill with its check bonus (ability, proficiency or expertise, Modifiers), and its proficiency to set.
     context.skills = Object.entries(CONFIG.WILDPATH.SKILLS ?? {}).map(([key, skill]) => ({key, label: skill.label,
-      breakdown: checkBreakdown(this.actor, {skill: key}),
+      modifierText: signed(checkBreakdown(this.actor, {skill: key}).total),
       passive: (key === "perception") ? passivePerception(this.actor) : null,
       abilityLabel: CONFIG.WILDPATH.ABILITIES[skill.ability]?.label ?? skill.ability,
       proficiency: own.skills?.[key]?.proficiency ?? 0,
       granted: (skillProficiency(this.actor, key) > (own.skills?.[key]?.proficiency ?? 0))
         ? `WILDPATH.SHEET.SkillProficiency.${{0.5: "Half", 2: "Expertise"}[skillProficiency(this.actor, key)] ?? "Proficient"}` : null,
-    })).map(({breakdown, ...skill}) => ({...skill, modifierText: signed(breakdown.total), parts: parts(breakdown)}));
+    }));
     context.proficiencyLevels = {0: "WILDPATH.SHEET.SkillProficiency.None", 1: "WILDPATH.SHEET.SkillProficiency.Proficient",
       2: "WILDPATH.SHEET.SkillProficiency.Expertise"};
     // Languages and tools by their names; what its rules give beside them ("Telepathy 120 ft.", "Any language (spoken)").
@@ -414,6 +413,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
+    describeTooltips(this.element, (element, full) => this.#describe(element, full));
     showTooltipOnFocus(this.element);
     // Another character joining, leaving or changing its share redraws this sheet; its own updates already do.
     if ( this.actor.type === "character" ) this.#bastionHook = Hooks.on("updateActor", (actor, changes) => {
@@ -421,6 +421,41 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       const id = this.actor.system.bastion?.shared?.id;
       if ( (id && (actor.system.bastion?.shared?.id === id)) || foundry.utils.hasProperty(changes, "system.bastion.shared.id") ) void this.render();
     });
+  }
+
+  /** What a number, a condition or a row's name tells when it is pointed at or focused (templates' `data-tip`). */
+  #describe(element, full) {
+    const {i18n} = game;
+    if ( element.dataset.tip === "roll" ) return this.#describeNumber(element.dataset.roll, full);
+    if ( element.dataset.tip === "condition" ) {
+      const {name, summary, stacking} = CONFIG.WILDPATH.CONDITIONS[element.dataset.conditionId];
+      return conditionTip({conditions: [{name, summary, hint: stacking ? "WILDPATH.SHEET.StackingHint" : null}], full, i18n});
+    }
+    const item = this.actor.items.get(element.closest("[data-item-id]")?.dataset.itemId);
+    if ( !item ) return null;
+    const said = {name: item.name, description: descriptionOf(item), full};
+    const tip = (item.type === "action") ? actionTip({...said, lines: itemActionLines(item), i18n})
+      : itemTip({...said, facts: (item.type === "gear") ? gearFacts(item).map(([label, text, later]) => ({label, text, later})) : []});
+    // Its name alone is on the row already.
+    return (tip.text || tip.lines.length || tip.more) ? tip : null;
+  }
+
+  /** Where a number of the sheet comes from (`data-roll`: "ac", "dc.0", "check.might", "save.might", "skill.stealth"). */
+  #describeNumber(roll, full) {
+    const {i18n, user} = game;
+    const [kind, key] = roll.split(".");
+    const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
+    const label = {ac: "WILDPATH.SHEET.ArmorClass", dc: "WILDPATH.SHEET.SpellDc", check: "WILDPATH.SHEET.RollCheck", save: "WILDPATH.SHEET.RollSave"}[kind];
+    const asked = {ability: (kind === "check") ? key : null, skill: (kind === "skill") ? key : null};
+    const breakdown = (kind === "ac") ? armorClassBreakdown(this.actor) : (kind === "dc") ? spellDcBreakdowns(this.actor)[Number(key)]
+      : (kind === "save") ? saveBreakdown(this.actor, key) : checkBreakdown(this.actor, asked);
+    if ( !breakdown ) return null;
+    const ability = ["check", "save"].includes(kind) ? `${i18n.localize(ABILITIES[key].label)}: ` : "";
+    const number = ["ac", "dc"].includes(kind) ? breakdown.total : signed(breakdown.total);
+    const domains = ["ac", "dc"].includes(kind) ? [] : (kind === "save") ? ["save", `save.${key}`] : checkRollModeDomains(this.actor, asked);
+    const modes = domains.length ? this.actor.getRollModes(domains, {context: (kind === "save") ? {} : {check: {...asked, ability: asked.ability ?? SKILLS[key].ability}}}) : [];
+    return rollTip({name: `${ability}${i18n.localize((kind === "skill") ? SKILLS[key].label : label)} ${number}`, parts: breakdown.parts, full, i18n,
+      reasons: modes.map(entry => ({mode: entry.mode, name: shownContributionName(entry, {user, scene: canvas?.scene})}))});
   }
 
   _onClose(options) {

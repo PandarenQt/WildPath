@@ -103,7 +103,3 @@ export function spellDcBreakdowns(actor) {
                 ...modifierParts(bonus?.trace)] };
     });
 }
-/** A breakdown as the lines of a Foundry tooltip (HTML): one part a line. */
-export function breakdownTooltip({ parts }, { localize, escape }) {
-    return parts.map(part => `${escape(localize(part.name))} ${escape(part.value)}`).join("<br>");
-}
