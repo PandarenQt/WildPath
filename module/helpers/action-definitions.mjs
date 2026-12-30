@@ -2183,7 +2183,7 @@ function validateUseAction(definition, errors) {
  * attack (`each: "attack"`, so the bound value is an attack's own Action Item), or "answered", the Action a reaction to its
  * own creature's Action answers (a missed attack made again); `target` is "same", "pick" or "other" (a pick leaving out the
  * creatures this Action completed on, and those the answered one was made at); `when`, if
- * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `with` holds
+ * given, is "missed" (only once the attack a reaction answers missed: reportReactionCompleted); `anyRange` leaves its range unchecked; `with` holds
  * only `attack` ({ability}), `damage`, `effects` and `configuration`, the last three checked as an Action's own.
  */
 function validateUses(definition, errors, {conditionDefinitions=null, effectDefinitions=null}={}) {
@@ -2200,6 +2200,7 @@ function validateUses(definition, errors, {conditionDefinitions=null, effectDefi
     }
     if ( (use.target != null) && !["same", "pick", "other"].includes(use.target) ) fail("target", "A use's target is \"same\", \"pick\" or \"other\".");
     if ( (use.when != null) && (use.when !== "missed") ) fail("when", "A use's when is \"missed\" (a reaction's attack it answers missed).");
+    if ( (use.anyRange != null) && (typeof use.anyRange !== "boolean") ) fail("anyRange", "A use's anyRange is true or false.");
     if ( use.with == null ) return;
     if ( !isPlainObject(use.with) ) return fail("with", "A use's with is an object.");
     const other = Object.keys(use.with).find(key => !["attack", "damage", "effects", "configuration"].includes(key));
@@ -2241,6 +2242,8 @@ export function usedDefinition(own, use={}) {
       ...((part.damageType ?? part.type) ? {} : {metadata: {...part.metadata, followsAttackType: true}})}))],
     effects: [...normalizeArray(own.effects), ...normalizeArray(changes.effects).map(clonePlain)],
     configuration: [...normalizeArray(changes.configuration).map(clonePlain), ...normalizeArray(own.configuration)]};
+  // An attack that follows an Opportunity Attack runs once its mover has gone on, out of the reach it was in.
+  if ( use.anyRange ) delete definition.range;
   // One acting only on its own creature (a Dodge) has nobody to pick.
   if ( ["pick", "other"].includes(use.target) && !["self", "none"].includes(own.targeting?.type) ) {
     const range = own.range ?? {};

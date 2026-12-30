@@ -531,8 +531,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
     }
     try {
       await globalThis.game?.wildpath?.automation?.dispatch?.(event, {actor: combatant?.actor ?? null, token: combatant?.token ?? null,
-        // Its own round: a turn that ended has already passed the combat on.
-        data: {round: context?.round ?? null}});
+        // Its own round and turn: a turn that ended has already passed the combat on.
+        data: {round: context?.round ?? null, turn: context?.turn ?? null}});
     } catch (error) {
       console.warn(`Wild Path | Automatic triggers failed on ${event}`, error);
     }

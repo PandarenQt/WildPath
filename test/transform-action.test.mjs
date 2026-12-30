@@ -304,6 +304,13 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
   deleted.length = 0;
   await endEffectsOnTargets({state: state({tags: ["curse"]})}, {fromUuid, game: {}});
   assert.deepEqual(deleted, ["curse"], "Remove Curse: only curses");
+  // The gear a curse holds goes after the curse: unattuning ends what lasts with it, which would else be deleted twice.
+  deleted.length = 0;
+  actor.items = [{id: "shirt", name: "Shirt", system: {active: true, attunement: "attuned", ruleElements: [{schemaVersion: 1, id: "hold", type: "Unremovable", data: {tags: ["curse"]}}]},
+    update: async () => deleted.push("unattuned")}];
+  await endEffectsOnTargets({state: state({tags: ["curse"]})}, {fromUuid, game: {}});
+  assert.deepEqual(deleted, ["curse", "unattuned"]);
+  delete actor.items;
   deleted.length = 0;
   actor.effects.push(effect("sight-rot", {contagion: "sight-rot"}));
   await endEffectsOnTargets({state: state({contagions: true})}, {fromUuid, game: {}});

@@ -144,6 +144,24 @@ export function tooLongForCombat(definition, actor, game=globalThis.game) {
 }
 
 /**
+ * What `actor` did this combat turn: whether it made an attack roll (`attackedThisTurn`: `flags.wildpath.attackTurn`), and
+ * the statuses of its effects begun in it (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the
+ * Combat): a spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None
+ * outside combat, where no turn exists (Q104's default: usable right after the cast). `at` (`{round, turn}`) is a turn that
+ * has ended, which the combat has already passed on from.
+ */
+export function turnFacts(actor, {game=globalThis.game, at=null}={}) {
+  const fight = fightOf(actor, game);
+  if ( !fight ) return {attackedThisTurn: false, startedThisTurn: {}};
+  const round = at?.round ?? fight.round;
+  const turn = at?.turn ?? fight.turn ?? 0;
+  return {attackedThisTurn: actor?.flags?.wildpath?.attackTurn === `${fight.id}:${round}:${turn}`,
+    startedThisTurn: Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === fight.id)
+      && (effect.start.round === round) && ((effect.start.turn ?? 0) === turn))
+      .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true])))};
+}
+
+/**
  * What an Action's `requires` predicate sees of its creature: its data (`actorSystem`), and whether it already made an
  * attack roll this combat turn (`attackedThisTurn`: Reckless Attack, "your first attack roll on your turn";
  * `flags.wildpath.attackTurn`). The authority and the action bar both read it; both name the `controller` paying a
@@ -153,7 +171,7 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
   const fight = fightOf(actor, game);
   const turn = combatTurnKey(actor, game);
   // `actor`: what it wears (`wearing`: Martial Arts' strikes need no armor or Shield).
-  return {actor: actor ?? null, actorSystem: actor?.system ?? null, attackedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.attackTurn === turn),
+  return {actor: actor ?? null, actorSystem: actor?.system ?? null, ...turnFacts(actor, {game}),
     // Whether it is missing Hit Points, as a Trigger's and a target's `damaged` (false: unhurt).
     damaged: Number(actor?.system?.resources?.health?.value) < Number(actor?.system?.resources?.health?.max),
     // Its statuses (`hasCondition`: Expeditious Retreat's Bonus Action Dash while its spell's marker lasts).
@@ -164,12 +182,6 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     quickenedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.quickenedTurn === turn),
     // A Magic action this turn (`flags.wildpath.magicTurn`: a spell cast with the Action).
     magicActionThisTurn: (turn !== null) && (actor?.flags?.wildpath?.magicTurn === turn),
-    // The statuses of its effects begun this combat turn (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the Combat): a
-    // spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None outside
-    // combat, where no turn exists (Q104's default: usable right after the cast).
-    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === fight.id)
-      && (effect.start.round === fight.round) && ((effect.start.turn ?? 0) === (fight.turn ?? 0)))
-      .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true]))),
     // The keys of its Items' bindings that give their benefits now (`enchantments.<key>`: equipped, and attuned when they
     // need it), so what a magic item's binding carries is used only through it (Luck Blade's Wish, Q43 (c)).
     enchantments: Object.fromEntries([...(actor?.items ?? [])].flatMap(item => workingEnchantmentKeys(item)).map(key => [key, true])),

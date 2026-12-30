@@ -466,7 +466,7 @@ function evaluateItemCount(predicate, context) {
   const {atLeast=1, atMost=Infinity, ...counted} = isPlainObject(predicate.itemCount) ? predicate.itemCount : {};
   const count = evaluateValueExpression({...counted, type: "item-count"}, context);
   if ( !count.ok || (typeof atLeast !== "number") || (typeof atMost !== "number") || !(atLeast <= atMost) ) {
-    return invalid("Predicate 'itemCount' is {items: a list of identifiers, attuned?: true, atLeast?, atMost?: numbers}.");
+    return invalid("Predicate 'itemCount' is {items: a list of identifiers, attuned?: true or \"any\", atLeast?, atMost?: numbers}.");
   }
   return ((count.value >= atLeast) && (count.value <= atMost)) ? pass() : fail(`${count.value} of the counted items`);
 }

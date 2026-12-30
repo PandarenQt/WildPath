@@ -1132,6 +1132,18 @@ test("action.declared carries its area's placement (areaPoints), which a reactio
   assert.deepEqual([offered([{x: 125, y: 25}]), offered(null)], [true, false]);
 });
 
+test("action.declared says how an attack is made: a reaction to a melee attack is asked as it is declared, one to a ranged is not", () => {
+  const offered = kind => {
+    const fixture = attackFixture();
+    const watcher = actorDocument("watcher", {system: actorSystem({reaction: 1, hp: 20})});
+    const look = {schemaVersion: 1, id: "action:test-look", label: "Look", costs: reactionCost(), range: {type: "self"}, targeting: {type: "self"}};
+    const trigger = reactorTrigger(watcher, look, AUTOMATION_EVENT_TYPES.ACTION_DECLARED, {match: {tagsAll: [kind]}});
+    const services = bystanderServices({reactor: watcher, trigger, targetActors: {...fixture.targetActors, ...targetActorsFor(watcher)}});
+    return planStrike(fixture, `resolution:declared-${kind}`, services).state.currentStageId === ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED;
+  };
+  assert.deepEqual([offered("melee"), offered("ranged")], [true, false]);
+});
+
 test("a rider's added roll mode (Warding Flare's Disadvantage) is one more source: it cancels an Advantage, and only at its creature's rays", async () => {
   const flared = async attack => {
     const fixture = attackFixture();

@@ -128,11 +128,13 @@ test("every Action ending reader honours actions: a save, damage and an attack n
     const state = {id: "now", actionDefinition: {id: "x", attack: {type}},
       mutationPlans: [{type: "durabilityDamage", target: {uuid: "Scene.s.Token.t"}, plan: {ok: true, amount: 3}}]};
     assert.deepEqual(await endEffectsWhenDamaged({state}, {fromUuid: async () => ({actor: damaged.actor})}), ended, `${type} damage`);
-    const attacker = holder([applied("poised", {definition: {endsWhen: {when: "attacks", actions: {tagsAny: ["attack:melee"]}}}})]);
+    const attacker = holder([applied("poised", {definition: {endsWhen: {when: "attacks", actions: {tagsAny: ["attack:melee"]}}}}),
+      // The word its damage rule reads ("the next melee attack deals extra").
+      applied("charged", {definition: {endsWhen: {when: "attacks", actions: {tagsAll: ["melee"]}}}})]);
     const attackState = {id: "now", source: {tokenRef: "Scene.s.Token.a"}, actionDefinition: {id: "x", attack: {type}},
       results: {attackResolution: {results: [{ok: true, hit: true, target: {tokenId: "t"}}]}}};
     await endEffectsWhenAttacked({state: attackState}, {fromUuid: async () => ({parent: scene(holder([]).actor), actor: attacker.actor})});
-    assert.deepEqual(attacker.deleted, (type === "melee") ? ["poised"] : [], `a ${type} attack`);
+    assert.deepEqual(attacker.deleted, (type === "melee") ? ["poised", "charged"] : [], `a ${type} attack`);
   }
 });
 

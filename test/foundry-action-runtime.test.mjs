@@ -2163,6 +2163,19 @@ test("two options sharing a key with uses 2 and no once a turn (Rend Mind's free
   assert.equal(sourceActor.flags?.wildpath?.onceUsed?.["rend-mind"], undefined, "no once-a-turn record: a later hit offers both again");
 });
 
+test("of two automatic rules on one hit sharing a once-key, only the first runs", async t => {
+  const option = (id, value) => ({id, type: "action", name: id, flags: {wildpath: {reactionPolicy: "always"}}, system: {active: true,
+    definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      damage: [{id, expression: {type: "constant", value}, damageType: "psychic", provenance: "spell-base"}]},
+    ruleElements: [{schemaVersion: 1, id, type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", sourceTokenId: "{self}"}, onceKey: "either"}}]}});
+  const {targetActor, player, gm, intent} = counterattackFixture(t, {reactor: "source",
+    items: [option("first", 2), option("second", 3)], queue: [{natural: 18, total: 22}]});
+  await completed({player, gm}, intent);
+  assert.equal(targetActor.system.resources.health.value, 30 - 6 - 2);
+});
+
 for ( const decision of ["use", "decline"] ) test(`an effect's retaliation and the attacker's own save, both used at once at no cost, wait for the target's asked reaction (${decision}) and both resolve`, async t => {
   const free = (id, damageType, value) => ({schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "special"},
     targeting: {type: "single", required: true, count: 1},

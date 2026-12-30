@@ -90,6 +90,9 @@ test("usedDefinition: free, its with applied, and a pick within its reach or lon
   assert.deepEqual(["self", "none"].map(type => usedDefinition({id: "dodge", targeting: {type}}, {action: "dodge", target: "pick"}).targetChoice),
     [undefined, undefined], "one acting only on its own creature has nobody to pick");
 
+  assert.equal("range" in usedDefinition(dagger, {action: "dagger-attack", anyRange: true}), false, "its range is not checked");
+  assert.equal(validateActionDefinition({schemaVersion: 1, id: "x", uses: [{action: "common:opportunity", anyRange: "yes"}]}).ok, false);
+
   // Free of its economy only: a limited pool's charge (Hurl Hammer's) is still paid, by each way to pay it.
   const charge = {capability: "hammer", amount: 1};
   const costsOf = (costs, restores) => usedDefinition({id: "x", costs, ...(restores ? {restores} : {})}, {action: "x"}).costs;

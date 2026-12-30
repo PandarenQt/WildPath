@@ -140,7 +140,7 @@ test("a set counts its different pieces, worn or only attuned", () => {
   const actor = {items: [piece("ember-ring", {attunement: "attuned"}), piece("ember-ring", {attunement: "attuned"}),
     piece("ember-cloak", {attunement: "attuned", active: false}), piece("ember-mask", {attunement: "required"})]};
   const count = extra => evaluateValueExpression({type: "item-count", items: set, ...extra}, {actor}).value;
-  assert.deepEqual([count(), count({attuned: true})], [1, 2]);
+  assert.deepEqual([count(), count({attuned: true}), count({attuned: "any"})], [1, 2, 2]);
   assert.equal(holds({itemCount: {items: set, attuned: true, atLeast: 2}}, {actor}), true);
   assert.equal(holds({itemCount: {items: set, atLeast: 2}}, {actor}), false);
   assert.equal(holds({itemCount: {items: set, atMost: 0, atLeast: 0}}, {actor: {items: []}}), true);

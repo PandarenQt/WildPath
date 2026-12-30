@@ -5490,7 +5490,8 @@ function actionDeclaredReactionEvent(state) {
     phase: AUTOMATION_EVENT_PHASES.INTERRUPT,
     source: input.source ?? state.source ?? null,
     targets: input.targets ?? state.targets ?? [],
-    tags: action.tags ?? [],
+    // How it attacks too, but a spell attack that is no spell (a magic item's own) is not declared as one.
+    tags: [...(action.tags ?? []), ...attackKindTags(state, input).filter(tag => tag !== "spell")],
     data: {
       action,
       actionDefinitionId: state.actionDefinition?.id ?? null,

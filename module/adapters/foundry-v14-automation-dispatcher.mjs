@@ -7,6 +7,7 @@ import { AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition,
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { effectSourceOutOfSight } from "./foundry-v14-fear.mjs";
+import { turnFacts } from "../helpers/combat.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { namedValues } from "../helpers/modifiers.mjs";
 import { alliedTokens, enemiesWithin, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
@@ -625,6 +626,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
         const contextOf = () => ({ ...(token ? { size: foundryTokenCreatureSize(token) } : {}), ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
             enemiesWithin: enemiesWithin(token), form: { distance: actor.formDistance ?? null },
+            // What it did this turn ("if you didn't attack on your turn"): the turn that ended, for its end.
+            ...turnFacts(actor, { game: game, at: type.startsWith("turn.") ? data : null }),
             // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
             firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token, game) });
         // The effects an `endsEffect` Trigger ended here with nothing run yet: another of the same effect may still answer.
@@ -1237,9 +1240,22 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             return [];
         const events = [...(changed?.system?.active === true ? [GEAR_EQUIPPED] : []), ...(changed?.system?.attunement === "attuned" ? [GEAR_ATTUNED] : [])];
         const states = [];
+        if (events.length)
+            await grantedPoolsStored(actor);
         for (const type of events)
             states.push(...await dispatch(type, { actor, token: creatureToken(actor), owners: [item] }));
         return states;
+    }
+    /**
+     * Once the pools its gear just began to grant are stored: the client that put the gear on stores them (syncItemRecords),
+     * maybe a player's, after this client hears of the change, and a Trigger's "only the first time" counter is one of them.
+     * shortcut: looked for every 50 ms, given up on after 5 seconds; upgrade if that client can tell when it is done.
+     */
+    async function grantedPoolsStored(actor) {
+        const { grantedPoolsMissing, toObject } = actor;
+        const missing = () => grantedPoolsMissing?.call(actor, toObject?.call(actor, true).system.pools ?? []).length;
+        for (let tries = 0; missing() && (tries < 100); tries += 1)
+            await new Promise(resolve => setTimeout(resolve, 50));
     }
     /**
      * An effect created on a creature (the createActiveEffect hook) that gives it a status none of its other enabled effects

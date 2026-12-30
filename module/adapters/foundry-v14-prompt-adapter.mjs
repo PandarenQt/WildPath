@@ -444,7 +444,7 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const typeOf = new Map((preview.damageTypes ?? []).map(entry => [entry.componentId, entry.damageType ?? ""]));
   const shown = entry => {
     const text = formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem));
-    return (text === null) ? entry.formula : wordedFormula(firstTableRows(text), localize).replaceAll("+ -", "− ");
+    return (text === null) ? entry.formula : wordedFormula(firstTableRows(text), localize, pools).replaceAll("+ -", "− ");
   };
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.

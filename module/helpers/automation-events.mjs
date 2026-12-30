@@ -259,7 +259,8 @@ export function evaluateTrigger(trigger, event, context={}, usedTriggerIds=[]) {
   const match = matchAutomationEvent(trigger.event, event);
   if ( !match.ok ) return rejected(trigger, event, match.code, match.reason);
 
-  const predicate = evaluatePredicate(trigger.predicate, {event, trigger, ...context});
+  // Its `tagsAny` and the like read the event's tags, as its `match` does ("not on a critical hit").
+  const predicate = evaluatePredicate(trigger.predicate, {event, trigger, tags: event?.tags ?? [], ...context});
   if ( !predicate.ok ) {
     return rejected(trigger, event, AUTOMATION_CODES.PREDICATE_FAILED, predicate.reason);
   }

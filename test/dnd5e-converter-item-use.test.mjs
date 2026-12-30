@@ -60,6 +60,9 @@ test("attunement its opening line asks, and a use until dawn, are read from the 
   assertReads(attunement, {reads: [{text: "<em>Wondrous Item, Legendary (Requires Attunement)</em>", expected: "required"}],
     misses: [{text: "<em>Wondrous Item, Rare</em>"}, {text: "Wondrous Item, Rare</p><p>A copy (Requires Attunement) exists."}]});
   assert.equal(srdItem("crystal-ball-of-true-seeing").system.attunement, "required");
+  const optional = (text, type) => { const own = item(text, {type}); return withUseInText({...own, system: {...own.system, attunement: "optional"}}).system.attunement; };
+  assert.deepEqual([optional("(requires attunement by a druid)", "equipment"), optional("(requires attunement)", "weapon"), optional("A plain bow.", "weapon")],
+    ["required", "required", "optional"], "optional in its data, asked for by its opening line");
   const daily = text => withUseInText(item(text, {name: "Iron Bands", type: "equipment", uses: {max: ""}, activities: [activity("attack")]})).system.uses.max || null;
   assertReads(daily, {reads: [{text: "Once the bands are used, they can't be used again until the next dawn.", expected: "1"}],
     misses: [{text: "Once the lamp is used, it can't be used again until the next dawn."}, {text: "Once this property is used, it can't be used again until the next dawn."}]});

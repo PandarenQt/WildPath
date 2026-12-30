@@ -968,6 +968,8 @@ none, kept as written by the normalizer):
 - `when` (optional, 2026-12-06): `"missed"` runs it only for a reaction whose answered attack missed the creature its
   event names, checked once that attack is judged again and its reaction window closed (`answeredMissed`, reactions.md "A reaction completes as an
   Action": Glorious Defense); an Action that answers nothing never runs it. Any other value is refused.
+- `anyRange` (optional boolean, 2026-12-30): the used Action's range is not checked, for a second attack at a creature an
+  Opportunity Attack just struck: it runs once that creature's move has gone on, out of the reach it was struck in.
 - `with`: only those four keys. `attack.ability` sets the used attack's ability (`"spellcasting"`: its creature's
   spellcasting ability, the attack staying a weapon attack, attack-resolver.md); `damage` parts are appended with
   provenance `additional`, one without a type taking the used Action's first part's (as a rider's do); `effects` are
@@ -1218,6 +1220,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     it; without tags a narrowed ending never matches. Every Action ending takes it (the attack, save and damage
     endings, `damages`, `forcesSave`, `acts`, `healed`: `ACTION_ENDINGS`); validation refuses it elsewhere (`checks`,
     since a check rolled from the sheet has no Action, `leavesArea`, `sourceDies`) and checks it as a predicate.
+    An attack ending (`attacks`, `hits`, `attacked` and its kin) also reads what the attack shows (`attackEventTags`:
+    `melee`, `weapon`, `weapon:<id>`, ...), so it takes the same words as the damage rule beside it.
     The rays' `attackSpentSource` reads it against the attack's own tags (its configured definition and choices, so a
     Subtle cast has no `component:verbal`), so an Invisible's Advantage is spent by the first ray only when its ending
     counts for that attack. shortcut: the rays' tags have no `slot` (the payment is not resolved yet).

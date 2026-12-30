@@ -592,12 +592,12 @@ function reachFields(definition: Data, scene: SceneLike) {
   return feetToFields(feet, scene.grid?.distance);
 }
 
-interface Relation {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self?: boolean;
+interface Relation {hostile: boolean; distance: number | null; sees: boolean; undeceived?: boolean; controlledBy?: boolean; self: boolean;
   largerBy: number; movedToward: number}
 
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
- * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
+ * `self` (only with `includeSource` ever true), `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
  * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
  * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer), `largerBy`: how many
  * sizes the source is larger than it (negative when smaller, 0 the same; "no more than one size larger than you" is
@@ -627,7 +627,7 @@ export function relationsToSource(scene: SceneLike, event: Data | undefined, {in
       const distance = (from && to) ? feetApart(from as never, to as never, fieldDistance) : null;
       const sees = tokenSees(scene, token, source, {distance});
       // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-      memo = {hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance, observed: token.actor as never}),
+      memo = {self: false, hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor as never, {distance, observed: token.actor as never}),
         controlledBy: ((token.actor!.system as {companion?: {controllers?: string[]}} | undefined)?.companion?.controllers ?? []).includes(source.actor!.uuid),
         largerBy: sizeOf(source) - sizeOf(token), movedToward: movedToward(token as never, source as never)};
       return memo;

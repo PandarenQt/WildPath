@@ -258,6 +258,16 @@ test("gear going on or attuned to runs only its own Triggers, on the active GM, 
   assert.deepEqual([await ran({system: {active: true}}), await ran({system: {attunement: "attuned"}}, {}), await ran({system: {active: false}}), await ran({name: "x"}),
     await ran({system: {attunement: "required"}}), await ran({system: {active: true}}, {}, "player"), await ran({system: {active: true, attunement: "attuned"}}, {diff: false, recursive: false})],
     [["action:gear.equipped"], ["action:gear.attuned"], [], [], [], [], []]);
+  // "Only the first time": its counter is stored by the client that put the gear on, after this one hears of it.
+  let stored = false;
+  Object.assign(actor, {toObject: () => ({system: {pools: stored ? ["first"] : []}}), grantedPoolsMissing: pools => (pools.length ? [] : ["first"])});
+  const {intents, automation} = dispatcher("gm");
+  const worn = automation.onGearChanged(crown, {system: {active: true}});
+  await Promise.resolve();
+  assert.equal(intents.length, 0, "not before its counter is stored");
+  stored = true;
+  await worn;
+  assert.equal(intents.length, 1);
 });
 
 test("an effect that ends runs only its own effect.ended Triggers, on the active GM, but not when rolled back (Haste)", async () => {
@@ -467,4 +477,24 @@ test("Heroic Warrior gives Heroic Inspiration at its turn's start only when it h
   const at = value => automationTriggers({id: "f", items: [{id: feature._id, type: "feature", name: feature.name, system: feature.system}], effects: [],
     system: {pools: [{id: "heroic-inspiration", value, max: 1}]}}, {type: "turn.started"});
   assert.deepEqual([at(0)[0]?.definition.restores, at(1).length], [[{resourceId: "heroic-inspiration", amount: 1}], 0]);
+});
+
+test("a Trigger's own predicate reads its event's tags, as its match does", () => {
+  const actor = {id: "pc", system: {}, effects: [], items: [{id: "urn", type: "gear", name: "Urn", system: {active: true, ruleElements: [{schemaVersion: 1, id: "fall",
+    type: "Trigger", data: {event: "summon.ended", triggerPredicate: {tagsAny: ["shadow"]}, action: {id: "action:fall", label: "Fall", targeting: {type: "self"}}}}]}}]};
+  const answers = tags => automationTriggers(actor, createAutomationEvent({type: "summon.ended", actorId: "pc", tags})).length;
+  assert.deepEqual([answers(["shadow"]), answers(["wolf"])], [1, 0]);
+});
+
+test("a turn's end reads what its creature did in the turn that ended, though the combat has passed on", async () => {
+  const actor = {id: "a", uuid: "Actor.a", effects: [], flags: {wildpath: {attackTurn: "fight:2:1"}}, items: [{id: "gloves", type: "gear", name: "Gloves",
+    system: {active: true, ruleElements: [{id: "idle", type: "Trigger", data: {event: "turn.ended", action: {id: "idle", costs: {}},
+      triggerPredicate: {all: ["attackedThisTurn", "startedThisTurn.rage"].map(path => ({not: {equals: {path, value: true}}}))}}}]}}]};
+  const combat = {id: "fight", started: true, round: 3, turn: 0, combatants: [{actor, actorId: "a"}]};
+  const {automation, intents} = dispatcher("gm", {game: {combat, combats: [combat]}});
+  const endTurn = async round => { intents.length = 0; await automation.dispatch("turn.ended", {actor, data: {round, turn: 1}}); return intents.length; };
+  assert.equal(await endTurn(2), 0, "it attacked");
+  assert.equal(await endTurn(1), 1, "an earlier turn, when it did not");
+  actor.effects = [{id: "e", type: "condition", statuses: new Set(["rage"]), start: {combat, round: 1, turn: 1}}];
+  assert.equal(await endTurn(1), 0, "its rage began in it");
 });

@@ -1236,6 +1236,11 @@ test("damage reactions for another creature: Interception reduces an ally's dama
   assert.equal(guarded.offers.length, 1, "offered to the creature beside the target");
   assert.equal(guarded.targetActor.system.resources.health.value, 28, "6 less 4");
   assert.equal(guarded.holder.system.resources.health.value, 20, "its own health untouched");
+  // "Not itself" may also be written as `self` equal to false.
+  const plain = counterattackFixture(t, {reactor: "bystander", holderItems: [reaction("interception", {reduceDamage: {dice: {type: "constant", value: 4}}, protects: "target"},
+    {all: [...near(5), {equals: {path: "toTarget.{self}.self", value: false}}]})]});
+  await completed(plain, plain.intent);
+  assert.equal(plain.offers.length, 1);
 
   // Cloud Rune: the damage goes to the one other creature within 30 ft of its rune knight.
   const rune = reaction("cloud-rune", {redirectDamage: {to: "chosen", range: 30}, protects: "target"}, {all: near(30)});
@@ -2319,6 +2324,10 @@ test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a s
   // A follow-up that does not scale has no such choice, only its mark (Dispel Evil and Good's Dismissal).
   assert.equal(actionCompletedEvent({state: state({...spell, metadata: {followUp: true}})}).tags.includes("cast"), false);
   assert.deepEqual(actionCompletedEvent({state: state({id: "action:strike", tags: ["weapon"]})}).tags.filter(tag => ["cast", "slot"].includes(tag)), []);
+  // An attack's own words ("after a ranged weapon attack", "after a hit"), but no spell for an item's spell attack.
+  const shot = type => actionCompletedEvent({state: {...state({id: "action:shot", attack: {type: "ranged", statistic: type}}),
+    results: {attackResolution: {hits: [{outcome: "hit"}]}}}}).tags;
+  assert.deepEqual([["ranged", "weapon", "hit"].every(tag => shot("weapon").includes(tag)), shot("spell").includes("spell")], [true, false]);
   // Its cast level is action.declared's (castLevelOf): the spell's own with no slot chosen (a 1/Day spell, a cantrip),
   // null for no spell.
   const unslotted = definition => actionCompletedEvent({state: {actionDefinition: definition, configuration: {}}}).data.castLevel;

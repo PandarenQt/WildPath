@@ -32,6 +32,12 @@ test("dice its user's rules add to every hit join the damage, and those they tak
     "1d8 + 4 Slashing + 1d8 Radiant − 1d6");
 });
 
+test("damage equal to what is left in a pool names the pool", () => {
+  const wings = {schemaVersion: 1, id: "action:wings", costs: {allOf: []}, targeting: {type: "single", count: 1},
+    damage: [{id: "damage-1", damageType: "force", expression: {type: "resource-current", resource: "wings-damage"}}]};
+  assert.equal(linesOf(wings, {pools: [{id: "wings-damage", label: "Recorded damage", value: 8, max: 999}]}).Damage, "Recorded damage left Force");
+});
+
 test("a spell's numbers are read at the level it is cast at, and a written DC gives way to its user's", () => {
   const levels = [];
   const numbers = level => { levels.push(level); return {healing: level + 2}; };

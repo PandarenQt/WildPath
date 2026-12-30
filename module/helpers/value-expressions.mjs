@@ -465,27 +465,28 @@ function resolveCharacterLevel(context) {
 
 /**
  * The source identifiers of its creature's Items that count: active (gear: equipped) and attuned when they need it, and one an
- * Item brought (`grantedBy`) only while that Item does. `attuned`: instead those it is attuned to, equipped or not.
+ * Item brought (`grantedBy`) only while that Item does. `attuned`: instead those it is attuned to, equipped or not;
+ * "any": those that are active, attuned or not (a ring that works on whoever wears it).
  */
 export function activeIdentifiers(context, {attuned=false}={}) {
   const items = [...(context.actor?.items ?? [])];
-  const counts = item => attuned ? (item?.system?.attunement === "attuned")
-    : ((item?.system?.active !== false) && (item?.system?.attunement !== "required"));
+  const counts = item => (attuned === true) ? (item?.system?.attunement === "attuned")
+    : ((item?.system?.active !== false) && ((attuned === "any") || (item?.system?.attunement !== "required")));
   const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
-  return new Set(items.filter(item => counts(item) && (attuned || !granter(item) || counts(granter(item))))
+  return new Set(items.filter(item => counts(item) && ((attuned === true) || !granter(item) || counts(granter(item))))
     .map(item => item?.flags?.wildpath?.source?.identifier).filter(Boolean));
 }
 
 /**
- * `{type: "item-count", items: ["ember-ring", "ember-cloak"], attuned?: true}`: how many of the listed Items (by source
+ * `{type: "item-count", items: ["ember-ring", "ember-cloak"], attuned?: true | "any"}`: how many of the listed Items (by source
  * identifier) its creature has active, or is attuned to (activeIdentifiers). Two copies of one Item count once.
  */
 function evaluateItemCount({type: _type, items, attuned, ...other}, context) {
   if ( !Array.isArray(items) || !items.length || !items.every(item => (typeof item === "string") && item)
-    || ((attuned !== undefined) && (attuned !== true)) || Object.keys(other).length ) {
-    return fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, "An item-count is {items: a list of identifiers, attuned?: true}.");
+    || ![undefined, true, "any"].includes(attuned) || Object.keys(other).length ) {
+    return fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, "An item-count is {items: a list of identifiers, attuned?: true or \"any\"}.");
   }
-  const held = activeIdentifiers(context, {attuned: attuned === true});
+  const held = activeIdentifiers(context, {attuned});
   return ok([...new Set(items)].filter(item => held.has(item)).length);
 }
 

@@ -308,7 +308,7 @@ is raised at dawn or dusk: a pool "regained at dusk" is `recovery: "longRest"`, 
 
 **A set's pieces (2026-12-25).** `{itemCount: {items: ["<identifier>", ...], attuned?: true, atLeast?, atMost?}}` counts how
 many different Items of the list (by source identifier, as `hasFeature`) its creature has active, or with `attuned` is
-attuned to, equipped or not; at least 1 when unsaid. The value `{type: "item-count", items, attuned?}` is the number itself
+attuned to, equipped or not, or with `attuned: "any"` has active though it may still need attuning; at least 1 when unsaid. The value `{type: "item-count", items, attuned?}` is the number itself
 (+1 for each piece); in an Action it is worked out as the Action is read (`withItemCounts`; a Trigger's own Action counts the creature that runs it), and in the rules an Action
 gives it counts their bearer's. Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
 `resourceId`: it is granted once while any of them counts. Another rule id on the same pool adds to its maximum.
@@ -472,6 +472,9 @@ included, also has:
   as having acted though it never had a turn. Both facts are an attack's: a spell's or a save's damage has no attack
   context, so an ExtraDamage on them never holds there.
 - Lane "economy" (2026-12-25) adds, all optional to read:
+  - `attackedThisTurn` and `startedThisTurn.<status>` (root facts of an automatic Trigger's predicate, as of an Action's
+    `requires`: `turnFacts`): its creature made an attack roll, or got an effect with that status, this combat turn. A
+    `turn.ended` Trigger reads the turn that ended ("it ends if you didn't attack on your turn").
   - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
     2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
     `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact
@@ -644,7 +647,7 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
   carrying Item's reaction setting, labelled "<Item> (<Action>)" (reactions.md).
 - Each such Token also becomes a movement observer: reach in fields comes from that Action's reach range,
   hostility from opposed Token dispositions (a neutral creature once it turned hostile: `tokensHostile`, reactions.md).
-- Put the event predicate in `data.triggerPredicate`; `predicate` (or `data.predicate`) is the RuleElement's
+- Put the event predicate in `data.triggerPredicate`; its `tagsAny`, `tagsAll` and `notTagsAny` read the event's tags, as `match` does; `predicate` (or `data.predicate`) is the RuleElement's
   own activation predicate and is evaluated without the event. The event predicate also sees each reactor's relation
   to the event's source, `toSource.{self}.hostile|distance|sees` (reactions.md).
 - `{self}` in a predicate `path`, or as a whole `match` value, is bound to this reactor's Token id. `{item}` in a `match`
@@ -1039,7 +1042,7 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
 - `gear.equipped` and `gear.attuned` (2026-12-29) are raised as gear its creature carries goes on, and as the creature attunes
   to it (`onGearChanged`, from `updateItem` on the active GM). Only that Item's own Triggers hear them, so "when you first
   attune, ..." needs no match; `gear.attuned` also when it is not equipped. "Only the first time" is a counter that never
-  refills, spent by the Trigger's Action. Not raised for gear that arrives equipped (given, created, imported), for an import
+  refills, spent by the Trigger's Action (they wait until the pools that gear grants are stored). Not raised for gear that arrives equipped (given, created, imported), for an import
   over it, nor for the attunement of a binding on a base Item.
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is

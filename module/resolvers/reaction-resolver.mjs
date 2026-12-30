@@ -258,6 +258,18 @@ export function discoverReactionCandidates({
 
 /* -------------------------------------------- */
 
+/**
+ * Whether its creature has already used `candidate`'s once-key (`payload.once`) in this window as often as `uses` allows:
+ * an automatic one too, and one that became eligible only through the first (a sleeper its own damage woke).
+ */
+function onceKeyUsedUp(window, candidate) {
+  const {key, uses} = candidate.payload?.once ?? {};
+  if ( !key || !window ) return false;
+  const used = (window.candidates ?? []).filter(other => (window.resolvedCandidateIds ?? []).includes(other.id)
+    && (other.payload?.once?.key === key) && (other.reactor?.actorId === candidate.reactor?.actorId));
+  return used.length >= (Number(uses) || 1);
+}
+
 export function planReactionWindow({
   parentState=null,
   state=null,
@@ -297,7 +309,7 @@ export function planReactionWindow({
     ordering
   });
   const id = explicitWindowId ?? existingWindow?.id ?? reactionWindowId({parent, timing, event});
-  const candidates = discovery.candidates.map(candidate => ({
+  const candidates = discovery.candidates.filter(candidate => !onceKeyUsedUp(existingWindow, candidate)).map(candidate => ({
     ...candidate,
     reactionWindowId: id
   }));

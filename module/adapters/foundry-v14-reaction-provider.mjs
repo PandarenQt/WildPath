@@ -540,7 +540,7 @@ function reachFields(definition, scene) {
 }
 /**
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
- * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
+ * `self` (only with `includeSource` ever true), `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
  * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
  * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer), `largerBy`: how many
  * sizes the source is larger than it (negative when smaller, 0 the same; "no more than one size larger than you" is
@@ -572,7 +572,7 @@ export function relationsToSource(scene, event, { includeSource = false, turns =
                 const distance = (from && to) ? feetApart(from, to, fieldDistance) : null;
                 const sees = tokenSees(scene, token, source, { distance });
                 // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
-                memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance, observed: token.actor }),
+                memo = { self: false, hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance, observed: token.actor }),
                     controlledBy: (token.actor.system?.companion?.controllers ?? []).includes(source.actor.uuid),
                     largerBy: sizeOf(source) - sizeOf(token), movedToward: movedToward(token, source) };
                 return memo;

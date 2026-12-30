@@ -3762,7 +3762,8 @@ const drunkPotion = document => (document.type === "consumable") && (document.sy
 
 /**
  * An item whose dnd5e data says something else than its own text about using it, with what the text says:
- * - it needs attunement ("Legendary (Requires Attunement)": Crystal Ball of True Seeing);
+ * - it needs attunement ("Legendary (Requires Attunement)": Crystal Ball of True Seeing), also where its data has it optional
+ *   because some of it works unattuned (those rules say `attunement: "any"`);
  * - a consumable used up by its one use spends it (Potion of Longevity), and one used until dawn has one use a day (Iron Bands);
  * - a potion is drunk as a Bonus Action (2024), an oil rubbed on for as long as it takes (APPLYING_TAKES);
  * - its one effect lasts as long as it says (AFTER_DRINKING, CONDITION_FOR);
@@ -3803,7 +3804,8 @@ export function withUseInText(document) {
     ? (seconds ? {value: seconds, units: "seconds"} : {value: amount, units: `${unit.toLowerCase()}s`}) : null;
   return {...document,
     system: {...system, ...(uses ? {uses} : {}), ...(system.activities ? {activities: Object.fromEntries(activities)} : {}),
-      ...((!system.attunement && /\(Requires Attunement\b/u.test(paragraphsOf(document)[0] ?? "") && GEAR_TYPES.has(document.type)) ? {attunement: "required"} : {})},
+      ...((((!system.attunement && GEAR_TYPES.has(document.type)) || (system.attunement === "optional"))
+        && /\(Requires Attunement\b/iu.test(paragraphsOf(document)[0] ?? "")) ? {attunement: "required"} : {})},
     ...(lasts ? {effects: document.effects.map(effect => ((effect === given[0]) ? {...effect, duration: {...effect.duration, ...lasts}} : effect))} : {})};
 }
 const ACTIVITIES = new Set(["attack", "save", "check", "damage", "heal", "utility"]);

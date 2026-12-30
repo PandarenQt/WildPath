@@ -2009,12 +2009,14 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       continue;
     }
     // Gear a curse holds to its creature lets go; what its own user gave another creature is no gear of it.
-    for ( const {item, changes} of ends.fromSource ? [] : freedItems(actor, tags) ) {
-      await item.update(changes);
+    const freed = ends.fromSource ? [] : freedItems(actor, tags);
+    for ( const {item} of freed ) {
       endedNames.push(token?.hidden ? shownName(item) : `${shownName(item)} (${token?.name ?? actor.name})`);
     }
     for ( const effect of actor.effects ) if ( ids.includes(effect.id) ) endedNames.push(token?.hidden ? effect.name : `${effect.name} (${token?.name ?? actor.name})`);
     if ( ids.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+    // After its effects: unattuning ends those that last with the Item (`itemGone`), which must not go twice.
+    for ( const {item, changes} of freed ) await item.update(changes);
     ended[actor.uuid] = ids;
     // `enchantments`: the Item bindings with those keys this creature made, wherever their Items are, as an ending (its
     // spell over: Magic Jar's container is a container no more).
@@ -2343,6 +2345,7 @@ const idsOf = target => ({actorId: target?.actorId ?? null, tokenId: target?.tok
  * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it, and what
  * its own healing gave (`healing`, healingFacts; absent when it healed nobody), a reward or a shared healing with a plan of its own apart; and of
  * its attacks at its first target, the one a `trigger-target` acts on, how many hit and missed (`hitsOnTarget`, `missesOnTarget`).
+ * An attack is tagged as its own events are too (attackEventTags: `melee`, `hit`, `weapon:<id>`).
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
@@ -2351,7 +2354,9 @@ export function actionCompletedEvent({state}={}) {
   // Its own healing alone carries what it comes from (healingMetadata).
   const healing = healingFacts(healingPlansOf(state).filter(({plan}) => plan?.metadata?.healingTags));
   const {hitNumber: _number, ...counts} = attackCounts(state?.results?.attackResolution, state?.targets?.[0]);
-  return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
+  // A spell attack that is no spell (a magic item's own) is not told as one.
+  const shown = attackEventTags(state ?? {}, state?.input ?? {}).filter(tag => tag !== "spell");
+  return {tags: [...new Set([...tags, ...shown, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])])],
   targets: (state?.targets ?? []).map(idsOf),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
     resolutionId: state?.id ?? null, ...counts, ...damageFacts(dealtDamageResults(state)), ...(healing ? {healing} : {})}};
@@ -2854,7 +2859,9 @@ export async function reportReached({resolutionId, options, state, used=true, ow
     .map(target => [String(target.tokenId ?? target.uuid ?? target.actorRef ?? ""), target]));
   if ( !reached.size ) return [];
   const own = await fromUuid?.(String(state.source?.tokenRef ?? "")) ?? null;
-  const {tags, data: {actionDefinitionId, castLevel}} = actionCompletedEvent({state});
+  // What its hits show is told to each creature apart (`shown`).
+  const {tags, data: {actionDefinitionId, castLevel}} = actionCompletedEvent({state: attackResolution
+    ? {...state, results: {...state.results, attackResolution: {...attackResolution, hits: []}}} : state});
   const user = state.source ? idsOf(state.source) : null;
   const runs = await Promise.all([...reached].map(async ([key, target]) => {
     const placed = own?.parent?.tokens?.get?.(target.tokenId) ?? await fromUuid?.(String(target.uuid ?? target.actorRef ?? "")) ?? null;
