@@ -17,6 +17,7 @@ import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
 import {actionLines, firstConfigured} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {namedOutcomes} from "./token-card.mjs";
+import {movementAfterPath, watchPlannedPath} from "./token-ruler.mjs";
 import {followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
@@ -190,6 +191,19 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
     this.#markSpent(this.element.querySelector("[data-spends]:hover"));
+    this.showPath();
+  }
+
+  /** The movement counter while a path is planned: what is left after it. */
+  showPath() {
+    const counter = this.element.querySelector<HTMLElement>('[data-resource-id="economy.movement"]');
+    const count = counter?.querySelector<HTMLElement>(".bar-count");
+    if ( !counter || !count ) return;
+    const left = movementAfterPath(this.shownActor);
+    const {count: usual = "", current = ""} = count.dataset;
+    count.textContent = (left === null) ? usual : globals.game.i18n.format("WILDPATH.ACTIONBAR.AfterPath", {from: current, left});
+    counter.classList.toggle("planned", left !== null);
+    counter.classList.toggle("not-enough", (left ?? 0) < 0);
   }
 
   /** That a new concentration ends the one the shown creature has, as HTML; null when it wouldn't. */
@@ -416,6 +430,7 @@ export function registerActionBar() {
     const targets = [...(globals.game.user?.targets ?? [])].map(token => (token.actor as {uuid?: string} | null)?.uuid);
     return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
   };
+  watchPlannedPath(() => { if ( bar?.rendered ) bar.showPath(); });
   globals.Hooks.on("controlToken", () => refreshActionBar());
   // End Turn is the turn order's: the bar's follows its question, and whose turn it shows.
   for ( const hook of ["renderWildPathCombatCarousel", "closeWildPathCombatCarousel"] ) {

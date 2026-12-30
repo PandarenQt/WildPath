@@ -1543,6 +1543,7 @@
       "Capped": "Lowered by a condition, effect or carried load",
       "LoweredBy": "Lowered by: {by}",
       "Blocked": "{name} blocked: {by}",
+      "AfterPath": "{from} → {left}",
       "KnockOut": "Knock out",
       "SpellSlots": "Spell slots",
       "SlotLevel": "L{level}",

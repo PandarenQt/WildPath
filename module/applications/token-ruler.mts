@@ -26,17 +26,17 @@ type Data = Record<string, unknown>;
 interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}; getStatistic?(domain: string): {applied?: {domains?: string[]; value?: unknown}[]} | null} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
-interface Waypoint {x: number; y: number; action?: string; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
+interface Waypoint {x: number; y: number; action?: string; userId?: string; stage?: "passed" | "pending" | "planned"; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
 interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; from?: Observer["token"]; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
 interface SpaceCost {to: object; cost: number}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
-    _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void}}}}};
+    _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void; refresh(rulerData: {plannedMovement: Data}): void}}}}};
   CONFIG: {Token: {rulerClass: unknown; movement: {costAggregator?: (results: SpaceCost[]) => number; actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
     (cost: number, from: unknown, to: unknown, distance: number) => number}>}}};
   canvas: {grid: {size: number; units: string; isGridless?: boolean}};
   CONST: {REGION_VISIBILITY: {ALWAYS: number}};
-  game: {user?: {isGM?: boolean}; i18n: {format(key: string, data: Data): string; localize(key: string): string};
+  game: {user?: {id?: string; isGM?: boolean}; i18n: {format(key: string, data: Data): string; localize(key: string): string};
     wildpath?: {reactionServices?(context: Data): {movement?: {observers?: Observer[]}}}};
 };
 const globals = globalThis as unknown as Globals;
@@ -138,11 +138,31 @@ export function movementWarnings(token: TokenLike, positions: Data[]): string[] 
     ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", {name}))];
 }
 
+/** The path this user plans now: whose, and the movement left after it (below 0: too far). */
+let planned: {actor: unknown; left: number} | null = null;
+let watcher: (() => void) | null = null;
+/** The movement `actor` has left after the path this user plans for it, or null while there is none. */
+export const movementAfterPath = (actor: unknown) => ((planned && (planned.actor === actor)) ? planned.left : null);
+/** Call `callback` whenever that changes (the action bar's movement counter). */
+export function watchPlannedPath(callback: () => void) { watcher = callback; }
+
+function planPath(actor: unknown, left: number | null) {
+  if ( left === movementAfterPath(actor) ) return;
+  planned = (left === null) ? null : {actor, left};
+  watcher?.();
+}
+
 /** Use the WildPath Token ruler (at init). */
 export function registerTokenRuler() {
   const {TokenRuler} = globals.foundry.canvas.placeables.tokens;
   class WildPathTokenRuler extends TokenRuler {
     static WAYPOINT_LABEL_TEMPLATE = "systems/wildpath/templates/hud/waypoint-label.hbs";
+
+    /** @inheritDoc The end of this user's plan (dropped, cancelled) ends what the action bar shows of it. */
+    override refresh(rulerData: {plannedMovement: Data}) {
+      super.refresh(rulerData);
+      if ( !(globals.game.user?.id! in rulerData.plannedMovement) ) planPath(this.token.actor, null);
+    }
 
     override _getWaypointLabelContext(waypoint: Waypoint, state: object) {
       const context = super._getWaypointLabelContext(waypoint, state);
@@ -163,6 +183,10 @@ export function registerTokenRuler() {
       const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
       const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
       const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
+      // On another creature's turn nothing is left to plan with, whatever the path.
+      if ( (waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id) ) {
+        planPath(actor, ((left === null) || !(own || free)) ? null : Math.round(left * 100) / 100);
+      }
       return {...context, wildpath: {
         ...(left === null ? {} : {left: left < 0 ? i18n.localize((own || free) ? "WILDPATH.RULER.Over" : "WILDPATH.ACTIONBAR.Reason.OwnTurn")
           : i18n.format("WILDPATH.RULER.Left", {distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units}), over: left < 0}),

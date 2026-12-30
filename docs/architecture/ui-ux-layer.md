@@ -80,6 +80,10 @@ Live (two browsers): Player1's bar showed Cantrips, 1st level and 3rd level grou
 Clicking it went straight to placing the area; the 3rd-level slot was spent. With the Action spent, the buttons read
 "Fireball: no Action left".
 
+**Movement after a path (2026-12-30).** The Token ruler works out what a path leaves; `movementAfterPath(actor)` (token-ruler.mts)
+keeps it for the path this user plans, and `watchPlannedPath` tells the bar, which writes it on its movement counter ("30 → 15")
+without being drawn anew. The ruler's `refresh` without this user's plan ends it.
+
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
 walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;

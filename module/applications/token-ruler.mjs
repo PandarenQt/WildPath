@@ -105,11 +105,30 @@ export function movementWarnings(token, positions) {
     return [...opportunityThreats(token, positions).map(name => i18n.format("WILDPATH.RULER.Threat", { name })),
         ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", { name }))];
 }
+/** The path this user plans now: whose, and the movement left after it (below 0: too far). */
+let planned = null;
+let watcher = null;
+/** The movement `actor` has left after the path this user plans for it, or null while there is none. */
+export const movementAfterPath = (actor) => ((planned && (planned.actor === actor)) ? planned.left : null);
+/** Call `callback` whenever that changes (the action bar's movement counter). */
+export function watchPlannedPath(callback) { watcher = callback; }
+function planPath(actor, left) {
+    if (left === movementAfterPath(actor))
+        return;
+    planned = (left === null) ? null : { actor, left };
+    watcher?.();
+}
 /** Use the WildPath Token ruler (at init). */
 export function registerTokenRuler() {
     const { TokenRuler } = globals.foundry.canvas.placeables.tokens;
     class WildPathTokenRuler extends TokenRuler {
         static WAYPOINT_LABEL_TEMPLATE = "systems/wildpath/templates/hud/waypoint-label.hbs";
+        /** @inheritDoc The end of this user's plan (dropped, cancelled) ends what the action bar shows of it. */
+        refresh(rulerData) {
+            super.refresh(rulerData);
+            if (!(globals.game.user?.id in rulerData.plannedMovement))
+                planPath(this.token.actor, null);
+        }
         _getWaypointLabelContext(waypoint, state) {
             const context = super._getWaypointLabelContext(waypoint, state);
             if (!context || waypoint.next || (waypoint.stage === "passed"))
@@ -130,6 +149,10 @@ export function registerTokenRuler() {
             const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
             const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
+            // On another creature's turn nothing is left to plan with, whatever the path.
+            if ((waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id)) {
+                planPath(actor, ((left === null) || !(own || free)) ? null : Math.round(left * 100) / 100);
+            }
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize((own || free) ? "WILDPATH.RULER.Over" : "WILDPATH.ACTIONBAR.Reason.OwnTurn")
                             : i18n.format("WILDPATH.RULER.Left", { distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units }), over: left < 0 }),

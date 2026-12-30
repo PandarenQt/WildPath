@@ -1,6 +1,6 @@
 <div class="wildpath-action-bar">
 {{#*inline "counter"}}
-  <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.cap}} data-tooltip="{{localize resource.cap.key name=resource.cap.name by=resource.cap.by}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
+  <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.cap}} data-tooltip="{{localize resource.cap.key name=resource.cap.name by=resource.cap.by}}"{{/if}}>{{resource.label}} <span class="bar-count" data-current="{{resource.current}}" data-count="{{resource.current}}/{{resource.maximum}}">{{resource.current}}/{{resource.maximum}}</span>
     {{#if resource.policy}}
       <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
               data-tooltip="{{resource.policy.label}}" aria-label="{{resource.label}}: {{localize resource.policy.label}}">

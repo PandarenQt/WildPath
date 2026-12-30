@@ -5,7 +5,7 @@ import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reac
 import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 
-const {movementWarnings, registerTokenRuler} = await import("../module/applications/token-ruler.mjs");
+const {movementAfterPath, movementWarnings, registerTokenRuler, watchPlannedPath} = await import("../module/applications/token-ruler.mjs");
 const {invalidateRules} = await import("../module/documents/actor.mjs");
 
 test("the ruler warns of an Opportunity Attack, but not from a creature that can't perceive the mover", t => {
@@ -189,4 +189,36 @@ test("the ruler names the lasting areas a path walks into, reading where each li
   assert.deepEqual(warned(5), [[], 1]);
   assert.deepEqual(warned(24), [["Wall of Fire", "Spirit Guardians"], 1]);
   assert.equal(squares, 0, "a placed area's squares were read on the first drag");
+});
+
+test("the action bar is told what this user's planned path leaves, and when the plan ends; never of another user's", t => {
+  const saved = [globalThis.canvas, globalThis.game];
+  t.after(() => { [globalThis.canvas, globalThis.game] = saved; watchPlannedPath(() => {}); });
+  globalThis.game = {user: {id: "ana", isGM: false}, i18n: {format: (_key, {distance}) => distance, localize: key => key}};
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } refresh() {} }}}};
+  globalThis.CONFIG = {Token: {movement: {actions: {}}}};
+  registerTokenRuler();
+  globalThis.canvas = {grid: {size: 100, units: "ft"}};
+  const actor = {uuid: "Actor.ana", system: {resources: {movement: {value: 30}}}};
+  const document = {id: "ana", parent: {grid: {type: FOUNDRY_GRID_TYPES.GRIDLESS}, tokens: [], regions: []}, toObject: () => ({})};
+  const ruler = Object.assign(new globalThis.CONFIG.Token.rulerClass(), {token: {document, actor, getSnappedPosition: point => point}});
+  const told = [];
+  watchPlannedPath(() => told.push(movementAfterPath(actor)));
+  const drag = (cost, more={}) => ruler._getWaypointLabelContext({x: 0, y: 0, stage: "planned", userId: "ana", measurement: {cost}, ...more}, {});
+  drag(10);
+  drag(10);
+  drag(40);
+  drag(5, {userId: "bo"});
+  drag(5, {stage: "pending"});
+  assert.deepEqual(told, [20, -10], "once a change, and below 0 what is missing");
+  assert.equal(movementAfterPath({}), null, "another creature's");
+  ruler.refresh({plannedMovement: {ana: {}}});
+  assert.equal(movementAfterPath(actor), -10);
+  ruler.refresh({plannedMovement: {bo: {}}});
+  assert.deepEqual([told, movementAfterPath(actor)], [[20, -10, null], null], "dropped or cancelled");
+  // On another creature's turn there is nothing to plan with.
+  const orc = {tokenId: "orc", actor: {uuid: "Actor.orc"}};
+  globalThis.game.combats = [{started: true, combatant: orc, combatants: [orc, {tokenId: "ana", actor}]}];
+  drag(10);
+  assert.equal(movementAfterPath(actor), null);
 });
