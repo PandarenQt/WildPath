@@ -98,6 +98,10 @@ export function replacedTotalOf(message: {whisper?: readonly unknown[]; rolls?: 
 const MODE_KEYS: Readonly<Record<string, string>> = {advantage: "WILDPATH.CHAT.Breakdown.AdvantageFrom", disadvantage: "WILDPATH.CHAT.Breakdown.DisadvantageFrom",
   normal: "WILDPATH.CHAT.Breakdown.CancelledBy"};
 
+/** One reason in words: "Advantage: Prone". */
+export const rollReasonText = ({mode, name}: RollReason, {localize, format}: Pick<RollWords, "localize" | "format">): string =>
+  format(MODE_KEYS[mode] ?? MODE_KEYS.normal!, {name: localize(name)});
+
 /** What a roll was, in words with an icon: read without colour, and by a screen reader. */
 function marksHtml({mode, natural, was, total}: RollDetails, shownTotal: number | null, {localize, format, escape}: RollWords): string {
   const mark = (css: string, words: string, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
@@ -128,7 +132,7 @@ export function rollDetailsHtml(details: RollDetails | null | undefined, words: 
     ...(details.floor ? [row("WILDPATH.CHAT.Breakdown.Floor", `${details.floor}`)] : []),
     ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", `${details.total}`, "total")])
   ];
-  const reasons = (details.reasons ?? []).map(({mode, name}) => `<li>${escape(format(MODE_KEYS[mode] ?? MODE_KEYS.normal!, {name: localize(name)}))}</li>`);
+  const reasons = (details.reasons ?? []).map(reason => `<li>${escape(rollReasonText(reason, {localize, format}))}</li>`);
   return `<details class="wildpath-roll-details"><summary>${marks && `${marks} `}${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
     + `<dl>${rows.join("")}</dl>${reasons.length ? `<ul>${reasons.join("")}</ul>` : ""}</details>`;
 }

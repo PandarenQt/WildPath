@@ -1,3 +1,4 @@
+import {requestBreakdown} from "./roll-details.mjs";
 import {WILDPATH} from "../config.mjs";
 import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {pickLabel} from "./combat-statistics.mjs";
@@ -144,6 +145,10 @@ function rollControl(rollRequest) {
   const natural = inputMode === ROLL_INPUT_MODES.NATURAL || expected.requireNatural === true;
   // The same bounds the authority enforces, so a mistyped physical total is refused in the dialog.
   const bounds = natural ? null : rollBounds(request, formula);
+  // What the roll adds, and the least and most it can come to: the DC is never told.
+  const known = requestBreakdown(request);
+  const ends = natural ? simpleFormulaBounds(formula) : bounds;
+  const floor = finiteNumber(expected.totalMinimum) ?? -Infinity;
   return {
     id: "roll",
     type: natural ? PROMPT_CONTROL_TYPES.ROLL_NATURAL : PROMPT_CONTROL_TYPES.ROLL_TOTAL,
@@ -166,6 +171,8 @@ function rollControl(rollRequest) {
     // Whether both d20s show one number, where a rule reads it: a physical roller enters only the one that counts.
     ...((natural && expected.asksDoubles && ["advantage", "disadvantage"].includes(request.rollMode))
       ? {doubles: {label: "WILDPATH.PROMPT.Roll.Doubles"}} : {}),
+    ...(known ? {parts: known.parts, reasons: known.reasons} : {}),
+    ...(ends ? {range: {label: "WILDPATH.PROMPT.Roll.Range", labelData: {min: Math.max(ends.min, floor), max: Math.max(ends.max, floor)}}} : {}),
     formula,
     modifierTotal: finiteNumber(expected.modifierTotal ?? request.definition?.modifierTotal),
     rollMode: request.rollMode ?? null,

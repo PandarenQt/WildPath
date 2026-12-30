@@ -53,6 +53,8 @@ export function replacedTotalOf(message) {
 }
 const MODE_KEYS = { advantage: "WILDPATH.CHAT.Breakdown.AdvantageFrom", disadvantage: "WILDPATH.CHAT.Breakdown.DisadvantageFrom",
     normal: "WILDPATH.CHAT.Breakdown.CancelledBy" };
+/** One reason in words: "Advantage: Prone". */
+export const rollReasonText = ({ mode, name }, { localize, format }) => format(MODE_KEYS[mode] ?? MODE_KEYS.normal, { name: localize(name) });
 /** What a roll was, in words with an icon: read without colour, and by a screen reader. */
 function marksHtml({ mode, natural, was, total }, shownTotal, { localize, format, escape }) {
     const mark = (css, words, icon = "") => `<span class="roll-mark ${css}">${icon && `<i class="fa-solid ${icon}" aria-hidden="true"></i> `}${words}</span>`;
@@ -82,7 +84,7 @@ export function rollDetailsHtml(details, words, shownTotal = null) {
         ...(details.floor ? [row("WILDPATH.CHAT.Breakdown.Floor", `${details.floor}`)] : []),
         ...((details.total === undefined) ? [] : [row(details.toHit ? "WILDPATH.CHAT.Breakdown.ToHit" : "WILDPATH.CHAT.Breakdown.Total", `${details.total}`, "total")])
     ];
-    const reasons = (details.reasons ?? []).map(({ mode, name }) => `<li>${escape(format(MODE_KEYS[mode] ?? MODE_KEYS.normal, { name: localize(name) }))}</li>`);
+    const reasons = (details.reasons ?? []).map(reason => `<li>${escape(rollReasonText(reason, { localize, format }))}</li>`);
     return `<details class="wildpath-roll-details"><summary>${marks && `${marks} `}${escape(localize("WILDPATH.CHAT.Breakdown.Label"))}</summary>`
         + `<dl>${rows.join("")}</dl>${reasons.length ? `<ul>${reasons.join("")}</ul>` : ""}</details>`;
 }

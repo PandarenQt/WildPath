@@ -284,8 +284,9 @@ const ROLL_REQUEST_CHOOSER_KEYS = Object.freeze([
   "schemaVersion", "id", "resolutionId", "type", "formula", "definition", "modifiers", "rollMode", "visibility",
   "chooser", "authority", "provenance", "expected"
 ]);
+// `breakdown` is where its number comes from, in names its roller may know (rollRecord), for the same prompt.
 // `labelKey` is a lang key naming the roll (rollLabel), so the roller's prompt says which roll it is, with `labelName` for its {name}.
-const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey", "labelName"]);
+const ROLL_METADATA_CHOOSER_KEYS = Object.freeze(["rollKind", "d20", "providerId", "labelKey", "labelName", "breakdown"]);
 
 export function projectRollRequestForChooser(rollRequest) {
   const data = clonePlainData(rollRequest, "rollRequest");

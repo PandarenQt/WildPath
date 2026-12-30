@@ -116,3 +116,15 @@ test("a sheet roll's card has its details below its total, not for a reader the 
   assert.equal(drawn({isContentVisible: false, flags}), "");
   assert.equal(drawn({isContentVisible: true, flags: {wildpath: {rollTest: {}}}}), "");
 });
+
+test("the roll prompt tells what the roll adds and the least and most it can come to, never a DC", async () => {
+  globalThis.game = {i18n: {localize, format}};
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const {request} = attack();
+  let content = "";
+  const adapter = createFoundryV14PromptAdapter({DialogV2: {input: async options => { content = options.content; return {natural: 14, total: 22}; }}});
+  await adapter.request({id: request.id, resolutionId: "r", type: "roll", payload: {rollRequest: projectRollRequestForChooser({...request, dc: {value: 17}})}}, {isGM: false});
+  assert.match(content, /aria-describedby="wildpath-roll-about"/u);
+  for ( const line of ["Might +3, Bless +1d4, Other rules +2", "Advantage: Prone", "Lowest total 7, highest 29"] ) assert.ok(content.includes(line), line);
+  assert.doesNotMatch(content, /17/u);
+});

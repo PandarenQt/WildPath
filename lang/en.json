@@ -517,7 +517,8 @@
         "NaturalDisadvantage": "With disadvantage: roll two d20s and enter the lower ({formula})",
         "Total": "Total rolled ({formula})",
         "TotalWithBonus": "Total, with every die ({formula})",
-        "Doubles": "Both d20s show the same number"
+        "Doubles": "Both d20s show the same number",
+        "Range": "Lowest total {min}, highest {max}"
       },
       "Title": {
         "Default": "Choose",
