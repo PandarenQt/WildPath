@@ -70,6 +70,7 @@
 <div class="gear-fields">
   <label>{{localize "WILDPATH.BASTION.Kind"}} <select name="system.kind">{{selectOptions facilityKinds selected=system.kind localize=true}}</select></label>
   <label>{{localize "WILDPATH.BASTION.Level"}} <input type="number" name="system.level" value="{{system.level}}" min="0" step="1"></label>
+  <label>{{localize "WILDPATH.BASTION.Space"}} <select name="system.size">{{selectOptions facilitySpaces selected=system.size localize=true}}</select></label>
   <label>{{localize "WILDPATH.BASTION.Hirelings"}} <input type="number" name="system.hirelings" value="{{system.hirelings}}" min="0" step="1"></label>
   <label>{{localize "WILDPATH.BASTION.TakesOrder"}} <select name="system.order">{{selectOptions facilityOrders selected=system.order localize=true}}</select></label>
 </div>

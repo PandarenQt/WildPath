@@ -297,6 +297,8 @@ issued its order for the turn (or Maintain). The GM's "Bastion Turn" tool among 
 unless changed, 0 for none), carries out each order and lists it in the chat, and sets every
 order back to Maintain, each one as soon as it is carried out; a second click while a turn runs does nothing
 (2026-10-23). The rules are pure, in `helpers/bastions.mjs`:
+- **Space.** `system.size` is Cramped, Roomy or Vast (4, 16 or 36 squares). The GM sets it on the facility's sheet; its
+  player raises it by paying (Enlarge), so the guard on the GM's fields (`GM_FIELDS`) leaves it alone.
 - **Joining.** A facility added to a character is checked (`WildPathItem#_preCreate`, `admitFacility`): a special one needs
   character level 5, its own level, and a free slot (2 at 5th, 4 at 9th, 5 at 13th, 6 at 17th; the sheet shows them); a
   basic one past the first two costs its space's gold (500, 1,000 or 3,000 gp), paid from the character's coins once the

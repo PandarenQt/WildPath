@@ -3672,6 +3672,7 @@
       "Kind": "Kind",
       "Basic": "Basic facility",
       "Special": "Special facility",
+      "Space": "Space",
       "Hirelings": "Hirelings",
       "TakesOrder": "Its order",
       "IssueOrder": "Order this Bastion turn",
