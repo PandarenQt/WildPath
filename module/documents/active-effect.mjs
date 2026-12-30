@@ -1,6 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {durationSeconds, fightSeconds} from "../helpers/combat-timeline.mjs";
-import {combatTurnKey} from "../helpers/combat.mjs";
+import {combatTurnKey, fightOf, timedStart} from "../helpers/combat.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
 import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
@@ -26,11 +26,14 @@ export default class WildPathActiveEffect extends ActiveEffect {
    * The turn it begins in, by whose turn it is (`flags.wildpath.begunTurn`, turnKeyOf): V14's `start` has only that turn's place
    * in the order, which a creature joining or taking over moves, and its Combatant is the one whose turn ends the effect.
    * A copy that keeps the `start` it had (an effect carried to a summon, one taken back) keeps the turn noted with it.
+   * With no `start` given, V14 begins it in the fight this client looks at: it begins in its creature's own.
    * @inheritDoc
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
     const copied = options.wildpath?.rollback || (data.start?.combat && data.flags?.wildpath?.begunTurn);
+    const fight = ((this.parent?.documentName === "Actor") && !copied && (data.start?.combat === undefined)) ? fightOf(this.parent) : null;
+    if ( fight && (fight !== game.combat) ) this.updateSource({start: this.constructor.getEffectStart(fight)});
     const turn = ((this.parent?.documentName === "Actor") && !copied) ? combatTurnKey(this.parent) : null;
     if ( turn ) this.updateSource({"flags.wildpath.begunTurn": turn});
     return undefined;
@@ -102,17 +105,18 @@ export default class WildPathActiveEffect extends ActiveEffect {
       const there = Object.create(this, {start: {value: {...this.start, combat: {id: fight.id}}}});
       return super._prepareCombatBasedDuration.call(there, prepared, (fight === context?.combat) ? context : undefined);
     }
-    return this._prepareTimeBasedDuration({...prepared, units: "seconds", value: durationSeconds(prepared)}, context);
+    return super._prepareTimeBasedDuration({...prepared, units: "seconds", value: durationSeconds(prepared)}, context);
   }
 
   /**
-   * A minute is ten rounds: turns move no world time, so an effect timed in seconds or longer and begun in a running fight
-   * counts 6 seconds for each round of it too, as a lasting area does (settleRoundEffects keeps them once the fight is over).
-   * shortcut: one begun before the fight counts world time only; upgrade by counting from its creature joining.
+   * A minute is ten rounds: turns move no world time, so an effect timed in seconds or longer counts 6 seconds for each round
+   * of the running fight it is counted in too (timedStart), as a lasting area does (settleRoundEffects keeps them once that is over).
    * @inheritDoc
    */
   _prepareTimeBasedDuration(duration, context) {
-    const seconds = fightSeconds(this.start, this.start?.combat, context);
+    const start = game._documentsReady ? timedStart(this) : null;
+    const [combatId, , whose] = (this.flags?.wildpath?.begunTurn ?? "").split(":");
+    const seconds = fightSeconds(start, context, {byTurn: !duration.expiry, whose: (combatId === start?.combat.id) ? whose : null});
     const counted = seconds ? Object.create(this, {start: {value: {...this.start, time: this.start.time - seconds}}}) : this;
     return super._prepareTimeBasedDuration.call(counted, duration, context);
   }
@@ -120,15 +124,19 @@ export default class WildPathActiveEffect extends ActiveEffect {
   /**
    * The combat has passed on by the time a turn's end is told, and an effect prepared since then counts the next turn or
    * round already: it is counted at the turn that ended, so "until the end of your next turn" given on one's own turn outlasts it.
+   * One timed in seconds or longer ends on the turn of whom the fight counts it by (timedStart).
    * @inheritDoc
    */
   isExpiryEvent(event, context) {
-    if ( (event === "turnEnd") && Number.isFinite(context?.turn) && ["rounds", "turns"].includes(this.duration.units)
-      && this.start?.combat?.id && (this.start.combat.id === context.combat?.id) ) {
+    // As stored: rounds no combat counts are prepared as seconds.
+    const timed = !["rounds", "turns"].includes(this._source.duration.units);
+    if ( (event === "turnEnd") && Number.isFinite(context?.turn)
+      && (timed || (this.start?.combat?.id && (this.start.combat.id === context.combat?.id))) ) {
       const {remaining} = this.updateDuration(context);
       if ( Number.isFinite(remaining) && (remaining > 0) ) return false;
     }
-    return super.isExpiryEvent(event, context);
+    const start = (timed && this.duration.expiry && context?.combat) ? timedStart(this) : null;
+    return super.isExpiryEvent.call(start ? Object.create(this, {start: {value: start}}) : this, event, context);
   }
 
   /**

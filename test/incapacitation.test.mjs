@@ -469,7 +469,7 @@ test("a concentration spell sustaining nothing automated (Fog Cloud) marks its c
   const game = {i18n: {format: (key, data) => `${key}:${data.area}`}};
   await markCasterConcentration({options: {actor}, state}, {game});
   assert.deepEqual(created, [{type: "ActiveEffect", data: [{name: "WILDPATH.AREA.Concentrating:Fog Cloud", type: "effect", system: {},
-    duration: {value: 1, units: "hours"}, flags: {wildpath: {concentrationMarker: true,
+    duration: {value: 1, units: "hours", expiry: "turnStart"}, flags: {wildpath: {concentrationMarker: true,
       conditionEffect: {concentration: {sourceRef: "token:caster-token"}}}}}]}]);
   assert.equal(await markCasterConcentration({options: {actor}, state: {actionDefinition: {label: "Bless"}, source: {tokenId: "t"}}}, {game}), null,
     "nothing for an Action without it");

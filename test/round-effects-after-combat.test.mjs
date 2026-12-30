@@ -52,7 +52,7 @@ test("a deleted fight ends what had at most a round left, on world and unlinked 
     effect(hero, "long", {value: 10, units: "rounds", expiry: null}, on(combat, first, 2)),
     effect(hero, "nearly", {value: 4, units: "rounds", expiry: "turnStart"}, on(combat, first, 2)),
     effect(hero, "before", {value: 10, units: "rounds", expiry: "turnStart"}, NOWHERE),
-    effect(hero, "minute", minutes, on(combat, first)),
+    effect(hero, "minute", minutes, {...on(combat, first), time: 500}),
     effect(hero, "until-fight-ends", {value: 1, units: "rounds", expiry: "combatEnd"}, on(combat, first)),
     effect(ogre, "stunned", DODGE, on(combat, first)),
     effect(stray, "shielded", DODGE, on(combat, first)),
@@ -61,7 +61,7 @@ test("a deleted fight ends what had at most a round left, on world and unlinked 
   await settleRoundEffects(combat, {game: world([]), registry});
   assert.deepEqual(hero.log, [["end", ["dodge", "disengage", "nearly"]], ["update", [
     {_id: "long", duration: {value: 7, units: "rounds"}, start: AFTER}, {_id: "before", duration: {value: 6, units: "rounds"}, start: AFTER},
-    {_id: "minute", start: {...AFTER, time: 0}}]]]);
+    {_id: "minute", start: AFTER}]]]);
   assert.deepEqual(ogre.log, [["end", ["stunned"]]]);
   assert.deepEqual(stray.log, [["end", ["shielded"]]], "given by a combatant to a creature outside the fight; one no fight counted stays");
   await settleRoundEffects(combat, {game: world([]), registry});
