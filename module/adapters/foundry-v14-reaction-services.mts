@@ -83,6 +83,9 @@ function reactionParticipants(game: MovementReactionGame, tokens: readonly Token
   return {actorDocuments, controllers, resourcesByActor};
 }
 
+/** An error that fails the chosen reaction alone, its chooser told why (createReactionChildResolution). */
+const impossible = (code: string, message: string) => Object.assign(new Error(message), {code, impossible: true});
+
 function reactorFor(candidate: ChildContext["candidate"], tokens: readonly Token[]) {
   const matches = tokens.filter(t => candidate.reactor.tokenId ? t.id === candidate.reactor.tokenId
     : [t.actor.id, t.actor.uuid].includes(candidate.reactor.actorId));
@@ -275,10 +278,11 @@ export function foundryMovementReactionServices({game, token, supplied, adapter,
         throw new Error(`A movement reaction acts on the mover or itself, not targetChoice.from "${from}".`);
       }
       // From another creature's space (createFoundryReactionProvider's opportunityOrigins), while it may still act from there;
-      // else from its own, where its range check refuses it.
+      // else it fails, saying so, and pays nothing.
       const actFrom = (args.candidate as {payload?: {actFrom?: {tokenId: string}}}).payload?.actFrom;
       const origin = actFrom ? actingOrigins(((args.candidate.actionDefinition ?? args.candidate.action) as {actsFrom?: ActsFrom} | undefined)?.actsFrom,
         reactor as unknown as OriginToken, {user: {isGM: true}}).find(entry => entry.id === actFrom.tokenId) : null;
+      if (actFrom && !origin) throw impossible("ORIGIN_GONE", "The creature whose space it is made from is gone.");
       const measured = standingFrom(reactor as never, origin as never) as Token;
       const sourceResult = adapter.tokenToFootprint(measured, {position: measured.toObject(true)});
       if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint) throw new Error("Reaction source footprint is invalid.");
@@ -330,7 +334,7 @@ export function foundryActionReactionServices({game, scene, token, supplied, pre
       const targetId = reactionTargetTokenId(definition, reactor.id, event);
       const target = (targetId === reactor.id) ? reactor
         : participants.find(t => t.id === targetId) ?? scene.tokens.get(String(targetId ?? "")) ?? null;
-      if (!target) throw new Error("A reaction's target must be a Token on this Scene.");
+      if (!target) throw impossible("TARGET_GONE", "A reaction's target must be a Token on this Scene.");
       const targetResult = adapter.tokenToTargetFootprint(target, {disposition: DISPOSITIONS[String(target.disposition ?? 0)]});
       if (!targetResult.ok || !("tokenFootprint" in targetResult) || !targetResult.tokenFootprint) throw new Error("Reaction target footprint is invalid.");
       const sourceResult = adapter.tokenToSpace(reactor);

@@ -498,3 +498,36 @@ test("a turn's end reads what its creature did in the turn that ended, though th
   actor.effects = [{id: "e", type: "condition", statuses: new Set(["rage"]), start: {combat, round: 1, turn: 1}}];
   assert.equal(await endTurn(1), 0, "its rage began in it");
 });
+
+test("a Trigger's Action refused or failed is told to the GM once, with its rule, creature and reason; ordinary play is not", async t => {
+  const previous = {game: globalThis.game, ui: globalThis.ui};
+  t.after(() => Object.assign(globalThis, previous));
+  const told = [];
+  const i18n = {localize: key => key, format: (key, data) => `${key} ${JSON.stringify(data)}`};
+  globalThis.game = {user: {id: "gm", isGM: true}, i18n};
+  globalThis.ui = {notifications: {warn: text => told.push(text)}};
+  const rule = {id: "ward", type: "feature", name: "Ward", system: {ruleElements: [{id: "burst", type: "Trigger",
+    data: {event: "damage.taken", action: {id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "self"}}}}]}};
+  const actor = {id: "pc", uuid: "Actor.pc", name: "Mira", documentName: "Actor", items: [rule], effects: [], statuses: new Set(),
+    getActiveTokens: () => [], getDependentTokens: () => []};
+  let refusal = null, failure = null;
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm", isGM: true}, users: {activeGM: {id: "gm"}}, i18n}, logger: {warn() {}},
+    resolveAction: async () => { if ( refusal instanceof Error ) throw refusal; return refusal ?? {ok: true}; },
+    coordinator: {resolveAuthorityAction: async ({onComplete, onFailure}) => { onFailure(failure); onComplete({state: {status: "failed"}}); return {ok: false, state: {status: "failed"}}; }}});
+  const run = async ({refused=null, failed=null}) => {
+    [refusal, failure, told.length] = [refused, failed, 0];
+    await automation.dispatch("damage.taken", {actor, data: {}});
+    return [...told];
+  };
+  const [text, ...more] = await run({refused: {ok: false, code: "ACTION_REFUSED", reason: "The way is barred."}});
+  assert.equal(more.length, 0);
+  assert.equal(text, `WILDPATH.NOTICE.TriggerFailed ${JSON.stringify({rule: "Ward", name: "Mira", reason: "The way is barred."})}`);
+  assert.deepEqual(await run({refused: {ok: false, code: "ACTION_REFUSED", reason: "The way is barred."}}), [], "once a session");
+  assert.match((await run({failed: {code: "FAILED", reason: "MISSING_DC"}}))[0], /REFUSAL.NoSaveDC/);
+  assert.match((await run({refused: new Error("broken")}))[0], /broken/);
+  for ( const failed of [{code: "PAYMENT_UNAVAILABLE", reason: "PAYMENT_UNAVAILABLE"}, {code: "TARGETING_FAILED", reason: "TARGET_OUT_OF_RANGE"},
+    {code: "TARGETING_FAILED", reason: "NO_VALID_TARGETS"}, {code: "PROMPT_CANCELLED", reason: "The prompt was closed."},
+    {code: "RESOLUTION_CANCELLED_BY_GM", reason: "The GM cancelled this Action."}] ) {
+    assert.deepEqual(await run({failed}), [], failed.reason);
+  }
+});

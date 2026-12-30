@@ -8,6 +8,7 @@ import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authori
 import {foundryActionIntentToStagedOptions, foundryActionOdds} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {actingSight, lookFrom, lookingFrom, standingFrom} from "../module/adapters/foundry-v14-acting-origin.mjs";
 import {persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {flagIssues} from "../scripts/content/authored-flags.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
@@ -211,7 +212,7 @@ function stepFixture(t, definition=strike()) {
   helper.actor.statuses = new Set(["no-opportunity-attacks"]);
   for ( const token of scene.tokens ) token.toObject = () => ({x: token.x, y: token.y, width: 1, height: 1});
   const provide = () => createFoundryReactionProvider({resolve: () => null})({scene, token: foe});
-  const step = async (to=10, act=() => {}) => {
+  const step = async (to=10, act=() => {}, answer=null) => {
     const adapter = createFoundryV14TacticalGridAdapter({scene});
     const at = x => adapter.tokenToFootprint(foe, {position: {...foe.toObject(), x: x * 50}}).footprint;
     const supplied = provide();
@@ -221,14 +222,16 @@ function stepFixture(t, definition=strike()) {
     const answers = {promptPorts: [createTestPromptAdapter({id: "answers", queue: Array.from({length: 3}, () => request => {
       asked.push(...request.payload.candidates.map(candidate => candidate.label ?? candidate.actionDefinition?.label ?? candidate.action?.label));
       act();
-      return request.payload.options[0].value;
+      return answer ?? request.payload.options[0].value;
     })})], rollProviders: [createTestRollProvider({result: {natural: 19, total: 23}})]};
-    const {gm} = runtimeClients({game, player: answers, gm: answers});
+    const told = [];
+    const hears = user => ({...answers, logger: {warn() {}, error() {}}, notify: ({error}) => error && told.push([user, error])});
+    const {gm} = runtimeClients({game, player: hears("player"), gm: hears("gm")});
     let done = null;
     await gm.resolveTriggeredEvent({event, services, options: {persistencePort: createTestDocumentPersistenceAdapter(), targetActors: services.targetActors},
       onComplete: ({state}) => { done = state; }});
     for ( let tick = 0; (tick < 50) && !done; tick++ ) await settled();
-    return {asked, relations: event.data.relations, children: (done?.results?.reactions ?? []).map(reaction => reaction.childStatus)};
+    return {asked, told, status: done?.status, relations: event.data.relations, children: (done?.results?.reactions ?? []).map(reaction => reaction.childStatus)};
   };
   return {...fixture, helper, user, foe, provide, step};
 }
@@ -277,11 +280,28 @@ test("not from there while the foe stays in reach, while the helper is gone or o
   assert.deepEqual(choices(), [0], "nor may its own Opportunity Attack pay for it");
 });
 
-test("the helper gone while its user is asked: the attack is measured from its user, out of reach, and nothing is paid", async t => {
+test("the helper gone while its user is asked: whoever chose reads why, nothing is paid and the move goes on", async t => {
   const {step, helper, sourceActor, targetActor} = stepFixture(t);
   const before = health(targetActor);
-  await step(10, () => helper.actor.statuses.add("dead"));
+  const {told, children, status} = await step(10, () => helper.actor.statuses.add("dead"));
   assert.deepEqual([health(targetActor), sourceActor.system.resources.reaction.spent], [before, 0]);
+  assert.deepEqual([children, status], [["failed"], "completed"]);
+  assert.equal(told.length, 1, "once, and only its chooser");
+  const [user, error] = told[0];
+  assert.equal(user, "player");
+  assert.equal(error.data.reaction, "WILDPATH.REACTIONS.FromSpace:Owl");
+  assert.equal(refusalMessage(error, {i18n: {localize: key => key}, user: {isGM: false}}), "WILDPATH.REFUSAL.OriginGone");
+});
+
+test("a chosen reaction whose target is out of its reach by then tells its chooser too; one declined tells nobody", async t => {
+  const {step, helper, sourceActor} = stepFixture(t);
+  const {told, children} = await step(10, () => moveTo(helper, 2));
+  assert.deepEqual(children, ["failed"]);
+  assert.deepEqual(told.map(([user, error]) => [user, refusalMessage(error, {i18n: {localize: key => key}, user: {isGM: false}})]),
+    [["player", "WILDPATH.REFUSAL.OutOfRange"]]);
+  assert.equal(sourceActor.system.resources.reaction.spent, 0);
+  moveTo(helper, 8);
+  assert.deepEqual((await step(10, () => {}, {decision: "decline"})).told, []);
 });
 
 for ( const policy of ["ask", "always"] ) test(`a step out of both spaces' reach is still one Opportunity Attack, for one Reaction (${policy})`, async t => {

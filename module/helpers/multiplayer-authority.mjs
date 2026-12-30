@@ -813,7 +813,7 @@ function projectContestOutcome(outcome, keys, flags=[], names=[]) {
  * `data` keeps only the resolution status. Failure objects can carry the request, the local
  * ResolutionState, provider input, or scalar secrets; the sender's local error log keeps them.
  */
-const ERROR_DATA_TRANSPORT_KEYS = Object.freeze(["status"]);
+const ERROR_DATA_TRANSPORT_KEYS = Object.freeze(["status", "reaction"]);
 
 export function sanitizeResolutionErrorDataForTransport(data) {
   if ( !data || typeof data !== "object" || Array.isArray(data) ) return {};

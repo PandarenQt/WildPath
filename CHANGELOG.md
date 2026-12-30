@@ -62,6 +62,9 @@
 - A check made as a reaction counts your full bonus.
 - An Opportunity Attack's Graze and Topple now work. Before, only attacks on your own turn had them.
 - A class, species or feat that is refused is now just said not to be added. Before, the notice always blamed closed choices.
+- A reaction you choose that turns out to be impossible, such as an Opportunity Attack from the space of a creature that is gone, now tells you why. Nothing is spent.
+- The GM is told when an automatic rule's Action is refused or fails: which rule, whose, and why, once a session for each reason.
+- A creature that is dead or Unconscious can't use any Action, also not a free one or outside a fight. What happens by itself, such as death saves, still does.
 
 **For homebrew**
 

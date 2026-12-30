@@ -17,6 +17,7 @@ import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCount
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf, holds, worldTimeOf, worthBuilding } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice, noticeText } from "../helpers/gm-notice.mjs";
+import { ordinaryFailure, refusalMessage } from "../helpers/refusal-messages.mjs";
 import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
 import { configurationDeclined } from "../helpers/action-configuration.mjs";
@@ -190,7 +191,7 @@ export const tokenSource = (token) => (token?.parent ? { tokenId: token.id, scen
  * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`, `knockOut`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, knockOut = false, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, knockOut = false, onFailure = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -231,15 +232,19 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     // Its choices, when already made (a "you can" set to Always); otherwise the authority asks for them.
     // `noCover`, `parentArea`, `ownUse` and `item` beside the intent, never in it: only the authority's own callers give one,
     // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
-    const intended = await resolveAction({ intent: { actorRef, source, targetRefs, ...(configuration ? { configuration } : {}) },
+    const asked = async () => resolveAction({ intent: { actorRef, source, targetRefs, ...(configuration ? { configuration } : {}) },
         senderUserId, action, ...(noCover ? { noCover } : {}), ...(parentArea ? { parentArea } : {}), ...(ownUse ? { ownUse } : {}),
         ...(item ? { item } : {}), ...(coverFrom ? { coverFrom } : {}), ...(knockOut ? { knockOut } : {}) });
+    // One that throws is a failure to tell too, where someone hears it; it then keeps no other Trigger from running.
+    const intended = await (onFailure ? asked().catch(error => ({ ok: false, reason: String(error?.message ?? error) })) : asked());
     if (!intended.ok) {
         // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
         if (intended.noTargets)
             gmNotice("WILDPATH.NOTICE.AuthorityNoTargets", { name: String(definition.label ?? label) }, undefined, { logger });
-        else
+        else {
             logger.warn("Wild Path | An automatic effect could not resolve", intended.reason ?? intended);
+            onFailure?.({ code: intended.code, reason: intended.reason });
+        }
         return null;
     }
     // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
@@ -249,7 +254,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     let finish = () => { };
     const finished = new Promise(resolve => { finish = resolve; });
     // On behalf of the user whose Action it follows (`initiatorUserId`), who answers its choices; else the authority's own.
-    const hosted = await coordinator.resolveAuthorityAction({ resolutionId, resolved, initiatorUserId, holdsActor,
+    const hosted = await coordinator.resolveAuthorityAction({ resolutionId, resolved, initiatorUserId, holdsActor, ...(onFailure ? { onFailure } : {}),
         onComplete: ({ state }) => finish(state) });
     // An id already used is never run again, so nothing would finish it: never wait on one.
     if (hosted.duplicate)
@@ -599,6 +604,17 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     // The effects an `endsEffect` Trigger is deleting (`<actor uuid>:<effect id>`).
     const ending = new Set();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
+    // The Triggers' failures the GM was told of this session: the same rule failing for the same reason is not told again.
+    const toldFailures = new Set();
+    /** Tells the GM (this client runs every Trigger) that a Trigger's Action was refused or failed; ordinary play is not told. */
+    const tellFailure = (rule, creature) => (error) => {
+        const reason = refusalMessage(error, game);
+        const key = `${rule}|${reason}`;
+        if (ordinaryFailure(error) || toldFailures.has(key))
+            return void logger.warn(`Wild Path | ${rule} did not run`, error);
+        toldFailures.add(key);
+        gmNotice("WILDPATH.NOTICE.TriggerFailed", { rule, name: creature?.name ?? "", reason }, error, { game, logger });
+    };
     const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
     /**
      * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
@@ -737,7 +753,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
                     sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor, ancestry,
                     // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
-                    ...(anchored ? { coverFrom: anchored.id } : {}),
+                    ...(anchored ? { coverFrom: anchored.id } : {}), onFailure: tellFailure(label, runner),
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
                 if (state)
                     states.push(state);
@@ -877,7 +893,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     return runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                         resolutionId: `${id}:${sequence}:${bearer.id}:${placed.id}`, definition, label, actorRef: own.uuid,
                         source: at, target: onItself ? { actorRef: own.uuid, ...at } : self, initiatorUserId: playerOf(game, own),
-                        noCover: turn && Boolean(around.radius), item: runsFor,
+                        noCover: turn && Boolean(around.radius), item: runsFor, onFailure: tellFailure(label, own),
                         ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
                 }];
         });
@@ -910,7 +926,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const self = { actorRef: bearer.actor?.uuid, tokenId: bearer.id, sceneId: bearer.parent?.id };
             const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                 resolutionId: `${id}:${key}`, definition, label, actorRef: String(bearer.actor?.uuid), source: { tokenId: bearer.id,
-                    sceneId: bearer.parent?.id }, target: self, item: runsFor });
+                    sceneId: bearer.parent?.id }, target: self, item: runsFor, onFailure: tellFailure(label, bearer.actor ?? null) });
             if (state)
                 states.push(state);
             // Only a save it failed lets them out (not a save that never resolved).

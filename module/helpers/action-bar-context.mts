@@ -10,7 +10,7 @@ import {deathSavesView, savesForDeath} from "./death-saves.mjs";
 import {barredUnprepared, switchedOffReason} from "./cast-options.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
-import {requiresContext, slotTurnOf, tooLongForCombat, waitsForTurn} from "./combat.mjs";
+import {requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "./combat.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -33,7 +33,7 @@ export interface OddsEntry {name: string; kind: "attack" | "save" | "check"; cha
   defense?: number; dc?: number; ability?: string | null; automatic?: boolean;
   reasons?: ReadonlyArray<{mode: string; name: string}>}
 interface BarActor {
-  name?: string; img?: string; items?: Iterable<{id?: string | null; type?: string; name?: string; flags?: Data; system?: {active?: boolean; attunement?: string}}>;
+  name?: string; img?: string; statuses?: Iterable<string>; items?: Iterable<{id?: string | null; type?: string; name?: string; flags?: Data; system?: {active?: boolean; attunement?: string}}>;
   effects?: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
   system?: Data;
   flags?: Data;
@@ -221,6 +221,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   // affordable); the authority judges the cast as configured.
   const forbidden = (action: ActionView) => {
     const raw = rawDefinition(action) ?? null;
+    if ( tooFarGone(raw, actor) ) return {reason: "WILDPATH.REFUSAL.Down"};
     const forbid = actor.forbiddingRule?.(raw) ?? null;
     const item = items.get(action.id ?? "");
     if ( !forbid || !raw || !item ) return forbid;

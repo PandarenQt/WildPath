@@ -1097,6 +1097,11 @@ nothing fires twice.
   action: {schemaVersion: 1, id: "action:renewal", label: "Renewal", costs: {allOf: []}, healing: [/* ... */]}}}
 ```
 
+When that Action is refused or fails, the GM is told once a session for each rule and reason
+(`WILDPATH.NOTICE.TriggerFailed`: the source's shown name, the creature, the reason), and its player nothing
+(`runAuthorityAction`'s `onFailure`, which the coordinator calls in place of the error it sends an Action's user). Ordinary
+play goes to the console only (`ordinaryFailure`): nobody in range, a used-up pool or option, a closed or cancelled prompt.
+
 Only the active GM dispatches. A rest happens on the resting client, so a Player's client reports it to
 the GM with the V14 user query `wildpath.automationEvent`. Foundry's server names the sender. The GM accepts
 only `rest.completed`, only for an Actor that sender owns, and takes only the rest type from the data. A

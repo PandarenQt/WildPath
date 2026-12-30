@@ -272,6 +272,14 @@ provenance. Lists are bounded to eight entries and strings to 1,024 characters; 
 and arbitrary payloads are never retained. The summary applies to all reaction Action children and
 does not alter either parent failure policy. See the [commit reproduction record](../development/nested-reaction-child-commit.md).
 
+**A chosen reaction that can't be made is told to whoever chose it (2026-12-30).** Its child FAILED before paying: its target
+is out of reach by then, or `createChildState` threw an error marked `impossible` because a creature it needs is gone (the one whose space it is made
+from, `ORIGIN_GONE`; its target, `TARGET_GONE`), which fails the child alone. Any other error is a fault: it stops the Action
+or move too, as before, and the chooser hears of it beside that one's user. The coordinator remembers who sent the
+choice and sends that user, wherever they play, one resolution error with the reaction's label (`tellFailedReaction`,
+`WILDPATH.NOTIFY.ReactionFailed`); a player reads a known reason in words or a general one, never the raw one. A declined
+reaction, and a CANCELLED child (countered, its prompt closed, cancelled by the GM), are not told here.
+
 ## Loop Protection
 
 Reaction child creation uses `createChildResolutionState()`, so existing depth limits and repeated
