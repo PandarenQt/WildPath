@@ -427,7 +427,7 @@ test("the save a hit brings is free and asked on that hit, even where dnd5e give
     + "condition until the end of its next turn.", {a: attack(), b: save(10, ["con"], {activation: {type: "action", override: false}, effects: [{_id: "para000000000000"}]})},
   [{_id: "para000000000000", name: "Paralyzed", statuses: ["paralyzed"]}]).find(item => item.system.definition.save);
   const rider = claw("it is subjected to the following effect.");
-  assert.deepEqual([rider.system.definition.costs, rider.flags.wildpath.reactionPolicy], [{allOf: []}, "always"]);
+  assert.deepEqual([rider.system.definition.costs, rider.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy], [{allOf: []}, "always"]);
   const [{data}] = triggers(rider);
   assert.deepEqual([data.event, data.match.tagsAll], ["attack.hit", ["hit:claw"]]);
   assert.deepEqual(["undead", "humanoid"].map(targetType => evaluatePredicate(data.triggerPredicate, {targetType}).ok), [false, true]);

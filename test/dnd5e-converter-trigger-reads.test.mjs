@@ -53,8 +53,7 @@ test("a spell cast in its space: its own Action, free, at the caster, cancelling
   assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
   assert.deepEqual(item.system.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", event: "action.declared",
     match: {phase: "interrupt", tagsAll: ["spell"], notSourceTokenId: "{self}"},
-    triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 0}}});
-  assert.equal(item.flags.wildpath.reactionPolicy, "always", "no choice: it happens on every such spell");
+    triggerPredicate: {atMost: {path: "toSource.{self}.distance", value: 0}}, policy: "always"}, "no choice: it happens on every such spell");
   assert.ok(!result.notes.some(note => note.startsWith("rolled (save)")), "what it does is no longer by hand");
 
   // Another save keeps dnd5e's Action and area.
@@ -62,7 +61,7 @@ test("a spell cast in its space: its own Action, free, at the caster, cancelling
   const plain = convertItem(feat("Gloom Cloud", other, [zone(other)]), options).items[0];
   assert.equal(plain.system.definition.counters, undefined);
   assert.ok(plain.system.definition.area, "its area kept");
-  assert.equal(plain.flags.wildpath.reactionPolicy, undefined);
+  assert.equal(plain.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy, undefined);
 });
 
 const STRIKE = "<p><strong>Butt Swing.</strong> After you attack with a Quarterstaff, you can make a Bonus Action attack.</p>"

@@ -642,7 +642,9 @@ movement steps, staged and native (`event: "movement.transition-proposed"`, phas
 ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeeded`, `check.failed`, `damage.applied`, `damage.reduced`,
 `push.applied`; `damage.reduced`'s `data.reducers` and the `damageTypeFrom` key are in reactions.md, "After a reduction"):
 
-- The reaction's Action is the trigger's inline `data.action` (its setting `data.policy`, else its Item's), the Item itself (an Action
+- A Trigger's setting is its own `data.policy`, else its Item's. One with a `policy` is no choice, so it has no toggle on the
+  action bar (a Ghoul's Claw: its save on every hit; 2026-12-30).
+- The reaction's Action is the trigger's inline `data.action`, the Item itself (an Action
   Item), or the Action named by `data.reaction.actionId`. An inline Action on a feature is a reaction nobody can use by
   hand: no Action Item exists to click (Fanatical Focus's refill on its Rage, Studied Attacks' and Eldritch Strike's marks).
   On an Action Item, a `reaction.actionId` naming another usable Action of its creature wins over the Item itself (wave

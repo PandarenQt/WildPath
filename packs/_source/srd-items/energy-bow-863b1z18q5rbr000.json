@@ -38,6 +38,10 @@
             "type": "gear",
             "kinds": [
               "weapon"
+            ],
+            "bases": [
+              "longbow",
+              "shortbow"
             ]
           }
         }

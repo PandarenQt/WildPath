@@ -142,7 +142,7 @@ export function refreshCombatCarousel() {
         if (globals.game.combat?.started)
             void carousel.render({ force: true });
         else if (carousel.rendered)
-            void carousel.close();
+            void carousel.close({ animate: false });
     }, 50);
 }
 /** Register the hooks that keep the carousel on the viewed combat (called once the game is ready). */

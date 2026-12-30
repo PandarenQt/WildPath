@@ -1492,10 +1492,10 @@ test("a magic weapon's own save answers the hits its enchantment's extra damage 
   };
   const rider = wounding();
   assert.deepEqual(rider.system.ruleElements.find(rule => rule.type === "Trigger").data.match.tagsAll, ["extra:test-wounding-damage"]);
-  assert.equal(rider.flags.wildpath.reactionPolicy, "always");
+  assert.equal(rider.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy, "always");
   assert.deepEqual(rider.system.definition.effects[0].ruleElements, [{schemaVersion: 1, id: "no-healing", type: "ResourceCap",
     data: {resources: ["healing"], maximum: 0}}], "unable to regain Hit Points");
-  assert.equal(wounding(undefined, {consumption: {targets: [{type: "itemUses", value: "1"}]}}).flags.wildpath.reactionPolicy, undefined,
+  assert.equal(wounding(undefined, {consumption: {targets: [{type: "itemUses", value: "1"}]}}).system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy, undefined,
     "one that spends something is asked");
   assert.deepEqual(wounding({activity: []}).system.ruleElements.find(rule => rule.type === "Trigger").data.match.tagsAll, [],
     "no enchantment carries it: any hit, as before");

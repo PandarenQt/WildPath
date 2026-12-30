@@ -2562,7 +2562,7 @@ test("Gathered Swarm (Q56): its save moves the creature hit where its user aims 
   const triggers = actions.map(item => item.system.ruleElements.find(rule => rule.type === "Trigger").data);
   assert.deepEqual(triggers.map(trigger => [trigger.event, trigger.once, trigger.onceKey, trigger.ownTurn]),
     actions.map(() => ["attack.hit", "turn", "gathered-swarm", true]), "one of the three, once on each of its turns");
-  assert.equal(actions.some(item => item.flags.wildpath.reactionPolicy === "always"), false, "each is asked, so it can be aimed");
+  assert.equal(actions.some(item => item.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy === "always"), false, "each is asked, so it can be aimed");
   assert.deepEqual(actions.flatMap(item => item.flags.wildpath.conversion.notes).filter(note => note.includes("rolled (save)")), [],
     "its move is automated");
   // "The swarm moves you 5 feet horizontally ..." reads the same; a text without the move gives no third offer.
@@ -2592,7 +2592,7 @@ test("a passive hit rider's own wider wording: an Unarmed Strike, the first crea
     + "you hit with a weapon or an Unarmed Strike takes extra damage. You choose the type each time.</p>";
   const furyItems = convertItem(feature("testDivineFury01", "Divine Fury", furyText, [damage("Necrotic Fury"), radiant])).items
     .filter(item => item.type === "action");
-  assert.deepEqual(furyItems.map(item => [item.name, item.flags.wildpath.reactionPolicy, item.system.definition.configuration
+  assert.deepEqual(furyItems.map(item => [item.name, item.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy, item.system.definition.configuration
     .map(choice => [choice.type, choice.required, choice.allowedDamageTypes])]),
   [["Divine Fury", "always", [["damage-type", true, ["necrotic", "radiant"]]]]], "one Action, used on the hit, its type chosen then");
   const [fury] = furyItems.map(item => item.system.ruleElements.find(rule => rule.type === "Trigger").data);
@@ -2602,7 +2602,7 @@ test("a passive hit rider's own wider wording: an Unarmed Strike, the first crea
   const asked = convertItem(feature("testFirstCan0001", "First Can", "<p>The first creature you hit with a weapon on each of your turns can "
     + "take extra damage.</p>", [damage("Necrotic"), damage("Radiant", {damage: {parts: [{number: 2, denomination: 6, types: ["radiant"],
     bonus: ""}]}})])).items.filter(item => item.type === "action");
-  assert.deepEqual(asked.map(item => [item.name, item.flags.wildpath.reactionPolicy]), [["First Can (Necrotic)", undefined],
+  assert.deepEqual(asked.map(item => [item.name, item.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy]), [["First Can (Necrotic)", undefined],
     ["First Can (Radiant)", undefined]]);
   const [strike] = offers(feature("testPsiStrike001", "Psi Strike", "<p>Once on each of your turns, immediately after you hit a target within 30 "
     + "feet of you with an attack and deal damage to it with a weapon, you can deal force damage.</p>", [damage("")]));
@@ -2754,7 +2754,7 @@ test("a stat block attack's save happens on its hit (a Ghoul's Claw: \"it is sub
   assert.ok(attack.system.definition.tags.includes("hit:claw"));
   const trigger = rider.system.ruleElements.find(rule => rule.type === "Trigger").data;
   assert.deepEqual([trigger.event, trigger.match.sourceTokenId, trigger.match.tagsAll], ["attack.hit", "{self}", ["hit:claw"]]);
-  assert.deepEqual([rider.flags.wildpath.reactionPolicy, rider.system.definition.save.ability, rider.system.definition.effects[0].conditionId,
+  assert.deepEqual([rider.system.ruleElements.find(rule => rule.type === "Trigger")?.data.policy, rider.system.definition.save.ability, rider.system.definition.effects[0].conditionId,
     rider.system.definition.targeting.type, rider.system.definition.costs], ["always", "fortitude", "paralyzed", "single", {allOf: []}]);
   assert.equal(rider.flags.wildpath.conversion.notes.some(note => /passive or triggered/.test(note)), false);
   const after = convertItem(claw("Whenever the Poisoned target finishes a Long Rest"));
@@ -3641,8 +3641,7 @@ test("what hitting a creature with a melee attack costs the attacker answers tha
   assert.equal(form.type, "action");
   assert.deepEqual([form.system.definition.costs, form.system.definition.damage[0].damageType], [{allOf: []}, "acid"]);
   assert.deepEqual(form.system.ruleElements[0].data, {kind: "reaction", event: "attack.hit",
-    match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}});
-  assert.equal(form.flags.wildpath.reactionPolicy, "always");
+    match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}, policy: "always"});
 });
 
 test("a 2014 utility whose text rolls what a melee hit on it costs is that retaliation, its other damage sentences riding it", () => {
@@ -3661,14 +3660,14 @@ test("a 2014 utility whose text rolls what a melee hit on it costs is that retal
   const source = {license: "", rules: "2014", book: "A 2014 book"};
   const convert = (id, name, text) => convertItem({_id: id, name, type: "feat", effects: [], system: {source, description: {value: `<p>${text}</p>`},
     activities: {a: activity("utility", {activation: {type: "", override: false}})}}}, {licensed: () => true}).items;
-  const reaction = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}};
+  const reaction = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]}, policy: "always"};
   const notes = item => item.flags.wildpath.conversion.notes;
 
   const [shell, ...extra] = convert("testHotShell0001", "Hot Shell", "Any creature that touches the [[lookup @name lowercase]] or hits it "
     + "with a melee attack while within 5 feet of it takes [[/damage 1d6 type=fire]] damage.");
   assert.equal(extra.length, 0);
-  assert.deepEqual([shell.type, shell.system.definition.costs, shell.system.definition.damage[0].damageType, shell.flags.wildpath.reactionPolicy],
-    ["action", {allOf: []}, "fire", "always"]);
+  assert.deepEqual([shell.type, shell.system.definition.costs, shell.system.definition.damage[0].damageType],
+    ["action", {allOf: []}, "fire"]);
   assert.deepEqual(shell.system.ruleElements.map(rule => rule.data), [reaction]);
   assert.equal(validateActionDefinition(normalizeActionDefinition(shell.system.definition)).ok, true);
   assert.deepEqual(notes(shell), [], "no passive note");

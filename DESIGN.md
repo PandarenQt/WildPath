@@ -399,6 +399,7 @@ Tactile and confident: a control you press.
 - **Height:** at most 45% of the screen, at any Interface Scale. The action groups scroll; the counters stay.
 - **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
   end it: that it is there says whose turn it is. Its question is bold.
+- The bar folds to its header and the turn's counters with a 24px chevron button at the header's right (up: folded, down: whole).
 - The scrollbars of the bar and the carousel are HUD Faded.
 - **Groups** run on like words: a group begins where the last one ends, so no line stays half empty. A line never ends with a
   group's name (only a vehicle's or companion's own, which can be long), and a spell keeps its slot buttons beside it.

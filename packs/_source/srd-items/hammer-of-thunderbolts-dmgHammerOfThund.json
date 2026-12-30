@@ -33,6 +33,10 @@
             "type": "gear",
             "kinds": [
               "weapon"
+            ],
+            "bases": [
+              "maul",
+              "warhammer"
             ]
           }
         }

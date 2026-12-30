@@ -19,6 +19,8 @@ import { isPicking } from "./area-placement.mjs";
 import { movementAfterPath, watchPlannedPath } from "./token-ruler.mjs";
 import { followKeyboardFocus, pressEndTurn, showTooltipOnFocus } from "./hud-focus.mjs";
 const globals = globalThis;
+/** The whole bar's entry among the folded groups: folded, it leaves the board free (a small screen). */
+const WHOLE_BAR = "bar";
 /** The ids of the groups this browser has folded. */
 const foldedGroups = () => (globals.game.settings?.get("wildpath", "foldedBarGroups") ?? []);
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
@@ -45,7 +47,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         tag: "aside",
         window: { frame: false, positioned: false },
         actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, endTurn: WildPathActionBar.#onEndTurn }
+            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, onlyResource: WildPathActionBar.#onOnlyResource, foldBar: WildPathActionBar.#onFoldBar, endTurn: WildPathActionBar.#onEndTurn }
     };
     static PARTS = { bar: { template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"] } };
     /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
@@ -136,7 +138,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const folded = foldedGroups();
         for (const group of context.groups)
             Object.assign(group, { folded: folded.includes(group.id) });
-        return { shown: true, ...context, concentrations, knockOut: knocksOut(actor.uuid),
+        return { shown: true, folded: folded.includes(WHOLE_BAR), ...context, concentrations, knockOut: knocksOut(actor.uuid),
             endTurn: this.endTurn && { asking: this.endTurn === "asking" } };
     }
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends, or lacks. */
@@ -208,6 +210,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         for (const counter of element.querySelectorAll("[data-resource-id]")) {
             counter.querySelector(".bar-counter")?.setAttribute("aria-pressed", String(counter.dataset.resourceId === only?.id));
         }
+        groups.classList.toggle("only", !!only);
         const folded = foldedGroups();
         let shown = 0;
         for (const group of groups.querySelectorAll(".bar-group")) {
@@ -393,6 +396,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         await actor?.items.get(itemId)?.use({ aim: true, configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } },
             ...(knocksOut(actor.uuid) ? { knockOut: true } : {}) });
     }
+    /** Fold the bar to its creature and the turn's counters, or show all of it; this browser remembers it. */
+    static async #onFoldBar() {
+        const folded = foldedGroups();
+        await globals.game.settings?.set("wildpath", "foldedBarGroups", folded.includes(WHOLE_BAR) ? folded.filter(id => id !== WHOLE_BAR) : [...folded, WHOLE_BAR]);
+        await this.render();
+    }
     /** Whether the shown creature's melee attacks knock out whom they drop. */
     static async #onKnockOut() {
         const actor = this.shownActor;
@@ -462,8 +471,9 @@ export function refreshActionBar(wait = 50) {
         bar ??= new WildPathActionBar();
         if (bar.shownActor?.isOwner)
             void bar.render({ force: true });
+        // At once: animated, Foundry leaves it a second, with a creature that is gone.
         else if (bar.rendered)
-            void bar.close();
+            void bar.close({ animate: false });
     }, wait);
 }
 /** Register the hooks that keep the bar on the creature in focus (called once the game is ready). */

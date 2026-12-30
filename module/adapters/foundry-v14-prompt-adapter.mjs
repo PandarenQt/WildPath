@@ -470,6 +470,9 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
   if ( definition.metadata?.openedAttack ) lines.push([localize("WILDPATH.PROMPT.Configure.ExtraAttack"),
     localize(definition.metadata.openedAttack.label ?? "WILDPATH.PROMPT.Configure.ExtraAttackOther")]);
+  // What an enchantment goes on, which it asks for when used.
+  const gear = definition.enchant && definition.configuration?.find(choice => choice.id === definition.enchant.choiceId)?.optionsFrom;
+  if ( gear ) lines.push([localize("WILDPATH.PROMPT.Configure.Enchants.Label"), localize(`WILDPATH.PROMPT.Configure.Enchants.${!gear.kinds?.includes("weapon") ? "item" : gear.melee ? "melee" : "weapon"}`)]);
   const range = rangeText(preview.range);
   if ( range ) lines.push([localize("WILDPATH.PROMPT.Configure.Range.Label"), range]);
   const size = preview.area?.size?.value;

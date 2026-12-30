@@ -453,8 +453,8 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
       const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
         : [data.commonAction ? common(actor, String(data.commonAction), {localize, meets: requiresMet})
           : data.action ? {id: item.id, type: "action", system: {active: true, definition: (carriedAction as (action: unknown, owner: unknown) => {id?: string})(data.action, item)},
-            // The Trigger's own policy, else its Item's setting (Never on Superior Hunter's Defense).
-            flags: {wildpath: {reactionPolicy: String(data.policy ?? policyOf(item))}}}
+            // Its Item's setting (Never on Superior Hunter's Defense).
+            flags: {wildpath: {reactionPolicy: policyOf(item)}}}
           : (item.type === "action") && !answers ? item : named];
       const carrying = answers ? definitionFor(item) : null;
       // Not while the answering Action's own Item could not be used (inactive, its gear unequipped).
@@ -503,8 +503,8 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
         if ( data.commonAction && (data.opportunity !== true) ) definition.definition = {...definition.definition,
           tags: ((definition.definition.tags as string[] | undefined) ?? []).filter(tag => tag !== "opportunity")};
         definition.definition = whereOffered(definition.definition);
-        // A reaction set to "Never" is not offered; one set to "Always" is used without asking (its Item's setting).
-        const policy = policyOf((data.commonAction || data.eachAction || answers) ? item : actionItem!);
+        // A reaction set to "Never" is not offered; one set to "Always" is used without asking (its Trigger's own, else its Item's setting).
+        const policy = String(data.policy ?? policyOf((data.commonAction || data.eachAction || answers) ? item : actionItem!));
         if ( policy === "never" ) return [];
         // Only while its creature has a status (Brutal Strike: Reckless Attack's "reckless").
         if ( data.whileStatus && !actor.statuses?.has(String(data.whileStatus)) ) return [];

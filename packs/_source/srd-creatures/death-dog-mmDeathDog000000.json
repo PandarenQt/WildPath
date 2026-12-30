@@ -413,7 +413,8 @@
                 "tagsAll": [
                   "hit:bite"
                 ]
-              }
+              },
+              "policy": "always"
             }
           }
         ]
@@ -433,8 +434,7 @@
           },
           "conversion": {
             "notes": []
-          },
-          "reactionPolicy": "always"
+          }
         }
       }
     },

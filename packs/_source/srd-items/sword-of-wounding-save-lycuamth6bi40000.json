@@ -80,7 +80,8 @@
             "tagsAll": [
               "extra:sword-of-wounding-damage"
             ]
-          }
+          },
+          "policy": "always"
         }
       }
     ]
@@ -101,7 +102,6 @@
       "conversion": {
         "notes": []
       },
-      "reactionPolicy": "always",
       "price": 4000,
       "rarity": "rare"
     }

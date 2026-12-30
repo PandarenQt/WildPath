@@ -38,6 +38,11 @@
             "type": "gear",
             "kinds": [
               "weapon"
+            ],
+            "bases": [
+              "battleaxe",
+              "greataxe",
+              "halberd"
             ]
           }
         }

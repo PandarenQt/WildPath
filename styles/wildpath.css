@@ -795,6 +795,10 @@
 #wildpath-action-bar .wildpath-action-bar > :not(.bar-groups) { flex: none; }
 /* While a place or a creature is picked on the canvas, only its header stays (area-placement.mts). */
 body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-header) { display: none; }
+/* Folded: its name and the turn's counters; a counter clicked still shows what spends it. */
+#wildpath-action-bar .folded > :is(.bar-pools, .bar-groups:not(.only)) { display: none; }
+/* Above them, so the counter clicked stays under the pointer. */
+#wildpath-action-bar .folded > .bar-groups { order: -1; }
 #wildpath-action-bar .bar-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #wildpath-action-bar .bar-header img { border: none; }
 #wildpath-action-bar .bar-name { font-weight: bold; }
@@ -897,6 +901,7 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-policy.policy-never { opacity: 0.6; }
 #wildpath-action-bar :is(.bar-knock-out, .bar-end-turn) { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
 /* Its presence says whose turn it is. */
+#wildpath-action-bar .bar-fold { width: 24px; height: 24px; min-height: 24px; margin-left: auto; padding: 0; }
 #wildpath-action-bar .bar-end-turn { margin-left: auto; border-color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-end-turn.asking { font-weight: bold; }
 #wildpath-action-bar .bar-knock-out[aria-pressed="true"] { border-color: var(--wp-hud-accent); color: var(--wp-hud-accent); }
@@ -1191,8 +1196,8 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
-  #wildpath-action-bar :is(.bar-policy, .bar-slot),
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn, .bar-fold, .bar-resources:not(.bar-pools) .bar-counter) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-policy, .bar-slot, .bar-fold),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel :is(.carousel-next, .turn-next) { min-height: 44px; }
   /* A number that explains itself is a word in a pill or a skill's line: 44px would make the pill a disc. */

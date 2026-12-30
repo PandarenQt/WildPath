@@ -38,7 +38,8 @@
             "type": "gear",
             "kinds": [
               "weapon"
-            ]
+            ],
+            "melee": true
           }
         }
       ],

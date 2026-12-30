@@ -541,7 +541,8 @@
                     "humanoid"
                   ]
                 }
-              }
+              },
+              "policy": "always"
             }
           }
         ]
@@ -561,8 +562,7 @@
           },
           "conversion": {
             "notes": []
-          },
-          "reactionPolicy": "always"
+          }
         }
       }
     },

@@ -592,8 +592,9 @@ test("Item#use asks its Token's Scene for an eligible creature in range, as the 
 test("a Token's light change on the viewed Scene refreshes the bar (Shadow Stealth's light), as a move, a wall, a Region or a foe's death does (Hide's cover)", async t => {
   restoreGlobals(t, "foundry", "game", "canvas", "Hooks");
   const renders = [];
+  const closed = [];
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() { renders.push(1); this.rendered = true; } async close() {} }}}};
+    ApplicationV2: class { rendered = false; async render() { renders.push(1); this.rendered = true; } async close(options) { closed.push(options); } }}}};
   const handlers = {};
   globalThis.Hooks = {on: (name, fn) => { (handlers[name] ??= []).push(fn); }};
   const hero = {uuid: "Actor.hero", isOwner: true};
@@ -664,6 +665,9 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter({}, {started: true}, "updateCombat"), 1, "the combat starting");
   assert.equal(await rendersAfter({}, {}, "deleteCombat"), 1, "the combat ending");
   assert.equal(await rendersAfter({}, {flags: {}}, "updateCombat"), 0, "a combat's other change");
+  globalThis.canvas.tokens.controlled = [];
+  await rendersAfter({}, {}, "controlToken");
+  assert.deepEqual(closed, [{animate: false}], "let go or deleted, its bar goes at once");
 });
 
 test("a common action's own `requires` greys it out on the bar as the authority refuses it: Hide out of cover (Q118 (b) default)", async () => {
@@ -1126,7 +1130,8 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   };
   const counters = ["economy.action", "ki", "rage"].map(counter);
   const none = {textContent: ""};
-  const groups = {style: {}, offsetWidth: 500, offsetHeight: 80, querySelectorAll: () => [action, common], querySelector: () => none};
+  const marked = new Set();
+  const groups = {classList: {toggle: (name, on) => (on ? marked.add(name) : marked.delete(name))}, style: {}, offsetWidth: 500, offsetHeight: 80, querySelectorAll: () => [action, common], querySelector: () => none};
   bar.element = {querySelector: selector => ((selector === ".bar-groups") ? groups : null), querySelectorAll: () => counters};
   const click = index => WildPathActionBar.DEFAULT_OPTIONS.actions.onlyResource.call(bar, {}, counters[index]);
   const shown = () => [action, common].map(({hidden, open, entries}) => [hidden, open, entries.map(each => each.hidden)]);
@@ -1135,7 +1140,9 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   assert.deepEqual(shown(), [[false, true, [true, false]], [false, true, [false]]]);
   assert.deepEqual([counters.map(({button}) => button.pressed), groups.style], [["false", "true", "false"], {minWidth: "500px", minHeight: "80px"}],
     "the bar keeps its size, so the counter stays under the pointer");
+  assert.ok(marked.has("only"), "a folded bar shows them too");
   click(1);
+  assert.equal(marked.has("only"), false);
   assert.deepEqual([shown(), groups.style, counters[1].button.pressed], [all, {minWidth: "", minHeight: ""}, "false"]);
   click(2);
   assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[true, true], "WILDPATH.ACTIONBAR.NoneSpend"]);
@@ -1251,13 +1258,15 @@ test("every setting that is read has a button: on its Action, else on its own am
   const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
     {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
     feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
+    // A save its own hit brings (a Ghoul's Claw) is nobody's choice: no toggle.
+    withRules(action("Claw (save)", "action"), trigger({kind: "reaction", event: "attack.hit", policy: "always"})),
     feature("names", trigger({kind: "reaction", reaction: {actionId: "named-action"}})),
     feature("recovery", trigger({event: "rest.completed", action: use})), feature("plain", trigger({event: "rest.completed", action: {}})),
     {...feature("off", trigger({kind: "reaction", action: {}})), system: {active: false, ruleElements: [trigger({kind: "reaction", action: {}})]}}];
   const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
   assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
   const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
-  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, Named: "matters", foretelling: "never", ward: "matters", recovery: "matters"});
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", ward: "matters", recovery: "matters"});
   assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
     [["foretelling", true, "foretelling.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
   assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
@@ -1271,4 +1280,17 @@ test("every setting that is read has a button: on its Action, else on its own am
   bar.actor = {uuid: "Actor.a", items: {get: id => ({...items.find(item => item.id === id), setFlag: async (...args) => { written.push(args); }})}};
   await WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "foretelling"}, closest: () => null});
   assert.deepEqual(written, [["wildpath", "reactionPolicy", "matters"]]);
+});
+
+test("the whole bar folds to its creature and the turn's counters, beside the groups already folded, and back", async t => {
+  barGlobals(t);
+  let folded = ["common"];
+  globalThis.game.settings = {get: (_scope, key) => ((key === "foldedBarGroups") ? folded : null), set: async (_scope, _key, value) => { folded = value; }};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?fold");
+  let renders = 0;
+  const click = () => WildPathActionBar.DEFAULT_OPTIONS.actions.foldBar.call({render: async () => { renders += 1; }});
+  await click();
+  assert.deepEqual(folded, ["common", "bar"]);
+  await click();
+  assert.deepEqual([folded, renders], [["common"], 2]);
 });

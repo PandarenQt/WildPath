@@ -7,7 +7,7 @@ type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
   started?: boolean; nextTurn(): Promise<unknown>; goNext(id: string): Promise<unknown>; takeTurn(id: string): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
-interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
+interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(options?: Data): Promise<unknown>;
   _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>;
   _syncPartState(partId: string, newElement: HTMLElement, priorElement: HTMLElement, state: PartState): void}
 interface PartState {focus?: string}
@@ -167,7 +167,7 @@ export function refreshCombatCarousel() {
     if ( (shown !== null) && (now !== shown) ) void globals.ui?.combat?.render();
     shown = now;
     if ( globals.game.combat?.started ) void carousel.render({force: true});
-    else if ( carousel.rendered ) void carousel.close();
+    else if ( carousel.rendered ) void carousel.close({animate: false});
   }, 50);
 }
 

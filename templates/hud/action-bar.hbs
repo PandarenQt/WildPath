@@ -1,4 +1,4 @@
-<div class="wildpath-action-bar">
+<div class="wildpath-action-bar {{#if folded}}folded{{/if}}">
 {{#*inline "counter"}}
   {{!-- A click shows only the Actions that spend it. --}}
   <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}">
@@ -47,6 +47,8 @@
           <button type="button" name="endConcentration" data-action="endConcentration" data-cast="{{concentration.cast}}" aria-label="{{localize "WILDPATH.CONCENTRATION.EndOf" name=concentration.name}}">{{localize "WILDPATH.CONCENTRATION.EndShort"}}</button>
         </span>
       {{/each}}
+      <button type="button" class="bar-fold" name="fold" data-action="foldBar" aria-expanded="{{#if folded}}false{{else}}true{{/if}}" aria-label="{{localize "WILDPATH.ACTIONBAR.Whole"}}"
+              data-tooltip="{{#if folded}}{{localize "WILDPATH.ACTIONBAR.Unfold"}}{{else}}{{localize "WILDPATH.ACTIONBAR.Fold"}}{{/if}}"><i class="fa-solid {{#if folded}}fa-chevron-up{{else}}fa-chevron-down{{/if}}" inert></i></button>
     </header>
     <div class="bar-resources">
       {{#each counters.turn as |resource|}}{{> counter resource=resource}}{{/each}}

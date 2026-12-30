@@ -218,7 +218,8 @@ export function reactionPolicyOf(item) {
 /**
  * Whether an Item's reaction setting decides anything: it answers with a Reaction, or automatically with a "you can"
  * (`use`) choice, or an Item of `items` answers with it; or it is offered at a turn's end (`turnEndOffer`) or as
- * foretelling dice (`portentDice`). Not a Trigger that says itself how it is answered (`policy`). As the reaction
+ * foretelling dice (`portentDice`). Not a Trigger that says itself how it is answered (`policy`: a Ghoul's Claw asks for
+ * its save on every hit, with nothing to decide). As the reaction
  * provider and the dispatcher read it.
  */
 export function holdsReactionPolicy(item, items=[]) {
@@ -228,7 +229,7 @@ export function holdsReactionPolicy(item, items=[]) {
     .map(({data}) => ({...data, kind: data?.kind ?? data?.triggerKind ?? AUTOMATION_TRIGGER_KINDS.AUTOMATION}));
   const definitionId = (item?.type === "action") ? item.system?.definition?.id : null;
   return triggers(item).some(data => {
-    if ( data.kind === AUTOMATION_TRIGGER_KINDS.REACTION ) return data.action ? !data.policy : Boolean(data.commonAction || data.eachAction || (item.type === "action"));
+    if ( data.kind === AUTOMATION_TRIGGER_KINDS.REACTION ) return !data.policy && Boolean(data.action || data.commonAction || data.eachAction || (item.type === "action"));
     if ( data.kind !== AUTOMATION_TRIGGER_KINDS.AUTOMATION ) return false;
     const runs = data.action ?? (item.type === "action" ? item : items.find(each => (each.type === "action") && data.actionId && [each.system?.definition?.id, each.id].includes(data.actionId)))?.system?.definition;
     return (runs?.configuration ?? []).some(choice => choice.id === "use");
