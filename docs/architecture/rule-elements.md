@@ -3123,7 +3123,8 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
 - **Uses.** A gibbering mouther's Aberrant Ground, a Fire Elemental's Fire Form (size 0, `includesSpace`, a trigger with
   `mover: "anchor"`), a gelatinous cube's Ooze Cube (size 0, `includesSpace`, a trigger with `mover: "creature"` running
   its Engulf at Disadvantage), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike
-  Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
+  Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`), an
+  Arcane Hand interposed (size 0, `includesSpace`, Difficult Terrain for enemies).
 - **Cover in a paladin's aura (2026-12-27, `auraCoverCast`: Smite of Protection).** "Whenever you cast Divine Smite, you
   and your allies have Half Cover while in your Aura of Protection ... until the start of your next turn": an
   `action.cast` Trigger on that spell's tag puts on the paladin an effect carrying an allies-only area

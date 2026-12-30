@@ -55,9 +55,7 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Arcane Hand [phbsplBigbysHand]": [
-    "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand",
-    "Interposing Hand: effect: \"Interposed\" marks its creature (narrative)",
-    "Interposing Hand: unread: its Difficult Terrain, which its text names, is by hand"
+    "Forceful Hand: follow-up: \"The hand moves with the target, remaining within 5 feet of it\" is by hand"
   ],
   "Arcane Lock [phbsplArcaneLock]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

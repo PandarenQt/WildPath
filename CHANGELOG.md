@@ -128,6 +128,7 @@
 - A player who rolls Initiative for their own summoned creature from the combat tracker is no longer refused: the GM's Foundry rolls it, so a GM must be connected.
 - Energy Bow: put its magic on your longbow or shortbow with its Action. That bow then deals Force damage and makes its own arrows. On a hit you can restrain the creature instead of dealing damage, and Arrow of Transport teleports a willing creature to a space you click near you.
 - Nature's Ward gives the Resistance of the land you chose at your last Long Rest, and Nature's Sanctuary gives the same to your allies without asking. Use Refresh items.
+- An Arcane Hand that interposes itself makes its space Difficult Terrain for your enemies. Its Half Cover comes from where the hand stands, so it is no longer a choice.
 - Hurl Fire and Move Lights are offered only while Produce Flame or Dancing Lights lasts. Using them is no longer casting a spell, so Silence doesn't stop them and nobody can counter them.
 
 **For homebrew**

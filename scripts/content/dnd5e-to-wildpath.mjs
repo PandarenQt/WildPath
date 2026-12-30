@@ -12680,6 +12680,14 @@ const LAND_RESISTANCES = Object.freeze({"arid-land": "fire", "polar-land": "cold
  * the rules its Action's Item carries besides its own pool (a folded activity's uses), `rules({document, activities, scales})`.
  */
 const ACTIONS_BY_HAND = Object.freeze({
+  // 2024 Arcane Hand's Interposing Hand: "its space counts as Difficult Terrain for your enemies" (the hand's side). The Half
+  // Cover it grants "against attacks ... that pass through it" is what any Token in the way gives (coverBetween).
+  // shortcut: "The hand doesn't occupy its space" only while interposed, as nothing else needs it entered.
+  "interposing-hand/Interpose": {folds: [], dropNotes: /^(?:effect: "|unread: its Difficult Terrain)/u, definition: ({configuration: _configuration, effects, ...definition}) => ({
+    ...definition, effects: effects.filter(effect => effect.name === "Interposed").map(effect => ({...effect, id: "effect-1", ruleElements: [{schemaVersion: 1,
+      id: "shares-space", type: "Modifier", data: {domains: ["occupancy.share"], modifierType: "untyped", value: 1}}, {schemaVersion: 1,
+      id: "interposed", type: "CarriedArea", data: {area: {shape: "emanation", size: {value: 0, unit: "ft"},
+        persistence: {includesSpace: true, affects: "enemies", difficultTerrain: {types: []}, triggers: []}}}}]}))})},
   // 2024 Nature's Sanctuary: "You and your allies have Half Cover while in that area, and your allies gain the current
   // Resistance of your Nature's Ward while there": the Cube's caster's land gives it (natures-ward), not a choice as it is used.
   "natures-sanctuary/Spectral Trees and Vines": {folds: [], definition: ({configuration: _configuration, effects, ...definition}) => ({...definition, effects: [

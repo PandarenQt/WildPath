@@ -5616,6 +5616,10 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
     .map(({metadata, requires, tags}) => [metadata.followUp, requires?.hasCondition, tags.filter(tag => tag.startsWith("component:"))]),
   [[true, "dancing-lights", ["component:none"]], [true, "produce-flame", ["component:none"]], [undefined, undefined, ["component:verbal", "component:somatic"]]]);
   assert.equal(srdItem("produce-flame-cast-").system.definition.effects[0].slug, "produce-flame", "its flame is that marker");
+  // The hand interposed: its own space is Difficult Terrain for its caster's enemies, who can enter it.
+  const [interposed] = packed("srd-creatures", "arcane-hand-").items.find(item => item.name === "Interposing Hand").system.definition.effects;
+  assert.deepEqual(interposed.ruleElements.map(rule => rule.data.domains?.[0] ?? rule.data.area.persistence), ["occupancy.share",
+    {includesSpace: true, affects: "enemies", difficultTerrain: {types: []}, triggers: []}]);
   // An item's copies of a spell's two castings keep each its own gaps.
   assert.deepEqual(["staff-of-frost-wall-of-ice-98", "staff-of-frost-wall-of-ice-create-panels-"].map(prefix => srdItem(prefix).flags.wildpath.conversion.notes.length), [1, 0]);
   const cube = packed("srd-creatures", "gelatinous-cube-mmGelatinousCube");
