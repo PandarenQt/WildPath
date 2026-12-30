@@ -828,6 +828,26 @@ test("damage meant for one of two unlinked Tokens of one Actor reaches it alone,
   assert.deepEqual(totals, {a: ["blade", "extra:mark"], b: ["blade", "blade:critical"]}, "the mark on A only, the critical on B only");
 });
 
+test("a once-a-turn extra on a shared roll, one of two unlinked Tokens critically hit: on the first alone, doubled only with its critical", () => {
+  const definition = {schemaVersion: 1, id: "action:sweep", label: "Sweep", costs: {allOf: []},
+    targeting: {type: "multiple", required: true, count: 2}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
+  const extra = {id: "extra:once", expression: {type: "dice", number: 1, faces: 6}, damageType: "force", provenance: "additional", once: {key: "once", turn: "1.1"}};
+  for ( const [critical, expected] of [["a", {a: ["blade", "blade:critical", "extra:once", "extra:once:critical"], b: ["blade"]}],
+    ["b", {a: ["blade", "extra:once"], b: ["blade", "blade:critical"]}]] ) {
+    let state = planStagedActionResolution({id: `resolution:sweep-once-${critical}`, actorSystem: actorSystem(1), action: actionItem(definition),
+      source: {actorId: "actor-source"}, damage: {extraComponents: [extra]}, attack: {outcomesByTarget: {[`token-${critical}`]: "critical-on-hit"}},
+      targeting: {required: true, candidates: ["a", "b"].map(id => ({id, target: target(id, {actorId: "actor-goblin", defenses: {ac: {value: 10}}}), actor: {id: "actor-goblin"},
+        disposition: "enemy", kind: "creature"}))}}).state;
+    let rolls = 0;
+    for ( ; state.pendingRequests.length; rolls++ ) state = respond(state, {total: rolls ? 4 : 17, die: 12}).state;
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    assert.deepEqual(Object.fromEntries(state.results.damageResolution.results.map(entry => [entry.target.id, entry.components.map(({id}) => id).sort()])), expected);
+    assert.equal(rolls, 1 + new Set(Object.values(expected).flat()).size, "each part is rolled once");
+    assert.equal(state.mutationPlans.filter(entry => (entry.type === "sourceUpdate") && ("flags.wildpath.onceUsed.once" in entry.updates)).length, 1, "spent once");
+  }
+});
+
 test("a rolled formula's flat part rolls with its dice, and healing dice are rolled too", () => {
   const rolled = (definition, extra={}) => planStagedActionResolution({id: `resolution:${definition.id}`,
     actorSystem: {...actorSystem(1), abilities: {wits: {value: 14}}}, action: actionItem(definition),
