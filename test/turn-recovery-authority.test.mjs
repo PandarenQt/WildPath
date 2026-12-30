@@ -654,6 +654,22 @@ function fakeActor(id, {uuid=`Actor.${id}`}={}) {
   return actor;
 }
 
+test("a fight deleted before or during a turn's start or end is written to no more", async t => {
+  restoreGlobals(t, "game");
+  const actor = fakeActor("actor-a");
+  const {combat, combatantA} = managedTurnContext({actorA: actor});
+  const fights = new Set(["combat-a"]), writes = [];
+  globalThis.game = {combats: fights};
+  combat.setFlag = async (_scope, key) => { writes.push(key); };
+  combatantA.update = async () => { writes.push("turn"); fights.clear(); }; // deleted as the start is recorded
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  assert.deepEqual([writes, actor.updateCalls.length], [["turn"], 0]);
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  await combat._onStartRound({round: 1});
+  assert.deepEqual(writes, ["turn"]);
+});
+
 function managedTurnContext({
   actorA,
   actorB=null,

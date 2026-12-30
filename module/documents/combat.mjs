@@ -438,6 +438,11 @@ export default class WildPathCombat extends FoundryCombatDocument {
     return true;
   }
 
+  /** Whether the fight was deleted: Foundry's loop over a turn change goes on, but there is nothing left to record on. */
+  #deleted() {
+    return globalThis.game?.combats?.has?.(this.id) === false;
+  }
+
   /** Whether another GM is the active one: Foundry's loop over a turn change began here, and goes on after a takeover. */
   #takenOver() {
     const gm = globalThis.game?.users?.activeGM;
@@ -446,6 +451,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /** `open` while that start or end still runs: left so, the GM's page went away in the middle of it (tellCutTurns). */
   async #recordTurn(combatant, key, round, open=false, more={}) {
+    if ( this.#deleted() ) return;
     await combatant?.update?.({[`flags.wildpath.${key}`]: round, [`flags.wildpath.${key}Open`]: open, ...more}, {render: false, turnEvents: false});
   }
 
@@ -522,7 +528,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * raised, as stepping the rounds back and forward is no new round. Round 0, before a fight begins, is none.
    */
   async #raiseRound(event, key, {round}) {
-    if ( !(round > (this.flags?.wildpath?.[key] ?? 0)) || this.#takenOver() ) return;
+    if ( !(round > (this.flags?.wildpath?.[key] ?? 0)) || this.#takenOver() || this.#deleted() ) return;
     try {
       await this.setFlag("wildpath", key, round);
       await globalThis.game?.wildpath?.automation?.onRound?.(event, round, this.turns ?? this.combatants ?? []);
@@ -540,6 +546,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onStartTurn(combatant, context={}) {
     await super._onStartTurn(combatant, context);
+    if ( this.#deleted() ) return undefined;
     if ( this.#takenOver() ) return undefined; // never begun here, so the new active GM's client runs it (tellCutTurns)
     if ( heldTurn(combatant, context.round) ) return this.#resumeTurn(combatant, context);
     const previous = combatant?.flags?.wildpath?.turnStarted ?? 0;
@@ -572,6 +579,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /** The work of `_onStartTurn`; `first` in its round, `previous` the round of its last start. */
   async #startTurn(combatant, context, {first, previous}) {
     if ( first ) await this.#refillLairActions();
+    if ( this.#deleted() ) return undefined; // as its turn started, so it has none
 
     const actor = combatant?.actor ?? null;
     if ( !actor ) {
@@ -652,7 +660,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onEndTurn(combatant, context={}) {
     await super._onEndTurn(combatant, context);
-    if ( this.#takenOver() ) return;
+    if ( this.#takenOver() || this.#deleted() ) return;
     if ( !(await this.#firstTime(combatant, "turnEnded", context)) ) return;
     try {
       await this.#endTurn(combatant, context);
@@ -784,6 +792,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       if ( Object.keys(values).length ) await actor.updatePools(values);
       lairs.push(actor.name ?? "");
     }
+    if ( this.#deleted() ) return;
     await this.setFlag?.("wildpath", "lairRound", this.round);
     if ( lairs.length ) await globalThis.ChatMessage?.create?.({content: globalThis.foundry.utils.escapeHTML(globalThis.game?.i18n?.format?.("WILDPATH.COMBAT.LairActions",
       {names: lairs.join(", ")}) ?? lairs.join(", ")), whisper: globalThis.ChatMessage.getWhisperRecipients?.("GM")?.map(user => user.id) ?? []});

@@ -230,6 +230,7 @@
 - In the Builder, the summary names a teleport, the setting for attunement says it is about the Action's item, and a choice that must be made says it opens on its first option.
 - Fixed: the burning part of a Web is named for the fire on the map.
 - Fixed: an effect that is suppressed or switched off as a fight ends keeps only the time it has left. One that works again after an Antimagic Field ends in its time too. Before, it could last for ever.
+- Fixed: deleting a fight while a turn starts or ends no longer gives errors about a Combat that doesn't exist.
 
 - Fixed: Ammunition +1, +2 or +3, Ammunition of Slaying and Oil of Sharpness go on ammunition only, and a Ring of Resistance or Wand of the War Mage on no weapon or armor. They offered everything you carry. Use Refresh items.
 - Fixed: Grease, Entangle, Black Tentacles, Spike Growth and traps sprung by a step lie on the ground, so a creature that flies or jumps over them is not in them.
