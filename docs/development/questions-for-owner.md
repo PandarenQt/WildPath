@@ -2098,3 +2098,8 @@ A: (2026-12-29) As recommended: (a) no, (b) 1.
 - (b) **Deciding an enemy's roll.** May a homebrew feature turn an enemy's success into a failure, or set its d20 (yes / no)?
 
 A: (2026-12-30) Yes to both. (b) only for features that say so.
+
+### Q176. Allies acting together (2026-12-30)
+Built, off by default: an ally next to you in the turn order can go first while you have done nothing yet, and you choose who goes next.
+- (a) **Switching freely.** Should allies also be able to pass the turn back and forth after someone has acted (yes / no)? It needs the
+  once-a-turn limits rebuilt first. Rec. no for now: play with the simpler version first.

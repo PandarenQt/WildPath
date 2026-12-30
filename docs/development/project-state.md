@@ -40,8 +40,12 @@
 - **Reactions asked about only when they can change the result** ("When it matters", the new default beside Ask, Always and Never;
   `docs/architecture/reactions.md`) are in and tried live (5,298 tests, 0 failed). Not tried live: a real Homunculus, Parry, Protection,
   Deflect Attacks, Boon of Fate, the 2014 rules. Left: Portent's setting has no button on the bar.
-- **Next (owner, 2026-12-30), one at a time:** allies next to each other
-  in the turn order acting together (a world setting, off by default); fights that start themselves (surprise, joining); damage
+- **Allies next to each other in the turn order can act together** (world setting `sharedTurns`, off by default;
+  `docs/architecture/combat-timeline.md`) is in and tried live with a GM and two players (5,330 tests and 115 Quench cases, 0 failed).
+  One change applies with the setting off too: a Combatant write that moves nobody no longer sends the turn's place. Left: an End
+  Turn that lands just before a takeover gives the first creature its turn back; an Initiative changed by hand after a takeover can
+  pass over those still waiting. Not tried live: touch, two GMs, no GM, lasting areas and forced turns while waiting.
+- **Next (owner, 2026-12-30), one at a time:** fights that start themselves (surprise, joining); damage
   for each target and "this would kill" before the click.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
