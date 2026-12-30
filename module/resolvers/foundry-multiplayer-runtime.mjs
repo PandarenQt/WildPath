@@ -24,7 +24,7 @@ import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-tra
 import {createFoundryV14ChatCardAdapter} from "../adapters/foundry-v14-chat-card-adapter.mjs";
 import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "../adapters/foundry-v14-reaction-provider.mjs";
 import {SURPRISE_QUERY, createFoundryFights} from "../adapters/foundry-v14-fights.mjs";
-import {askSurprised} from "../applications/fight-offer.mjs";
+import {askFight, askSurprised} from "../applications/fight-offer.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
@@ -540,7 +540,8 @@ export function registerFoundryV14MultiplayerResolution({
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator, resolveAction,
     fall: falling.fall});
   // How a fight begins: who is Surprised, asked of the active GM before the first Initiative roll.
-  const fights = createFoundryFights({game, logger, riderOf: mount => mounts.riderControlling(mount), fromUuid: globalThis.fromUuid ?? (() => null), ask: {surprised: askSurprised}});
+  const fights = createFoundryFights({game, logger, riderOf: mount => mounts.riderControlling(mount), fromUuid: globalThis.fromUuid ?? (() => null), ask: {surprised: askSurprised, fight: askFight},
+    createCombat: data => globalThis.CONFIG.Combat.documentClass.create(data)});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[SURPRISE_QUERY] = fights.handleSurprise;
   const forcedTurns = createFoundryForcedTurns({game, coordinator, logger});
   const teleports = createFoundryTeleports({game, logger});
@@ -552,7 +553,9 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createToken", (token, options) => void mounts.onTokenCreated(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteToken", (token, options) => void mounts.onTokenDeleted(token, options).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("updateScene", (scene, changed) => {
-    if ( changed?.active === true ) void mounts.onSceneActivated(scene).catch(stepFailed("Mount"));
+    if ( changed?.active !== true ) return;
+    fights.onSceneActivated();
+    void mounts.onSceneActivated(scene).catch(stepFailed("Mount"));
   });
   globalThis.Hooks?.on?.("createScene", scene => void mounts.onSceneCreated(scene).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteScene", scene => void mounts.onSceneDeleted(scene).catch(stepFailed("Mount")));
@@ -2409,6 +2412,8 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // A state's parts are frozen, and Foundry writes into the data a document is made from.
   const state = structuredClone(settled);
+  // The fight it would start, before anything ends with it.
+  const offer = await fights.prepare({state}).catch(stepFailed("JoinFight"));
   // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
   await steps.endReplacedEffects({options: {actor}, state}, {game});
   // The other falls it spares (Feather Fall), before the fall it answers goes on.
@@ -2452,8 +2457,8 @@ export async function afterReactionCompleted({resolutionId, state: settled, acto
   // Nor the `action.received` Triggers of those it reached.
   steps.reportReached({resolutionId, options: {actor}, state, initiatorUserId, used: reactionUsed(state)}, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | An Action's target's trigger failed", error));
-  // Nor whom it draws into the fight.
-  fights.afterResolution({state}).catch(stepFailed("JoinFight"));
+  // Nor the fight it starts, or whom it draws into one.
+  fights.afterResolution({state}, offer).catch(stepFailed("JoinFight"));
   // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
   await steps.releaseHeldSpell({options: {actor}, state});
 }
@@ -2464,6 +2469,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   const fromUuid = globalThis.fromUuid ?? (() => null);
   // Its own copy of the state: a state's parts are frozen, and Foundry writes into the data a document is made from.
   const event = {...completed, state: structuredClone(completed.state), options: configuredOptions(completed)};
+  // The fight it would start, before anything ends with it: who is unnoticed or alive is read as the Action found them.
+  const offer = await fights.prepare(event).catch(stepFailed("JoinFight"));
   // First, so the area or summon this Action leaves is not among what it ends.
   await steps.endEarlierConcentration(event);
   await steps.endReplacedEffects(event, {game});
@@ -2533,8 +2540,8 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await steps.grantRests(event, {game, fromUuid});
   // Whom it sends to a marked place, after every step that writes to them: another Scene's Token is a new one.
   await teleports.toMarks(event);
-  // Whom it draws into the fight, not awaited: an Initiative roll may wait on its roller.
-  fights.afterResolution(event).catch(stepFailed("JoinFight"));
+  // The fight it starts, or whom it draws into one, not awaited: the GM's answer or an Initiative roll may take long.
+  fights.afterResolution(event, offer).catch(stepFailed("JoinFight"));
   // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
   steps.reportDropped(event, dropped, {automation, fromUuid})
     .catch(error => logger.warn("Wild Path | A drop trigger failed", error));

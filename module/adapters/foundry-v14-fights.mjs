@@ -7,9 +7,12 @@
  *
  * Joining (`joinFights`, `joinAlliesRadius`): once an Action completes, its user and those it was hostile to (hostileTargets)
  * join the started fight that any of them is in, with an Initiative roll (Combat#join).
+ *
+ * Offering (`offerFights`): a hostile Action between the two sides on a Scene with no started fight asks the GM once whether
+ * one starts, with whom, and who is Surprised. The Action goes on meanwhile and stands whatever the answer.
  */
 import { tokenDistance } from "./foundry-v14-auras.mjs";
-import { combatantOf, deadCreature, inFight } from "./foundry-v14-creature-tokens.mjs";
+import { combatantOf, deadCreature, inFight, worldTimeOf } from "./foundry-v14-creature-tokens.mjs";
 import { sideOf } from "./foundry-v14-place-rules.mjs";
 import { tokenSees } from "./foundry-v14-senses.mjs";
 import { summonInitiative } from "./foundry-v14-summons.mjs";
@@ -21,9 +24,13 @@ export const SURPRISE_QUERY = "wildpath.surprise";
 /** As a turn's work (documents/combat.mjs): how long a roll may wait before its user is told, and at most. */
 const WAIT_NOTICE_MS = 1000;
 const WAIT_MS = 60_000;
-/** A living creature: no object, wall section or vehicle, and not dead. */
-const isCreature = (actor) => ["character", "npc"].includes(String(actor?.type))
-    && (actor.system?.details?.type !== "object") && !deadCreature(actor);
+/** The feet from an Action's user or target within which a creature is offered a place in the fight without noticing them. */
+const NEAR = 30;
+/** How long, in seconds of world time, a Scene stays quiet once the GM declined a fight there. */
+const QUIET = 600;
+/** A creature, dead or not: no object, wall section or vehicle. */
+const isBody = (actor) => ["character", "npc"].includes(String(actor?.type)) && (actor.system?.details?.type !== "object");
+const isCreature = (actor) => isBody(actor) && !deadCreature(actor);
 const sideOfToken = (token) => sideOf(token.actor, token);
 const opposed = (a, b) => Boolean(sideOfToken(a) && sideOfToken(b)) && (sideOfToken(a) !== sideOfToken(b));
 /** Whether a creature takes a turn of its own: a summon as its Action says (summonInitiative), any other does. */
@@ -71,12 +78,16 @@ export function hostileTargets(state, source) {
     const struck = [...made(attackResolution?.results), ...made(saveResolution?.results), ...damagedTargetsOf(state)].map(tokenOf);
     return [...new Set([...struck, ...given])].filter((token) => Boolean(token?.actor) && (token !== source));
 }
-export function createFoundryFights({ game, ask, aware = notices, riderOf = () => null, fromUuid = () => null, logger = console }) {
+export function createFoundryFights({ game, ask, aware = notices, riderOf = () => null, fromUuid = () => null, createCombat, logger = console }) {
     const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
     const setting = (key) => game.settings?.get("wildpath", key);
     const legacy = () => setting("rulesVersion") === "2014";
     /** The question under way for each Combat: everyone who rolls meanwhile waits for the same one. */
     const asking = new Map();
+    /** The Scenes whose offer is open, and the world time at which the GM declined one. */
+    const offering = new Set();
+    const declined = new Map();
+    const combats = () => [...(game.combats ?? [])];
     const rowOf = ({ id, name, hidden, token }) => ({ id, name: name ?? token?.name ?? "", hidden: Boolean(hidden || token?.hidden) });
     async function surprise(actors) {
         for (const actor of new Set(actors)) {
@@ -141,14 +152,14 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
      * planning), one that takes no turns, nor one whose controller fights: it acts on that one's turn, or the GM left it out.
      */
     function entering(tokens, combat) {
-        const fighting = new Set([...combat.combatants].map(({ actor }) => actor?.uuid));
+        const fighting = new Set([...(combat?.combatants ?? [])].map(({ actor }) => actor?.uuid));
         return [...new Set([...tokens].map(token => riderOf(token) ?? token))].filter(token => isCreature(token.actor) && takesTurns(token)
-            && !inFight(token, combat) && ![...(game.combats ?? [])].some(each => combatantOf(token, each)) && !controllersOfToken(token).some(uuid => fighting.has(uuid)));
+            && !(combat && inFight(token, combat)) && !combats().some(each => combatantOf(token, each)) && !controllersOfToken(token).some(uuid => fighting.has(uuid)));
     }
     /** The user of a completed Action and those it was hostile to join the fight one of them is in. */
     async function draw(source, struck) {
         const involved = [source, ...struck];
-        const combat = involved.map(token => [...(game.combats ?? [])].find(each => each.started && inFight(token, each))).find(Boolean);
+        const combat = involved.map(token => combats().find(each => each.started && inFight(token, each))).find(Boolean);
         if (!combat || (setting("joinFights") !== true))
             return;
         const joining = entering(involved, combat);
@@ -157,16 +168,92 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
             && (sideOfToken(joined) === sideOfToken(token)) && ((tokenDistance(joined, token) ?? Infinity) <= radius))), combat) : [];
         const all = [...new Set([...joining, ...allies])];
         if (all.length)
-            await combat.join?.(all);
+            await combat.join(all);
     }
-    /** An Action or a reaction completed. Its caller does not wait: a physical Initiative roll asks its roller. */
-    async function afterResolution({ state }) {
-        if (!state || !isActiveGM())
+    const fightOn = (scene) => combats().find(each => each.started && ((each.scene?.id === scene.id) || [...each.combatants].some(({ sceneId }) => sceneId === scene.id)));
+    /** Who a completed Action was hostile to, and its user. */
+    async function hostility(state) {
+        const source = (state && isActiveGM()) ? await fromUuid(String(state.source?.tokenRef ?? "")) : null;
+        return { source, struck: source?.parent ? hostileTargets(state, source) : [] };
+    }
+    /**
+     * The fight an Action that has just completed would start, or null. Judged before anything ends with that Action (Invisible,
+     * a creature's life), as it was unnoticed until then. Not with a target of the user's own side or none, nor where the GM has either
+     * in a fight not begun: they are setting it up.
+     */
+    async function prepare({ state }) {
+        if (setting("offerFights") !== true)
+            return null;
+        const { source, struck } = await hostility(state);
+        const scene = source?.parent;
+        if (!scene || !isBody(source.actor) || !struck.some(token => isBody(token.actor) && opposed(token, source)))
+            return null;
+        const involved = [source, ...struck];
+        if (fightOn(scene) || offering.has(scene.id) || involved.some(token => combats().some(each => inFight(token, each))))
+            return null;
+        const since = worldTimeOf(game) - (declined.get(scene.id) ?? -Infinity);
+        if ((since >= 0) && (since < QUIET))
+            return null;
+        const drawnIn = [...scene.tokens].filter(token => sideOfToken(token) && isCreature(token.actor)
+            && involved.some(other => aware(token, other) || ((tokenDistance(token, other) ?? Infinity) <= NEAR)));
+        const fighters = entering([...involved, ...drawnIn], null);
+        const surprised = (setting("suggestSurprise") === true)
+            ? suggestedSurprised(fighters.map(token => ({ token, actor: token.actor ?? null, hidden: Boolean(token.hidden) })), aware).map(({ token }) => token) : [];
+        return { source, fighters, surprised };
+    }
+    /** Asks the GM about `offer`, and starts the fight they confirm. */
+    async function offerFight({ source, fighters, surprised }) {
+        const scene = source.parent;
+        const living = fighters.filter(({ id, actor }) => scene.tokens.get(id) && isCreature(actor));
+        if (!living.some(token => living.some(other => opposed(token, other))) || offering.has(scene.id))
             return;
-        const source = await fromUuid(String(state.source?.tokenRef ?? ""));
-        const struck = source?.parent ? hostileTargets(state, source) : [];
+        offering.add(scene.id);
+        try {
+            const answer = await ask.fight?.({ name: source.name ?? "", scene: scene.name ?? "", fighters: living.map(rowOf), surprised: surprised.filter(token => living.includes(token)).map(rowOf) });
+            const chosen = living.filter(({ id, actor }) => answer?.fighters.includes(id) && scene.tokens.get(id) && isCreature(actor));
+            if (!chosen.length)
+                return void declined.set(scene.id, worldTimeOf(game));
+            await begin(scene, chosen, chosen.filter(({ id }) => answer.surprised.includes(id)));
+        }
+        finally {
+            offering.delete(scene.id);
+        }
+    }
+    /** Starts a fight of `chosen` on `scene`: in the one the GM made meanwhile or an empty one, else a new one. */
+    async function begin(scene, chosen, surprised) {
+        const running = fightOn(scene);
+        if (running)
+            return void await running.join(chosen);
+        const waiting = combats().filter(each => !each.started);
+        const made = waiting.find(each => chosen.some(token => inFight(token, each)))
+            ?? waiting.find(each => ![...each.combatants].length && (!each.scene || (each.scene.id === scene.id)));
+        // Answered in the same window, so not asked again as Initiative is rolled.
+        if (made)
+            await made.setFlag("wildpath", "surpriseAsked", true);
+        const combat = made ?? await createCombat?.({ scene: scene.id, active: true, flags: { wildpath: { surpriseAsked: true } } });
+        if (!combat)
+            return;
+        if (!combat.active)
+            await combat.activate();
+        await surprise(surprised.map(({ actor }) => actor));
+        await combat.join(chosen);
+        if (!combat.started)
+            await combat.startCombat();
+    }
+    /** A Scene became the active one: play has moved on, so a fight declined before is offered again. */
+    function onSceneActivated() {
+        declined.clear();
+    }
+    /**
+     * An Action or a reaction completed, `offer` what `prepare` made of it. Its caller does not wait: a window or a physical
+     * Initiative roll asks someone.
+     */
+    async function afterResolution({ state }, offer = null) {
+        if (offer && !fightOn(offer.source.parent))
+            return offerFight(offer);
+        const { source, struck } = await hostility(state);
         if (struck.length)
             await draw(source, struck);
     }
-    return { beforeInitiative, handleSurprise, afterResolution };
+    return { beforeInitiative, handleSurprise, prepare, afterResolution, onSceneActivated };
 }

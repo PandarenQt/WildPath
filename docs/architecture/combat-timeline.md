@@ -94,6 +94,17 @@ active GM's client adds its user and those it was hostile to to the started figh
   their client (`wildpath.rollInitiative`, answered for a GM only), the rest here. V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
   An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
 
+**A fight offered (2026-12-30).** `offerFights` (on). Two steps of a completed Action or reaction, on the active GM's client:
+- `fights.prepare`, the first step, judges who would fight and who is Surprised, before what ends with the Action (Invisible, a life) has
+  ended. It gives null without a creature of the other side among `hostileTargets`, with a started Combat on the Scene, or with the user or a
+  target in any Combat (the GM is setting it up). Listed are these and each creature of either side that notices one of them or is within 30
+  feet, by the same rules as `entering`.
+- `fights.afterResolution` asks once those the Action killed are dead: no window unless living creatures of both sides are left. One window
+  a Scene at a time; an Action that completes meanwhile is not added to it, and its creatures join with their next hostile Action. The Action's completion does not wait.
+- Confirmed, it uses a Combat begun meanwhile (only `join`), else one not begun that holds someone chosen or nobody, else a new one. Surprised is
+  given before `join` rolls, `surpriseAsked` is set so nothing asks again, and `startCombat` follows (it asks only if someone still lacks Initiative).
+- Declined, the Scene is quiet for 600 seconds of world time or until a Scene is activated. This is kept in the GM client's memory, so a reload clears it.
+
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait

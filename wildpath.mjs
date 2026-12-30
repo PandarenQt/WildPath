@@ -244,6 +244,9 @@ Hooks.once("init", () => {
   setting("joinFights", {type: Boolean, default: true});
   setting("joinAlliesRadius", {type: Number, default: 0, range: {min: 0, max: 120, step: 5}});
 
+  // A hostile Action where no fight runs asks the GM whether one starts.
+  setting("offerFights", {type: Boolean, default: true});
+
   // Heroic Inspiration (BG3, G8): the GM may spend a player character's point to reroll a monster's d20.
   setting("inspirationMonsterRerolls", {type: Boolean, default: true});
 

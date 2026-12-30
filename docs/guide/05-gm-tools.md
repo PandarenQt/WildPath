@@ -231,6 +231,10 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 **Starting a combat.** If a creature has no initiative yet, **Start Combat** names it and asks: **Roll and start**, **Start anyway**, or **Cancel**.
 
+**A fight that starts itself.** When a creature takes a hostile Action against the other side and no fight runs on the scene, you are asked whether to start one. The window lists the creature, its targets, and everyone on either side who notices them or is within 30 feet, all ticked. Untick those who stay out, and those who aren't surprised, then press **Start the fight**: they roll Initiative and the fight begins. The Action itself goes on and counts whatever you answer.
+
+Close the window, or untick everyone, to start none. That scene then stays quiet until 10 minutes of world time have passed or a scene is activated. You aren't asked about Actions against objects, neutral creatures or the creature's own side, nor when the creature or its target is in a combat you are setting up. The world setting **Offer to start a fight** turns this off.
+
 **Who is surprised.** When the first Initiative of a fight is rolled, by you or a player, you are asked about the creatures that notice no enemy: the enemies are Invisible after hiding, hidden by you, in the dark or behind walls. Untick those that aren't surprised and press **Continue**; the others get the Surprised condition. Close the window, and nobody gets it. Initiative is rolled after you answer, so a player who rolls may wait for you, a minute at most. You are asked once in each fight, and not at all if everyone notices an enemy or you already marked a creature in it Surprised. The world setting **Suggest who is Surprised** turns this off.
 
 **Creatures drawn in.** During a fight, a creature outside it joins when it attacks, damages or forces a saving throw on someone in it, or when someone in it does that to the creature. Giving an enemy a harmful effect counts too. It rolls Initiative the usual way: a player for their own creature, you for the rest. The current turn doesn't change. A creature you have hidden joins hidden.

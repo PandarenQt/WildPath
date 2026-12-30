@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
 import {inFight} from "../module/adapters/foundry-v14-creature-tokens.mjs";
 import {createFoundryFights, hostileTargets, suggestedSurprised, SURPRISE_QUERY} from "../module/adapters/foundry-v14-fights.mjs";
-import {askSurprised} from "../module/applications/fight-offer.mjs";
+import {askFight, askSurprised} from "../module/applications/fight-offer.mjs";
 
 /** Foundry's Collection iterates its values. */
 class Collection extends Map { [Symbol.iterator]() { return this.values(); } }
@@ -30,7 +30,7 @@ function world({scene, fighters=[], settings={}, user="gm", started=false}={}) {
     async setFlag(_scope, key, value) { this.flags.wildpath[key] = value; }};
   const users = {gm: {id: "gm", isGM: true, queried: [], async query(...args) { this.queried.push(args); return true; }}};
   const game = {user: {id: user, hasPermission: () => true}, users: {activeGM: users.gm}, combats: collection([combat]),
-    settings: {get: (_scope, key) => ({suggestSurprise: true, joinFights: true, joinAlliesRadius: 0, rulesVersion: "2024", ...settings})[key]}, i18n: {localize: key => key, format: key => key}};
+    settings: {get: (_scope, key) => ({suggestSurprise: true, joinFights: true, offerFights: true, joinAlliesRadius: 0, rulesVersion: "2024", ...settings})[key]}, i18n: {localize: key => key, format: key => key}};
   return {game, combat, gm: users.gm};
 }
 const names = fighters => fighters.map(({id}) => id.slice(2)).join(" ");
@@ -199,4 +199,140 @@ test("a linked creature is in a fight by any of its Tokens or by none; an unlink
   const combat = {combatants: [{tokenId: null, sceneId: null, actorId: "hero"}, {tokenId: "g1", sceneId: "s", actorId: "goblin"}]};
   const token = (id, actorId, actorLink) => ({id, actorId, actorLink, parent: {id: "s"}});
   assert.deepEqual([token("h2", "hero", true), token("g1", "goblin", false), token("g2", "goblin", false)].map(each => inFight(each, combat)), [true, true, false]);
+});
+
+/** A Scene with no fight, and what the GM is asked as `source` completes an Action; `answer` gives the window's answer. */
+function peace(creatures, {settings, combats=[], answer=({fighters, surprised}) => ({fighters: fighters.map(({id}) => id), surprised: surprised.map(({id}) => id)}), user, riderOf}={}) {
+  const scene = Object.assign(sceneOf(creatures), {name: "Cave"});
+  const {game} = world({scene, settings, user});
+  const log = [];
+  const combatOf = data => {
+    const combat = {id: `fight${game.combats.size}`, active: data.active === true, started: false, flags: data.flags ?? {wildpath: {}}, scene: data.scene ? {id: data.scene} : null, combatants: collection(data.combatants ?? []),
+      async setFlag(_scope, key, value) { this.flags.wildpath[key] = value; },
+      async activate() { this.active = true; log.push("activate"); },
+      async join(tokens) {
+        const entering = tokens.filter(token => !inFight(token, this));
+        log.push(`join ${entering.map(({id, actor}) => `${id}${actor.statuses.has("surprised") ? "*" : ""}`).join(" ")}`);
+        for ( const token of entering ) this.combatants.set(token.id, fighterOf(token, 10));
+      },
+      async startCombat() { this.started = true; log.push("start"); }};
+    game.combats.set(combat.id, combat);
+    return combat;
+  };
+  game.combats.clear();
+  game.time = {worldTime: 1000};
+  for ( const data of combats ) combatOf({...data, combatants: (data.fighters ?? []).map(id => fighterOf(scene.tokens.get(id)))}).started = data.started ?? false;
+  const asked = [];
+  const fights = createFoundryFights({game, fromUuid: id => scene.tokens.get(id) ?? null, riderOf: token => scene.tokens.get(riderOf?.[token.id]),
+    createCombat: async data => { log.push("create"); return combatOf(data); },
+    ask: {fight: async offer => { asked.push(offer); return answer(offer); }, surprised: () => assert.fail("no second window")}});
+  const use = async (source, parts, between=() => {}) => {
+    const event = {state: used(source, parts)};
+    const offer = await fights.prepare(event);
+    between(scene);
+    await fights.afterResolution(event, offer);
+    return asked.length;
+  };
+  return {scene, game, fights, asked, log, use, listed: (key="fighters") => asked.at(-1)[key].map(({id}) => id).join(" ")};
+}
+// Ten feet apart each.
+const CAVE = {ann: {pc: true}, bo: {pc: true}, orc: {}, wolf: {}, villager: {side: 0}};
+
+test("a hostile Action between the sides asks once whether a fight starts, with everyone near or aware; it starts with those ticked", async () => {
+  const {use, asked, listed, log, game} = peace(CAVE);
+  assert.equal(await use("ann", {attacked: ["orc"]}), 1);
+  assert.deepEqual([asked[0].name, asked[0].scene, listed(), listed("surprised")], ["ann", "Cave", "ann orc bo wolf", ""]);
+  assert.deepEqual(log, ["create", "join ann orc bo wolf", "start"]);
+  const [fight] = [...game.combats];
+  assert.deepEqual([fight.scene, fight.active, fight.flags.wildpath], [{id: "s"}, true, {surpriseAsked: true}]);
+  assert.equal(await use("wolf", {attacked: ["bo"]}), 1, "a fight runs now");
+});
+
+test("the GM's choice: only those ticked join, and those Surprised are so before they roll", async () => {
+  const {use, log, scene} = peace({ann: {pc: true, statuses: ["invisible"]}, orc: {}, wolf: {}},
+    {answer: ({surprised}) => { assert.deepEqual(surprised.map(({id}) => id), ["orc", "wolf"]); return {fighters: ["ann", "orc"], surprised: ["orc", "wolf"]}; }});
+  // The attack ends Invisible: they were unaware as it was made.
+  await use("ann", {attacked: ["orc"]}, () => scene.tokens.get("ann").actor.statuses.clear());
+  assert.deepEqual(log, ["create", "join ann orc*", "start"]);
+  assert.equal(scene.tokens.get("wolf").actor.toggled, 0, "one left out of the fight");
+});
+
+test("no offer: no enemy among its targets, an object, no creature's doing, the setting off, a player's client", async () => {
+  const quiet = async (source, parts, options) => (await peace({...CAVE, dummy: {details: {type: "object"}}}, options).use(source, parts));
+  assert.equal(await quiet("ann", {attacked: ["bo"]}), 0);
+  assert.equal(await quiet("ann", {attacked: ["villager"]}), 0);
+  assert.equal(await quiet("ann", {attacked: ["dummy"]}), 0);
+  assert.equal(await quiet("ann", {given: ["bo"], healing: [{}]}), 0);
+  assert.equal(await quiet("ann", {damaged: ["orc"], metadata: {sourceless: true}}), 0);
+  assert.equal(await quiet("ann", {attacked: ["orc"]}, {settings: {offerFights: false}}), 0);
+  assert.equal(await quiet("ann", {attacked: ["orc"]}, {user: "ann"}), 0);
+  assert.equal(await quiet("ann", {attacked: ["orc"]}), 1);
+});
+
+test("no offer once the last enemy is dead, and a dead target is left out", async () => {
+  const kill = scene => scene.tokens.get("orc").actor.statuses.add("dead");
+  assert.equal(await peace({ann: {pc: true}, orc: {}}).use("ann", {damaged: ["orc"]}, kill), 0);
+  const {use, listed} = peace(CAVE);
+  await use("ann", {damaged: ["orc"]}, kill);
+  assert.equal(listed(), "ann bo wolf");
+});
+
+test("a declined fight keeps that Scene quiet for ten minutes of world time, or until a Scene is activated", async () => {
+  for ( const answer of [() => null, () => ({fighters: [], surprised: []})] ) {
+    const {use, log, game, fights} = peace(CAVE, {answer});
+    const strike = () => use("ann", {attacked: ["orc"]});
+    assert.deepEqual([await strike(), await strike(), log], [1, 1, []]);
+    game.time.worldTime += 599;
+    assert.equal(await strike(), 1);
+    game.time.worldTime += 1;
+    assert.equal(await strike(), 2);
+    assert.equal(await strike(), 2);
+    fights.onSceneActivated();
+    assert.equal(await strike(), 3);
+  }
+});
+
+test("a GM who sets fights up by hand is left alone; the fight they made meanwhile, or an empty one, is used", async () => {
+  const strike = async options => { const run = peace(CAVE, options); return [await run.use("ann", {attacked: ["orc"]}), run.log, run]; };
+  assert.equal((await strike({combats: [{fighters: ["orc"]}]}))[0], 0, "one begun with the target");
+  assert.equal((await strike({combats: [{scene: "s", fighters: ["villager"], started: true}]}))[0], 0, "one running on the Scene");
+  const [, , planned] = await strike({combats: [{scene: "s", fighters: ["wolf"]}]});
+  assert.equal(planned.listed(), "ann orc bo", "the wolf waits for another fight");
+  const [, empty, {game}] = await strike({combats: [{scene: "s"}]});
+  assert.deepEqual([empty, game.combats.size], [["activate", "join ann orc bo wolf", "start"], 1]);
+  // Added and started from the tracker while the window was open.
+  let run;
+  const all = ({fighters}) => ({fighters: fighters.map(({id}) => id), surprised: []});
+  run = peace(CAVE, {combats: [{scene: "s"}], answer: offer => { const [combat] = run.game.combats; combat.combatants.set("ann", fighterOf(run.scene.tokens.get("ann"), 4)); combat.started = true; return all(offer); }});
+  await run.use("ann", {attacked: ["orc"]});
+  assert.deepEqual(run.log, ["join orc bo wolf"], "nobody twice, and not started again");
+});
+
+test("two Actions at once open one window; one that notices nothing and is far off is not listed; a mount is listed by its rider", async () => {
+  let answer;
+  const waiting = peace({ann: {pc: true, x: 0}, orc: {x: 2}, sleeper: {x: 40, statuses: ["unconscious"]}, guard: {x: 40}, dozer: {x: 5, statuses: ["unconscious"]}, horse: {x: 3}, rider: {x: 3}, lurker: {hidden: true, x: 4}},
+    {answer: () => new Promise(resolve => { answer = resolve; }), riderOf: {horse: "rider"}});
+  const both = [waiting.use("ann", {attacked: ["orc"]}), waiting.use("orc", {attacked: ["ann"]})];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(waiting.asked.length, 1);
+  assert.equal(waiting.listed(), "ann orc guard dozer rider lurker");
+  assert.deepEqual(waiting.asked[0].fighters.filter(({hidden}) => hidden).map(({id}) => id), ["lurker"]);
+  answer(null);
+  await Promise.all(both);
+});
+
+test("the offer's window has a list of who fights and, where someone is Surprised, one of those", async t => {
+  const shown = [];
+  setGlobals(t, {game: {i18n: {localize: key => key, format: (key, data) => `${key} ${Object.values(data).join(" ")}`}}, foundry: {utils: {escapeHTML: text => text.replaceAll("<", "&lt;")},
+    applications: {api: {DialogV2: {wait: async options => {
+      shown.push(options.content);
+      const form = new FormData();
+      form.append("fighters", "1");
+      return form;
+    }}}}}});
+  const rows = [{id: "1", name: "Ann", hidden: false}, {id: "2", name: "Rat", hidden: false}];
+  assert.deepEqual(await askFight({name: "<Ann>", scene: "Cave", fighters: rows, surprised: []}), {fighters: ["1"], surprised: []});
+  assert.doesNotMatch(shown[0], /name="surprised"|<Ann>/u);
+  await askFight({name: "Ann", scene: "Cave", fighters: rows, surprised: [rows[1]]});
+  assert.match(shown[1], /name="surprised" value="2" checked/u);
 });
