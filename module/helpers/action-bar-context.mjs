@@ -1,6 +1,6 @@
 import { createActionBarViewModel } from "./ui-view-models.mjs";
 import { pickLabel } from "./combat-statistics.mjs";
-import { reactionPolicyOf } from "./automation-events.mjs";
+import { holdsReactionPolicy, reactionPolicyOf } from "./automation-events.mjs";
 import { attunementLets } from "./effect-sources.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
 import { choiceCapabilities, discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
@@ -158,11 +158,11 @@ export function defenseParts(entry, { damage, condition, format }) {
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
         .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
 }
+const policyView = (item) => ({ id: policyOf(item), ...POLICY_VIEWS[policyOf(item)] });
 /** A creature's Legendary Resistance setting (When it matters by default), as its toggle shows it. */
 function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;
-    const id = policyOf({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
-    return { id, ...POLICY_VIEWS[id] };
+    return policyView({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
 }
 export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, targetInRange = () => false, without = [] }) {
     const bar = viewModel({ actor });
@@ -349,11 +349,16 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
             lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),
             // A spell whose only choice is its slot: one button per slot level its creature has.
             ...(slot ? { slots: slot.slots } : {}),
-            // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
-            ...(((action.group === "reaction") || (items.get(action.id ?? "")?.flags?.wildpath?.turnEndOffer === true))
-                ? { policy: { id: policyOf(items.get(action.id) ?? commonById.get(action.id ?? "")),
-                        ...POLICY_VIEWS[policyOf(items.get(action.id) ?? commonById.get(action.id ?? ""))] } } : {}) };
+            // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and that of any other Action
+            // whose setting is read (a smite's Bonus Action after a hit, a turn-end offer).
+            ...(((action.group === "reaction") || holds(items.get(action.id ?? "")))
+                ? { policy: policyView(items.get(action.id ?? "") ?? commonById.get(action.id ?? "")) } : {}) };
     };
+    const holds = (item) => !!item && holdsReactionPolicy(item, [...items.values()]);
+    // The settings of what is no Action, so no button shows them (Portent's dice, a feature's reaction), with the reactions.
+    const settings = controller ? [] : [...items.values()].filter(item => (item.type !== "action") && (item.system?.active !== false) && holds(item))
+        .map(item => ({ id: item.id ?? null, label: item.name ?? "", img: item.img ?? "icons/svg/aura.svg", enabled: true, setting: true,
+        odds: null, spends: "", costs: "", policy: policyView(item) }));
     // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
     const commonActions = common.length ? viewModel({ actor, actions: common }).actions : [];
     // What lowers a counter, by name where its creature can tell.
@@ -361,6 +366,11 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const by = capNames(actor, resource.source?.slug ?? resource.id);
         return { key: !by ? "WILDPATH.ACTIONBAR.Capped" : resource.maximum ? "WILDPATH.ACTIONBAR.LoweredBy" : "WILDPATH.ACTIONBAR.Blocked", name: resource.label, by };
     };
+    if (settings.length && !bar.groups.some(group => group.id === "reaction")) {
+        // After the turn's other Actions, where the reactions of any creature are.
+        const before = bar.groups.filter(group => ["action", "bonus-action"].includes(group.id)).length;
+        bar.groups.splice(before, 0, { id: "reaction", label: "reaction", actions: [] });
+    }
     const resources = [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({ id: resource.id, label: resource.label,
         current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
         ...meterView(resource),
@@ -391,7 +401,8 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                     .filter(action => (placeOf(group.id, action) === groupId) && !barredUnprepared(items.get(action.id ?? ""))
                     && !switchedOffReason(items.get(action.id ?? ""))));
                 const label = actionGroupLabel(groupId, bar.groups.find(group => group.id === groupId)?.label);
-                return actions.length ? [{ id: groupId, label, actions: actions.map(view(groupId)) }] : [];
+                const views = [...actions.map(view(groupId)), ...((groupId === "reaction") ? settings : [])];
+                return views.length ? [{ id: groupId, label, actions: views }] : [];
             }),
             ...(commonActions.length ? [{ id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common")) }] : [])],
         conditions: activeEffectViews(actor.effects ?? [], conditions, { without })

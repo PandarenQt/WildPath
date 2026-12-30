@@ -105,6 +105,8 @@ Each reaction on the bar has a toggle that cycles through four policies:
 - **Always**: it is used for you, without asking, even when it changes nothing.
 - **Never**: it is never offered.
 
+An Action you are offered after a hit, such as Divine Smite, has the toggle too. A feature without a button, such as Portent, shows as a small picture with its toggle at the end of your Reactions.
+
 A reaction is offered only when you can pay for it. Its prompt has one button for each option, with its cost, so one click answers. A spell you can cast at several levels has a button for each slot. **No reaction** (**Don't use** when the choice costs no Reaction, such as Divine Smite) is last and is the default: Enter, Escape or closing the prompt spends nothing. The Tab key goes from it to the first reaction. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."
 
 **Opportunity Attacks** come built in. Every creature makes one with its first melee weapon attack (or an Unarmed Strike) when a hostile creature it can see leaves its reach during combat. Disengage prevents it. While you drag your Token, the ruler warns you of each Opportunity Attack your path would provoke. Its policy is in the Common group.

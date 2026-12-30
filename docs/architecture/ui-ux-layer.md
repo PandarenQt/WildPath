@@ -98,6 +98,12 @@ Action or slot can't be used for want of (`INSUFFICIENT_RESOURCE` only), which t
 pays for is marked as an Action), else what its cost asks: its controller's cost where it has one. Null for a pool's or
 movement only.
 
+**Every reaction setting has a toggle (2026-12-30).** `holdsReactionPolicy(item, items)` (automation-events.mjs) says whether
+anything reads an Item's setting: its reaction Triggers, an automatic Trigger with a `use` choice, `turnEndOffer` or
+`portentDice`. An Action shows the toggle beside its button; any other Item has a small picture of its own at the end of the
+Reactions. A Trigger that says how it is answered (`policy`) reads no setting, so it has none. An effect's reactions have none
+either: their setting has no Item to be kept on.
+
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
 Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
 walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;

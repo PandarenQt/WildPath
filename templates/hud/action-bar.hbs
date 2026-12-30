@@ -77,6 +77,11 @@
             {{!-- A line breaks only at a <wbr>, so a group's name stays with its first Action; a creature's name, of any length, may not (above). --}}
             {{#unless @first}}<wbr>{{/unless}}
             <span class="bar-entry" data-costs="{{action.costs}}">
+            {{#if action.setting}}
+              <button type="button" class="bar-policy bar-setting policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
+                      data-tooltip="<strong>{{action.tooltipName}}</strong><br>{{localize action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
+                <img src="{{action.img}}" alt="" width="20" height="20"><i class="fa-solid {{action.policy.icon}}" inert></i></button>
+            {{else}}
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}" data-lacks="{{action.lacks}}"
                     {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.tooltipName}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by need=action.reason.need left=action.reason.left}}"{{else}}data-tooltip="{{action.tooltipName}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
                     aria-label="{{action.label}}{{#if action.takes}} ({{localize action.takes.label}}){{/if}}">
@@ -96,6 +101,7 @@
               <button type="button" class="bar-policy policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
                       data-tooltip="{{action.policy.label}}" aria-label="{{action.label}}: {{localize action.policy.label}}">
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
+            {{/if}}
             {{/if}}
             </span>
           {{/each}}

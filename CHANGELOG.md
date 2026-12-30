@@ -16,6 +16,7 @@
 - Click a counter on the action bar (Bonus Action, a spell slot level, Ki) to see only the Actions that spend it. Click it again or press Escape to see all.
 - Counters with four uses or fewer show them as marks: filled is left, hollow is spent. Movement has a small bar. Hover an Action you can't pay for and the counters it lacks get a dashed edge.
 - Each button on the action bar shows what it takes of your turn, by colour and shape: a circle for an Action, a triangle for a Bonus Action, a diamond for a Reaction, a ring for free.
+- Everything with a when-to-ask setting now has its toggle on the action bar: Portent and other features among your Reactions, and an Action such as Divine Smite beside its button.
 - Reactions have a new setting, When it matters, and it is the default: you are asked only when the reaction could change the result. Shield no longer asks about a hit it can't stop. Click the toggle on the action bar for Ask, which asks every time. A reaction you had set yourself keeps its setting.
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.

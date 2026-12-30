@@ -1202,3 +1202,35 @@ test("a controlled creature's Action is marked with what it costs its controller
   const [first, second] = actionBarContext({actor: {...creature(), items: [ram, roll]}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups.flatMap(group => group.actions);
   assert.deepEqual([first, second].map(({id, takes, costs}) => [id, takes.kind, costs]).sort(), [["Ram", "action", ""], ["Roll", "bonus-action", "economy.bonus-action"]]);
 });
+
+test("every setting that is read has a button: on its Action, else on its own among the reactions; one nothing reads has none", async t => {
+  const trigger = data => ({type: "Trigger", data});
+  const withRules = (item, ...ruleElements) => ({...item, system: {...item.system, ruleElements}});
+  const feature = (id, ...rules) => withRules({id, type: "feature", name: id, img: `${id}.svg`}, ...rules);
+  const use = {configuration: [{id: "use"}]};
+  const named = action("Named", "action");
+  named.system = {...named.system, definition: {id: "named-action"}};
+  const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
+    {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
+    feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
+    feature("names", trigger({kind: "reaction", reaction: {actionId: "named-action"}})),
+    feature("recovery", trigger({event: "rest.completed", action: use})), feature("plain", trigger({event: "rest.completed", action: {}})),
+    {...feature("off", trigger({kind: "reaction", action: {}})), system: {active: false, ruleElements: [trigger({kind: "reaction", action: {}})]}}];
+  const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
+  assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
+  const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, Named: "matters", foretelling: "never", ward: "matters", recovery: "matters"});
+  assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
+    [["foretelling", true, "foretelling.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
+  assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
+    .flatMap(group => group.actions).filter(entry => entry.setting), [], "not on its controller's bar");
+  // Its click changes that Item's setting.
+  barGlobals(t);
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  const written = [];
+  bar.actor = {uuid: "Actor.a", items: {get: id => ({...items.find(item => item.id === id), setFlag: async (...args) => { written.push(args); }})}};
+  await WildPathActionBar.DEFAULT_OPTIONS.actions.reactionPolicy.call(bar, {}, {dataset: {itemId: "foretelling"}, closest: () => null});
+  assert.deepEqual(written, [["wildpath", "reactionPolicy", "matters"]]);
+});

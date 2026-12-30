@@ -443,7 +443,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Legendary Resistance's setting is the creature's own too.
     else if ( actor && (id === "legendary-resistance") ) await creature.setFlag("wildpath", `commonPolicies.${id}`,
       next({flags: {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}}}));
-    else await actor?.items.get(id)?.setFlag("wildpath", "reactionPolicy", next(actor.items.get(id)));
+    else {
+      const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
+      const item = (hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor)?.items.get(id);
+      await item?.setFlag("wildpath", "reactionPolicy", next(item));
+    }
     // Its own click is answered at once, not after the pause a changed document waits for.
     refreshActionBar();
   }
