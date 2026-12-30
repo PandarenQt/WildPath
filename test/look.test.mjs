@@ -20,7 +20,7 @@ test("every dialog has the Wild Path look", () => {
 });
 
 test("the dark HUD keeps its light button text under Foundry's light theme", () => {
-  for ( const file of ["action-bar", "combat-carousel", "landing-page"] )
+  for ( const file of ["action-bar", "combat-carousel", "party-frame", "landing-page"] )
     assert.match(read(`module/applications/${file}.mjs`), /classes: \["wildpath", "[a-z-]+", "themed", "theme-dark"\]/u, file);
 });
 

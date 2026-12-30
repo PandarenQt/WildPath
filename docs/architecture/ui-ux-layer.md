@@ -310,7 +310,7 @@ should not expose a manual Actor start turn command. Advancing real Combat is th
     the creature's portrait has it (`_syncPartState`).
     End Turn's tooltip then adds which of this user's creatures in the group still act, and who is next in the order this user sees (`recap`).
 - **From the keyboard** (`applications/hud-focus.mts`): Shift+B goes to the action bar, Shift+O to the turn order's current
-  creature, Shift+N presses End Turn; each can be changed in Configure Controls. Tab, Enter and Escape work from there.
+  creature, Shift+G to the party frame, Shift+N presses End Turn, Shift+P shows or hides the party frame; each can be changed in Configure Controls. Tab, Enter and Escape work from there.
 
 Live (two browsers, 14.369):
 - The GM saw all three combatants, including a hidden ambusher.
@@ -318,6 +318,22 @@ Live (two browsers, 14.369):
 - On the hero's turn, Player1 ended it from the carousel.
 - A portrait click panned to the goblin.
 - The carousel closed when the combat was deleted.
+
+## Party Frame (2026-12-30)
+
+`WildPathPartyFrame` (`module/applications/party-frame.mts`) renders `partyFrameContext` (`helpers/party-frame-context.mts`).
+- **Who:** `partyMembers` (the party a Party Rest, the landing page and XP use), in the sidebar's order. Below each, the creatures on the viewed Scene it
+  controls (`system.companion.controllers`) that this user owns.
+- **Disclosure:** as the carousel and the landing page. Names, portraits and conditions are everyone's; Hit Points, death saves and
+  concentration (its marker among the effects too) only the owner's and the GM's. A creature of an unlinked Token has that Token's name.
+- **Concentration** comes from the creature's own markers (`ownConcentrationViews`), so no other creature is asked.
+- **Updates:** the list of creatures is kept (`roster`) and looked for again only when who is in it may have changed: an Actor made, deleted, given or
+  taken, a companion's controllers, a user's role, a Token on or off the viewed Scene, another Scene. Any other change draws it only when it is one of theirs.
+- **Commands:** `goToToken` (`hud-focus.mts`), as the carousel's. While `isPicking()`, `pickAt(token)` (`area-placement.mts`) is the aim's next click: the same
+  `accept` and `take`, on that Token even where another lies over it. For an area or a landing it is a click on the Token's middle.
+- **Placement:** inside Foundry's `#ui-left-column-2`, under the Scene navigation, so it moves with the tools' columns and has their scale. Its bottom margin is the
+  action bar's greatest height. It writes where it ends to `--wp-party-right`, and the carousel, which is centred, keeps clear of that on both sides.
+- **Settings:** `partyFrame` (client); folded is `party` among `foldedBarGroups`. The landing page hides it, as it shows the party itself.
 
 ## Character Sheet (M6, 2026-10-14)
 

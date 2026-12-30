@@ -72,13 +72,30 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons, window}) {
     const all = [ok, ...buttons];
     assert.equal(window.title, "Hero's reaction", "a user with two creatures knows whose it is");
-    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)", "Shield (Reaction, Level 3 spell slot)"]);
-    assert.deepEqual(all.map(button => button.class), ["decline", "", "", ""], "the style puts it below them");
+    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, Level 1 spell slot, Focus Points ×2)", "Shield (Reaction, 2nd-level slot)", "3"]);
+    assert.deepEqual(all.map(button => button.class), ["decline", "", "", "slot"], "the style puts it below them; a reaction's further slots stand beside it");
+    assert.equal(all[3].tooltip, "Shield (Reaction, Level 3 spell slot)", "said in full to a screen reader");
     return all[pick].callback();
   }}}).request(request);
   assert.deepEqual((await answer(1)).value, {decision: "use", candidateId: "candidate:A"});
   assert.deepEqual((await answer(2)).value, slotted.value, "the slot goes with it");
+  assert.deepEqual((await answer(3)).value, named.value);
   assert.deepEqual((await answer(0)).value, {decision: "decline"});
+});
+
+test("a d20 offer answers with its button as its list did, and a choice with nothing to keep stays a list", async () => {
+  const request = {id: "request:offer", resolutionId: "resolution:offer", type: "choice", expectedResponseType: "choice",
+    payload: {id: "roll-mode-offer", label: "About to roll", defaultValue: "keep",
+      options: [{value: "luck", label: "Lucky"}, {value: "keep", label: "Let it roll"}]}};
+  const press = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons}) { return [ok, ...buttons][pick].callback(); }}}).request(request);
+  assert.deepEqual((await press(0)).value, {choices: {"roll-mode-offer": "keep"}});
+  assert.deepEqual((await press(1)).value, {choices: {"roll-mode-offer": "luck"}});
+  const list = {...request, payload: {...request.payload, defaultValue: "luck", options: [{value: "luck", label: "Lucky"}, {value: "other", label: "Other"}]}};
+  await createFoundryV14PromptAdapter({DialogV2: {async input({content, buttons}) {
+    assert.match(content, /<select/u);
+    assert.equal(buttons.length, 0);
+    return {"choice:roll-mode-offer": "other"};
+  }}}).request(list);
 });
 
 test("Foundry reaction prompt uses the offered value even when presentation ID and label differ", async () => {

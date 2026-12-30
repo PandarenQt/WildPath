@@ -5,6 +5,9 @@
 **For players and GMs**
 
 - Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
+- New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
+- Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
+- After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.
 - When play waits for a player's reaction, the GM is told after 5 seconds which player and which creature it is.
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.

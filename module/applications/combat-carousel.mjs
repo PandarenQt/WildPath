@@ -1,6 +1,6 @@
 import { turnKeyOf } from "../helpers/combat.mjs";
 import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
-import { followKeyboardFocus } from "./hud-focus.mjs";
+import { followKeyboardFocus, goToToken } from "./hud-focus.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** A second click this soon after the question is a double click (or a held Enter), not an answer. */
@@ -146,12 +146,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     }
     static async #onPan(event, target) {
         const id = target.closest("[data-combatant-id]")?.dataset.combatantId;
-        const token = id ? globals.game.combat?.combatants.get(id)?.token?.object ?? null : null;
-        if (!token?.visible)
-            return;
-        await globals.canvas?.animatePan?.(token.center);
-        if (token.isOwner)
-            token.control?.({ releaseOthers: true });
+        await goToToken(id ? globals.game.combat?.combatants.get(id)?.token?.object : null);
     }
 }
 let carousel = null;

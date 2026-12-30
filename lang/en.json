@@ -144,6 +144,10 @@
         "Name": "Ask before ending a turn with an Action left",
         "Hint": "For players. End Turn asks once when your creature still has its Action; a second click ends the turn."
       },
+      "PartyFrame": {
+        "Name": "Show the party frame",
+        "Hint": "The party's characters at the left of the screen, with your own creatures below yours. Shift+P shows or hides it."
+      },
       "PlayersSeeOdds": {
         "Name": "Players see the odds",
         "Hint": "House rule. On: before acting, players see the chance to hit and the chance a target fails its save, which reveals targets' AC and save bonuses. Off: only the GM sees them, except against a creature whose defenses an effect has revealed to the player's creature."
@@ -829,6 +833,15 @@
       "StillToAct": "Yours still to act: {list}",
       "NextTurn": "Next: {name}",
       "MovementLeft": "{feet} ft of movement"
+    },
+    "PARTY": {
+      "Label": "Party",
+      "Toggle": "Show or hide the party frame",
+      "Focus": "Go to the party frame",
+      "FocusHint": "Then use Tab to move, Enter to go to a creature or aim at it, and Escape to leave.",
+      "Fold": "Fold the party frame",
+      "Unfold": "Show the whole party frame",
+      "NotInSight": "{name} is not in sight on this Scene."
     },
     "COMMON": {
       "Payer": "Character who pays",

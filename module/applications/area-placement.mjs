@@ -78,7 +78,8 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
 export async function pickFoundryTargets({ definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false, untargeted = false, noneHint = "WILDPATH.AIM.ChooseOrNone", card = null }) {
     const { canvas, game, ui } = globalThis;
     // The last drawn lies on top.
-    const under = (point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
+    const under = (point) => [...tokens()].filter(token => token.actor && token.visible
+        && (point.token ? (token === point.token) : token.bounds.contains(point.x, point.y))).at(-1) ?? null;
     const fieldsOf = (token) => (token?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => canvas.grid.getTopLeftPoint(offset));
     const picked = new Map();
     const refused = (token) => {
@@ -252,10 +253,13 @@ export function placeLanding({ token, hint, landingAt }) {
  */
 const PICKING = "wildpath-picking";
 let cancelPick = null;
+let pressPick = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
 /** End the aim or placement under way, if any, as Escape does: what it targeted is let go before this returns. */
 export const cancelPicking = () => cancelPick?.();
+/** Make the aim's or placement's next click on `token`, checked as one on the board is. */
+export const pickAt = (token) => pressPick?.({ x: token.center.x, y: token.center.y, token });
 function pickPoints({ needed, hint, highlight, accept, take, enough, release }) {
     const { canvas, game, ui } = globalThis;
     const board = canvas.app.view;
@@ -291,6 +295,7 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
             globalThis.removeEventListener("keydown", onKey, true);
             grid.destroyHighlightLayer(LAYER);
             cancelPick = null;
+            pressPick = null;
             page?.body.classList.remove(PICKING);
             // The bar's button, which its folding took the focus from: the new one, once a target redrew the bar.
             const name = focused?.name;
@@ -301,6 +306,16 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
             resolve(value);
         };
         cancelPick = () => finish(null);
+        const press = (point) => {
+            const refused = accept(points, point);
+            if (refused)
+                return void ui.notifications.warn(game.i18n.localize(refused));
+            points.push({ x: point.x, y: point.y });
+            if ((take?.(point) ?? points.length) >= needed)
+                return finish({ points });
+            draw(point);
+        };
+        pressPick = press;
         const onMove = (event) => draw(toCanvas(event));
         const onDown = (event) => {
             if (event.target !== board)
@@ -311,20 +326,16 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
                 return finish(null);
             if (event.button !== 0)
                 return;
-            const point = toCanvas(event);
-            const refused = accept(points, point);
-            if (refused)
-                return void ui.notifications.warn(game.i18n.localize(refused));
-            points.push(point);
-            if ((take?.(point) ?? points.length) >= needed)
-                return finish({ points });
-            draw(point);
+            press(toCanvas(event));
         };
         const onContextMenu = (event) => {
             event.stopImmediatePropagation();
             event.preventDefault();
         };
         const onKey = (event) => {
+            // On a creature in the party frame Enter chooses it, until enough are.
+            if (enough && !enough() && (event.key === "Enter") && event.target?.closest?.(".party-member"))
+                return;
             if (enough && (event.key === "Enter") && !event.repeat && !event.target?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog")) {
                 // Kept from whatever has the focus.
                 event.stopImmediatePropagation();

@@ -367,6 +367,8 @@ Tactile and confident: a control you press.
 - Its title names the creature that may react.
 - One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
   focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
+- A reaction spell's other slots are small buttons on its own line, by level, each named in full. A long list scrolls, and declining stays in sight.
+- What may change a d20, before or after it, asks the same way; keeping the roll takes the place of declining.
 
 ### Action Choices
 - A label with its field beside it. With an option too long for that, each label sits above its field.
@@ -425,6 +427,14 @@ Tactile and confident: a control you press.
 - **Names:** a long name is cut before the mark at its end that tells it from others of its kind: "Gobl… (2)".
   First words shared with another creature's name give way to the rest: Goblin Warrior and Goblin Archer read "Warrior" and "Archer".
 - The focus outline sits inside the tile, apart from the active turn's border, as it does in a landing page portrait.
+
+### Party Frame
+- A 160px HUD Ink column under Foundry's Scene navigation. Each creature is one flat button: a 32px portrait, its bold name, a 6px health bar with its
+  numbers beside it, then death saves, then 16px icons. It scrolls above the action bar's greatest height.
+- **Temporary Hit Points** follow the green in the same bar, in HUD Parchment, and as "+5" in the numbers.
+- **Death saves:** a check and a cross, three pips and the count for each.
+- **Concentration** is the spell's icon in a Lantern Gold border; a condition has none.
+- A creature its owner controls is set in below them. **Party**, in HUD Faded, folds the frame.
 
 ## Do's and Don'ts
 

@@ -9,7 +9,7 @@ import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applica
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {jumpLanding, jumpTo} from "../module/applications/jump.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
-import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
+import {pickAt, pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
@@ -387,6 +387,30 @@ function board(t) {
   const event = more => ({button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}, ...more});
   return {heard, event};
 }
+
+test("a creature chosen in the party frame is aimed at as its Token is: the same range and sight, whatever lies over it", async t => {
+  const {me, foe, warned, sword} = table(t);
+  const {heard, event} = board(t);
+  const aim = (more={}) => pickFoundryTargets({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables, ...more});
+  const picked = aim();
+  pickAt(me);
+  foe.visible = false;
+  pickAt(foe);
+  assert.deepEqual(warned, ["WILDPATH.AIM.NoCreature", "WILDPATH.AIM.NoCreature"], "its own attacker, and one not seen");
+  foe.visible = true;
+  const inside = me.bounds.contains;
+  me.bounds.contains = () => true;
+  pickAt(foe);
+  assert.deepEqual([...await picked], [[foe, 1]]);
+  me.bounds.contains = inside;
+  // With the keyboard on a member, Enter presses it until enough are chosen, then finishes.
+  const several = aim({definition: {range: sword.system.definition.range}, count: 3, min: 1});
+  const enter = () => { let kept = 0; heard.keydown(event({key: "Enter", target: {closest: selector => (selector === ".party-member")}, preventDefault() { kept++; }})); return kept; };
+  assert.equal(enter(), 0);
+  pickAt(foe);
+  assert.equal(enter(), 1);
+  assert.deepEqual([...await several], [[foe, 1]]);
+});
 
 test("the page is marked while a creature is picked, a second pick included, and its button has the focus back after", async t => {
   const {me, sword} = table(t);
