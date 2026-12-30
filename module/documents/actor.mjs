@@ -21,6 +21,7 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
+import {shownContributionName} from "../helpers/contribution-names.mjs";
 import {checkText} from "../helpers/recipes.mjs";
 import {attunementLets, carriesSuppress, conditionsFrom, givesUnattuned, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
@@ -757,9 +758,17 @@ export default class WildPathActor extends Actor {
     return resourceCapsFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
-  /** The rules that leave it none of a resource (`healing`: why it can't be healed). */
+  /** The rules that hold a resource to its ceiling (`healing`: why it can't be healed): those with its lowest cap. */
   resourceCapSources(id) {
-    return resourceCapEntries(grantOwners(this), ruleContext(this)).filter(cap => (cap.maximum === 0) && cap.resources.includes(id));
+    const caps = resourceCapEntries(grantOwners(this), ruleContext(this)).filter(cap => cap.resources.includes(id));
+    return caps.filter(cap => cap.maximum === Math.min(...caps.map(({maximum}) => maximum)));
+  }
+
+  /** Their names, each once, as this client's user may know them: a name or a lang key ("Stunned"). */
+  resourceCapNames(id) {
+    const {user} = globalThis.game ?? {};
+    const scene = creatureToken(this)?.parent;
+    return [...new Set(this.resourceCapSources(id).map(cap => shownContributionName(cap, {user, scene})))];
   }
 
   /**

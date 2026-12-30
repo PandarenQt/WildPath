@@ -15,6 +15,7 @@ const RULE_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "unseen.target": "WILDPATH.REASONS.TargetUnseen",
   "unseen.attacker": "WILDPATH.REASONS.AttackerUnseen",
   "untrained-armor": "WILDPATH.REASONS.UntrainedArmor",
+  "carrying.over-capacity": "WILDPATH.REASONS.Carrying",
   "carrying.encumbered": "WILDPATH.REASONS.Carrying",
   "carrying.heavily-encumbered": "WILDPATH.REASONS.Carrying"
 });
@@ -31,4 +32,18 @@ export function contributionName(entry: Contribution, fallback: string | null = 
   // A Modifier typed on an Item or effect carries its author's own label.
   const typed = (typeof source === "string") ? entry.label : null;
   return RULE_NAMES[entry.id ?? ""] ?? giver?.name ?? giver?.parent?.name ?? typed ?? fallback ?? "WILDPATH.REASONS.Other";
+}
+
+interface SeenToken {id?: string; hidden?: boolean; object?: {visible?: boolean} | null}
+
+/** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
+export const seenBy = (user: {isGM?: boolean} | null | undefined, token: SeenToken): boolean =>
+  Boolean(user?.isGM || (!token.hidden && (token.object?.visible !== false)));
+
+/** Its name as `user` may know it: to a player, a rule from the aura of a creature it is not shown names nothing. */
+export function shownContributionName(entry: Contribution, {user, scene, fallback = null}: {user?: {isGM?: boolean} | null;
+  scene?: {tokens?: Iterable<SeenToken>} | null; fallback?: string | null}): string {
+  const bearer = contributionSource(entry)?.bearerTokenId;
+  const token = bearer ? [...(scene?.tokens ?? [])].find(({id}) => id === bearer) : null;
+  return (bearer && !user?.isGM && !(token && seenBy(user, token))) ? "WILDPATH.REASONS.Unseen" : contributionName(entry, fallback);
 }

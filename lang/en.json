@@ -1541,6 +1541,8 @@
       "FocusHint": "Then use Tab to move, Enter to use an Action and Escape to leave.",
       "Unavailable": "Not available now",
       "Capped": "Lowered by a condition, effect or carried load",
+      "LoweredBy": "Lowered by: {by}",
+      "Blocked": "{name} blocked: {by}",
       "KnockOut": "Knock out",
       "SpellSlots": "Spell slots",
       "SlotLevel": "L{level}",

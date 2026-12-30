@@ -94,6 +94,27 @@ test("an Action an effect caps at 0 (Incapacitated) reads as spent and unavailab
   assert.equal(actionBarContext({actor: uncapped, conditions}).resources[0].depleted, false, "a resource it never had is not spent");
 });
 
+test("a creature something leaves without Actions is told what: on the counter, and by each Action it can't take", async () => {
+  const {actionUnavailableReason} = await import("../module/helpers/action-bar-context.mjs");
+  const hero = creature();
+  Object.assign(hero.system.resources, {action: {value: 0, max: 0}, bonus: {value: 0, max: 0}, movement: {value: 5, max: 5}});
+  Object.assign(hero.system, {resourceCaps: {action: 0, bonus: 0, movement: 5}});
+  hero.resourceCapNames = id => ({action: ["COND.Stunned", "Slowed"], bonus: ["COND.Stunned"], movement: ["Mud"]})[id] ?? [];
+  const localize = key => ({"COND.Stunned": "Stunned", "WILDPATH.RESOURCES.Action": "Action", "WILDPATH.RESOURCES.BonusAction": "Bonus Action",
+    "WILDPATH.RESOURCES.Movement": "Movement"})[key] ?? key;
+  const {resources, groups} = actionBarContext({actor: hero, conditions, localize});
+  const cap = id => resources.find(resource => resource.id === `economy.${id}`).cap;
+  assert.deepEqual([cap("action"), cap("movement"), cap("reaction")], [
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"}, {key: "WILDPATH.ACTIONBAR.LoweredBy", name: "Movement", by: "Mud"}, undefined]);
+  assert.deepEqual(groups.flatMap(group => group.actions).map(entry => entry.reason), [
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"}, {key: "WILDPATH.ACTIONBAR.Blocked", name: "Bonus Action", by: "Stunned"}]);
+  // A vehicle's Action its crew pays for: what blocks the one who pays.
+  const oar = {...action("Row", "movement"), system: {...action("Row", "movement").system, definition: {controllerCosts: [{capability: "action", amount: 1}]}}};
+  const boat = {...creature(), items: [oar]};
+  assert.deepEqual(actionUnavailableReason({actor: boat, action: oar, controller: hero, localize}),
+    {key: "WILDPATH.ACTIONBAR.Blocked", name: "Action", by: "Stunned and Slowed"});
+});
+
 test("Legendary Resistance's counter shows its setting: When it matters by default, the creature's own", () => {
   const dragon = creature();
   dragon.system.pools.push({id: "legendary-resistance", label: "Legendary Resistance", value: 3, max: 3});

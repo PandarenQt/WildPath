@@ -45,7 +45,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
 - **On your turn.** In a started combat you use Actions and Bonus Actions, and move, only on your own turn. Reactions, Legendary Actions and a readied Action are for other creatures' turns, and so is a move someone gives you. A creature you control that has no place in the turn order acts on your turn. The GM can do any of this at any time.
-- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it isn't your turn. A creature that is dead or Unconscious can't use any Action, not even a free one. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
+- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it isn't your turn. If something stops you from acting, it is named: "Action blocked: Stunned". The counter says it too. A creature that is dead or Unconscious can't use any Action, not even a free one. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
 **On a number key.** Drag an Action from your sheet to Foundry's hotbar, and its slot uses it. Drag anything else there and its slot opens it.
 
