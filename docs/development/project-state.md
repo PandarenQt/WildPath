@@ -70,9 +70,14 @@
   Jump action for everybody, and a notice for the GM of whose reaction is waited for (5,501 tests and 115 Quench cases, 0 failed; tried
   live). To know: an ally or oneself is let go as a target after an Action, an enemy stays (Q177). Left: a single-use feature does not come
   back in a partial rest; the SRD's Torch has no Dip value yet. Not tried live: Jump on hex or gridless Scenes or mounted.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: a second
-  round of SRD mistakes and rules; a party frame and one button for each option of an offer; more settings for when Lucky asks. Then
-  area leftovers (being built), surfaces, weapon actions, tooltips, builder editors.
+- **When Lucky asks, a party frame, SRD second round** (5,526 tests and 115 Quench cases, 0 failed; tried live). Six settings for a feature
+  used before a roll, chosen in a window from its toggle on the action bar (`ROLL_ASK_POLICIES`, automation-events.mjs); a party
+  frame (Shift+P); one button for each option of an offer and for each smite; berserk golems, Conjure Elemental's own space, Cloak of
+  the Bat, Prismatic Wall's blinding zone, Interposing Hand. To know: "When it matters" asked 16 times in a fight of 4 rounds (Q179); at
+  1366x768 with Interface Scale 1.5 an open action bar covers the party frame. Lucky was tried with a stand-in, as the SRD has none.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: area
+  leftovers, tooltips with two levels of detail. Being built: surfaces, weapon actions. Then the Homebrew Builder's editors and the live
+  checks never made.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).

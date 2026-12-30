@@ -2113,3 +2113,10 @@ After an Action its targets stay chosen, as Foundry does, so the next Action goe
 ### Q178. The party frame (2026-12-30)
 - (a) **Each other's Hit Points.** May players see the Hit Points, death saves and concentration of the other players' characters in
   the party frame (yes / no)? Built: no, only their own; the GM sees all. Rec. yes, as in Baldur's Gate 3.
+- (b) **Concentration elsewhere.** The party frame hides which spell an ally concentrates on; the turn order and the landing page show
+  it. Should they hide it too (yes / no)? Rec. no: show it everywhere, the party frame included, if (a) is yes.
+
+### Q179. How often Lucky asks (2026-12-30)
+In a tried fight of 4 rounds "When it matters" asked 16 times for a feature with 3 uses.
+- (a) **The default.** Keep "When it matters", or start with "Only to cancel" (asks only when it would cancel Disadvantage on your
+  roll or Advantage against you)? Each player can change it either way. Rec. "Only to cancel".
