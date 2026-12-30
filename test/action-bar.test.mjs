@@ -1142,14 +1142,51 @@ test("clicking a counter shows only the Actions that spend it, in folded groups 
   assert.deepEqual([shown().map(([hidden]) => hidden), none.textContent], [[false, true], ""], "another counter takes its place");
   // Escape: ours only while something is hidden, and never a field's or a window's.
   const [[type, listener]] = hooks;
+  // A drag under way is Foundry's to end.
+  globalThis.canvas.currentMouseManager = {};
   assert.equal(type, "keydown");
   const press = (key, inField=false) => {
     let kept = 0;
     listener({key, target: {closest: () => (inField ? {} : null)}, preventDefault: () => { kept++; }, stopImmediatePropagation: () => { kept++; }});
     return kept;
   };
+  assert.deepEqual([press("Escape"), shown()[1][0]], [0, true]);
+  globalThis.canvas.currentMouseManager = null;
   assert.deepEqual([press("a"), press("Escape", true), shown()[1][0]], [0, 0, true]);
   assert.deepEqual([press("Escape"), shown(), press("Escape")], [2, all, 0], "the next Escape is Foundry's");
+  // A pool whose id has a space; and a bar closed and shown again starts with every Action.
+  counters.push(counter("ki points"));
+  common.entries[0].dataset.costs = "ki%20points";
+  click(3);
+  assert.deepEqual(shown(), [[true, true, [true, true]], [false, true, [false]]]);
+  const redrawn = {...bar.element, addEventListener() {}, setAttribute() {}};
+  bar.element = redrawn;
+  Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
+  await bar._onFirstRender({}, {});
+  assert.equal(press("Escape"), 0, "nothing was hidden any more");
+});
+
+test("what blocks a counter or a slot is escaped in the tooltip only, and a pool whose id has a space is found by its Actions", async t => {
+  barGlobals(t, {escapeHTML: text => text.replaceAll("<", "&lt;")});
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const bless = {...srdItem("bless-phbsplBless00000"), id: "bless"};
+  const items = [bless, action("Kick", "ki points"), {...action("Leap", "ki points"), system: {getActivationCost: () => ({allOf: [{capability: "ki points", amount: 9}]})}}];
+  const hero = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)}), resourceCapNames: () => ["Ogre <x>"]};
+  hero.system.resourceCaps = {bonus: 0, "spell-slot.1": 0};
+  hero.system.resources.bonus = {value: 0, max: 0};
+  hero.system.pools = [{id: "spell-slot.1", label: "L1", value: 0, max: 2}, {id: "spell-slot.2", label: "L2", value: 1, max: 2}, {id: "ki points", label: "Ki", value: 2, max: 3}];
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?blocked");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  const {resources, groups} = await bar._prepareContext();
+  const {by, tooltipBy} = resources.find(({id}) => id === "economy.bonus-action").cap;
+  assert.deepEqual([by, tooltipBy], ["Ogre <x>", "Ogre &lt;x>"], "a screen reader's text is no HTML");
+  const entry = id => groups.flatMap(group => group.actions).find(view => view.id === id);
+  assert.equal(entry("bless").slots[0].reason.by, "Ogre &lt;x>");
+  assert.deepEqual([entry("Kick").costs, entry("Kick").spends, entry("Leap").lacks], ["ki%20points", "ki%20points", "ki%20points"]);
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.match(template, /data-tooltip="[^\n]*by=resource\.cap\.tooltipBy\}\}<br>/u);
+  assert.match(template, /for-readers">\{\{localize resource\.cap\.key name=resource\.cap\.name by=resource\.cap\.by\}\}/u);
 });
 
 test("a counter of few uses shows them one by one, each turn counter in a shape of its own; movement is a bar, more is a number", () => {

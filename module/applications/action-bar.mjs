@@ -1,4 +1,4 @@
-import { actionBarContext, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut } from "../helpers/action-bar-context.mjs";
+import { actionBarContext, idList, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut } from "../helpers/action-bar-context.mjs";
 import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
@@ -99,8 +99,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const { escapeHTML } = globals.foundry.utils;
         for (const action of context.groups.flatMap(group => group.actions)) {
             // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
-            const { reason } = action;
-            Object.assign(action, { tooltipName: escapeHTML(action.label) }, reason && { reason: { ...reason, name: escapeHTML(reason.name), by: escapeHTML(reason.by ?? "") } });
+            const { slots } = action;
+            Object.assign(action, { tooltipName: escapeHTML(action.label) });
+            for (const entry of [action, ...(slots ?? [])]) {
+                if (entry.reason)
+                    entry.reason = { ...entry.reason, name: escapeHTML(entry.reason.name), by: escapeHTML(entry.reason.by ?? "") };
+            }
             if (!action.odds)
                 continue;
             Object.assign(action.odds, { tooltip: action.odds.lines.flatMap(line => [i18n.format(line.key, { ...line.data,
@@ -109,7 +113,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         }
         for (const { cap } of context.resources)
             if (cap)
-                Object.assign(cap, { name: escapeHTML(cap.name), by: escapeHTML(cap.by) });
+                Object.assign(cap, { tooltipName: escapeHTML(cap.name), tooltipBy: escapeHTML(cap.by) });
         for (const condition of context.conditions)
             Object.assign(condition, { tooltipName: escapeHTML(i18n.localize(condition.name)) });
         // A concentration spell cast now ends the one it has; a creature that keeps several is asked which, once it has no room.
@@ -138,6 +142,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends, or lacks. */
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
+        // Closed and shown again (its Token let go and controlled again): every Action.
+        this.#only = null;
         followKeyboardFocus(this.element);
         this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.ACTIONBAR.Label"));
         for (const type of ["pointerover", "focusin"])
@@ -207,7 +213,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         for (const group of groups.querySelectorAll(".bar-group")) {
             const entries = [...group.querySelectorAll(".bar-entry")];
             for (const entry of entries)
-                entry.hidden = !!only && !(entry.dataset.costs ?? "").split(" ").includes(only.id);
+                entry.hidden = !!only && !(entry.dataset.costs ?? "").split(" ").includes(idList([only.id]));
             const some = entries.filter(entry => !entry.hidden).length;
             group.hidden = !some;
             group.open = !!only || !folded.includes(group.dataset.group ?? "");
@@ -271,7 +277,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     #markSpent(from) {
         const { spends = "", lacks = "" } = from?.closest("[data-spends]")?.dataset ?? {};
         for (const counter of this.element.querySelectorAll("[data-resource-id]")) {
-            const id = counter.dataset.resourceId ?? "";
+            const id = idList([counter.dataset.resourceId ?? ""]);
             counter.classList.toggle("would-spend", spends.split(" ").includes(id));
             counter.classList.toggle("lacking", lacks.split(" ").includes(id));
         }
@@ -469,9 +475,10 @@ export function registerActionBar() {
         const targets = [...(globals.game.user?.targets ?? [])].map(token => token.actor?.uuid);
         return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
     };
-    // Before Foundry's own Escape, which closes windows and lets go of the Token; an aim under way or a field ends first.
+    // Before Foundry's own Escape, which closes windows and lets go of the Token; an aim or a drag under way or a field ends first.
     globalThis.window?.addEventListener("keydown", event => {
-        if ((event.key !== "Escape") || isPicking() || event.target?.closest?.("input, textarea, select, [contenteditable], dialog, .application:not(#wildpath-action-bar)"))
+        if ((event.key !== "Escape") || isPicking() || globals.canvas?.currentMouseManager
+            || event.target?.closest?.("input, textarea, select, [contenteditable], dialog, .application:not(#wildpath-action-bar)"))
             return;
         if (!bar?.showAll())
             return;

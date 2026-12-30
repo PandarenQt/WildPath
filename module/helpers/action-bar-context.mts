@@ -124,12 +124,15 @@ function slotChoices(item: unknown, actor: BarActor, cost: readonly string[], un
     // Its button's text in place of its level (a Ritual).
     ...(option.metadata?.freeCastAs?.name ? {name: option.metadata.freeCastAs.name} : {}),
     labelData: option.labelData});
-  const usable = request.options!.map(option => ({...button(option), spends: [...cost, ...resourceIds(option)].join(" ")}));
+  const usable = request.options!.map(option => ({...button(option), spends: idList([...cost, ...resourceIds(option)])}));
   const spent = (request.payment?.unpayable ?? []).filter(option => resourceIds(option).some(id => id.startsWith("spell-slot.")))
-    .map(option => ({...button(option), spends: "", lacks: (option.failure.code === "INSUFFICIENT_RESOURCE") ? resourceIds(option).join(" ") : "", reason: unpaid([option.failure]) ?? {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""}}));
+    .map(option => ({...button(option), spends: "", lacks: (option.failure.code === "INSUFFICIENT_RESOURCE") ? idList(resourceIds(option)) : "", reason: unpaid([option.failure]) ?? {key: "WILDPATH.ACTIONBAR.Unavailable", name: ""}}));
   return {cheapest: resourceIds(request.options![0]), slots: (requests.length > 1) ? null
     : spent.length ? [...usable, ...spent].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) : usable};
 }
+
+/** Resource ids as one attribute of the bar: a homebrew pool's id may hold a space. */
+export const idList = (ids: readonly string[]) => ids.map(encodeURIComponent).join(" ");
 
 const signed = (value: number) => (value < 0 ? `${value}` : `+${value}`);
 /** The shape of each turn counter's uses on the bar; every other counter's is a square. */
@@ -312,7 +315,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       ((code === "RESOURCE_RESTRICTION_FAILED") && !String(resourceId).startsWith("spell-slot.")) ? [resourceId] : []));
     return [...new Set([...pays.filter(({id, paymentCapabilities}) => !kept.has(id) && paymentCapabilities.some(capability => asked.has(capability))).map(({id}) => id), ...spent])];
   };
-  const lacksOf = (failures: readonly Failure[]) => [...new Set(failures.flatMap(({code, resourceId}) => ((code === "INSUFFICIENT_RESOURCE") && resourceId) || []))].join(" ");
+  const lacksOf = (failures: readonly Failure[]) => idList([...new Set(failures.flatMap(({code, resourceId}) => ((code === "INSUFFICIENT_RESOURCE") && resourceId) || []))]);
   const ready = (action: ActionView) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
   // In the game's language: "Stunned and Slowed", "Bonus Action or Action".
   const listed = (names: readonly string[], type: "conjunction" | "disjunction") => {
@@ -386,9 +389,9 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       : "REQUIRES_NOT_MET") : "ITEM_NOT_READY",
     ...(enabled ? {} : {reason: reason(action)}),
     odds: oddsView(odds[action.id ?? ""] ?? []),
-    // What it spends, its cheapest slot included: resource ids, joined by spaces.
-    spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
-    costs: costsOf(action, cost).join(" "),
+    // What it spends, its cheapest slot included (idList).
+    spends: idList([...cost, ...(controller ? [] : (slot?.cheapest ?? []))]),
+    costs: idList(costsOf(action, cost)),
     takes: takesView(takes(action, cost)),
     // The counters it can't be used for want of; a vehicle's own aren't shown.
     lacks: enabled ? "" : lacksOf(controller ? controllerShort(action) : (action.payment?.failures ?? [])),

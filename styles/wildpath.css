@@ -809,6 +809,14 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 /* Movement: what is left, and in gold the part a planned path takes of it. */
 #wildpath-action-bar .bar-meter { width: 40px; height: 6px; border: 1px solid var(--wp-hud-muted); border-radius: 3px;
   background: linear-gradient(to right, var(--wp-hud-text) min(var(--after, 100%), var(--left)), var(--wp-hud-accent) 0 var(--left), transparent 0); }
+/* A homebrew pool's name of any length: over more lines, not out of the bar. */
+#wildpath-action-bar .bar-pools > .bar-resource .bar-counter { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+#wildpath-action-bar :is(.bar-count, .bar-pips, .bar-meter) { flex: none; }
+/* High contrast draws a transparent edge and drops a gradient: only a marked counter keeps its edge, and the movement bar its parts. */
+@media (forced-colors: active) {
+  #wildpath-action-bar .bar-resource:not(.would-spend, .planned, .not-enough, .lacking, :has([aria-pressed="true"])) { border-color: Canvas; }
+  #wildpath-action-bar .bar-meter { forced-color-adjust: none; --wp-hud-text: CanvasText; --wp-hud-muted: CanvasText; --wp-hud-accent: Highlight; }
+}
 /* A counter is a button that shows only what spends it; it looks as the plain counter did. */
 #wildpath-action-bar .bar-counter { position: relative; display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; line-height: inherit; text-shadow: none; }

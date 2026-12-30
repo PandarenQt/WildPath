@@ -8,7 +8,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
   A counter of four or fewer shows a mark for each: filled is left, hollow is spent. Movement has a bar as well.
   Each Action's icon has the same mark on its corner: a circle takes your Action, a triangle your Bonus Action, a diamond your Reaction, and a ring is free. No mark means it takes only a pool such as Ki, or movement.
-  While you drag your Token, the movement counter shows what the path leaves you: 30 → 15. Below 0 is too far.
+  In a fight, the movement counter shows what a path leaves you while you drag your Token: 30 → 15. Below 0 is too far.
   Click a counter to show only the Actions that spend it, also those you can't use now. Click it again or press Escape to show all.
   Hover an Action or a spell slot button and the counters it would spend are outlined. The ones it lacks get a dashed edge.
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. Damage and healing lead with the least and most you can roll without a Critical Hit, then the dice: "4~11 Fire (1d8 + 3)". A choice is shown at its first option,

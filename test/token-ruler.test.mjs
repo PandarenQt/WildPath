@@ -195,7 +195,7 @@ test("the action bar is told what this user's planned path leaves, and when the 
   const saved = [globalThis.canvas, globalThis.game];
   t.after(() => { [globalThis.canvas, globalThis.game] = saved; watchPlannedPath(() => {}); });
   globalThis.game = {user: {id: "ana", isGM: false}, i18n: {format: (_key, {distance}) => distance, localize: key => key}};
-  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } refresh() {} }}}};
+  globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class { _getWaypointLabelContext() { return {}; } refresh() {} clear() {} destroy() {} }}}};
   globalThis.CONFIG = {Token: {movement: {actions: {}}}};
   registerTokenRuler();
   globalThis.canvas = {grid: {size: 100, units: "ft"}};
@@ -216,6 +216,25 @@ test("the action bar is told what this user's planned path leaves, and when the 
   assert.equal(movementAfterPath(actor), -10);
   ruler.refresh({plannedMovement: {bo: {}}});
   assert.deepEqual([told, movementAfterPath(actor)], [[20, -10, null], null], "dropped or cancelled");
+  // Two Tokens dragged at once: each keeps its own, and one taken off the canvas plans nothing more.
+  const cat = {uuid: "Actor.cat", system: {resources: {movement: {value: 40}}}};
+  const second = Object.assign(new globalThis.CONFIG.Token.rulerClass(), {token: {...ruler.token, actor: cat}});
+  for ( const end of ["clear", "destroy"] ) {
+    drag(10);
+    second._getWaypointLabelContext({x: 0, y: 0, stage: "planned", userId: "ana", measurement: {cost: 10}}, {});
+    assert.deepEqual([movementAfterPath(actor), movementAfterPath(cat)], [20, 30]);
+    ruler[end]();
+    assert.deepEqual([movementAfterPath(actor), movementAfterPath(cat)], [null, 30], end);
+  }
+  // Feet an effect gives are walked first, and never add to the counter.
+  actor.getStatistic = () => ({applied: [{domains: ["movement.free"], value: 10}]});
+  assert.deepEqual([5, 15, 50].map(feet => { drag(feet); return movementAfterPath(actor); }), [30, 25, -10]);
+  ruler.clear();
+  delete actor.getStatistic;
+  // Outside a fight a walk costs nothing.
+  globalThis.game.combats = [];
+  drag(10);
+  assert.equal(movementAfterPath(actor), null);
   // On another creature's turn there is nothing to plan with.
   const orc = {tokenId: "orc", actor: {uuid: "Actor.orc"}};
   globalThis.game.combats = [{started: true, combatant: orc, combatants: [orc, {tokenId: "ana", actor}]}];

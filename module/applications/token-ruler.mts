@@ -31,7 +31,7 @@ interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: 
 interface SpaceCost {to: object; cost: number}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
-    _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void; refresh(rulerData: {plannedMovement: Data}): void}}}}};
+    _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void; refresh(rulerData: {plannedMovement: Data}): void; clear(): void; destroy(): void}}}}};
   CONFIG: {Token: {rulerClass: unknown; movement: {costAggregator?: (results: SpaceCost[]) => number; actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
     (cost: number, from: unknown, to: unknown, distance: number) => number}>}}};
   canvas: {grid: {size: number; units: string; isGridless?: boolean}};
@@ -138,17 +138,18 @@ export function movementWarnings(token: TokenLike, positions: Data[]): string[] 
     ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", {name}))];
 }
 
-/** The path this user plans now: whose, and the movement left after it (below 0: too far). */
-let planned: {actor: unknown; left: number} | null = null;
+/** The movement left after the path this user plans now (below 0: too far), by creature: several Tokens are dragged at once. */
+const planned = new Map<unknown, number>();
 let watcher: (() => void) | null = null;
 /** The movement `actor` has left after the path this user plans for it, or null while there is none. */
-export const movementAfterPath = (actor: unknown) => ((planned && (planned.actor === actor)) ? planned.left : null);
+export const movementAfterPath = (actor: unknown) => planned.get(actor) ?? null;
 /** Call `callback` whenever that changes (the action bar's movement counter). */
 export function watchPlannedPath(callback: () => void) { watcher = callback; }
 
 function planPath(actor: unknown, left: number | null) {
   if ( left === movementAfterPath(actor) ) return;
-  planned = (left === null) ? null : {actor, left};
+  if ( left === null ) planned.delete(actor);
+  else planned.set(actor, left);
   watcher?.();
 }
 
@@ -164,6 +165,18 @@ export function registerTokenRuler() {
       if ( !(globals.game.user?.id! in rulerData.plannedMovement) ) planPath(this.token.actor, null);
     }
 
+    /** @inheritDoc A Token taken off the canvas (deleted, another Scene viewed) plans nothing. */
+    override clear() {
+      super.clear();
+      planPath(this.token.actor, null);
+    }
+
+    /** @inheritDoc As clear(), which Foundry does not call then. */
+    override destroy() {
+      super.destroy();
+      planPath(this.token.actor, null);
+    }
+
     override _getWaypointLabelContext(waypoint: Waypoint, state: object) {
       const context = super._getWaypointLabelContext(waypoint, state);
       if ( !context || waypoint.next || (waypoint.stage === "passed") ) return context;
@@ -177,15 +190,18 @@ export function registerTokenRuler() {
       // Without a grid the authority charges whole feet (authorizeGridlessMovement).
       const [start, ...waypoints] = plannedPath(waypoint) as [Waypoint, ...Waypoint[]];
       // As the authority: a jump has a length only in an encounter.
-      const jumps = movementTracked(actor as never) ? jumpCheck(this.token.document as never, {origin: start, waypoints}) : null;
+      const tracked = movementTracked(actor as never);
+      const jumps = tracked ? jumpCheck(this.token.document as never, {origin: start, waypoints}) : null;
       const planned = waypoint.measurement.cost - ((start.stage === "passed") ? start.measurement.cost : 0) - (jumps?.saved ?? 0);
       // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
       const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
       const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
       const left = Number.isFinite(value) && Number.isFinite(cost) ? value! - cost : null;
-      // On another creature's turn nothing is left to plan with, whatever the path.
+      // What the counter will read: the feet an effect gives are walked first, and on another creature's turn only those are;
+      // outside a fight a walk costs nothing.
       if ( (waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id) ) {
-        planPath(actor, ((left === null) || !(own || free)) ? null : Math.round(left * 100) / 100);
+        const after = ((left === null) || !tracked || !(own || free)) ? null : (left < 0) ? left : own ? Math.min(left, speed!) : null;
+        planPath(actor, (after === null) ? null : Math.round(after * 100) / 100);
       }
       return {...context, wildpath: {
         ...(left === null ? {} : {left: left < 0 ? i18n.localize((own || free) ? "WILDPATH.RULER.Over" : "WILDPATH.ACTIONBAR.Reason.OwnTurn")

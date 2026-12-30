@@ -82,13 +82,15 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 
 **Movement after a path (2026-12-30).** The Token ruler works out what a path leaves; `movementAfterPath(actor)` (token-ruler.mts)
 keeps it for the path this user plans, and `watchPlannedPath` tells the bar, which writes it on its movement counter ("30 → 15")
-without being drawn anew. The ruler's `refresh` without this user's plan ends it.
+without being drawn anew. Each creature dragged has its own. It is what the counter will read: free feet (`movement.free`) are walked
+first, and outside a fight nothing is shown, since a walk costs nothing there. The ruler's `refresh` without this user's plan ends it,
+as its `clear` and `destroy` do.
 
 **One counter's Actions (2026-12-30).** Each counter is a button. Choosing it hides the entries whose `data-costs` does not
 name it, in the drawn bar, and opens folded groups without saving that. `costs` (action-bar-context.mts) is every resource
 that may pay for an Action, usable or not: those that pay a capability of its cost, or of its choices (`choiceCapabilities`);
-`spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature. Escape is taken
-in the capture phase only while something is hidden, so Foundry's own Escape works otherwise.
+`spends` stays what its button spends now. The choice is kept over a redraw and dropped with the creature or when the bar closes. `costs`, `spends` and `lacks` are `idList`s: each id URI-encoded, as a homebrew pool's may hold a space. Escape is taken
+in the capture phase only while something is hidden and nothing is dragged, so Foundry's own Escape works otherwise.
 
 **How a counter shows (2026-12-30).** `meterView`: up to four uses as marks (their number stays for screen readers), movement
 as a bar beside its number, anything else as a number. `lacks` names the counters an

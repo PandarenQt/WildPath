@@ -3,7 +3,7 @@
   {{!-- A click shows only the Actions that spend it. --}}
   <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}">
     <button type="button" class="bar-counter" name="only:{{resource.id}}" data-action="onlyResource" aria-pressed="false"
-            data-tooltip="{{#if level}}{{resource.label}}<br>{{/if}}{{#if resource.cap}}{{localize resource.cap.key name=resource.cap.name by=resource.cap.by}}<br>{{/if}}{{localize "WILDPATH.ACTIONBAR.OnlyHint"}}">{{#if level}}{{localize "WILDPATH.ACTIONBAR.SlotLevel" level=level}}{{else}}{{resource.label}}{{/if}}
+            data-tooltip="{{#if level}}{{resource.label}}<br>{{/if}}{{#if resource.cap}}{{localize resource.cap.key name=resource.cap.tooltipName by=resource.cap.tooltipBy}}<br>{{/if}}{{localize "WILDPATH.ACTIONBAR.OnlyHint"}}">{{#if level}}{{localize "WILDPATH.ACTIONBAR.SlotLevel" level=level}}{{else}}{{resource.label}}{{/if}}
       {{#if resource.pips}}<span class="bar-pips" inert>{{#each resource.pips.left as |left|}}<i class="{{#if left}}fa-solid{{else}}fa-regular{{/if}} {{../resource.pips.icon}}"></i>{{/each}}</span>{{/if}}
       <span class="bar-count {{#if resource.pips}}for-readers{{/if}}" data-current="{{resource.current}}" data-count="{{resource.current}}/{{resource.maximum}}">{{resource.current}}/{{resource.maximum}}</span>
       {{#if (ne resource.meter undefined)}}<span class="bar-meter" style="--left: {{resource.meter}}%" data-maximum="{{resource.maximum}}" inert></span>{{/if}}
