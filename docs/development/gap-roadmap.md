@@ -157,7 +157,8 @@ default:
   - **Jump** costs a Bonus Action and 3 m (10 ft) of movement and goes 4.5 m (15 ft), 1 m farther for every 2 points of
     Strength above 10, with no run-up. Done (2026-12-30): the `bonusActionJump` world setting, off by default.
   - **Dip** costs a Bonus Action within 3 m (10 ft) of a source. Fire adds 1d4 Fire for 3 turns. A poison lasts 10 turns
-    and deals 1d4 to 1d10 Poison unless a save (DC 11 to 19) avoids it. Water washes a coating off.
+    and deals 1d4 to 1d10 Poison unless a save (DC 11 to 19) avoids it. Water washes a coating off. Done (2026-12-30): the `dipWeapons` world
+    setting, off by default, with 1d4 for either and no save.
 - **Surfaces** with BG3's reactions. A spell ignites, melts, freezes, douses or electrifies what lies there; B2.4's table by
   damage type covers every spell at once, so keep that. A surface is checked at half the distance walked into it.
   - **Wet:** resistance to Fire, vulnerability to Cold and Lightning, immunity to Burning; it ends sleep and invisibility.

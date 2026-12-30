@@ -7,6 +7,7 @@
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency } from "./combat-statistics.mjs";
 import { movementTurn, readiedFor } from "./combat.mjs";
+import { damageTypeKey } from "./damage-type-label.mjs";
 import { isDying } from "./death-saves.mjs";
 import { shownName, sourceRefDocument } from "./effect-sources.mjs";
 import { bonusJumpDistance, canJump } from "../adapters/foundry-v14-jump.mjs";
@@ -48,6 +49,8 @@ const OWN_TURN_REASON = "WILDPATH.ACTIONBAR.Reason.OwnTurn";
 /** What a mount carries for as long as it is ridden: named by its rider, one for each. */
 const RIDDEN = { type: "effect", slug: "ridden", img: "icons/svg/pawprint.svg", stack: "separate" };
 const SLOT_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+/** Water washes a dipped weapon clean, as it puts a fire out. */
+const WASHED_OFF = { when: "place", where: { equals: { path: "environment.underwater", value: true } } };
 const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "sourceTurnStart" };
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = { valueExpression: { type: "add", terms: [{ type: "constant", value: 8 }, { type: "ability-modifier", ability: "might" },
@@ -198,6 +201,12 @@ const COMMON = {
     // 3's (`bonusJump`) costs a Bonus Action and goes its own distance without a run-up, for at most 10 feet (`jump.leap`).
     jump: { name: "WILDPATH.COMMON.Jump", img: "icons/svg/jump.svg", definition: { costs: { allOf: [] }, ...SELF,
             requires: OWN_TURN, metadata: { requiresReason: OWN_TURN_REASON, jump: {} } } },
+    // Baldur's Gate 3's Dip (`dipWeapons`): a weapon held in fire or poison near its creature adds that damage for some turns.
+    // What there is to dip it in is `dips` (foundry-v14-dip.mts), what it adds WILDPATH.DIPS.
+    // shortcut: one weapon at a time, as a new dip replaces the last; upgrade when an effect's slug can name the weapon chosen.
+    dip: { name: "WILDPATH.COMMON.Dip", img: "icons/svg/acid.svg", definition: { costs: BONUS_ACTION, ...SELF,
+            configuration: [{ id: "weapon", type: "select-one", label: "WILDPATH.COMMON.DipWeapon", required: true, options: [], optionsFrom: { type: "weapons" },
+                    effects: [{ type: "bindChoice" }] }] } },
     // 2024 Mounted Combat: up on a willing creature a size larger, or off it, for half its Speed on its own turn; what follows is
     // foundry-v14-mounts' (`mount`). A controlled mount acts on its rider's turn too, and takes only three Actions.
     mount: { name: "WILDPATH.COMMON.Mount", img: "icons/svg/pawprint.svg", definition: { costs: { allOf: [] }, range: TOUCH.range,
@@ -415,7 +424,7 @@ export function commonActionRules(settings) {
     catch (_error) {
         return false;
     } };
-    return { bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump") };
+    return { bonusShove: on("bonusActionShove"), helpRevives: on("helpRevives"), bonusJump: on("bonusActionJump"), dipWeapons: on("dipWeapons") };
 }
 /** What a creature sent off at once does (a `Compel` with `reaction`): Ready's move, up to its Speed, for its Reaction. */
 export const reactionMove = (label) => ({ id: "common-readymove", type: "action", name: label, system: { definition: { schemaVersion: 1, id: "common:readymove", label,
@@ -425,12 +434,12 @@ export const reactionMove = (label) => ({ id: "common-readymove", type: "action"
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
+ * Bonus Action, and with `helpRevives`, Help gets a `target` at 0 Hit Points up, and with `bonusJump`, Jump is Baldur's Gate 3's; Dip needs `dipWeapons` and something to dip in (`dips`); with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help, and
  * Grapple, Shove and escaping a Grapple are contests. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one; Disarm needs a trap in reach (`disarms`), the three lock Actions a lock in reach they can open (`lock`: lockBeside),
  * Mount a creature it may ride (`mountable`; one its user doesn't own, `ownsTarget`, is asked) and Dismount that it rides one (`riding`). The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, helpRevives = false, bonusJump = false, legacyRules = false, target = null, disarms = false, lock = null, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, helpRevives = false, bonusJump = false, dipWeapons = false, dips = [], legacyRules = false, target = null, disarms = false, lock = null, mountable = false, ownsTarget = false, riding = false, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
@@ -468,6 +477,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     // Both end what they name for feet of movement.
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
     if (["slip", "stand"].includes(id) && !slipped)
+        return null;
+    if ((id === "dip") && !(dipWeapons && dips.length))
         return null;
     if ((id === "jump") && !canJump(creature))
         return null;
@@ -599,6 +610,20 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     }
     if (helpsUp)
         definition.metadata = { endsEffects: helpedOutOf(creature, other, query) };
+    if (id === "dip") {
+        const { DIPS } = WILDPATH;
+        definition.effects = dips.map(damageType => {
+            const { faces, rounds } = DIPS[damageType] ?? DIPS.fire;
+            return { id: `dipped-${damageType}`, type: "effect", name: `${localize("WILDPATH.COMMON.Dipped")} (${localize(damageTypeKey(damageType))})`, slug: "dipped", img: entry.img,
+                duration: { value: rounds, units: "rounds", expiry: "sourceTurnStart" }, endsWhen: WASHED_OFF,
+                ruleElements: [{ schemaVersion: 1, id: "dipped", type: "ExtraDamage", predicate: { tagsAny: ["weapon:{{weapon}}"] },
+                        data: { domains: ["damage.weapon"], expression: { type: "dice", number: 1, faces }, damageType } }] };
+        });
+        if (dips.length > 1)
+            definition.configuration.push({ id: "source", type: "select-one", label: "WILDPATH.COMMON.DipIn", required: true,
+                defaultValue: `dipped-${dips[0]}`, effects: [{ type: "keep-effect", effectIds: dips.map(type => `dipped-${type}`) }],
+                options: dips.map(type => ({ id: `dipped-${type}`, value: `dipped-${type}`, label: damageTypeKey(type) })) });
+    }
     if (bonusJump && (id === "jump")) {
         const feet = bonusJumpDistance(creature);
         Object.assign(definition, { costs: structuredClone(BONUS_ACTION), metadata: { ...definition.metadata, jump: { feet } },
@@ -628,7 +653,7 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     // What it costs, as the action bar reads it (an Item's data model would give `getActivationCost()`): as its creature
     // can pay it now (an Unarmed Strike from Extra Attack's pool).
     const read = definitionOf(action).definition ?? definition;
-    if ((id === "readyspell") && !(read.configuration[0].options?.length))
+    if (["readyspell", "dip"].includes(id) && !(read.configuration[0].options?.length))
         return null;
     action.activationCost = costOf(read);
     return action;

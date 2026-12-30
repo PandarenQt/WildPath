@@ -1075,6 +1075,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
 | Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
 | Jump | A long jump to the space its player clicks (`metadata.jump`, `applications/jump.mts`; movement-paths.md, "Jumping"): no cost of its own, only the move. Not while Prone. With `bonusActionJump`, Baldur's Gate 3's: a Bonus Action, `metadata.jump.feet` far without a run-up, for at most 10 feet of movement (2026-12-30) |
+| Dip | Only with the `dipWeapons` world setting, and with something to dip in (below): a Bonus Action that adds the source's damage to one of its weapons (2026-12-30) |
 | Mount | While its user's first target is a creature it may ride (`mayMount`: living, not hostile, no vehicle, a size larger or more: `targeting.minSizeAboveSource: 1`): half its Speed of movement on its own turn, and a choice, controlled or independent, that keeps one of its two `ridden` effects (independent alone for a character, or a mount another rider controls); a creature its user doesn't own is asked (`willingUnless`); then its creature gets on (`mount: "on"`, companions.md, Mounts) (2026-12-28) |
 | Dismount | Only while riding: half its Speed of movement on its own turn; its creature gets off (`mount: "off"`; with a save, whoever failed it does) (2026-12-28) |
 | Disarm | "Disarm Trap", only within 5 feet of a seen lasting area with a `disarmDC`: the Action, then a Sleight of Hand check that ends the area when it meets the DC (areas.md, Traps) (2026-12-28) |
@@ -1381,6 +1382,14 @@ its Action.
 
 Help covers the 2024 attack assist; Help (a check) the other half. Live (two browsers): Player1's Help on the Bandit Captain, then an Unarmed Strike while Prone, rolled `1d20 + 1`
 (the advantage cancelled Prone's disadvantage) and Distracted ended.
+
+**Dip** (Baldur's Gate 3, `dipWeapons`, off by default). `dipsNear` (`adapters/foundry-v14-dip.mts`) lists the damage types to dip
+in within 10 feet: a lasting area's `persistence.dip` (without it, fire or poison its triggers deal; none hidden from players), a
+condition's `dip` (Burning) or an effect's `metadata.dip` on a creature there, and the creature's own equipped gear with
+`system.dip`. No name is read. The bar and the authority both look, so the client names only the weapon and, of several sources,
+which. The effect is an `ExtraDamage` on `weapon:{{weapon}}` for the rounds `WILDPATH.DIPS` gives the type (fire 1d4 for 3,
+poison 1d4 for 10, any other as fire), and a move that ends underwater ends it. shortcut: one dipped weapon at a time; a poison
+has no save, and its damage does not grow with the source. Not checked live.
 
 With the `helpRevives` world setting (Baldur's Gate 3, off by default) Help on another creature at 0 Hit Points, stable or
 not, is healing of 1 instead (`HELP_UP`, `isDowned`), refused on a hostile one. Completed, it ends the creature's Prone, what can be put out and each

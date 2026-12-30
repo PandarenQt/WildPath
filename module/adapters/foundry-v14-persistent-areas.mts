@@ -132,6 +132,8 @@ export interface AreaFlag extends LastingClock {
     foundBy?: string;
     /** The common Disarm ends it, once it is seen, by a check that meets this DC; 0: any. */
     disarmDC?: number;
+    /** The damage a weapon dipped in it adds, false for none (foundry-v14-dip.mts). */
+    dip?: string | false;
     /** The senses the walls raised on its outline stop (`move`, `sight`, `light`, `sound`): it stays where it was made. */
     blocks?: string[] | null;
     /** Its fields as object sections, `size` feet each, each a Token of one Actor with this AC, HP and rules (raiseSections). */
@@ -469,6 +471,7 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
       ...(Number.isFinite(persistence.foundDC) ? {foundDC: Number(persistence.foundDC)} : {}),
       ...(persistence.foundBy ? {foundBy: String(persistence.foundBy)} : {}),
       ...(Number.isFinite(persistence.disarmDC) ? {disarmDC: Number(persistence.disarmDC)} : {}),
+      ...(((persistence as {dip?: string | false | null}).dip != null) ? {dip: (persistence as {dip: string | false}).dip} : {}),
       ...(persistence.blocks?.length ? {blocks: [...persistence.blocks]} : {}),
       ...(persistence.sections ? {sections: structuredClone(persistence.sections)} : {}),
       ...(persistence.walls === "open" ? {walls: "open" as const} : {}),
@@ -839,7 +842,12 @@ function feetToArea(token: AreaToken, flag: AreaFlag, {committed=false}: {commit
  * can choose as its "magical effect". Measured as targets are, between the nearest spaces.
  */
 export function spellAreasWithin(token: AreaToken, feet: number) {
-  return sceneAreas(token.parent).filter(({flag}) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
+  return areasWithin(token, feet).filter(({flag}) => Number.isFinite(flag.castLevel ?? NaN));
+}
+
+/** Every lasting area that reaches within `feet` of a Token's space. */
+export function areasWithin(token: AreaToken, feet: number) {
+  return sceneAreas(token.parent).filter(({flag}) => (feetToArea(token, flag) ?? Infinity) <= feet);
 }
 
 /** Whether it was set to lie in wait or stays for good (a trap, a glyph, a mold): nothing of its own ends it, and it goes with no creature. */

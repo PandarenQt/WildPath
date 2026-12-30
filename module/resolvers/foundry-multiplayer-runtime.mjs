@@ -32,6 +32,7 @@ import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
 import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER, switchedOffReason} from "../helpers/cast-options.mjs";
+import {dipsNear} from "../adapters/foundry-v14-dip.mjs";
 import {isLockAction, lockBeside, openLock} from "../adapters/foundry-v14-locks.mjs";
 import {createFoundryTeleports, markedRegions, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -5988,7 +5989,10 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   const common = commonActionId(ref);
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
-    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, ...commonActionRules(game?.settings), target, disarms: true,
+    const rules = commonActionRules(game?.settings);
+    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, ...rules, target,
+      dips: ((common === "dip") && rules.dipWeapons) ? dipsNear(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : [],
+      disarms: true,
       lock: isLockAction(ref) ? lockBeside(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) : null,
       mountable: true, ownsTarget: documentOwnedByUser(target, user), riding: mountOf(resolveFoundrySourceToken({actor, source: source ?? {}, game}).token) !== null,
       legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});

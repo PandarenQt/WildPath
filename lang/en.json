@@ -24,6 +24,10 @@
         "Name": "Jump as a Bonus Action (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: the Jump action costs a Bonus Action and at most 10 feet of movement. It goes 15 feet, and about 3 feet more for every 2 points of Might above 10, with no run-up. Off: Jump costs only the movement, as in the 2024 rules."
       },
+      "DipWeapons": {
+        "Name": "Dip weapons (Baldur's Gate 3)",
+        "Hint": "An optional rule from Baldur's Gate 3. On: within 10 feet of fire or poison, Dip coats a weapon as a Bonus Action. Fire adds 1d4 Fire damage for 3 turns, poison 1d4 Poison for 10. Water washes it off. Off: there is no Dip."
+      },
       "HelpRevives": {
         "Name": "Help gets a downed ally up (Baldur's Gate 3)",
         "Hint": "An optional rule from Baldur's Gate 3. On: Help on a creature at 0 Hit Points brings it to 1 Hit Point and ends its Prone, Burning and anything another creature can free it from. Off: Help does nothing for it, and first aid only makes it stable, as in the 2024 rules."
@@ -845,6 +849,10 @@
       "Free": "Free a Creature",
       "Slip": "Slip Free",
       "Jump": "Jump",
+      "Dip": "Dip a Weapon",
+      "DipWeapon": "Weapon",
+      "DipIn": "Dip it in",
+      "Dipped": "Dipped Weapon",
       "Stand": "Stand Up",
       "Mount": "Mount",
       "Dismount": "Dismount",
@@ -1756,6 +1764,9 @@
       "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "Supply": "Supply",
+      "Dip": "Dip",
+      "DipHint": "While it is equipped, such as a lit torch, a weapon can be dipped in it to add this damage. Used when the setting Dip weapons is on.",
+      "DipNone": "Nothing",
       "SupplyHint": "Food or water that journeys use, when the setting Food and water on journeys is on.",
       "SupplyPerDay": "Used per day",
       "SupplyKind": {

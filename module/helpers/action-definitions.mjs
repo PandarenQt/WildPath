@@ -2655,7 +2655,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: one of AREA_ENDS_WHEN or a list,
- * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, foundDC?: number, foundBy?: <skill>, disarmDC?: number, dip?: <damage type> | false, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * margin?: {distance, side?: "caster" | "other", persistence: <lasting area>},
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
@@ -2774,6 +2774,10 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     fail(".hidden", "Only an Action's own placed area is hidden: not an emanation, one cast on an object, nor one an area leaves.");
   }
   // What finds a hidden one and what disarms it (foundry-v14-search.mts).
+  // The damage a weapon dipped in it adds (foundry-v14-dip.mts); false for none.
+  if ( (persistence.dip != null) && (persistence.dip !== false) && !(persistence.dip && (typeof persistence.dip === "string")) ) {
+    fail(".dip", "A lasting area's dip is a damage type, or false.");
+  }
   for ( const key of ["foundDC", "disarmDC"] ) if ( (persistence[key] != null) && !(Number.isInteger(persistence[key]) && (persistence[key] >= 0)) ) {
     fail(`.${key}`, `A lasting area's ${key} is a whole number, 0 or more.`);
   }

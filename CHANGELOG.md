@@ -6,6 +6,7 @@
 
 - Jump is a common action: click where you land. You see at once whether it is too far, blocked or more than your movement. A jump now goes over Difficult Terrain, pits and fire on the ground, and landing in Difficult Terrain asks for an Acrobatics check.
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
+- New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
 - New world setting, off by default, as in Baldur's Gate 3: Help on an ally at 0 Hit Points gets it up with 1 Hit Point.
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.

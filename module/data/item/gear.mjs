@@ -26,6 +26,8 @@ export default class WildPathGear extends WildPathBaseItem {
       // The day's food or water a journey may ask for, and how many of it a creature uses in a day (helpers/supplies.mjs).
       supply: new StringField({required: false, blank: true, initial: "", choices: ["", "food", "water"]}),
       supplyPerDay: new NumberField({required: false, integer: true, initial: 1, min: 1}),
+      // While equipped, a weapon can be dipped in it to add this damage type (a lit torch: adapters/foundry-v14-dip.mts).
+      dip: new StringField({required: false, blank: true, initial: ""}),
       recipe: recipeField(),
       // On a stat block: the check that takes it from the dead creature (helpers/recipes.mjs).
       harvest: checkedObjectField(checkProblem),

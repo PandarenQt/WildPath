@@ -1444,6 +1444,9 @@ text (`trapFinding`); a trap set before this has none.
 - `disarmDC`: the common Disarm, offered beside a seen one, ends the area when its Sleight of Hand check meets it; 0 when the
   text asks for no check once it is found. shortcut: a failed check never springs the trap; its GM does.
 
+**Dipping a weapon in one (2026-12-30).** `persistence.dip` is the damage type a weapon dipped in the area adds, or false for
+none; without it, an area whose triggers deal fire or poison damage counts (`adapters/foundry-v14-dip.mts`; action-definitions.md, "Dip").
+
 A Collapsing Roof springs once (2026-12-30, `budget.springs: 1`, "Springs" above): what it leaves deals its save and damage to
 everyone within 5 feet of its middle and stays, Difficult Terrain. That needs the Token that set it on the Scene, else its GM is
 told and nothing falls. shortcut: any other trap that springs only once is by hand (delete its Region).

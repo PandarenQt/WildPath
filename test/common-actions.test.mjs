@@ -34,11 +34,11 @@ test("Jump costs only its move; as in Baldur's Gate 3 a Bonus Action, and its ow
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "jump", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "utilize", "opportunity"]);
+    "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "jump", "dip", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["perception", "insight", "medicine", "survival"], "2024 Search: the Action, then one of these checks, Perception first");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "jump", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "jump", "dip", "mount", "dismount", "extinguish", "disarm", "picklock", "forcelock", "openlock", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);

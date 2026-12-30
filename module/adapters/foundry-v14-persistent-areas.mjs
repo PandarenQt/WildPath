@@ -231,6 +231,7 @@ export function persistentAreaRegionData({ placement, sourceToken, origin = sour
             ...(Number.isFinite(persistence.foundDC) ? { foundDC: Number(persistence.foundDC) } : {}),
             ...(persistence.foundBy ? { foundBy: String(persistence.foundBy) } : {}),
             ...(Number.isFinite(persistence.disarmDC) ? { disarmDC: Number(persistence.disarmDC) } : {}),
+            ...((persistence.dip != null) ? { dip: persistence.dip } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -584,7 +585,11 @@ function feetToArea(token, flag, { committed = false } = {}) {
  * can choose as its "magical effect". Measured as targets are, between the nearest spaces.
  */
 export function spellAreasWithin(token, feet) {
-    return sceneAreas(token.parent).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
+    return areasWithin(token, feet).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN));
+}
+/** Every lasting area that reaches within `feet` of a Token's space. */
+export function areasWithin(token, feet) {
+    return sceneAreas(token.parent).filter(({ flag }) => (feetToArea(token, flag) ?? Infinity) <= feet);
 }
 /** Whether it was set to lie in wait or stays for good (a trap, a glyph, a mold): nothing of its own ends it, and it goes with no creature. */
 export const isLaid = ({ attached, persistence: { hidden, duration, concentration, clock } }) => hidden === true || !(attached || duration || concentration || clock?.ends);

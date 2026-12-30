@@ -4,7 +4,7 @@ import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} f
 import {itemStage, stageNames, withItemStage} from "../helpers/item-stages.mjs";
 import {checkFromFields, checkText, clearUsedUp, componentsFrom, componentsText, recipeFromFields, rollCheck} from "../helpers/recipes.mjs";
 import {partyMembers} from "./party-rest.mjs";
-import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
+import {DAMAGE_TYPES, damageTypeKey} from "../helpers/damage-type-label.mjs";
 import {AREA_ENDS_WHEN, AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
 import {longUseText, summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
@@ -622,6 +622,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
       harvest: source.harvest,
       ...Object.fromEntries([["skills", CONFIG.WILDPATH.SKILLS], ["abilities", CONFIG.WILDPATH.ABILITIES]]
         .map(([key, all]) => [key, {"": "WILDPATH.RECIPE.None", ...Object.fromEntries(Object.entries(all).map(([id, {label}]) => [id, label]))}]))} : null;
+    context.dipKinds = {"": "WILDPATH.ITEMSHEET.DipNone", ...Object.fromEntries([...new Set([...DAMAGE_TYPES, this.item.system.dip])].filter(Boolean)
+      .map(type => [type, damageTypeKey(type)]))};
     context.supplyKinds = Object.fromEntries(["", "food", "water"].map(kind => [kind, `WILDPATH.ITEMSHEET.SupplyKind.${kind || "none"}`]));
     context.metalKinds = {"": "WILDPATH.ITEMSHEET.MetalKind.byKind", yes: "WILDPATH.ITEMSHEET.MetalKind.yes", no: "WILDPATH.ITEMSHEET.MetalKind.no"};
     // A weapon says itself whether it is metal: its attack, or the gear that grants it.
