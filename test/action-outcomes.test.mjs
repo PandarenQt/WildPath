@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+
+import {foundryActionOutcomes} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {outcomeLines} from "../module/helpers/amount-ranges.mjs";
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
+import {actionItem, actorSystem, fakeActor, fakeGame, fakeScene, fakeTokenDocument, fortitudeBlast, meleeStrikeDefinition, runtimeStatistic,
+  targetActorSystem, withConditions} from "./fixtures/action-runtime.mjs";
+
+const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+const text = key => key.split(".").reduce((value, part) => value?.[part], en) ?? key;
+const i18n = {localize: text, format: (key, data) => text(key).replace(/\{(\w+)\}/gu, (_all, name) => data[name])};
+const typeLabel = type => type;
+const said = entry => outcomeLines(entry, {i18n, typeLabel}).map(line => (line.warning ? `! ${line.text}` : line.text));
+
+const GM = {id: "gm-a", isGM: true};
+const PLAYER = {id: "player-a", isGM: false};
+const dice = (number, faces) => ({type: "dice", number, faces});
+/** 2d6 slashing on a hit, +3 from its user. */
+const strike = (more={}) => ({...meleeStrikeDefinition(), damage: [{id: "weapon", expression: dice(2, 6), damageType: "slashing", provenance: "spell-base"}], ...more});
+const blast = (more={}) => ({...fortitudeBlast("might"), damage: [{id: "blast", expression: dice(4, 6), damageType: "fire", provenance: "spell-base"}], ...more});
+const mend = {schemaVersion: 1, id: "action:mend", label: "Mend", costs: {allOf: []}, range: {type: "touch", distance: {value: 5, unit: "ft"}},
+  targeting: {type: "single", required: true, count: 1}, healing: [{id: "mend", healingType: "healing", expression: dice(2, 8)}]};
+
+/** One attacker and one target side by side, and what `definition` would do, told to `user`. */
+function board({health=[20, 20], profile=null, owners=[], conditions=[], type="npc"}={}) {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-outcomes"});
+  const attacker = withConditions(fakeActor("outcome-source", {system: actorSystem(), statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}}));
+  const target = withConditions(fakeActor("outcome-target", {system: targetActorSystem(...health), owners}), ...conditions);
+  target.type = type;
+  target.getDamageProfile = () => profile;
+  const sourceToken = fakeTokenDocument({id: "outcome-source", actor: attacker, scene, offset: {i: 0, j: 0}});
+  const targetToken = {...fakeTokenDocument({id: "outcome-target", actor: target, scene, offset: {i: 1, j: 0}}), name: "Goblin"};
+  attacker.tokens = [sourceToken];
+  target.tokens = [targetToken];
+  scene.tokens = [sourceToken, targetToken];
+  const game = fakeGame({actors: [attacker, target], scenes: [scene]});
+  const tell = (definition, user=GM, more={}) => foundryActionOutcomes({actor: attacker, action: actionItem(definition, attacker), sourceToken,
+    targetTokens: [targetToken], user, game, ...more});
+  return {attacker, target, targetToken, game, tell, says: (...args) => tell(...args).flatMap(said)};
+}
+
+test("the damage range on a target is after its Resistance, Vulnerability, Immunity, reductions and threshold", () => {
+  assert.deepEqual(board().says(strike()), ["2~12 slashing on a hit"]);
+  for ( const [profile, expected] of [[{resistances: ["slashing"]}, "1~6"], [{vulnerabilities: ["slashing"]}, "4~24"], [{immunities: ["slashing"]}, "0"],
+    [{reductions: [{amount: 3, damageTypes: ["slashing"]}]}, "0~9"], [{reductions: [{amount: 8, limit: "threshold"}]}, "0~12"], [{resistances: ["fire"]}, "2~12"]] ) {
+    assert.deepEqual(board({profile, health: [90, 90]}).says(strike()), [`${expected} slashing on a hit`], JSON.stringify(profile));
+  }
+});
+
+test("a save tells what a success leaves, as its Action and the creature's Evasion have it", () => {
+  const half = blast({damage: [{...blast().damage[0], saveOutcomePolicy: {success: "half", failure: "full"}}]});
+  assert.deepEqual(board({health: [50, 50]}).says(half), ["4~24 fire if it fails", "2~12 fire if it succeeds"]);
+  assert.deepEqual(board({health: [50, 50], conditions: ["stunned"]}).says(half), ["4~24 fire"], "one it can't pass has no success");
+  const evasive = [{schemaVersion: 1, id: "evasion", type: "RollOutcome", data: {domains: ["save.might"], outcome: "evasion"}}];
+  assert.deepEqual(board({health: [50, 50], conditions: [evasive]}).says(half), ["2~12 fire if it fails", "0 fire if it succeeds"]);
+});
+
+test("several rays on one target are told in all and each, after its Resistance to each", () => {
+  const rays = strike({targeting: {type: "multiple", required: true, repeatable: true, count: 3}});
+  assert.deepEqual(board({health: [90, 90], profile: {resistances: ["slashing"]}}).says(rays), ["3~18 slashing if all 3 hit (1~6 each)"]);
+  assert.deepEqual(board({health: [90, 90]}).says(rays, GM, {shares: {"outcome-target": 1}}), ["2~12 slashing on a hit"], "its share alone");
+  const {attack: _attack, ...darts} = rays;
+  assert.deepEqual(board({health: [90, 90]}).says(darts), ["6~36 slashing from 3 hits (2~12 each)"]);
+});
+
+test("healing is told up to the missing Hit Points", () => {
+  assert.deepEqual(board({health: [15, 20]}).says(mend), ["Heals 2~5"]);
+  const helped = board({health: [5, 20]});
+  helped.target.hasModifiers = () => true;
+  assert.deepEqual(helped.says(mend), [], "a rule that changes it as it lands: no number is better than a wrong one");
+});
+
+test("a player is told the plain range of a creature that isn't theirs, whatever it is, and nothing of one unseen", () => {
+  const plain = board({health: [90, 90]}).tell(strike(), PLAYER);
+  assert.deepEqual(plain.flatMap(said), ["2~12 slashing on a hit, before its defenses"]);
+  for ( const secret of [{health: [1, 20]}, {health: [90, 90], profile: {immunities: ["slashing"]}}, {health: [90, 90], profile: {resistances: ["slashing"]}},
+    {health: [90, 90], conditions: ["paralyzed"]}] ) {
+    assert.deepEqual(board(secret).tell(strike(), PLAYER), plain, JSON.stringify(secret));
+  }
+  assert.deepEqual(board({health: [20, 20]}).tell(mend, PLAYER), board({health: [1, 20]}).tell(mend, PLAYER), "nor its missing Hit Points");
+  assert.deepEqual(board({health: [2, 20], owners: ["player-a"]}).says(strike(), PLAYER), ["2~12 slashing on a hit"], "its owner is told all");
+  const unseen = board();
+  for ( const hidden of [{hidden: true}, {object: {visible: false}}] ) {
+    assert.deepEqual(unseen.tell(strike(), PLAYER, {targetTokens: [{...unseen.targetToken, ...hidden}]}), []);
+  }
+});
+
+test("a creature whose damage defenses are revealed is told after those, but not its reductions or Hit Points", () => {
+  const known = board({health: [1, 20], profile: {resistances: ["slashing"], reductions: [{amount: 3, damageTypes: ["slashing"]}]}});
+  known.target.effects = [{statuses: new Set(), flags: {wildpath: {conditionEffect: {sourceRef: `actor:${known.attacker.id}`}}},
+    system: {ruleElements: [{schemaVersion: 1, id: "read", type: "Reveal", data: {details: ["damage"]}}]}}];
+  assert.deepEqual(known.says(strike(), PLAYER), ["1~6 slashing on a hit"]);
+});
+
+test("an Action on an area, on its user or without damage or healing tells nothing, and nothing is changed by asking", () => {
+  const fixture = board({health: [2, 20]});
+  assert.deepEqual(fixture.tell(blast({targeting: {type: "area"}})), []);
+  assert.deepEqual(fixture.tell({...strike(), damage: []}), []);
+  const before = JSON.stringify([fixture.attacker.system, fixture.target.system]);
+  fixture.tell(strike());
+  assert.equal(JSON.stringify([fixture.attacker.system, fixture.target.system]), before);
+});

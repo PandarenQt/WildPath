@@ -3325,12 +3325,16 @@ function instanceHits(state) {
  * `components` key, even undefined, stands in for the definition's.
  */
 function unrolledDamage(state) {
-  const {components: _rolled, byInstance: _byInstance, modifierApplied: _applied, modifierOneRoll=0, ...damage} = state.input?.damage ?? {};
+  return preparedResolverInput(updateResolutionState(state, {input: {...state.input, damage: furtherHitDamage(state.input?.damage)}})).damage;
+}
+
+/** The runtime's damage as a further hit has it: unrolled, without a once-a-turn extra or a one-roll bonus. */
+export function furtherHitDamage(runtime) {
+  const {components: _rolled, byInstance: _byInstance, modifierApplied: _applied, modifierOneRoll=0, ...damage} = runtime ?? {};
   const extraComponents = normalizeArray(damage.extraComponents).filter(component => !component?.once);
   // Less the bonus only one damage roll of the Action gets (`modifierOneRoll`: Empowered Evocation), which the first hit has.
   const modifier = modifierOneRoll ? {modifierTotal: (Number(damage.modifierTotal) || 0) - (Number(modifierOneRoll) || 0)} : {};
-  return preparedResolverInput(updateResolutionState(state, {input: {...state.input,
-    damage: {...damage, extraComponents, ...modifier}}})).damage;
+  return {...damage, extraComponents, ...modifier};
 }
 
 /**
@@ -4506,7 +4510,7 @@ function startingConcentration(state, input) {
  * reward (`durability.onReduce`: Dark One's Blessing's Temporary Hit Points), once.
  * @returns {{durabilityResolution, plans, records, state, rolled}|{wait}|{fail}}
  */
-function zeroHpOutcomes(state, input, durabilityResolution) {
+export function zeroHpOutcomes(state, input, durabilityResolution) {
   const byTarget = input.durability?.zeroHpByTarget ?? {};
   const wards = input.durability?.deathWardsByTarget ?? {};
   // A reaction's own (`rider.leaveAt`), already paid for: it answers first, massive damage too, and spends no rule of the creature's.

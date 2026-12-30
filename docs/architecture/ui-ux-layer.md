@@ -167,6 +167,24 @@ lead with the least and most of its damage and healing, then the formula: "4~11 
 - No range is shown, only the formula, when the amount is known only as it resolves: a random draw, a share of the damage
   dealt, Hit Point Dice, a term nobody can read yet.
 
+**What an Action would do to a target (2026-12-30).** `foundryActionOutcomes` (foundry-multiplayer-runtime.mjs) tells, for each
+target, the least and most of the damage or healing on that creature: "Goblin: 2~5 Fire if it fails".
+- **One calculation.** `previewTargetOutcome` (outcome-preview.mjs) runs the two ends of `outcomeEnds` through the resolvers a
+  roll goes through: `resolveActionDamage`, `resolveDamageDurability`, `resolveActionHealing`, `resolveHealingDurability`. So
+  Resistance, reductions, thresholds, a saved half and Evasion count as they will. It spends, rolls and writes nothing.
+- **Several hits** on one target are told in all and each: "3~18 Fire if all 3 hit (1~6 each)". Each goes through the
+  creature's defenses on its own. Without chosen shares they are shared evenly.
+- **Healing** is told up to the Hit Points the creature is missing.
+- **Where.** The bar's tooltips, slot buttons too, worked out when one is pointed at or focused; the card over an enemy a click
+  attacks, and over a creature an Action is being aimed at (token-card.mts), once for each creature pointed at; and the
+  choices dialog, for the targets already chosen.
+- **Who sees what.** The GM and the creature's owner: all of it. Another player: the plain range, marked "before its defenses",
+  the same whatever the creature is, so neither a changed range nor a missing line tells anything. A creature whose `damage` is
+  revealed: the range after the Immunities, Resistances and Vulnerabilities its player is told, never its reductions,
+  threshold or Hit Points. `playersSeeOdds` does not change this: it shows chances, not defenses. Nothing of a creature hidden or out of sight.
+- **Not told:** a critical hit's damage, damage on a miss, an area's targets, healing divided among several, and healing on
+  a creature whose own rules change it as it lands (`healing.received`), where no number is shown rather than a wrong one.
+
 **Known defenses (2026-12-06, gap cluster p-reveal-defenses).** Each Action that deals damage or applies a condition also lists, in its tooltip,
 what the user knows of each target's defenses: "Goblin: immune to Poison, Poisoned; resistant to Fire", or that it has
 none (`foundryKnownDefenses`, `knownDefensesLines`, `WILDPATH.KNOWN.*`). The GM always sees them; a player's creature

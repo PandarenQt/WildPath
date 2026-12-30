@@ -28,3 +28,30 @@ export function rangesText(ranges, {i18n, typeLabel=() => ""}) {
   const between = ({min, max}) => ((min === max) ? String(min) : i18n?.format("WILDPATH.PROMPT.Configure.Between", {min, max}) ?? `${min}~${max}`);
   return ranges.map(range => `${between(range)} ${typeLabel(range.type)}`.trim()).join(" + ") || null;
 }
+
+/**
+ * What an Action does to one target, in words (foundryActionOutcomes): each `{text, warning}`, a warning what it would make of
+ * the creature at 0 Hit Points or what stops it. Amounts read "4~11 Fire on a hit"; those of a creature its user knows no
+ * defenses of say so.
+ * @param {any} entry
+ * @param {{i18n: any, typeLabel?: (type: string) => string}} words
+ * @returns {{text: string, warning: boolean}[]}
+ */
+export function outcomeLines(entry, {i18n, typeLabel}) {
+  const say = (key, data={}) => i18n.format(`WILDPATH.OUTCOME.${key}`, data);
+  const amount = figure => {
+    const text = rangesText(figure.ranges, {i18n, typeLabel}) ?? "0";
+    const each = figure.each && rangesText([{type: "", ...figure.each}], {i18n});
+    return each ? say(entry.attack ? "AllHit" : "Several", {amount: text, count: entry.count, each}) : text;
+  };
+  const lines = [];
+  const {damage, healing} = entry;
+  if ( damage ) {
+    const full = amount(damage.full);
+    const dealt = entry.save ? say("Failed", {amount: full}) : (entry.attack && !damage.full.each) ? say("Hit", {amount: full}) : full;
+    lines.push(entry.adjusted ? dealt : say("Unadjusted", {amount: dealt}));
+    if ( damage.saved ) lines.push(say("Saved", {amount: amount(damage.saved)}));
+  }
+  if ( healing ) lines.push(say(entry.temporary ? "Temporary" : "Heals", {amount: rangesText(healing.ranges, {i18n}) ?? "0"}));
+  return [...lines.map(text => ({text, warning: false}))];
+}

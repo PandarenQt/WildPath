@@ -111,6 +111,8 @@ Each Action posts one chat card: one row per target with its outcome (Hit, Criti
 
 **Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". Below it is what gives the Advantage or Disadvantage: "Advantage: Prone". Something you can't see is never named. The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
 
+**What it would do.** The same tooltip, and the card over a creature you point at while attacking or aiming, tell the least and most damage or healing on that creature: "2~5 Fire if it fails". The GM and the creature's owner see it after Resistance, Immunity and the like, and healing only up to what it is missing. For any other creature you see what the Action deals "before its defenses", the same whatever the creature is.
+
 ## Dice
 
 The GM picks digital or physical dice. With physical dice, you roll real dice and type in what they show:

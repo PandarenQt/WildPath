@@ -11,6 +11,9 @@
 - Dice and bonuses you can add after a failed roll, such as Bardic Inspiration, are offered only when they could turn it into a success.
 - An effect that lasts until your next melee attack, or your next attack with one weapon, ends after that attack.
 - What an Action does now leads with the least and most damage or healing it can roll, then the dice: "4~11 Fire (1d8 + 3)". Amounts that can't be known beforehand show the dice alone.
+- With a target, the action bar, the choices window and the card over a creature you point at tell the least and most damage or healing on it. The GM and its owner see it after Resistance, Immunity, reductions and a successful save, and healing up to its missing Hit Points. Other players see the range before the creature's defenses, or after those an effect has revealed to them.
+- Aiming an Action at a creature shows a card over it with the odds you may see and what the Action would do. With several rays or darts, it counts those already sent there.
+- The window that asks for an Action's choices counts your own modifier in the damage it shows.
 - The action bar names the pool an Action's damage comes from.
 - Gear whose effect counts only the first time you put it on or attune to it works that first time.
 - An effect that ends when its creature is hit no longer ends when the same attack hit only somebody else.

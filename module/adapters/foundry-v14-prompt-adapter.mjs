@@ -254,10 +254,11 @@ function renderBatchContent(rows) {
  * the choices make: what it spends, its damage dice and its save. The same controls as the authority's own
  * configuration prompt, so the answer is the same `{choices}`; the authority still checks everything. Choices another
  * answer opens (`dependsOn`, a `predicate`) are asked next, in a dialog of their own, and an answer to one it closed goes.
- * `concentration`: the spell its creature concentrates on now, which the preview says this one would end.
+ * `concentration`: the spell its creature concentrates on now, which the preview says this one would end. `numbers(definition,
+ * slotLevel)`: its user's own (actionNumbers), `outcomes(definition, slotLevel)`: what it would do to each target, `{text, warning}` lines.
  * @returns {Promise<object|null|undefined>} the choices, null when cancelled, undefined when the Action asks nothing.
  */
-export async function promptActionConfiguration({definition, actorSystem, name=null, concentration=null, DialogV2=null}={}) {
+export async function promptActionConfiguration({definition, actorSystem, name=null, concentration=null, numbers=null, outcomes=null, DialogV2=null}={}) {
   // A follow-up's cast level is the authority's to answer (`fromCast`), never asked.
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
   const Dialog = resolveDialogV2({DialogV2, context: {}});
@@ -276,7 +277,7 @@ export async function promptActionConfiguration({definition, actorSystem, name=n
       answered = {...answered, ...Object.fromEntries(requests.map(({id, options}) => [id, {paymentOptionId: options[0].id}]))};
       continue;
     }
-    const choices = await askChoices({definition, actorSystem, name, concentration, requests, answered: answered ?? {}, Dialog});
+    const choices = await askChoices({definition, actorSystem, name, concentration, numbers, outcomes, requests, answered: answered ?? {}, Dialog});
     if ( !choices ) return null;
     answered = {...answered, ...choices};
   }
@@ -287,7 +288,7 @@ const freeOnly = ({type, options=[]}) => (type === ACTION_CHOICE_TYPES.RESOURCE)
   && !options[0].metadata?.freeCastAs;
 
 /** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
-async function askChoices({definition, actorSystem, name, concentration, requests, answered, Dialog}) {
+async function askChoices({definition, actorSystem, name, concentration, numbers, outcomes, requests, answered, Dialog}) {
   const viewModel = createPromptViewModel({id: "configuration", resolutionId: "use", type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
     payload: {requests}});
   const shown = localizeViewModel(viewModel);
@@ -296,7 +297,7 @@ async function askChoices({definition, actorSystem, name, concentration, request
     const box = form?.querySelector(".wildpath-configuration-preview");
     if ( !box || !FormData ) return;
     const choices = {...answered, ...actionConfigurationChoicesFromForm(viewModel, new FormData(form).object)};
-    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices, concentration});
+    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices, concentration, numbers, outcomes});
   };
   const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
     window: {title: localize("WILDPATH.PROMPT.Configure.Title", {name: name ?? definition.label ?? ""})},
@@ -338,19 +339,20 @@ export function fittingSlots({definition, actorSystem, choices, changed, request
 }
 
 /** What the chosen configuration makes, in a few plain lines, or why it can't be used. */
-export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
+export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null, numbers=null, outcomes=null}) {
   const configured = configuredAction({definition, actorSystem, choices});
   if ( !configured ) {
     const {code, errors} = createResolvedActionPreview({definition, actorSystem, choices});
     return `<p class="notes">${escapeHtml(refusalMessage({code, reason: errors[0]?.reason}))}</p>`;
   }
-  return `<dl>${previewLines(configured).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
-    (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
+  const {definition: chosen, slotLevel} = configured;
+  return `<dl>${previewLines({...configured, numbers: numbers?.(chosen, slotLevel) ?? {}}).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
+    (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}${
+    (outcomes?.(chosen, slotLevel) ?? []).map(({text, warning}) => `<p>${warning ? `<strong>${escapeHtml(text)}</strong>` : escapeHtml(text)}</p>`).join("")}`;
 }
 
-/** An answer to each of the Action's choices, its first option (the lowest slot it can pay), those one opens included. */
-function firstChoices({definition, actorSystem}) {
-  let choices = {};
+/** An answer to each of the Action's choices not already in `choices`, its first option (the lowest slot it can pay), those one opens included. */
+function firstChoices({definition, actorSystem, choices={}}) {
   // Each round answers what the last opened; one that asks nothing new ends it.
   for (;;) {
     const {ok, requests} = discoverActionConfigurationChoices({definition, actorSystem, choices});
@@ -375,12 +377,20 @@ function firstChoices({definition, actorSystem}) {
  * can't be paid now (no slot left) is read as it is written, its slot's extra dice left out. `numbers` are its user's own
  * (actionNumbers), which a definition does not hold, or a function giving them for the level of the slot its spell spends (null for none).
  */
-export function actionLines({definition, actorSystem, numbers={}}) {
-  definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
+export function actionLines({definition, actorSystem, numbers={}, choices={}}) {
+  definition = askedOnly(definition);
   const numbersAt = level => ((typeof numbers === "function") ? numbers(level) : numbers);
-  const configured = configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem})});
+  const configured = firstConfigured({definition, actorSystem, choices});
   return configured ? previewLines({...configured, numbers: numbersAt(configured.slotLevel)})
     : writtenLines({definition, actorSystem, numbers: numbersAt(null)});
+}
+
+const askedOnly = definition => ({...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)});
+
+/** An Action as actionLines reads it, its choices at their first options but those in `choices`: `{definition, slotLevel}`, or null when it can't be paid. */
+export function firstConfigured({definition, actorSystem, choices={}}) {
+  definition = askedOnly(definition);
+  return configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem, choices})});
 }
 
 const writtenLines = ({definition, ...rest}) => previewLines({definition, ...rest, preview: {...definition,

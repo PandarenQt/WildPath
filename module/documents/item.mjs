@@ -1,4 +1,4 @@
-import {buildFoundryActionUseIntent, foundryCanCommitLocallyForIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {actionNumbers, buildFoundryActionUseIntent, foundryCanCommitLocallyForIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, rollsWithoutTarget, SCROLL_ABILITY, spellcastingAbilityOf} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
@@ -18,7 +18,7 @@ import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLeve
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {admitFacility, payFacility} from "../applications/bastions.mjs";
-import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
+import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -31,6 +31,7 @@ import {otherForms} from "../helpers/crafting.mjs";
 import {itemStage, withItemStage} from "../helpers/item-stages.mjs";
 import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {namedOutcomes, targetLines} from "../applications/token-card.mjs";
 import {usingAction} from "../helpers/actions-in-use.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
@@ -116,7 +117,7 @@ async function askUntargeted(definition, name) {
  * @returns the intent's `targetRefs`, each with its share (`count`) of a repeatable Action's hits when all are given out;
  *   undefined when nothing is aimed, null when cancelled.
  */
-async function aimTargets({definition, choices, actor, sourceToken}) {
+async function aimTargets({definition, choices, actor, action, sourceToken, knockOut}) {
   const {canvas} = globalThis;
   if ( game.user?.targets?.size || !canvas?.ready || !sourceToken || (sourceToken.parent !== canvas.scene) || definition.ends?.areas ) return undefined;
   const actorSystem = foundryActorSystemSnapshot(actor);
@@ -129,7 +130,9 @@ async function aimTargets({definition, choices, actor, sourceToken}) {
   const limit = value => ((value == null) ? null : Math.max(1, Math.floor(evaluateValueExpressionNumber(value, {actorSystem}, 1))));
   const count = (type === "single") ? (limit(policy.maxSelections) ?? 1) : limit(policy.maxSelections);
   const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
-    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: rollsWithoutTarget(definition)});
+    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true, untargeted: rollsWithoutTarget(definition),
+    card: (token, hits) => [{kind: "name", text: action.name}, ...targetLines({actor, action, definition: aimed, castLevel: spentSlotLevel(chosen?.configuration),
+      sourceToken, knockOut}, token.document, hits)]});
   if ( !picked ) return null;
   // Only those: a creature targeted another way meanwhile is not one of them.
   for ( const token of [...(game.user?.targets ?? [])] ) if ( !picked.has(token) ) token.setTarget(false, {releaseOthers: false});
@@ -410,7 +413,10 @@ export default class WildPathItem extends Item {
     if ( configuration ) built.intent.configuration = configuration;
     else if ( definition.ok && definition.definition?.configuration?.length ) {
       const choices = await promptActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),
-        name: this.name, concentration: concentrationName(this.actor)});
+        name: this.name, concentration: concentrationName(this.actor),
+        numbers: (chosen, castLevel) => actionNumbers(this.actor, chosen, this, {castLevel}),
+        outcomes: (chosen, castLevel) => namedOutcomes({actor: this.actor, action: this, definition: chosen, castLevel, sourceToken, knockOut},
+          [...(globalThis.game?.user?.targets ?? [])].map(token => token.document))});
       if ( choices === null ) return false;
       if ( choices ) built.intent.configuration = {choices};
     }
@@ -437,7 +443,7 @@ export default class WildPathItem extends Item {
     const measured = standingFrom(sourceToken, origin);
     // Aimed once its slot is chosen, as a higher one can reach more creatures.
     if ( aim && definition.ok ) {
-      const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor,
+      const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor, action: this, knockOut,
         sourceToken: measured});
       if ( targetRefs === null ) return false;
       if ( targetRefs ) built.intent.targetRefs = targetRefs;

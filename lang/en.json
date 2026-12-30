@@ -1441,6 +1441,17 @@
       "Typed": "Typed in",
       "Base": "Base"
     },
+    "OUTCOME": {
+      "Hit": "{amount} on a hit",
+      "AllHit": "{amount} if all {count} hit ({each} each)",
+      "Several": "{amount} from {count} hits ({each} each)",
+      "Failed": "{amount} if it fails",
+      "Saved": "{amount} if it succeeds",
+      "Unadjusted": "{amount}, before its defenses",
+      "Heals": "Heals {amount}",
+      "Temporary": "{amount} Temporary Hit Points",
+      "For": "{name}: {text}"
+    },
     "CLICKATTACK": {
       "OutOfRange": "Out of range",
       "ShowWay": "Click to see the way there",

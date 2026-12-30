@@ -831,13 +831,13 @@ body.wildpath-picking #wildpath-action-bar .wildpath-action-bar > :not(.bar-head
 #wildpath-action-bar .bar-end-turn.asking { font-weight: bold; }
 #wildpath-action-bar .bar-knock-out[aria-pressed="true"] { border-color: var(--wp-hud-accent); color: var(--wp-hud-accent); }
 
-/* What a click on the hovered enemy does (applications/click-attack.mts): over its Token, never in the pointer's way. */
+/* What a click on the hovered creature does (applications/token-card.mts): over its Token, never in the pointer's way. */
 #wildpath-click-attack { position: fixed; z-index: 70; transform: scale(var(--ui-scale, 1)); transform-origin: top left; max-width: 240px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.85rem; line-height: 1.35; text-align: center; }
 #wildpath-click-attack[hidden] { display: none; }
 #wildpath-click-attack .attack-chance { font-size: 1.25rem; font-weight: bold; }
 #wildpath-click-attack .attack-detail { color: var(--wp-hud-muted); }
-#wildpath-click-attack .attack-refused { color: var(--wp-hud-warning); font-weight: bold; }
+#wildpath-click-attack :is(.attack-refused, .attack-warning) { color: var(--wp-hud-warning); font-weight: bold; }
 /* Foundry sets the canvas cursor inline. */
 body[data-wildpath-cursor="attack"] #board { cursor: crosshair !important; }
 body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }

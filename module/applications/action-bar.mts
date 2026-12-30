@@ -14,8 +14,9 @@ import {actionDefinitionFromAction, controllerPaid, startsConcentration} from ".
 import {concentrationViews, endConcentration} from "../adapters/foundry-v14-concentration.mjs";
 import {concentrationLimit} from "../helpers/effect-sources.mjs";
 import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
-import {actionLines} from "../adapters/foundry-v14-prompt-adapter.mjs";
+import {actionLines, firstConfigured} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
+import {namedOutcomes} from "./token-card.mjs";
 import {followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
@@ -190,9 +191,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     this.#markSpent(this.element.querySelector("[data-spends]:hover"));
   }
 
-  /** Write what an Action does into its tooltip, after its name, the first time it is pointed at: worked out for one, not all. */
+  /** Write what an Action, or one of its slots, does into its tooltip, after its name, the first time it is pointed at: worked out for one, not all. */
   #describe(from: Element) {
-    const button = from.closest<HTMLElement>(".bar-action");
+    const button = from.closest<HTMLElement>(".bar-action, .bar-slot");
     if ( !button || button.dataset.described ) return;
     button.dataset.described = "true";
     const actor = this.shownActor;
@@ -205,10 +206,18 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     if ( !definition.ok ) return;
     const {escapeHTML} = globals.foundry.utils;
     const [name = "", ...rest] = (button.dataset.tooltip ?? "").split("<br>");
-    const lines = (actionLines as unknown as (options: Data) => Array<[string, string]>)({definition: definition.definition,
-      actorSystem: foundryActorSystemSnapshot(host as never), 
+    const {choiceId, optionId} = button.dataset;
+    const asked = {definition: definition.definition, actorSystem: foundryActorSystemSnapshot(host as never),
+      ...(choiceId ? {choices: {[choiceId]: {paymentOptionId: optionId}}} : {})};
+    const lines = (actionLines as unknown as (options: Data) => Array<[string, string]>)({...asked,
       numbers: (castLevel: number | null) => actionNumbers(host, definition.definition, item, {castLevel})}).map(([label, text]) => `${escapeHTML(label)}: ${escapeHTML(text)}`);
-    button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest].join("<br>");
+    const used = (firstConfigured as unknown as (options: Data) => {definition: unknown; slotLevel: number | null} | null)(asked);
+    const targets = [...(globals.game.user?.targets ?? [])].map(token => token.document);
+    // One that can't be used now does nothing to anyone.
+    const outcomes = (!used || !targets.length || (button.getAttribute("aria-disabled") === "true")) ? []
+      : namedOutcomes({actor: host, action: item, definition: used.definition, castLevel: used.slotLevel, sourceToken: this.#sourceToken(host),
+        knockOut: knocksOut(actor.uuid)}, targets).map(({text, warning}) => (warning ? `<strong>${escapeHTML(text)}</strong>` : escapeHTML(text)));
+    button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest, ...outcomes].join("<br>");
   }
 
   #markSpent(from: Element | null) {

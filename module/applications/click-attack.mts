@@ -1,5 +1,5 @@
 import {chooseClickAttack, isPlainWeaponAttack, type ClickAttack} from "../helpers/click-attack.mjs";
-import {actionUnavailableReason, knocksOut, oddsView, reasonLines, type OddsEntry} from "../helpers/action-bar-context.mjs";
+import {actionUnavailableReason, knocksOut} from "../helpers/action-bar-context.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -12,7 +12,8 @@ import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {cancelPicking, isPicking} from "./area-placement.mjs";
 import {movementLeft} from "../adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin, type WalkToken} from "../adapters/foundry-v14-walk-path.mjs";
-import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {actionCover} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {hideTokenCard, showTokenCard, targetLines, type CardLine} from "./token-card.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
 
 /**
@@ -217,61 +218,39 @@ export async function clickAttack(target: ClickToken) {
 /*  The hover card                              */
 /* -------------------------------------------- */
 
-let card: HTMLElement | null = null;
 let shown: ClickToken | null = null;
 
 function hideCard() {
+  // Another choice's card (an Action being aimed) is not this one's to hide.
+  if ( shown ) hideTokenCard();
   shown = null;
   forgetWalk();
-  if ( card ) card.hidden = true;
   delete document.body.dataset.wildpathCursor;
 }
 
-/** The card over `target`: the attack, out of range or not, and its odds where this user may see them. */
+/** The card over `target`: the attack, out of range or not, and its odds and outcome as far as this user may see them. */
 function showCard(target: ClickToken) {
   const attack = attacking ? null : clickAttackOn(target);
   if ( !attack ) return hideCard();
   const {canvas, game} = globals;
-  const line = (className: string, text: string) => {
-    const element = document.createElement("div");
-    element.className = className;
-    element.textContent = text;
-    return element;
-  };
-  if ( !card ) {
-    card = document.createElement("div");
-    card.id = "wildpath-click-attack";
-    document.body.append(card);
-  }
-  const lines = [line("attack-name", attack.action.name ?? "")];
+  const lines: CardLine[] = [{kind: "name", text: attack.action.name ?? ""}];
+  const line = (kind: CardLine["kind"], text: string) => lines.push({kind, text});
   const way = (attack.state === "outOfRange") ? walkTo(target) : null;
   if ( !way ) forgetWalk();
-  if ( way ) lines.push(line("attack-chance", game.i18n.format("WILDPATH.CLICKATTACK.Walk", {distance: String(Math.round(way.cost)), units: canvas!.grid.units})),
-    ...way.warnings.map(text => line("attack-refused", text)), line("attack-detail", game.i18n.localize("WILDPATH.CLICKATTACK.Again")));
-  else if ( attack.state === "outOfRange" ) lines.push(line("attack-refused", game.i18n.localize(attack.covered ? "WILDPATH.CONDITIONS.CoverTotal" : "WILDPATH.CLICKATTACK.OutOfRange")),
-    ...(attack.walkable ? [line("attack-detail", game.i18n.localize("WILDPATH.CLICKATTACK.ShowWay"))] : []));
-  else if ( attack.state === "unavailable" ) lines.push(line("attack-refused", game.i18n.localize("WILDPATH.ACTIONBAR.Unavailable")));
-  else {
-    const odds = (foundryActionOdds as unknown as (options: Data) => OddsEntry[])({actor: attack.source.actor, action: attack.action,
-      sourceToken: attack.source.document, targetTokens: [target.document], user: game.user});
-    const view = oddsView(odds);
-    const data = view?.lines[0]?.data;
-    if ( view && data ) {
-      const mode = view.lines[0]!.mode;
-      lines.push(line("attack-chance", game.i18n.format("WILDPATH.CLICKATTACK.Chance", {chance: view.badge})),
-        line("attack-detail", game.i18n.format("WILDPATH.CLICKATTACK.Versus", {...data, mode: mode ? game.i18n.localize(mode) : ""})),
-        ...reasonLines(odds[0]?.reasons, game.i18n).map(text => line("attack-detail", text)));
-    }
+  if ( way ) {
+    line("chance", game.i18n.format("WILDPATH.CLICKATTACK.Walk", {distance: String(Math.round(way.cost)), units: canvas!.grid.units}));
+    for ( const text of way.warnings ) line("refused", text);
+    line("detail", game.i18n.localize("WILDPATH.CLICKATTACK.Again"));
   }
-  card.replaceChildren(...lines);
-  card.hidden = false;
+  else if ( attack.state === "outOfRange" ) {
+    line("refused", game.i18n.localize(attack.covered ? "WILDPATH.CONDITIONS.CoverTotal" : "WILDPATH.CLICKATTACK.OutOfRange"));
+    if ( attack.walkable ) line("detail", game.i18n.localize("WILDPATH.CLICKATTACK.ShowWay"));
+  }
+  else if ( attack.state === "unavailable" ) line("refused", game.i18n.localize("WILDPATH.ACTIONBAR.Unavailable"));
+  else lines.push(...targetLines({actor: attack.source.actor, action: attack.action, sourceToken: attack.source.document}, target.document));
+  showTokenCard(target, lines);
   shown = target;
   document.body.dataset.wildpathCursor = ((attack.state === "ready") || way) ? "attack" : "refused";
-  // Above the Token, or below its top edge when there is no room, and inside the window.
-  const at = canvas!.clientCoordinatesFromCanvas({x: target.center.x, y: target.bounds.top});
-  const {width, height} = card.getBoundingClientRect();
-  card.style.left = `${Math.max(4, Math.min(at.x - (width / 2), window.innerWidth - width - 4))}px`;
-  card.style.top = `${Math.max(4, at.y - height - 8)}px`;
 }
 
 /** What the card says may have changed (a move, a turn, a spent Action): work it out again for the hovered Token. */
@@ -363,7 +342,12 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   }
   config.Token.objectClass = WildPathClickToken;
   for ( const hook of ["controlToken", "updateToken", "deleteToken", "updateActor", "updateCombat", "deleteCombat"] ) {
-    globals.Hooks.on(hook, () => { forgetWalk(); if ( shown || globals.canvas?.tokens?.hover ) refreshCard(); });
+    globals.Hooks.on(hook, () => {
+      forgetWalk();
+      // An Action being aimed works its card out again as the pointer next moves.
+      if ( isPicking() ) hideTokenCard();
+      if ( shown || globals.canvas?.tokens?.hover ) refreshCard();
+    });
   }
   // A creature that dies is no longer aimed at, so the next Action asks for its target; one targeted when dead (Revivify) stays.
   globals.Hooks.on("applyTokenStatusEffect", (token, statusId, active) => {
@@ -373,5 +357,5 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   // Another Scene has none of the creatures being aimed at.
   globals.Hooks.on("canvasTearDown", cancelPicking);
   // The card stands on the screen, not on the canvas: a pan or zoom leaves it behind.
-  for ( const hook of ["canvasPan", "canvasTearDown"] ) globals.Hooks.on(hook, () => { if ( shown ) hideCard(); });
+  for ( const hook of ["canvasPan", "canvasTearDown"] ) globals.Hooks.on(hook, () => { if ( shown ) hideCard(); else hideTokenCard(); });
 }

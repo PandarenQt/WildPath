@@ -206,3 +206,14 @@ test("a choice another answer opens is asked in a dialog of its own, and an answ
   const both = {input: async () => ({"choice:mode": "fire", "choice:shape": "ward"})};
   assert.deepEqual(await promptActionConfiguration({definition: shut, actorSystem, DialogV2: both}), {mode: {optionId: "fire"}});
 });
+
+test("the preview counts its user's own numbers, and says what the chosen configuration would do to each target", () => {
+  const bolt = {schemaVersion: 1, id: "bolt", label: "Bolt", costs: {allOf: []}, targeting: {type: "single"}, attack: {type: "ranged", statistic: "spell"},
+    damage: [{id: "b", expression: {type: "dice", number: 1, faces: 10}, damageType: "fire"}]};
+  const asked = [];
+  const html = renderConfigurationPreview({definition: bolt, actorSystem, choices: {}, numbers: () => ({damage: 3, rolled: {damage: {modifierTotal: 3, extraComponents: []}}}),
+    outcomes: (chosen, level) => { asked.push([chosen.id, level]); return [{text: "Imp & Co: 0 Fire on a hit", warning: false}, {text: "Imp: Could kill it", warning: true}]; }});
+  assert.match(html, /4~13/u, "its range counts the modifier its formula shows");
+  assert.match(html, /<p>Imp &amp; Co: 0 Fire on a hit<\/p><p><strong>Imp: Could kill it<\/strong><\/p>$/u);
+  assert.deepEqual(asked, [["bolt", null]]);
+});

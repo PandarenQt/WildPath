@@ -9,6 +9,7 @@ import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {glideLanding} from "../adapters/foundry-v14-falling.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {cardOver, hideTokenCard, showTokenCard, type CardLine} from "./token-card.mjs";
 
 interface Point {x: number; y: number}
 /** A field to highlight (its top-left point), in `color` when it is a creature the area would hit. */
@@ -108,14 +109,30 @@ interface AimNotice {update?(change: {message: string}): void; remove?(): void}
  * @returns each Token and how many times it was chosen, or null when cancelled.
  */
 export async function pickFoundryTargets<Aimed extends AimedToken>({definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false,
-  untargeted = false}: {
+  untargeted = false, card = null}: {
   definition: {range?: unknown; attack?: unknown}; sourceToken: unknown; tokens: () => Iterable<Aimed>; count?: number | null; min?: number;
-  repeatable?: boolean; untargeted?: boolean}): Promise<Map<Aimed, number> | null> {
+  repeatable?: boolean; untargeted?: boolean;
+  /** What the card over a creature in range says it would do to it with `count` of its hits (token-card.mts). */
+  card?: ((token: Aimed, count: number) => readonly CardLine[]) | null}): Promise<Map<Aimed, number> | null> {
   const {canvas, game, ui} = globalThis as unknown as Globals;
   // The last drawn lies on top.
   const under = (point: Point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
   const fieldsOf = (token: Aimed | null) => (token?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => canvas.grid.getTopLeftPoint(offset));
   const picked = new Map<Aimed, number>();
+  const refused = (token: Aimed) => {
+    const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken as never, token.document as never);
+    return !((distance === null) || (rangeBandForDistance as (range: unknown, distance: number) => {ok: boolean})(definition.range, distance).ok);
+  };
+  const own = (token: Aimed) => Boolean(definition.attack) && (token.document === sourceToken);
+  let told = 0;
+  // Worked out once for each creature pointed at, not on every move of the pointer.
+  const showOutcome = (token: Aimed | null) => {
+    const hits = (token && repeatable) ? (picked.get(token) ?? 0) + 1 : 1;
+    if ( !card || (token && (cardOver() === (token as unknown)) && (told === hits)) ) return;
+    if ( !token || own(token) || refused(token) ) return hideTokenCard();
+    told = hits;
+    showTokenCard(token as never, card(token, hits));
+  };
   const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
   const several = count !== 1;
   const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any",
@@ -125,16 +142,18 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
   const done = await pickPoints({
     needed: count ?? Infinity,
     hint: null,
-    highlight: (_points, cursor) => [...[...picked.keys()].filter(token => token.visible).flatMap(fieldsOf).map(point => ({...point, color: ALLY})),
-      ...fieldsOf(under(cursor)).map(point => ({...point, color: OTHER}))],
+    highlight: (_points, cursor) => {
+      const token = under(cursor);
+      showOutcome(token);
+      return [...[...picked.keys()].filter(each => each.visible).flatMap(fieldsOf).map(point => ({...point, color: ALLY})),
+        ...fieldsOf(token).map(point => ({...point, color: OTHER}))];
+    },
     accept: (_points, point) => {
       const token = under(point);
       if ( !token && untargeted && !picked.size ) return null;
       // Nobody aims an attack at itself: a click on its own Token is a slip.
-      if ( !token || (definition.attack && (token.document === sourceToken)) ) return "WILDPATH.AIM.NoCreature";
-      const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken as never, token.document as never);
-      return ((distance === null) || (rangeBandForDistance as (range: unknown, distance: number) => {ok: boolean})(definition.range, distance).ok)
-        ? null : "WILDPATH.REFUSAL.OutOfRange";
+      if ( !token || own(token) ) return "WILDPATH.AIM.NoCreature";
+      return refused(token) ? "WILDPATH.REFUSAL.OutOfRange" : null;
     },
     take: point => {
       const token = under(point);
@@ -148,6 +167,7 @@ export async function pickFoundryTargets<Aimed extends AimedToken>({definition, 
     enough: () => picked.size >= min,
     release: () => { for ( const token of picked.keys() ) token.setTarget?.(false, {releaseOthers: false}); }
   });
+  if ( card ) hideTokenCard();
   if ( several ) notice?.remove?.();
   return done ? picked : null;
 }
