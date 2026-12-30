@@ -31,10 +31,15 @@
   creature's space, a place's rules for one side, Exhaustion at 0 on by default, the turn order without creatures a player can't see
   for their plane, and an enemy's roll decided by a rule that names enemies. The item books' authored rules
   (local data) were read a second time and 41 items played. Not tried live: a place's rules for one side on a whole Scene or a
-  fight, a decided ability check, walls and cover from another creature's space, a third client. Known and left: a missed
-  Opportunity Attack offers no Heroic Inspiration; an Opportunity Attack from a space whose creature is gone does nothing and
-  says nothing; an automatic rule whose Action fails tells the GM nothing; a creature at 0 Hit Points can use Actions without a
-  cost outside combat; "begun this turn" goes by place in the turn order, so mounting mid-turn can miss it.
+  fight, a decided ability check, walls and cover from another creature's space, a third client. Four small faults left then are fixed and tried live
+  (5,281 tests, 0 failed): a reaction's own roll gets the offers of a normal one (Heroic Inspiration), a chosen reaction that can't be
+  made says why, the GM is told of an automatic rule whose Action fails, and a dead or Unconscious creature starts no Action of its
+  own. Known and left: "begun this turn" goes by place in the turn order, so mounting mid-turn can miss it; Hit Points typed on a
+  sheet wake nobody, so the creature stays Unconscious and its Actions grey until the GM ends that or heals it another way;
+  Astral Projection's targets, Unconscious, can use no Action as the astral form on the same sheet.
+- **Next (owner, 2026-12-30), one at a time:** reactions asked about only when they can change the result; allies next to each other
+  in the turn order acting together (a world setting, off by default); fights that start themselves (surprise, joining); damage
+  for each target and "this would kill" before the click.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
