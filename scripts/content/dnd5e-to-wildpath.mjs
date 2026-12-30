@@ -6046,6 +6046,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A spell's level, for what ends spells by level (Dispel Magic); a slot cast at a higher one says so when used. And
     // the class spell lists it is on (`spellLists`: who may read its Spell Scroll).
+    // A spell done by hand still says how far it reaches (Passwall at a Prismatic Wall's layer).
+    const reach = (spell && !definition.range && !definition.targeting) ? rangeOf({activity, system, document}) : null;
+    if ( reach?.type === "ranged" ) definition = {...definition, range: reach};
     if ( spell && Number.isFinite(Number(level)) ) definition = {...definition, metadata: {...(definition.metadata ?? {}), spellLevel: Number(level),
       ...((costlyMaterials(system) && !definition.metadata?.followUp) ? {materials: costlyMaterials(system)} : {}),
       ...(spellLists[document._id]?.length ? {spellLists: [...spellLists[document._id]]} : {})}};

@@ -24,11 +24,11 @@
           }
         ]
       },
-      "metadata": {
-        "spellLevel": 1
-      },
       "range": {
         "type": "self"
+      },
+      "metadata": {
+        "spellLevel": 1
       },
       "targeting": {
         "type": "self"

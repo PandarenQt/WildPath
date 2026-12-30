@@ -94,6 +94,13 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 30,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 2,
         "materials": "jade dust worth 10+ GP, which the spell consumes",

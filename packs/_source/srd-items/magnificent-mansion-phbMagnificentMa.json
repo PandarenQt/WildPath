@@ -58,6 +58,13 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 300,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 7,
         "materials": "a miniature door worth 15+ GP",

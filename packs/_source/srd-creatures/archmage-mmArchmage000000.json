@@ -1415,6 +1415,13 @@
               }
             ]
           },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 10,
+              "unit": "ft"
+            }
+          },
           "metadata": {
             "spellLevel": 0
           },
@@ -3023,6 +3030,13 @@
                 "amount": 1
               }
             ]
+          },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 10,
+              "unit": "ft"
+            }
           },
           "metadata": {
             "spellLevel": 7

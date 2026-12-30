@@ -524,6 +524,13 @@
               }
             ]
           },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 120,
+              "unit": "ft"
+            }
+          },
           "metadata": {
             "spellLevel": 3
           },
@@ -535,13 +542,6 @@
             "type": "single",
             "required": false,
             "count": 1
-          },
-          "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 120,
-              "unit": "ft"
-            }
           },
           "label": "Dispel Magic"
         },

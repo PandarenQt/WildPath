@@ -34,6 +34,13 @@
           "wizard"
         ]
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 60,
+          "unit": "ft"
+        }
+      },
       "label": "Dancing Lights (Move Lights)",
       "requires": {
         "hasCondition": "dancing-lights"

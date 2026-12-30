@@ -89,6 +89,13 @@
           "units": "minutes"
         }
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 300,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 4,
         "spellLists": [

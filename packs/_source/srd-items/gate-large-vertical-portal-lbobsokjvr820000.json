@@ -55,6 +55,13 @@
           "units": "minutes"
         }
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 60,
+          "unit": "ft"
+        }
+      },
       "metadata": {
         "spellLevel": 9,
         "materials": "a diamond worth 5,000+ GP",

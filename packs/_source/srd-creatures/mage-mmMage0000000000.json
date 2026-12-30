@@ -658,6 +658,13 @@
               }
             ]
           },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 10,
+              "unit": "ft"
+            }
+          },
           "metadata": {
             "spellLevel": 0
           },

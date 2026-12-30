@@ -30,6 +30,12 @@ test("uses that only tell the table something are narrative by their dnd5e names
   assert.deepEqual(realGapNotes(wight.notes), [], "informational: nothing to automate");
 });
 
+test("a spell done by hand says how far it reaches (Passwall)", () => {
+  assert.deepEqual(srdItem("passwall-phbsplPasswall00").system.definition.range, {type: "ranged", normal: {value: 30, unit: "ft"}});
+  const [knock] = actions(convertItem(doc("spell", "Test Opening", "test-opening", {level: 2, range: {value: "60", units: "ft"}, activities: {a: activity("utility")}})));
+  assert.deepEqual(knock.system.definition.range, {type: "ranged", normal: {value: 60, unit: "ft"}});
+});
+
 test("a Shield that names no armor value is a Shield's +2, with its magic bonus", () => {
   const shield = convertItem(doc("equipment", "Shield, +1, +2, or +3", "shield-1-2-or-3", {type: {value: "shield"}, armor: {value: null}}));
   assert.deepEqual(shield.items[0].system.ruleElements, [{schemaVersion: 1, id: "shield-1-2-or-3", type: "Modifier",
