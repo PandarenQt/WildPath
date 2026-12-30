@@ -24,6 +24,8 @@ import { placeContext } from "./foundry-v14-senses.mjs";
 import { centreOf, createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { walkBest } from "./foundry-v14-walk-path.mjs";
+/** How far apart two Tokens are where they are stored, not where a walk is still being drawn. */
+const feetApart = (token, other) => tokenDistance(token, other, { committed: true });
 const conditions = WILDPATH.CONDITIONS;
 const incapacitated = (actor) => [...(actor.statuses ?? [])].some(status => conditions[status]?.endsConcentration);
 /** How far from as directed `distance` feet from what a move is measured from is: the least is where the creature goes. */
@@ -55,8 +57,8 @@ async function forcedWay(token, { move, feet = 0, heading, from, most, game }) {
             targets: (sent ? [token] : from).map(document => ({ document })), most,
             value: (distance, point) => sent ? missesHeading(sent, { x: point.x - token.x, y: point.y - token.y }) : MISSES[move](distance, feet) });
     const start = { x: token.x, y: token.y };
-    const anchor = [...from].sort((a, b) => tokenDistance(token, a) - tokenDistance(token, b))[0];
-    const distance = anchor ? tokenDistance(token, anchor) ?? 0 : 0;
+    const anchor = [...from].sort((a, b) => feetApart(token, a) - feetApart(token, b))[0];
+    const distance = anchor ? feetApart(token, anchor) ?? 0 : 0;
     const goes = { random: most, heading: most, away: most, toward: distance, within: distance - feet, outside: feet - distance }[move] ?? 0;
     if (goes <= 0)
         return null;
@@ -104,9 +106,10 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
         const points = (most > 0) ? await forcedWay(token, { ...way, most, game }) : null;
         if (!points)
             return false;
-        const start = { x: token.x, y: token.y };
+        // Its own x and y still show the place it left while its walk is drawn.
+        const { x, y } = token._source;
         await token.move(points.slice(1).map(point => ({ ...point, action: mode })), { method: "dragging" });
-        return (token.x !== start.x) || (token.y !== start.y);
+        return (token._source.x !== x) || (token._source.y !== y);
     }
     /**
      * Its rule's move, having Dashed first with `dash` and stood up from Prone; `reaction`, for that Action and within the feet
@@ -150,7 +153,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
     function attackOn(token, target) {
         const actor = token.actor;
         const extraAttacks = actor.getExtraAttacks?.() ?? [];
-        const distance = tokenDistance(token, target);
+        const distance = feetApart(token, target);
         const definitionOf = (action) => actionDefinitionFromAction(action, { actorSystem: actor.system });
         const candidate = (action) => {
             const { ok, definition } = definitionOf(action);
@@ -188,7 +191,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
         });
         const ready = options.filter(({ chosen }) => chosen.state === "ready");
         const nearest = (list) => {
-            const feet = list.map(target => tokenDistance(token, target) ?? Infinity);
+            const feet = list.map(target => feetApart(token, target) ?? Infinity);
             return list.filter((_target, index) => feet[index] === Math.min(...feet));
         };
         const pool = (rule.attack === "nearest") ? nearest(seen).filter(target => options.some(option => option.target === target))

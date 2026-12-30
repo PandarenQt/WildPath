@@ -99,6 +99,16 @@ test("a fast creature uses all its movement, its Token read a few times and not 
   assert.ok(reads < 20, `read ${reads} times`);
 });
 
+test("a move still being drawn counts as made", async t => {
+  const {notices, brute} = await turn(t, {move: "away", forced: true}, {before: ({brute}) => {
+    // As in Foundry: the Token's own x follows its animation, what is stored is there at once.
+    let stored = {x: brute.x, y: 0, elevation: 0};
+    Object.defineProperty(brute, "_source", {get: () => stored});
+    brute.move = async path => { stored = {...stored, x: path.at(-1).x}; return true; };
+  }});
+  assert.deepEqual([notices, brute.x, brute._source.x < 0], [[], 0, true]);
+});
+
 test("it never flees off the map", async t => {
   const sceneRect = {contains: x => (x >= -200) && (x < 2000)};
   const {did, brute} = await turn(t, {move: "away", forced: true}, {before: ({brute}) => { brute.parent.dimensions.sceneRect = sceneRect; }});
