@@ -548,8 +548,8 @@ marker on its caster whatever the save (`appliesTo: "source"`, `slug: "telekines
 (Again)" is its cast as an Action of its own (`metadata.followUp`: no slot, no new concentration) that requires
 `{hasCondition: "telekinesis"}` and, for "on your later turns" (Q38, 2026-11-20), that the marker was not begun this
 combat turn: `{not: {equals: {path: "startedThisTurn.telekinesis", value: true}}}`. `startedThisTurn` (`requiresContext`)
-holds `{<status>: true}` for each effect on the creature whose V14 `start` names the running combat, round and turn
-(the marker's `start` is its caster's turn, written by `customEffectDocumentData`), so an Action Surge on the cast's turn
+holds `{<status>: true}` for each effect on the creature begun in the running turn (`flags.wildpath.begunTurn`, the turn's key,
+noted as an effect is given: `WildPathActiveEffect#_preCreate`), so an Action Surge on the cast's turn
 does not give a second use. Outside combat no turn exists and it is `{}`: the Again Action is usable right after the
 cast (Q104's default). A cast copy (a Ring of Telekinesis, a Cloud Giant's Spellcasting) brings its Again Action with it.
 A concentration spell that sustains nothing else and whose later use has no cost of its own (Control Weather's Change

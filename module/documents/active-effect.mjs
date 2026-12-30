@@ -1,5 +1,6 @@
 import {WILDPATH} from "../config.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
+import {combatTurnKey} from "../helpers/combat.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
 import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
@@ -22,6 +23,18 @@ export default class WildPathActiveEffect extends ActiveEffect {
   }
 
   /**
+   * The turn it begins in, by whose turn it is (`flags.wildpath.begunTurn`, turnKeyOf): V14's `start` has only that turn's place
+   * in the order, which a creature joining or taking over moves, and its Combatant is the one whose turn ends the effect.
+   * @inheritDoc
+   */
+  async _preCreate(data, options, user) {
+    if ( (await super._preCreate(data, options, user)) === false ) return false;
+    const turn = ((this.parent?.documentName === "Actor") && !options.wildpath?.rollback) ? combatTurnKey(this.parent) : null;
+    if ( turn ) this.updateSource({"flags.wildpath.begunTurn": turn});
+    return undefined;
+  }
+
+  /**
    * A player's edit of its RuleElements is refused: only a GM changes what it does. An edit adding problems to them is
    * refused, with them in words (a macro's too, not only a sheet's).
    */
@@ -29,6 +42,10 @@ export default class WildPathActiveEffect extends ActiveEffect {
     if ( refusePlayerMechanics(this, changes, user) ) return false;
     if ( refuseBrokenRules(this, foundry.utils.getProperty(changes, "system.ruleElements")) ) return false;
     if ( refuseLockedEnding(this, user, {changes, options}) ) return false;
+    // Begun again (given anew, or carried on from another fight): in this turn.
+    if ( changes.start && (this.parent?.documentName === "Actor") && !options?.wildpath?.rollback ) {
+      foundry.utils.setProperty(changes, "flags.wildpath.begunTurn", combatTurnKey(this.parent));
+    }
     return super._preUpdate(changes, options, user);
   }
 
@@ -64,10 +81,16 @@ export default class WildPathActiveEffect extends ActiveEffect {
    * V14 also counts nothing while the active GM views another combat than the started one its creature is in. World time
    * stands still there: the effect is counted in that combat, and one of a single round ends at its expiry event there,
    * as V14 ends one it does not count.
+   * Turns are counted from where the creature stands now on whose turn it began (`begunTurn`), as those joining, leaving or
+   * taking over ahead of it are no turns passed.
    * @inheritDoc
    */
   _prepareCombatBasedDuration(duration, context) {
-    const prepared = super._prepareCombatBasedDuration(duration, context);
+    const [combatId, , whose] = (this.flags?.wildpath?.begunTurn ?? "").split(":");
+    const place = ((duration.units === "turns") && combatId && (combatId === this.start?.combat?.id))
+      ? (this.start.combat.turns ?? []).findIndex(({id}) => id === whose) : -1;
+    const counted = (place < 0) ? this : Object.create(this, {start: {value: {...this.start, turn: place}}});
+    const prepared = super._prepareCombatBasedDuration.call(counted, duration, context);
     if ( (prepared.remaining !== Infinity) || !game._documentsReady || (prepared.expiry === "combatEnd") ) return prepared;
     const fight = [context?.combat, ...(game.combats ?? [])].find(combat => combat?.started && this.actor
       && combat.getCombatantsByActor(this.actor).length);
@@ -78,6 +101,20 @@ export default class WildPathActiveEffect extends ActiveEffect {
       return super._prepareCombatBasedDuration.call(there, prepared, (fight === context?.combat) ? context : undefined);
     }
     return this._prepareTimeBasedDuration({...prepared, units: "seconds", value: durationSeconds(prepared)}, context);
+  }
+
+  /**
+   * The combat has passed on by the time a turn's end is told, and an effect prepared since then counts the next turn or
+   * round already: it is counted at the turn that ended, so "until the end of your next turn" given on one's own turn outlasts it.
+   * @inheritDoc
+   */
+  isExpiryEvent(event, context) {
+    if ( (event === "turnEnd") && Number.isFinite(context?.turn) && ["rounds", "turns"].includes(this.duration.units)
+      && this.start?.combat?.id && (this.start.combat.id === context.combat?.id) ) {
+      const {remaining} = this.updateDuration(context);
+      if ( Number.isFinite(remaining) && (remaining > 0) ) return false;
+    }
+    return super.isExpiryEvent(event, context);
   }
 
   /**

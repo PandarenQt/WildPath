@@ -209,6 +209,12 @@ Supported units:
 Turn durations can tick on their owner's turn start or turn end. Round durations tick on round
 events. Combat and rest durations expire on the matching lifecycle event.
 
+V14's effect `start` keeps the place in the order of the turn an effect was given in, and the Combatant whose turn ends it. Creatures that
+join, leave or take over move that place, so each effect also notes whose turn it was (`flags.wildpath.begunTurn: "<combat>:<round>:<combatant>"`,
+optional, since 2026-12-30): durations in turns are counted from where that creature stands now, and "begun this turn" (`turnFacts`) compares it. At a turn's end V14
+has already moved the combat on, so an effect prepared again meanwhile would count the next turn or round and end one turn early;
+`isExpiryEvent` counts it at the turn that ended.
+
 ### Rounds after a fight (2026-12-27)
 
 V14 counts an effect's rounds and turns on one Combatant: the one its `start` names, else its creature's. When the combat
