@@ -2124,3 +2124,22 @@ another creature's roll starts on "When it matters".
 Numbers for a greatsword, 65% to hit, at levels 1 / 5 / 11, for the one round it is used.
 - (a) **Butt Strike** (Bonus Action, 1d4 plus the ability modifier) adds 54% / 29% / 20% damage. Keep it (yes / no)? Rec. yes: once per Short Rest.
 - (b) **Bleeding Cut** adds about 1 damage on average, the weakest of the eleven. Make it stronger, 1d4 a turn for 3 turns (yes / no)? Rec. yes.
+
+### Q181. Surfaces (2026-12-30; the setting is off by default)
+- (a) **Wet.** Should it also end magical sleep and invisibility, as in Baldur's Gate 3 (yes / no)? Rec. yes, for magical effects only: a
+  creature that is hiding or at 0 Hit Points stays as it is.
+- (b) **The Grease spell.** Should fire burn its grease (yes / no)? Built: no, its own text says so; painted grease burns. Rec. no.
+
+### Q182. Aiming down from the air (2026-12-30)
+- (a) Should a flying creature be able to aim a cone or line down at empty ground (yes / no)? Built: it stays level unless a creature
+  stands where it aims. Rec. yes.
+
+### Q183. Enemies' concentration (2026-12-30)
+- (a) The turn order shows players what enemies concentrate on. Keep it (yes / no)? Rec. yes: it tells them whom to attack.
+
+### Q184. Weapons in Wild Shape (2026-12-30)
+- (a) The action bar still offers a druid's own weapons in another form. Hide them unless the form can use them (yes / no)? Rec. yes.
+
+### Q185. Opportunity Attacks on a change of height (2026-12-30)
+- (a) Should a creature that leaves reach by flying straight up provoke one (yes / no)? Built: no, only a move that also goes sideways does.
+  Rec. yes, by the rules it leaves the reach.

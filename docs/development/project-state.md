@@ -80,9 +80,16 @@
   (`helpers/tooltips.mts`, hold X for everything). To know: a timed effect now counts a fight's rounds (ten to a minute); before, it never ran out in
   a fight. About 76 pack documents gained a range, so worlds are offered a refresh. Not tried: a flying or jumping creature over Grease and Spike
   Growth, touch, a screen reader.
-- **Next (owner, 2026-12-30): keep building until nothing planned is left.** Built and waiting for their live check: surfaces and weapon
-  actions (both off by default), Lucky's quieter start, the Homebrew Builder's editors. Being built: measuring the reaction lookup, small
-  leftovers. Then the live checks never made.
+- **Done (2026-12-30): surfaces, weapon actions, the Builder's editors, a faster reaction lookup; tried live.** Surfaces and Wet, and
+  weapon actions, are world settings, off by default; the GM paints and removes surfaces. Lucky starts on "Only to cancel". Concentration
+  whose effects are only on its targets shows in the turn order. The Homebrew Builder makes transformations, summons, choices and follow-ups.
+  Every timed effect counts ten rounds to a minute and ends on its caster's turn (`combat-timeline.md`), also when cast before the fight.
+  A step of a move in a fight of 30 Tokens takes about 13 ms instead of 33. An area Action meets only the lasting areas at its heights
+  and on its Level. 5,657 tests pass, Quench 115 of 115. To know: Actors converted before surfaces existed need Refresh items before their
+  own spells make one; no GM connected means no End Turn; fights of 60 Tokens take 25 to 30 ms a step.
+- **Next (owner, 2026-12-30): keep building until nothing planned is left.** The plan's batches are built. Left: a live check of the
+  small repairs that check gave (lane v35: height-only moves, a reaction prompt nobody answers). The rest waits for the owner's answers
+  (`questions-for-owner.md`), or for the word to reconvert the premium books. Release 1.1.0 needs the owner's word.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
