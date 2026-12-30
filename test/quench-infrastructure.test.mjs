@@ -297,6 +297,17 @@ test("Quench mutation helpers and skipped non-GM teardown never write Documents"
   assert.deepEqual(store.calls,[]);
 });
 
+test("Quench tests run with fights starting by hand, and each setting that was on is put back", async t => {
+  fixtureStore(t);
+  const values = {suggestSurprise:true,joinFights:false,offerFights:true}, hooks = {}, sets = [];
+  game.settings = {get:(_scope,key) => values[key],set:async (_scope,key,value) => { sets.push(key); values[key] = value; }};
+  useQuenchFixtures({beforeEach:fn => hooks.before = fn,afterEach:fn => hooks.after = fn});
+  await hooks.before.call({skip() {assert.fail("GM must not skip");}});
+  assert.deepEqual(values,{suggestSurprise:false,joinFights:false,offerFights:false});
+  await hooks.after();
+  assert.deepEqual([values,sets.includes("joinFights")],[{suggestSurprise:true,joinFights:false,offerFights:true},false]);
+});
+
 test("Quench teardown finds a marked Actor even when creation throws after persistence", async t => {
   const store = fixtureStore(t), hooks = {};
   store.add("unrelated");

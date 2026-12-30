@@ -142,6 +142,7 @@ test("hostile: an attack that misses, a save forced, damage to anyone, an effect
   assert.equal(hostile({given: ["orc"], healing: [{}]}), "");
   assert.equal(hostile({skipped: ["orc"]}), "");
   assert.equal(hostile({damaged: ["orc"], metadata: {sourceless: true}}), "");
+  assert.equal(hostile({saved: ["orc"], damaged: ["orc"], metadata: {laid: true}}), "", "a trap it set, sprung");
   assert.equal(hostile(), "");
 });
 
@@ -183,6 +184,55 @@ test("objects, vehicles, the dead, creatures without a turn of their own and tho
   assert.equal(await strike("door", "cart", "corpse", "pet", "elsewhere"), "");
   assert.equal(await strike("horse", "rider"), "rider");
   assert.equal(await strike("lurker"), "lurker", "one the GM has hidden (join copies that)");
+});
+
+/** `pet` is commanded by ann, `spirit` acts on her turn as her summon, the horse is ridden by her; none has a place in the order. */
+const FOLLOWERS = {...PLACE, pet: {side: 1, controllers: ["Actor.ann"]}, horse: {side: 1}, spirit: {side: 1, flags: {summon: {actionId: "call", casterUuid: "Actor.ann"}}}};
+/** `fromUuidSync` finds ann, whose Action "call" summons without a turn. */
+function callsSpirits(t) {
+  setGlobals(t, {fromUuidSync: uuid => ((uuid === "Actor.ann") ? {uuid, items: [{system: {definition: {id: "call", summon: {initiative: "none"}}}}]} : null)});
+}
+
+test("a creature acting on another's turn draws in as that one does: who it strikes and who strikes it", async t => {
+  callsSpirits(t);
+  for ( const follower of ["pet", "spirit", "horse"] ) {
+    const options = {riderOf: {horse: "ann"}};
+    assert.equal(await drawn(FOLLOWERS, ["ann", "orc"], follower, {attacked: ["wolf"]}, options), "wolf", `${follower} strikes`);
+    assert.equal(await drawn(FOLLOWERS, ["ann", "orc"], "wolf", {attacked: [follower]}, options), "wolf", `${follower} is struck`);
+  }
+  assert.equal(await drawn(FOLLOWERS, ["bo", "orc"], "orc", {attacked: ["spirit"]}), "ann", "its summoner, outside the fight");
+});
+
+test("a fight is offered over a creature that acts on another's turn, however far that one is", async t => {
+  callsSpirits(t);
+  const far = {ann: {pc: true, x: 90, statuses: ["unconscious"]}, spirit: {...FOLLOWERS.spirit, x: 0}, orc: {x: 2}};
+  const {use, listed} = peace(far);
+  assert.equal(await use("orc", {attacked: ["spirit"]}), 1);
+  assert.equal(listed(), "orc ann");
+  assert.equal(await peace(far, {combats: [{fighters: ["ann"]}]}).use("spirit", {attacked: ["orc"]}), 0, "the GM is setting up its summoner's fight");
+});
+
+test("a creature with two linked Tokens is listed once", async () => {
+  const run = peace({ann: {pc: true}, twin: {pc: true}, orc: {}});
+  const [ann, twin] = ["ann", "twin"].map(id => run.scene.tokens.get(id));
+  Object.assign(twin, {actor: ann.actor, actorId: ann.actorId});
+  await run.use("orc", {attacked: ["ann", "twin"]});
+  assert.equal(run.asked[0].fighters.length, 2);
+});
+
+test("a secret creature is on the hostile side; whoever acted is not Surprised by its own Action", async () => {
+  const {use, listed} = peace({ann: {pc: true}, spy: {side: -2, statuses: ["invisible"]}});
+  assert.equal(await use("ann", {attacked: ["spy"]}), 1);
+  assert.deepEqual([listed(), listed("surprised")], ["ann spy", ""], "ann strikes at one she can't see");
+});
+
+test("a fight since the GM declined one lifts the quiet", async () => {
+  const {use, game, scene} = peace(CAVE, {answer: () => null});
+  await use("ann", {attacked: ["orc"]});
+  game.combats.set("run", {id: "run", started: true, scene: {id: "s"}, combatants: collection([fighterOf(scene.tokens.get("wolf"))])});
+  assert.equal(await use("ann", {attacked: ["orc"]}), 1);
+  game.combats.delete("run");
+  assert.equal(await use("ann", {attacked: ["orc"]}), 2);
 });
 
 test("the allies' radius: those on the side of one who joined, within it, and never by default", async () => {

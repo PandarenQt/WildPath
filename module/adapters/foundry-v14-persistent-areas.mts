@@ -830,6 +830,10 @@ export function spellAreasWithin(token: AreaToken, feet: number) {
   return sceneAreas(token.parent).filter(({flag}) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
 }
 
+/** Whether it was set to lie in wait or stays for good (a trap, a glyph, a mold): nothing of its own ends it, and it goes with no creature. */
+export const isLaid = ({attached, persistence: {hidden, duration, concentration, clock}}: Pick<AreaFlag, "attached"> & {persistence: Partial<AreaFlag["persistence"]>}) =>
+  hidden === true || !(attached || duration || concentration || clock?.ends);
+
 /** Whether a lasting area is still the GM's only: hidden, and neither found nor sprung. */
 const unseen = ({region, flag}: {region: AreaRegion; flag: AreaFlag}) => (flag.persistence.hidden === true)
   && ((region as {visibility?: number}).visibility === regionVisibility({hidden: true}));
@@ -2055,11 +2059,15 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       ? playerOf(game, caster as {id: string; uuid: string}) : null;
   }
 
-  /** A trigger's `definition` run on its runs' creatures, with the caster as source; `name` tells its resolution from others. */
+  /**
+   * A trigger's `definition` run on its runs' creatures, with the caster as source; `name` tells its resolution from others.
+   * `metadata.laid`: a trap, a glyph or a mold, there for good and nobody's hostile act as it springs (foundry-v14-fights).
+   */
   function runArea(region: AreaRegion, flag: AreaFlag, runs: Run[], name: string, action: Data, definition: Data) {
     const scene = runs[0]!.token.parent;
     return runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-      resolutionId: `area:${region.id}:${name}:${++sequence}`, definition, label: flag.label,
+      resolutionId: `area:${region.id}:${name}:${++sequence}`, label: flag.label,
+      definition: isLaid(flag) ? {...definition, metadata: {...(definition.metadata as Data | undefined), laid: true}} : definition,
       actorRef: flag.sourceActorRef, source: flag.sourceTokenId ? {tokenId: flag.sourceTokenId, sceneId: scene.id} : {},
       // A lasting area's own trigger (placed, carried or an emanation): no cover against it (Q37); the area is its parent.
       targets: runs.map(({token}) => ({actorRef: token.actor.uuid, tokenId: token.id, sceneId: scene.id})), noCover: true,

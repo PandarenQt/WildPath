@@ -75,7 +75,7 @@ with no GM connected nothing happens.
   through it), `Combatant#rollInitiative` and `Combat#startCombat` wait for `fights.beforeInitiative` before anything is
   rolled or read of the creature, as Surprised changes the roll and who shares it. Another client asks the active GM's
   (`wildpath.surprise`, at most 60 seconds) and is told only that it waits, as the reason could tell of a hidden creature.
-  - `suggestedSurprised` lists each combatant on a side (`sideOf`, as a place's rules) that notices no combatant of the other
+  - `suggestedSurprised` lists each combatant on a side (`sideOf`, as a place's rules, and a secret Token with the hostile ones, as `tokensHostile`) that notices no combatant of the other
     side: it sees it (`tokenSees`: Invisible, light, fog, planes, walls), is not Unconscious, and the GM hasn't hidden the other. One of
     no side, an object, a vehicle, a dead creature or one immune to Surprised is never listed; nor is anyone when a hostile combatant has no Token to judge by.
   - 2024: only those without Initiative, judged again when the window is answered. 2014: all of them.
@@ -86,10 +86,13 @@ with no GM connected nothing happens.
 **Creatures drawn into a fight (2026-12-30).** `joinFights` (on). When an Action or a reaction completes, `fights.afterResolution` on the
 active GM's client adds its user and those it was hostile to to the started fight that any of them is in.
 - `hostileTargets` reads the completed state: each creature attacked (a miss too), forced to save or damaged, and one of the other
-  side given an effect by an Action that does not heal. An Action that is `sourceless` (a fall, the GM's own damage) draws nobody in. A contest alone is not hostile.
+  side given an effect by an Action that does not heal. An Action that is `sourceless` (a fall, the GM's own damage) draws nobody in, nor one a lasting area ran that lies in wait or for good
+  (`metadata.laid`, `isLaid`: a trap, a glyph, a mold). A contest alone is not hostile.
 - `entering` leaves out one already in the fight (`inFight`: a linked creature by any Token), in any other Combat, begun or not, an object,
-  a vehicle, a dead creature, a summon with no turn of its own (`summonInitiative`) and one whose controller fights. A controlled mount
-  gives its rider; the mount's place follows as ever. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
+  a vehicle, a dead creature and one whose controller fights. One that acts on another's turn stands for that one (`standsFor`): a controlled mount
+  for its rider, whose place it follows as ever, and a summon with no turn of its own (`summonInitiative`) for its summoner on the Scene. So whoever strikes
+  a familiar of someone in the fight, or is struck by it, joins (`takesPart`). A creature with several linked Tokens joins once.
+- Taking the Action back leaves whoever joined in the fight. `joinAlliesRadius` (0) adds the side's others within that many feet of one who joined.
 - `WildPathCombat#join` creates the Combatants in turn (`#ordered`), so two Actions at once add nobody twice, and rolls: a connected player's on
   their client (`wildpath.rollInitiative`, answered for a GM only), the rest here. V14's `Combatant._preCreateOperation` keeps the turn on its Combatant.
   An advance waits for the join and its rolls (`#turnWork`); the completion of the Action does not.
@@ -103,7 +106,8 @@ active GM's client adds its user and those it was hostile to to the started figh
   a Scene at a time; an Action that completes meanwhile is not added to it, and its creatures join with their next hostile Action. The Action's completion does not wait.
 - Confirmed, it uses a Combat begun meanwhile (only `join`), else one not begun that holds someone chosen or nobody, else a new one. Surprised is
   given before `join` rolls, `surpriseAsked` is set so nothing asks again, and `startCombat` follows (it asks only if someone still lacks Initiative).
-- Declined, the Scene is quiet for 600 seconds of world time or until a Scene is activated. This is kept in the GM client's memory, so a reload clears it.
+- The Action's user is never listed as Surprised.
+- Declined, the Scene is quiet for 600 seconds of world time, until a Scene is activated, or until a hostile Action finds a started fight there. This is kept in the GM client's memory, so a reload clears it.
 
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would

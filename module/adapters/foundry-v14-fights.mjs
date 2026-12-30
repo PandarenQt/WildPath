@@ -31,7 +31,9 @@ const QUIET = 600;
 /** A creature, dead or not: no object, wall section or vehicle. */
 const isBody = (actor) => ["character", "npc"].includes(String(actor?.type)) && (actor.system?.details?.type !== "object");
 const isCreature = (actor) => isBody(actor) && !deadCreature(actor);
-const sideOfToken = (token) => sideOf(token.actor, token);
+/** As a place's rules have it, a secret creature with the hostile ones (foundry-v14-hostility). */
+const fightSide = (actor, token) => sideOf(actor, (token ?? null)) ?? ((token?.disposition === -2) ? "hostile" : null);
+const sideOfToken = (token) => fightSide(token.actor, token);
 const opposed = (a, b) => Boolean(sideOfToken(a) && sideOfToken(b)) && (sideOfToken(a) !== sideOfToken(b));
 /** Whether a creature takes a turn of its own: a summon as its Action says (summonInitiative), any other does. */
 function takesTurns(token) {
@@ -51,7 +53,7 @@ const notices = (viewer, seen) => !seen.hidden && !viewer.actor?.statuses?.has("
  */
 export function suggestedSurprised(fighters, aware = notices) {
     const able = fighters.filter(({ actor, isDefeated }) => isCreature(actor) && !isDefeated);
-    const side = ({ actor, token }) => sideOf(actor, (token ?? null));
+    const side = ({ actor, token }) => fightSide(actor, token);
     return able.filter(fighter => {
         const { actor, token } = fighter;
         if (!token || !side(fighter) || actor.statuses?.has("surprised")
@@ -64,12 +66,12 @@ export function suggestedSurprised(fighters, aware = notices) {
 /**
  * The Tokens a completed Action of `source`'s was hostile to: each creature it attacked (a miss too), forced to save or
  * damaged, whosever side it is on, and one of the other side it gave an effect. Healing with an effect is help. Not its own creature, nor
- * for one with no user to answer for it (`sourceless`: a fall, the GM's own damage).
+ * for one with no user to answer for it (`sourceless`: a fall, the GM's own damage; `laid`: a trap or glyph that springs).
  */
 export function hostileTargets(state, source) {
     const { attackResolution, saveResolution } = state.results ?? {};
     const definition = state.actionDefinition;
-    if (definition?.metadata?.sourceless)
+    if (definition?.metadata?.sourceless || definition?.metadata?.laid)
         return [];
     const made = (results) => (results ?? []).filter(({ ok, code }) => (ok !== false) && (code !== "TARGET_SKIPPED")).map(({ target }) => target);
     const tokenOf = (target) => source.parent?.tokens.get(String(target ? mutationTargetIdentity(target).tokenId ?? "" : ""));
@@ -147,19 +149,31 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
             await beforeInitiative(game.combats?.get(String(combatId)));
         return true;
     }
+    /** Whose turn `token`'s creature acts on: a controlled mount's rider, a summon without a turn of its own its summoner on the Scene, else itself. */
+    function standsFor(token) {
+        const rider = riderOf(token);
+        if (rider || takesTurns(token))
+            return rider ?? token;
+        const summoner = summonerFromToken(token);
+        return (summoner && [...(token.parent?.tokens ?? [])].find(({ actor }) => actor?.uuid === summoner.uuid)) || token;
+    }
+    /** Whether `token`'s creature is in `combat`, or acts there on the turn of one that is. */
+    const takesPart = (token, combat) => inFight(token, combat) || inFight(standsFor(token), combat)
+        || [...combat.combatants].some(({ actor }) => Boolean(actor) && controllersOfToken(token).includes(actor.uuid));
     /**
-     * Those of `tokens` that would join `combat`, a controlled mount as its rider. Not one in a fight already, begun or not (the GM's own
-     * planning), one that takes no turns, nor one whose controller fights: it acts on that one's turn, or the GM left it out.
+     * Those of `tokens` that would join `combat`, each as whom it stands for, and once however many Tokens its creature has. Not one in a fight
+     * already, begun or not (the GM's own planning), one that takes no turns, nor one whose controller fights: it acts on that one's turn, or
+     * the GM left it out.
      */
     function entering(tokens, combat) {
-        const fighting = new Set([...(combat?.combatants ?? [])].map(({ actor }) => actor?.uuid));
-        return [...new Set([...tokens].map(token => riderOf(token) ?? token))].filter(token => isCreature(token.actor) && takesTurns(token)
-            && !(combat && inFight(token, combat)) && !combats().some(each => combatantOf(token, each)) && !controllersOfToken(token).some(uuid => fighting.has(uuid)));
+        const each = new Map([...tokens].map(standsFor).filter(({ actor }) => actor).map(token => [token.actor.uuid, token]));
+        return [...each.values()].filter(token => isCreature(token.actor) && takesTurns(token)
+            && !(combat && takesPart(token, combat)) && !combats().some(fight => combatantOf(token, fight)));
     }
     /** The user of a completed Action and those it was hostile to join the fight one of them is in. */
     async function draw(source, struck) {
         const involved = [source, ...struck];
-        const combat = involved.map(token => combats().find(each => each.started && inFight(token, each))).find(Boolean);
+        const combat = involved.map(token => combats().find(each => each.started && takesPart(token, each))).find(Boolean);
         if (!combat || (setting("joinFights") !== true))
             return;
         const joining = entering(involved, combat);
@@ -178,7 +192,7 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
     }
     /**
      * The fight an Action that has just completed would start, or null. Judged before anything ends with that Action (Invisible,
-     * a creature's life), as it was unnoticed until then. Not with a target of the user's own side or none, nor where the GM has either
+     * a creature's life), as it was unnoticed until then; its user is never Surprised by it. Not with a target of the user's own side or none, nor where the GM has either
      * in a fight not begun: they are setting it up.
      */
     async function prepare({ state }) {
@@ -186,10 +200,18 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
             return null;
         const { source, struck } = await hostility(state);
         const scene = source?.parent;
-        if (!scene || !isBody(source.actor) || !struck.some(token => isBody(token.actor) && opposed(token, source)))
+        if (!scene)
+            return null;
+        const user = standsFor(source);
+        if (!isBody(user.actor) || !struck.map(standsFor).some(token => isBody(token.actor) && opposed(token, user)))
             return null;
         const involved = [source, ...struck];
-        if (fightOn(scene) || offering.has(scene.id) || involved.some(token => combats().some(each => inFight(token, each))))
+        // Play went on to another fight since the GM declined one.
+        if (fightOn(scene)) {
+            declined.delete(scene.id);
+            return null;
+        }
+        if (offering.has(scene.id) || involved.some(token => combats().some(each => takesPart(token, each))))
             return null;
         const since = worldTimeOf(game) - (declined.get(scene.id) ?? -Infinity);
         if ((since >= 0) && (since < QUIET))
@@ -198,7 +220,7 @@ export function createFoundryFights({ game, ask, aware = notices, riderOf = () =
             && involved.some(other => aware(token, other) || ((tokenDistance(token, other) ?? Infinity) <= NEAR)));
         const fighters = entering([...involved, ...drawnIn], null);
         const surprised = (setting("suggestSurprise") === true)
-            ? suggestedSurprised(fighters.map(token => ({ token, actor: token.actor ?? null, hidden: Boolean(token.hidden) })), aware).map(({ token }) => token) : [];
+            ? suggestedSurprised(fighters.map(token => ({ token, actor: token.actor ?? null, hidden: Boolean(token.hidden) })), aware).map(({ token }) => token).filter(token => token !== user) : [];
         return { source, fighters, surprised };
     }
     /** Asks the GM about `offer`, and starts the fight they confirm. */

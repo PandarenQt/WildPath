@@ -169,12 +169,17 @@ export async function cleanupQuenchFixtures({runId}={}) {
 
 /** Install inside the batch's describe block. Mocha runs afterEach even after an assertion fails. */
 export function useQuenchFixtures({beforeEach,afterEach}) {
-  let runId = null;
+  let runId = null, saved = [];
+  const write = value => Promise.all(saved.map(key => game.settings.set("wildpath",key,value)));
   beforeEach(function () {
     runId = null;
+    saved = [];
     if (!globalThis.game?.user?.isGM) this.skip();
     requireGM();
     runId = foundry.utils.randomID();
+    // Fixtures strike each other: no window opens over it, and nobody joins a fixture Combat.
+    saved = ["suggestSurprise","joinFights","offerFights"].filter(key => game.settings?.get("wildpath",key) === true);
+    return write(false);
   });
   afterEach(async function () {
     if (runId === null) return; // A skipped non-GM test must not attempt cleanup mutations.
@@ -184,6 +189,7 @@ export function useQuenchFixtures({beforeEach,afterEach}) {
       throw new Error(`Cleanup failed for WildPath Quench run ${runId}: ${error.message}`,{cause:error});
     } finally {
       runId = null;
+      await write(true);
     }
   });
   return {
