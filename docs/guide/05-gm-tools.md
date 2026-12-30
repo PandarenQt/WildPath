@@ -85,7 +85,7 @@ A Scene the players see between fights: its art, the party, and buttons to what 
 2. Activate the Scene. Drag Scenes, journals, journal pages, actors, items, tables or macros from the sidebar onto the dark strip: each becomes a button. Drop one again to move it last; the cross removes it.
 3. Link several landing pages to each other to make sub-pages. For a clickable map, untick **Show the party** and use Foundry's own map pins.
 
-- The party is every player character, in the order of your Actors sidebar. Clicking one opens its sheet for those who may see it. Hit Points show only to the owner and to you.
+- The party is every player character, in the order of your Actors sidebar. Clicking one opens its sheet for those who may see it. Hit Points and what it concentrates on show only to the owner and to you.
 - Players get buttons only for what they have permission to open. A dashed button is one that some players don't see.
 - The page steps aside while a Token is selected or a combat runs.
 

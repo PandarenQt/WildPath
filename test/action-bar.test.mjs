@@ -1280,7 +1280,8 @@ test("every setting that is read has a button: on its Action, else on its own am
   named.system = {...named.system, definition: {id: "named-action"}};
   const items = [withRules(action("Smite", "bonus-action"), trigger({kind: "reaction", event: "attack.hit"})), action("Strike", "action"), named,
     {...feature("foretelling"), flags: {wildpath: {portentDice: 2, reactionPolicy: "never"}}},
-    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], add: "advantage"}}}},
+    {...feature("luck"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "self", add: "advantage"}}}},
+    {...feature("rune"), flags: {wildpath: {rollModeOffer: {tests: ["save"], side: "both", others: true, add: "advantage"}}}},
     feature("ward", trigger({kind: "reaction", action: {}})), feature("forced", trigger({kind: "reaction", action: {}, policy: "always"})),
     // A save its own hit brings (a Ghoul's Claw) is nobody's choice: no toggle.
     withRules(action("Claw (save)", "action"), trigger({kind: "reaction", event: "attack.hit", policy: "always"})),
@@ -1290,9 +1291,9 @@ test("every setting that is read has a button: on its Action, else on its own am
   const groups = actionBarContext({actor: {...creature(), items}, conditions}).groups;
   assert.deepEqual(groups.map(group => group.id), ["action", "bonus-action", "reaction"]);
   const policies = Object.fromEntries(groups.flatMap(group => group.actions.map(entry => [entry.id, entry.policy?.id])));
-  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "matters", ward: "matters", recovery: "matters"});
+  assert.deepEqual(policies, {Smite: "matters", Strike: undefined, "Claw (save)": undefined, Named: "matters", foretelling: "never", luck: "disadvantage", rune: "matters", ward: "matters", recovery: "matters"});
   assert.deepEqual(groups[2].actions.map(entry => [entry.id, entry.setting, entry.img]),
-    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
+    [["foretelling", true, "foretelling.svg"], ["luck", true, "luck.svg"], ["rune", true, "rune.svg"], ["ward", true, "ward.svg"], ["recovery", true, "recovery.svg"]]);
   assert.deepEqual(actionBarContext({actor: {...creature(), items}, controller: {uuid: "Actor.c", system: creature().system}, conditions}).groups
     .flatMap(group => group.actions).filter(entry => entry.setting), [], "not on its controller's bar");
   // Its click changes that Item's setting.
@@ -1330,7 +1331,7 @@ test("every setting that is read has a button: on its Action, else on its own am
   await press();
   assert.deepEqual(written[1], ["wildpath", "reactionPolicy", "saves"]);
   assert.deepEqual([...dialogs[0].content.matchAll(/value="(\w+)"/gu)].map(([, id]) => id), [...ROLL_ASK_POLICIES]);
-  assert.match(dialogs[0].content, /value="matters" checked/u);
+  assert.match(dialogs[0].content, /value="disadvantage" checked/u, "asks only to cancel until it is set");
   for ( const id of ROLL_ASK_POLICIES ) assert.deepEqual(Object.keys(lang.WILDPATH.ROLLASK[id]), ["Name", "Hint", "Set"]);
   const shown = policy => actionBarContext({actor: {...creature(), items: [{...items[4], flags: {wildpath: {...items[4].flags.wildpath, reactionPolicy: policy}}}]}, conditions})
     .groups.flatMap(group => group.actions)[0].policy;

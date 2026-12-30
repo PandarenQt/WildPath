@@ -63,7 +63,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
 
-**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. Point at an icon for its name.
+**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. In a fight, the turn order shows everyone who is concentrating. Point at an icon for its name.
 
 - Click a creature to move the view to its Token. If it is yours, that selects it too. Double-click to open its sheet, if you may read it.
 - While you choose a target, a click in the frame counts as a click on that creature's Token. It has to be on this Scene, in your sight and in range.
@@ -133,9 +133,9 @@ A feature used just before a d20, such as Lucky or Restore Balance, asks whoever
 
 Lucky, and any feature that adds Advantage or Disadvantage, could ask on almost every roll, so clicking its toggle opens a window where you choose when it does:
 
-- **When it matters** (the default): in a fight, and on rolls the GM asks for.
-- **Only to cancel**: only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.
+- **Only to cancel** (the default for Lucky, and for others about your own rolls): only when it would cancel Disadvantage on your roll, or Advantage on a roll against you.
 - **Saving throws only**: never on attacks or ability checks.
+- **When it matters** (the default for a feature that helps or hinders another creature's roll): in a fight, and on rolls the GM asks for.
 - **Every time**: also on rolls from your sheet outside a fight.
 - **Use it without asking**: on the first rolls it can, until it is used up.
 - **Never**: it is not offered.

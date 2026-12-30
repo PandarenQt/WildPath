@@ -8,7 +8,8 @@
 - New tooltips on the character sheet: point at an Action, a piece of gear or a feature to read what it does without opening it. A check or save also says what gives it Advantage or Disadvantage.
 - The turn order and the party frame tell a creature's conditions, with the time left, when you reach it with the keyboard too. The conditions on the action bar can be reached with Tab.
 - Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
-- Lucky and other features that add Advantage or Disadvantage before a roll have more settings for when they ask: when it matters, only to cancel, saving throws only, every time, without asking, or never. Click the toggle beside the feature on the action bar.
+- Lucky and other features that give your own rolls Advantage, or attacks on you Disadvantage, ask less: by default only when they would cancel Disadvantage on your roll, or Advantage on a roll against you. Click the toggle beside the feature on the action bar for saving throws only, when it matters (as before), every time, without asking, or never. One you had set yourself keeps its setting.
+- The landing page no longer shows players which spell another player's character concentrates on. The turn order still does.
 - New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
 - Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
 - After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.
@@ -21,7 +22,7 @@
 - Below a d20 roll in chat, Breakdown opens where the number came from: the die, your ability, Proficiency, each bonus by name, the total to hit and what gave Advantage or Disadvantage. It is closed at first, and players never see it for monsters.
 - A roll in chat says in words when it had Advantage or Disadvantage and when the d20 showed a natural 1 or 20, for typed dice too. A reroll takes the first roll's place: the old total is struck through beside the new, with what caused it.
 - Features used just before a d20, such as Restore Balance or Lucky, are now offered for checks and saves rolled from the character sheet too, not only on rolls an Action makes.
-- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar. With When it matters, they no longer ask about each check or save you roll from your sheet outside combat, unless the GM asked for it. Choose Ask to be asked every time.
+- Features that give a d20 Advantage or Disadvantage before it is rolled, such as Lucky, have a when-to-ask toggle on the action bar.
 - A card says how many of several attacks at one creature hit, whether a check stopped an Action, and what damage from an effect comes from. Damage that a save spared everyone is left off.
 - Fixed: Restore Balance and the like are offered when someone else's feature gave the roll its Advantage or Disadvantage.
 - Fixed: an attack or a check that a reaction lowered after its roll, such as with Cutting Words, says on its own card what it was lowered to.

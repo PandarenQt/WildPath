@@ -1392,7 +1392,7 @@ roll stage before the d20 is requested (architecture approved, Q72):
   (`always` on the option, `payload.automatic` on the request; it still asks when its creature has more than one thing to choose), and Ask always asks. When it
   matters asks too, but does not offer to *add* a mode to an `idle` roll: a sheet roll by a creature not in a started combat that
   no GM roll request asked for (`asked`). Nothing the rules know of hangs on such a roll, so only Ask or Always spends a point on
-  it; a cancel is still offered, since it is rare. A test offer made before the roll has no setting and is always asked.
+  it; a cancel is still offered, since it is rare. One for its creature's own rolls starts on `disadvantage` (reactions.md). A test offer made before the roll has no setting and is always asked.
 - **Limits:** Initiative is excluded (the owner's answer); an attack whose hits each roll their own d20 (Scorching Ray's
   rays) gets none; a concentration save and a death save get none; the payment commits with the Action, so a reaction
   window later in that Action still sees the bearer's Reaction; a cancelled Action (Counterspell) pays nothing; the
