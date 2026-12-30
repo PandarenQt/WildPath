@@ -30,7 +30,7 @@ interface BarActor {
     & Iterable<{id?: string | null; flags?: Data}>;
   effects: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
 }
-interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
+interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(options?: Data): Promise<unknown>;
   _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>}
 type AppClass = new (options?: Data) => AppInstance;
 interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; actor?: BarActor | null;
@@ -491,7 +491,8 @@ export function refreshActionBar(wait=50) {
     pending = null;
     bar ??= new WildPathActionBar();
     if ( bar.shownActor?.isOwner ) void bar.render({force: true});
-    else if ( bar.rendered ) void bar.close();
+    // At once: animated, Foundry leaves it a second, with a creature that is gone.
+    else if ( bar.rendered ) void bar.close({animate: false});
   }, wait);
 }
 

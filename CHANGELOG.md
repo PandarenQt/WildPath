@@ -17,6 +17,7 @@
 - Counters with four uses or fewer show them as marks: filled is left, hollow is spent. Movement has a small bar. Hover an Action you can't pay for and the counters it lacks get a dashed edge.
 - Each button on the action bar shows what it takes of your turn, by colour and shape: a circle for an Action, a triangle for a Bonus Action, a diamond for a Reaction, a ring for free.
 - The action bar has a button, top right, that folds it to its name and this turn's counters, so you can see the map on a small screen. Click a counter to see the Actions that spend it. Your browser remembers it.
+- Fixed: the action bar and the turn order no longer stay a second after their creature or fight is gone.
 - A magic weapon that names its kind, such as Flame Tongue (melee) or Frost Brand (swords and glaives), offers only your weapons of that kind, and its tooltip says what it goes on.
 - Another creature's damage after a successful save is also marked "before its defenses" for players.
 - Everything with a when-to-ask setting now has its toggle on the action bar: Portent and other features among your Reactions, and an Action such as Divine Smite beside its button.

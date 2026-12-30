@@ -592,8 +592,9 @@ test("Item#use asks its Token's Scene for an eligible creature in range, as the 
 test("a Token's light change on the viewed Scene refreshes the bar (Shadow Stealth's light), as a move, a wall, a Region or a foe's death does (Hide's cover)", async t => {
   restoreGlobals(t, "foundry", "game", "canvas", "Hooks");
   const renders = [];
+  const closed = [];
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
-    ApplicationV2: class { rendered = false; async render() { renders.push(1); this.rendered = true; } async close() {} }}}};
+    ApplicationV2: class { rendered = false; async render() { renders.push(1); this.rendered = true; } async close(options) { closed.push(options); } }}}};
   const handlers = {};
   globalThis.Hooks = {on: (name, fn) => { (handlers[name] ??= []).push(fn); }};
   const hero = {uuid: "Actor.hero", isOwner: true};
@@ -664,6 +665,9 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter({}, {started: true}, "updateCombat"), 1, "the combat starting");
   assert.equal(await rendersAfter({}, {}, "deleteCombat"), 1, "the combat ending");
   assert.equal(await rendersAfter({}, {flags: {}}, "updateCombat"), 0, "a combat's other change");
+  globalThis.canvas.tokens.controlled = [];
+  await rendersAfter({}, {}, "controlToken");
+  assert.deepEqual(closed, [{animate: false}], "let go or deleted, its bar goes at once");
 });
 
 test("a common action's own `requires` greys it out on the bar as the authority refuses it: Hide out of cover (Q118 (b) default)", async () => {

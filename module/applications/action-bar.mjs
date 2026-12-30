@@ -471,8 +471,9 @@ export function refreshActionBar(wait = 50) {
         bar ??= new WildPathActionBar();
         if (bar.shownActor?.isOwner)
             void bar.render({ force: true });
+        // At once: animated, Foundry leaves it a second, with a creature that is gone.
         else if (bar.rendered)
-            void bar.close();
+            void bar.close({ animate: false });
     }, wait);
 }
 /** Register the hooks that keep the bar on the creature in focus (called once the game is ready). */
