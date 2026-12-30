@@ -801,3 +801,9 @@ failure. A removed damage or healing row hands its slot or charge scaling to the
     changes on that Action (`with`) stays, and is Advanced only.
   - "It goes on with a spell already cast" is `metadata.followUp`, shown for a spell and for anything concentrated on.
   - What happens each turn is a Trigger row among the effect's rules, as before.
+- **Small parts:** `attack.fixedBonus`, `spellDcBonus` (a stored 0 is shown as 0, not as empty), `controllerCosts` (one pool; more
+  is Advanced only), `stabilize`, `counters`, a custom effect's `replacesEarlier`, and `grantItems.items` as dropped or picked Items.
+- **Checked:** every Action of the SRD Items, creatures and classes, read into rows and written back, is unchanged. SRD fully
+  editable Actions: 1,974 of 2,856 before, 2,124 after (rule lists unchanged, 1,476 of 1,920).
+- **Still Advanced only:** `enchant`, a choice another part reads or that searches, what happens to an Item (`effects.item`), a
+  lasting area a summon carries (`summon.area`), creatures or forms a die or a search decides, `uses.with`, other `rider`s.

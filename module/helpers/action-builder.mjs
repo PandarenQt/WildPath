@@ -405,6 +405,14 @@ function claimedChoices(d) {
     const effectChoice = effectChoiceOf(d);
     return [spellSlotChoice(d.configuration)?.entry, chargeChoice(d.configuration)?.entry, effectChoice?.simple ? effectChoice.entry : null];
 }
+/** The one thing an Action costs its creature's controller, empty for nothing; null when it is more than one, or a choice. */
+function controllerCostOf(costs) {
+    const all = costGroups(costs).flat();
+    if (!all.length)
+        return {};
+    const [cost] = all;
+    return ((all.length === 1) && Object.keys(cost).every(key => ["capability", "amount"].includes(key)) && Number.isInteger(cost.amount ?? 1)) ? cost : null;
+}
 /** The builder's form values for a stored definition, plus what the form needs to show (`readOnly`, counts). */
 export function definitionToBuilder(definition, { abilities = null, localize } = {}) {
     const d = definition ?? {};
@@ -412,6 +420,7 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
     const groups = costGroups(d.costs);
     const simpleCosts = groups.flat().every(requirement => (typeof requirement?.capability === "string")
         && Object.keys(requirement).every(key => ["capability", "amount", "unit"].includes(key)));
+    const controllerCost = controllerCostOf(d.controllerCosts);
     const range = d.range ?? null;
     const targeting = d.targeting ?? null;
     const area = d.area ?? null;
@@ -449,7 +458,9 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
         costsReadOnly: !simpleCosts,
         // A minute or longer to use, which a started combat refuses.
         longUse: { value: number(d.longUse?.value), units: d.longUse?.units ?? "minutes" },
-        sequence: { replacesAttack: d.replacesAttack === true, attunement: d.attunement || "attuned" },
+        // `controllerPool`: what it costs its creature's controller (a summoner's Bonus Action, a crew's Action).
+        sequence: { replacesAttack: d.replacesAttack === true, attunement: d.attunement || "attuned", controllerPool: controllerCost?.capability ?? "", controllerAmount: controllerCost?.amount ?? 1 },
+        controllerCostsReadOnly: controllerCost === null,
         costOptions: groups.length > 1,
         // Pools the Action refills when used (Multiattack refills its attacks' pools).
         restores: (Array.isArray(d.restores) ? d.restores : []).map((entry) => ({ resourceId: entry.resourceId ?? entry.resource ?? "",
@@ -504,6 +515,9 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
         triggers: (Array.isArray(persistence?.triggers) ? persistence.triggers : []).map((trigger) => triggerRow(trigger, { abilities })),
         roll: {
             kind: rolls.length > 1 ? "mixed" : (rolls[0] ?? "none"),
+            // Numbers of its own in place of its user's: the attack's whole bonus, and what is added to a spell's save DC.
+            fixedBonus: d.attack?.fixedBonus ?? null,
+            dcBonus: d.spellDcBonus ?? null,
             attackType: d.attack?.type ?? "melee",
             statistic: d.attack?.statistic ?? "weapon",
             finesse: properties.includes("finesse"),
@@ -534,6 +548,8 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
             onSuccess: saveSuccessDamage(damage)
         },
         dcReadOnly: dc === null,
+        // A dying target becomes stable; the Action it answers is stopped (on a failed save, when it has one).
+        outcome: { stabilize: d.stabilize === true, counters: d.counters === true },
         // The creatures it summons (by UUID; more than one: its user chooses), how many, for how long; those a die or a search
         // decides, and a copy of its target (`copyTarget`), are Advanced only.
         summon: summonFields(d, summoned, abilities),
@@ -549,7 +565,7 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
         transformTimeReadOnly: Boolean(d.transform?.duration?.class) || isExpression(d.transform?.duration?.value),
         transformLimitReadOnly: Boolean(d.transform?.limits) && (d.transform.limits.challenge == null),
         // The Items it gives its user (by UUID), how many, for how long; those a choice picks are Advanced only.
-        grants: { items: textOf(d.grantItems?.items), quantity: isExpression(d.grantItems?.quantity) ? formatFormula(d.grantItems.quantity) ?? "" : d.grantItems?.quantity ?? "",
+        grants: { items: (Array.isArray(d.grantItems?.items) ? d.grantItems.items : []).map(String), quantity: isExpression(d.grantItems?.quantity) ? formatFormula(d.grantItems.quantity) ?? "" : d.grantItems?.quantity ?? "",
             lasts: d.grantItems?.lasts?.until ?? (d.grantItems?.lasts ? "time" : ""), value: d.grantItems?.lasts?.value ?? 1, units: d.grantItems?.lasts?.units ?? "hours",
             replaces: d.grantItems?.replaces === true },
         grantsReadOnly: Boolean(d.grantItems?.choiceId),
@@ -628,6 +644,8 @@ export function definitionToBuilder(definition, { abilities = null, localize } =
             separate: effect.stack === "separate",
             // Used again while its user bears it, it ends.
             toggle: effect.toggle === true,
+            // Given again, the one its giver gave before ends, on whoever has it.
+            replaces: effect.replacesEarlier === true,
             // What it is known by ("curse"), for an Action that ends such effects.
             tags: textOf(effect.metadata?.tags),
             name: effect.name ?? "",
@@ -780,10 +798,24 @@ const WRITERS = {
         const time = Math.trunc(number(value("value")) ?? 0);
         next.longUse = time > 0 ? { value: time, units: String(value("units") || "minutes") } : null;
     },
-    sequence({ next, submitted, model }) {
-        const { value } = fields(submitted, model);
+    sequence({ next, submitted, model, view }) {
+        const { value, changed } = fields(submitted, model);
         next.replacesAttack = Boolean(value("replacesAttack"));
         next.attunement = (value("attunement") === "attuned") ? "" : String(value("attunement"));
+        if (!view.controllerCostsReadOnly && (changed("controllerPool") || changed("controllerAmount"))) {
+            const capability = String(value("controllerPool") ?? "").trim();
+            next.controllerCosts = capability ? { allOf: [{ capability, amount: Math.max(1, Math.trunc(number(value("controllerAmount")) ?? 1)) }] } : {};
+        }
+    },
+    outcome({ next, submitted, model }) {
+        const { value, changed } = fields(submitted, model);
+        for (const field of ["stabilize", "counters"])
+            if (changed(field)) {
+                if (value(field))
+                    next[field] = true;
+                else
+                    delete next[field];
+            }
     },
     costs({ next, submitted, view }) {
         if (view.costsReadOnly)
@@ -943,7 +975,7 @@ const WRITERS = {
         if (view.grantsReadOnly)
             return;
         const { value, changed } = fields(submitted, model);
-        const items = listOf(value("items"));
+        const items = changed("items") ? rowsOf(value("items")).map(String).filter(Boolean) : (next.grantItems?.items ?? []);
         if (!items.length) {
             next.grantItems = null;
             return;
@@ -1281,6 +1313,13 @@ const WRITERS = {
         const kind = String(value("kind") ?? "none");
         if ((kind === "mixed") || (model.kind === "mixed"))
             return;
+        const whole = (field) => { const typed = number(value(field)); return (typed === null) ? null : Math.trunc(typed); };
+        if (changed("dcBonus")) {
+            if (whole("dcBonus") === null)
+                delete next.spellDcBonus;
+            else
+                next.spellDcBonus = whole("dcBonus");
+        }
         const kindChanged = changed("kind");
         const set = (field) => kindChanged || changed(field);
         const spell = (next.tags ?? []).includes("spell");
@@ -1307,6 +1346,12 @@ const WRITERS = {
                     attack.proficient = true;
                 else
                     delete attack.proficient;
+            }
+            if (changed("fixedBonus")) {
+                if (whole("fixedBonus") === null)
+                    delete attack.fixedBonus;
+                else
+                    attack.fixedBonus = whole("fixedBonus");
             }
             if (set("attackType"))
                 attack.type = value("attackType") || "melee";
@@ -1573,7 +1618,7 @@ const WRITERS = {
                         duration: effect.duration ?? { value: 1, units: "rounds" } });
                 }
                 else {
-                    for (const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack", "toggle", "grantedActions"])
+                    for (const key of ["name", "slug", "img", "ruleElements", "duration", "endsWhen", "stack", "toggle", "replacesEarlier", "grantedActions"])
                         delete effect[key];
                     Object.assign(effect, { type: "condition", conditionId: row.conditionId || options.conditions?.[0] || "prone" });
                 }
@@ -1636,9 +1681,9 @@ const WRITERS = {
                         delete effect.saveOutcomePolicy;
                 }
             for (const [field, key, content] of [["onUser", "appliesTo", "source"], ["repeatOnDamage", "repeatOnDamage", true], ["maxSize", "maxSize", row.maxSize],
-                ["separate", "stack", "separate"], ["toggle", "toggle", true]])
+                ["separate", "stack", "separate"], ["toggle", "toggle", true], ["replaces", "replacesEarlier", true]])
                 if (changed(field)
-                    && (!["separate", "toggle"].includes(field) || (effect.type === "effect"))) {
+                    && (!["separate", "toggle", "replaces"].includes(field) || (effect.type === "effect"))) {
                     if (row[field])
                         effect[key] = content;
                     else
@@ -1920,7 +1965,7 @@ export function removeBuilderRow(definition, section, index, option = null) {
     return next;
 }
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", attunement: "costs", restores: "restores", targetPools: "targetPools", range: "range", targeting: "targets", actsFrom: "targets", area: "area", attack: "roll",
-    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", configuration: "picks", uses: "uses", teleport: "teleport", push: "push", rider: "reroll" };
+    save: "roll", check: "roll", damage: "damage", healing: "healing", rest: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", grantItems: "grants", transform: "transform", summon: "summon", controllerCosts: "costs", spellDcBonus: "roll", stabilize: "healing", counters: "ends", configuration: "picks", uses: "uses", teleport: "teleport", push: "push", rider: "reroll" };
 /** What the engine refuses, in the Builder's own words. */
 const PLAIN_ISSUES = [[/^effects\.\d+\.toggle$/, { key: "Toggle" }], [/^transform$/, { key: "NoForm" }],
     [/^transform\.formFrom$/, { key: "NeedsOneTarget" }]];
@@ -2010,6 +2055,7 @@ const GAP_SPEC = {
     replacesAttack: true,
     rest: true,
     attunement: true,
+    stabilize: true, counters: true, spellDcBonus: true, controllerCosts: (costs) => gapIf(controllerCostOf(costs) === null),
     restores: [{ resourceId: true, resource: true, amount: true, amountExpression: formulaSpec, refuseWhenFull: true }],
     targetPools: [{ resourceId: true, amount: true, amountExpression: formulaSpec, takes: true, maxLevel: true, on: true }],
     range: { type: true, distance, normal: distance, long: distance },
@@ -2036,7 +2082,7 @@ const GAP_SPEC = {
         persistence: { oncePerTurn: true, duration: { value: true, unit: true }, concentration: true,
             obscures: true, affects: true, difficultTerrain: { cost: true }, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhen: true, endsWhenReached: (entries) => gapIf(reachedTags(entries) === null),
             triggers: [{ on: true, once: true, per: true, action: triggerGaps }] } },
-    attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
+    attack: { type: true, statistic: true, fixedBonus: true, defenseKey: true, proficient: true, ability: (ability) => gapIf(Array.isArray(ability) && (ability.length !== 2)), weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },
     save: { ability: true, check: (picks) => gapIf(picks.length !== 1), dc: dcSpec },
     check: { ability: true, skill: true, tool: true, contest: { skills: true, tie: true }, dc: dcSpec },
@@ -2047,7 +2093,7 @@ const GAP_SPEC = {
             duration: { value: true, units: true, expiry: true }, metadata: { escapeDC: (dc) => gapIf(["save", "none"].includes(dc)), tags: true, owedTo: true, endsWhen: endingGap }, repeatSave: true,
             // What each given Action's own sheet could not show is not shown here either.
             grantedActions: (given, options) => given.flatMap(entry => builderGaps(entry?.system?.definition, options)).map(gap => `.${gap}`),
-            appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
+            appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, replacesEarlier: true, endsWhen: endingGap,
             ruleElements: (rules, { abilities }) => ruleGaps(rules, { abilities: abilities ?? null }).map(gap => `.${gap}`) }],
     // The spell slot choice, and a draw, are checked whole, below.
     configuration: true, draw: true,

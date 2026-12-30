@@ -2527,7 +2527,11 @@
         "transform": "transformation",
         "moveArea": "moving its area",
         "controllerCosts": "controller cost",
-        "stabilize": "stabilizing",
+        "summon_choiceId": "which creature it summons",
+        "summon_counts": "how many it summons",
+        "summon_copyTarget": "a copy of its target",
+        "transform_choiceId": "which form it takes",
+        "effects_item": "what happens to an item",
         "ruleElements": "rule elements",
         "duration": "duration",
         "costs_anyOf": "a choice between costs",
@@ -2609,7 +2613,9 @@
         "Add": "Add a cost",
         "Option": "Option",
         "OptionsHint": "Rows with the same option are paid together. The user pays one option.",
-        "Alternative": "Add another way to pay"
+        "Alternative": "Add another way to pay",
+        "Controller": "Costs its controller",
+        "ControllerHint": "For a creature someone else commands, such as a summoned one: what its controller spends when it does this. Leave empty for nothing."
       },
       "Picks": {
         "Legend": "What does the user choose when using it?",
@@ -2739,7 +2745,7 @@
       },
       "Grants": {
         "Legend": "Does it give its user Items?",
-        "Items": "Items (UUIDs, with commas)",
+        "Items": "Items",
         "Quantity": "How many of each",
         "QuantityHint": "A number, or a formula such as 1d4 or level. Leave empty for what the Item has.",
         "Lasts": "They last",
@@ -2937,6 +2943,10 @@
         "spell": "A spell",
         "Finesse": "Finesse",
         "Proficient": "Proficient (adds the proficiency bonus)",
+        "FixedBonus": "Fixed attack bonus",
+        "FixedBonusHint": "Used in place of the user's ability and proficiency. Leave empty to use those.",
+        "DcBonus": "Fixed bonus to the save DC",
+        "DcBonusHint": "Used in place of what the user's own rules add to a spell save DC. Leave empty to use those; 0 adds nothing.",
         "WeaponCategory": "Weapon kind",
         "WeaponBase": "Weapon",
         "Weapon": {
@@ -2994,7 +3004,8 @@
       "Healing": {
         "Legend": "What does it heal?",
         "Add": "Add healing",
-        "Temporary": "Temporary Hit Points"
+        "Temporary": "Temporary Hit Points",
+        "Stabilize": "It makes a dying target stable"
       },
       "Rest": {
         "Label": "Gives the benefits of",
@@ -3039,6 +3050,7 @@
         "EndsWhen": "Ends early when",
         "RepeatOnDamage": "Save again when it takes damage",
         "Separate": "Several add up",
+        "Replaces": "Giving it again ends the earlier one",
         "Toggle": "Using it again ends it",
         "Gives": "Actions its creature can use while it lasts:",
         "Give": "Add Actions",
@@ -3114,6 +3126,8 @@
       },
       "Ends": {
         "Legend": "What does it end on its targets?",
+        "Counters": "The action it reacts to",
+        "CountersHint": "For a reaction, such as Counterspell. With a saving throw, only when the target fails it.",
         "Spells": "Spells",
         "NoSpells": "None",
         "SlotLevel": "Up to the level it is cast at",

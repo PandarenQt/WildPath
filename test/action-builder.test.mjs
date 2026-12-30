@@ -21,7 +21,7 @@ function asForm(builder) {
     roll: builder.roll, slot: builder.slot, damage: rows(builder.damage), healing: rows(builder.healing), effects: rows(builder.effects),
     restores: rows(builder.restores), push: builder.push, reroll: builder.reroll, summon: builder.summon, teleport: builder.teleport, choices: builder.choices,
     triggers: rows(builder.triggers), sustain: builder.sustain, requires: builder.requires, ends: builder.ends, charges: builder.charges, actsFrom: builder.actsFrom,
-    longUse: builder.longUse, transform: builder.transform, uses: rows(builder.uses),
+    longUse: builder.longUse, transform: builder.transform, uses: rows(builder.uses), sequence: builder.sequence, outcome: builder.outcome, grants: builder.grants,
     picks: rows(builder.picks.map(row => ({...row, options: rows(row.options)})))};
 }
 
@@ -1007,6 +1007,21 @@ test("a custom effect gives its creature Actions to use later; a spell that goes
   const goesOn = submit(spell, {basics: {followUp: true}}).definition;
   assert.deepEqual([startsConcentration(spell), startsConcentration(goesOn), goesOn.metadata], [true, false, {spellLevel: 2, followUp: true}]);
   assert.deepEqual(submit(goesOn, {basics: {followUp: false}}).definition.metadata, {spellLevel: 2});
+});
+
+test("the small parts: fixed bonuses, what its controller pays, a stable target, a stopped action, one effect at a time, Items by a list", () => {
+  const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", tags: ["spell"], costs: {allOf: []}, attack: {type: "ranged", statistic: "spell"},
+    effects: [{id: "effect-1", type: "effect", name: "Mark", duration: {value: 1, units: "minutes"}, ruleElements: []}]};
+  const made = submit(blast, {roll: {fixedBonus: 7, dcBonus: 0}, sequence: {controllerPool: "bonus-action", controllerAmount: 1}, outcome: {stabilize: true, counters: true},
+    effects: {0: {replaces: true}}, grants: {items: ["Compendium.wildpath.srd-items.Item.a", "Item.b"]}}).definition;
+  assert.deepEqual([made.attack.fixedBonus, made.spellDcBonus, made.controllerCosts, made.stabilize, made.counters, made.effects[0].replacesEarlier, made.grantItems.items],
+    [7, 0, {allOf: [{capability: "bonus-action", amount: 1}]}, true, true, true, ["Compendium.wildpath.srd-items.Item.a", "Item.b"]]);
+  assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
+  const back = submit(made, {roll: {fixedBonus: null, dcBonus: null}, sequence: {controllerPool: ""}, outcome: {stabilize: false, counters: false}, effects: {0: {replaces: false}}, grants: {items: []}}).definition;
+  assert.deepEqual(back, {...blast, replacesAttack: false, attunement: "", controllerCosts: {}, grantItems: null, save: null, check: null});
+  // More than one cost to its controller has no field, and stays.
+  const crew = {...blast, controllerCosts: {allOf: [{capability: "action", amount: 1}, {capability: "fuel", amount: 2}]}};
+  assert.deepEqual([builderGaps(crew), submit(crew, {sequence: {controllerPool: "", replacesAttack: true}}).definition.controllerCosts], [["controllerCosts"], crew.controllerCosts]);
 });
 
 test("every word the Builder tab uses is in the language file", () => {
