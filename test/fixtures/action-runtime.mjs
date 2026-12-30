@@ -21,6 +21,7 @@ import {WILDPATH} from "../../module/config.mjs";
 import {
   buildFoundryActionUseIntent, foundryActionIntentToStagedOptions, reportActionCompleted, actionCompletedFollowUps
 } from "../../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {Collection} from "./collection.mjs";
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the tests run without them.
@@ -326,7 +327,7 @@ export function counterattackFixture(t, {decision="use", reactor="target", event
         damage: [{id: "smite", expression: {type: "dice", number: 2, faces: 8}, damageType: "radiant", provenance: "spell-base"}]},
       ruleElements: [{schemaVersion: 1, id: "smite", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
         match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["melee"]}, ...(once ? {once: "turn"} : {})}}]}};
-    sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...sourceActor.items.entries(),
+    sourceActor.items = new Collection([...sourceActor.items.entries(),
       ...(items ?? [smite]).map(item => [item.id, item])]);
     sourceActor.system.resources.reaction = {value: 1, max: 1};
     // Its own extra damage on this attack (a Sneak Attack).

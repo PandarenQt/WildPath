@@ -4,6 +4,7 @@ import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs
 import {createFoundryForcedTurns} from "../module/adapters/foundry-v14-forced-turns.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const RESOURCES = () => ({action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}});
 const blade = {id: "blade", uuid: "Actor.brute.Item.blade", type: "action", name: "Blade", system: {definition: {schemaVersion: 1, id: "action:blade",
@@ -205,7 +206,7 @@ test("with a Multiattack it uses the first it can and makes all its attacks; out
   const berserk = async (data, others) => (await turn(t, data, {others, before: ({brute}) => {
     const items = [slam, multi("hasty", 3, "reaction"), multi("flurry", 2)];
     for ( const item of items ) item.system.getActionDefinition = () => actionDefinitionFromItem(item);
-    brute.actor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+    brute.actor.items = withGet(items);
     brute.actor.system.resources.reaction.value = 0;
     brute.actor.system.resources.custom = {"multiattack-slam": {value: 0, max: 3}};
   }})).did;

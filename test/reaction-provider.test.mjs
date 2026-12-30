@@ -57,6 +57,20 @@ test("the provider serves native drags from resolved documents and supplies noth
     {not: {equals: {path: "a.x.b", value: "{self}"}}}, "only paths are bound");
 });
 
+test("an Action asks for no reactions to movement, and a step of a move for those alone", () => {
+  const parry = {...strike(), id: "parry", system: {...strike().system, ruleElements: [{schemaVersion: 1, id: "parry", type: "Trigger",
+    data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const mover = token("mover", 1);
+  const scene = {grid: {distance: 5}, tokens: [mover, token("guard", -1, [strike(10), parry]), token("ogre", -1), token("friend", 1)]};
+  const provider = createFoundryReactionProvider({resolve: () => null});
+  const asked = resolutionKind => { const {reactions, movement} = provider({scene, token: mover, resolutionKind});
+    return [reactions.triggers.map(trigger => trigger.id), movement?.observers.map(observer => observer.id) ?? []]; };
+  const [step, hit, common] = ["reaction:guard:strike:opportunity", "reaction:guard:parry:parry", "reaction:ogre:common-opportunity"];
+  assert.deepEqual(asked("movement"), [[step, hit, common], ["guard", "ogre"]], "all of them; a friend makes no Opportunity Attack on it");
+  assert.deepEqual(asked("step"), [[step, common], ["guard", "ogre"]]);
+  assert.deepEqual(asked("action"), [[hit], []]);
+});
+
 test("a reaction set to Never is not offered, and one set to Always says so on its trigger", () => {
   const set = policy => ({...strike(), flags: {wildpath: {reactionPolicy: policy}}});
   const mover = token("mover", 1);

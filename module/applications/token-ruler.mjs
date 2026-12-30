@@ -68,7 +68,7 @@ function hostilesAround(document) {
     const kept = HOSTILES.get(document);
     if (kept?.version === version)
         return kept;
-    const observers = (globals.game.wildpath?.reactionServices?.({ scene: document.parent, token: document })?.movement?.observers ?? [])
+    const observers = (globals.game.wildpath?.reactionServices?.({ scene: document.parent, token: document, resolutionKind: "step" })?.movement?.observers ?? [])
         .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor, document.actor, { distance: fieldsToFeet(observer.reachFields, document.parent?.grid?.distance),
         grounded: onGround(document) })));
     const adapter = createFoundryV14TacticalGridAdapter({ scene: document.parent });

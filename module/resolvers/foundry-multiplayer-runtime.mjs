@@ -28,7 +28,7 @@ import {SURPRISE_QUERY, createFoundryFights} from "../adapters/foundry-v14-fight
 import {askFight, askSurprised} from "../applications/fight-offer.mjs";
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices, foundryBeforeStepReaction} from "../adapters/foundry-v14-reaction-services.mjs";
-import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaPlacementCount, areaPointHeight, foundryAreaFootprint, foundryAreaHeights, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {noticeAreas} from "../adapters/foundry-v14-search.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaHiddenFromPlayers, areaOfFlag, areasEndedBy, areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, requiresReason, slotTurnOf, tooFarGone, timedStart, tooLongForCombat, waitsForTurn} from "../helpers/combat.mjs";
@@ -1801,8 +1801,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ...(slotRecallFor(actor) ? {slotRecall: slotRecallFor(actor)} : {}),
       ...(concentration ? {concentration: concentration.input} : {}),
       ...(area.persistentArea ? {persistentArea: area.persistentArea} : {}),
-      // Where its area lay, each placement's fields: what a lasting area there is ended by (areas.reach).
-      ...(area.footprints ? {areaFootprints: {sceneId: sourceToken.parent.id, footprints: area.footprints}} : {}),
+      // Where its area lay, each placement's fields and heights, on whose Level: what a lasting area there is ended by (areas.reach).
+      ...(area.footprints ? {areaFootprints: {sceneId: sourceToken.parent.id, level: area.level, footprints: area.footprints}} : {}),
       // The lasting area whose trigger runs it, as it stands now (an authority Action's only): its push out, fall and opens.
       ...((authorityAction && parentArea) ? {parentArea: parentAreaOf(game?.scenes?.get?.(parentArea.sceneId), parentArea.regionId)} : {}),
       // The Item it runs for (an authority Action's only: a Trigger's owner, a used Action Item): where its item rows'
@@ -5610,7 +5610,8 @@ function foundryActionArea({action, actor, intent, sourceToken, measured=sourceT
     ...(placements.length > 1 ? {more: placements.slice(1).map(entry => clonePlainData(entry.placed.footprint, "area.footprint"))} : {}),
     definition: clonePlainData(definition, "area.definition"), sourceTokenId: sourceToken.id, sceneId: sourceToken.parent.id,
     ...((measured !== sourceToken) ? {originTokenId: measured.id} : {})} : null;
-  return {ok: true, footprint: placed.footprint, footprints: placements.map(entry => clonePlainData(entry.placed.footprint, "area.footprint")),
+  return {ok: true, footprint: placed.footprint, level: measured.level ?? null, footprints: placements.map(({placed: {footprint}}) =>
+    clonePlainData({...footprint, heights: foundryAreaHeights({sourceToken: measured, footprint, definition})}, "area.footprint")),
     targetRefs, persistentArea};
 }
 

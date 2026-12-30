@@ -192,9 +192,11 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
   for ( const suppressed of [false, true] ) {
     let attack;
     const f = fixture({decision: "use", onRoll: (_request, input) => { attack ??= input?.attack; }, weapon: {category: "martial", melee: true}});
-    // The reactor's Opportunity Attack is granted by its sword, which carries a binding (an attuned one, then not).
+    // The reactor's Opportunity Attack is granted by its sword, which carries a binding (an attuned one, then not); another
+    // sword of the same kind, put away, is not what it strikes with.
     const definition = f.game.wildpath.reactionServices().reactions.triggers[0].reaction.action;
-    f.reactors[0].items = [{id: "sword", type: "gear", system: {active: true}, effects: [{flags: {wildpath: {enchantment: {key: "slayer"}}},
+    f.reactors[0].items = [{id: "spare-strike", type: "action", flags: {wildpath: {grantedBy: "spare"}}, system: {active: false, definition}, effects: []},
+      {id: "sword", type: "gear", system: {active: true}, effects: [{flags: {wildpath: {enchantment: {key: "slayer"}}},
       disabled: false, isSuppressed: suppressed}]},
       {id: "sword-strike", type: "action", flags: {wildpath: {grantedBy: "sword"}}, system: {active: true, definition}, effects: []}];
     await f.start();

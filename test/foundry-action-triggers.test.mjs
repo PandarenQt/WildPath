@@ -28,6 +28,7 @@ import {
   fakeScene, fakeTokenDocument, runtimeStatistic, fakeActor, actorSystem, targetActorSystem, setGlobal, completed, meleeStrikeDefinition,
   syntheticRuntimeFixture, plannedWithConditions, fortitudeBlast, counterattackFixture, packCreatureItem, SPELL_A_IMMUNITY, walled, afterCastFixture
 } from "./fixtures/action-runtime.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 test("a reaction to taking damage (Hellish Rebuke) is offered once the damage is planned, and strikes whoever dealt it", async t => {
   const {sourceActor, targetActor, player, offers, intent} = counterattackFixture(t, {event: "damage.applied"});
@@ -1163,7 +1164,7 @@ test("Boon of Spell Recall: its active feature gives the bearer's Actions its d4
   const {sourceActor, game, intent} = syntheticRuntimeFixture(t);
   const recall = spellRecallItem();
   // A Foundry Collection: iterating gives its Items.
-  sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...sourceActor.items.entries(),
+  sourceActor.items = new Collection([...sourceActor.items.entries(),
     [recall.id, recall]]);
   const options = async () => (await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game,
     persistencePort: createTestDocumentPersistenceAdapter()})).options;
@@ -1493,7 +1494,7 @@ test("a neutral creature's attack: hostile for its own reads from the start, rec
     // The attacker is neutral; its target is on the bystander's side.
     fixture.sourceToken.disposition = 0;
     fixture.targetToken.disposition = 1;
-    fixture.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...fixture.sourceActor.items.entries(),
+    fixture.sourceActor.items = new Collection([...fixture.sourceActor.items.entries(),
       ["blessing", blessing]]);
     if ( !payable ) fixture.sourceActor.system.resources.action.value = 0;
     setGlobal(t, "game", fixture.game);

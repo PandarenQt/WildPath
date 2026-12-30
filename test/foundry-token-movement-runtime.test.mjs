@@ -58,7 +58,7 @@ import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 function movementReactionFixture({count=1, cancel=false, match=true, grid, size="medium", kind=null, largeHex=false,
   foundrySystems=false, reactorActors=null, moverActor=null, duplicateCacheLimit=undefined,
-  event="movement.transition", beforeStepReaction=undefined, areas=undefined}={}) {
+  event="movement.transition", beforeStepReaction=undefined, areas=undefined, asked=[]}={}) {
   const reactors = reactorActors ?? Array.from({length: count}, (_, i) => fakeActor(`reactor-${i}`));
   if ( foundrySystems ) reactors.forEach(withFoundryActorSystem);
   const action = {schemaVersion: 1, id: "action:test-event", label: "Test event action",
@@ -82,7 +82,7 @@ function movementReactionFixture({count=1, cancel=false, match=true, grid, size=
     {results: {parentDirective: {type: "cancel-parent"}}});
   const fixture = largeHex ? footprintTranslationFixture({reactionServices: () => services})
     : createMovementRuntimeFixture({...(grid ? {grid} : {}), duplicateCacheLimit, beforeStepReaction, areas,
-      actor: moverActor ?? fakeActor("mover", {size}), reactionServices: () => services});
+      actor: moverActor ?? fakeActor("mover", {size}), reactionServices: context => { asked.push(context); return services; }});
   let resumeCount = 0;
   let stopCount = 0;
   fixture.token.pauseMovement = function(key) {
@@ -684,6 +684,29 @@ for ( const cancel of [false, true] ) test(`a before-step reaction resolves insi
   assert.equal((await onFoundryV14MoveToken(fixture.token, operation, {}, PLAYER, {game: fixture.gmGame})).ok, true);
   assert.equal(record.reactionPending, null);
   assert.equal(fixture.coordinator.records.size, 1);
+});
+
+test("a step nobody answers asks for the reactions to movement alone; one that is answered asks for the rest too", async () => {
+  for ( const match of [false, true] ) {
+    const asked = [];
+    const fixture = movementReactionFixture({match, asked, event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+    const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    const approval = withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(operation, {}));
+    if ( match ) {
+      await until(() => latestReactionRequest(fixture));
+      await fixture.playerTransport.send(reactionResponse(latestReactionRequest(fixture), "use"));
+    }
+    assert.notEqual(await approval, false, fixture.warnings.at(-1));
+    assert.deepEqual(asked.map(({resolutionKind}) => resolutionKind), match ? ["step", "movement"] : ["step"]);
+  }
+});
+
+test("a reaction after a step asks for what may answer it with the Token that moved, not its refs alone", async () => {
+  const asked = [];
+  const fixture = movementReactionFixture({asked});
+  await openMovementReaction(fixture);
+  const {resolutionKind, token, scene, event} = asked.at(-1);
+  assert.deepEqual([resolutionKind, token === fixture.token, scene === fixture.scene, event?.type], ["movement", true, true, "movement.transition"]);
 });
 
 test("after a before-step reaction the rest of the route is authorized again: a mover out of movement stops", async () => {

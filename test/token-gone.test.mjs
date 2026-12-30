@@ -1,13 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {withGet as collection} from "./fixtures/collection.mjs";
 
 // Only the globals needed to import the real runtime.
 globalThis.Actor = class {};
 globalThis.ActiveEffect = class {};
 const {registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 
-const collection = (documents=[]) => Object.assign(documents, {get: id => documents.find(entry => entry.id === id)});
 const apply = (target, changes) => {
   for ( const [path, value] of Object.entries(changes) ) {
     const keys = path.split(".");

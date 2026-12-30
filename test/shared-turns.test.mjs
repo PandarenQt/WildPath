@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 const set = (target, path, value) => {
   const keys = path.split(".");
@@ -110,7 +111,6 @@ const {goNext} = await import("../module/adapters/foundry-v14-turn-groups.mjs");
 const {combatCarouselContext} = await import("../module/helpers/combat-carousel-context.mjs");
 const {recordActed} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 
-class Collection extends Map { [Symbol.iterator]() { return this.values(); } }
 const GM = {id: "gm", isGM: true, isSelf: true};
 const ann = {owner: "ann"}, bo = {owner: "bo"}, foe = {side: -1}, friend = {side: 1};
 

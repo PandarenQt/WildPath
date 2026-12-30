@@ -9,6 +9,7 @@ import {endEffectsOnActing, endEffectsWhenAttacked, endEffectsWhenChecked, endEf
 import {srdItem} from "./fixtures/packed.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {setGlobals, restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const applied = (id, {definition, metadata}={}) => ({id, flags: {wildpath: {conditionEffect: {
   ...(definition ? {definition} : {}), ...(metadata ? {metadata} : {})}}}});
@@ -595,7 +596,7 @@ test("sourceFar: a move that leaves an effect's creature and giver farther apart
       x: 0, y: 0, _source: {x: field * 100, y: 0, elevation: (id === "f") ? up : 0},
       getOccupiedGridSpaceOffsets: (at={}) => [{i: 0, j: (at.x ?? 0) / 100}]});
     const tokens = [token("w", x.w ?? 0, warden), token("n", 4, near), token("f", x.f ?? 9, far), token("o", 20, other), token("n2", 3, near)];
-    scene.tokens = Object.assign(tokens, {get: id => tokens.find(entry => entry.id === id)});
+    scene.tokens = withGet(tokens);
     const actors = [warden, near, far, other];
     const game = {...gmGame(actors), user: {id: user}, actors, scenes: {get: id => ((id === "s") ? scene : null)}};
     await endEffectsBeyondGiver({type, data: {tokenRef: `token:s.${moved}`}}, {game, settled: settled && (() => settled(tokens))});

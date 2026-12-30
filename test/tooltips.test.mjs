@@ -8,6 +8,7 @@ import "./fixtures/foundry-actor-globals.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {actionTip, conditionTip, itemTip, plainText, rollTip} from "../module/helpers/tooltips.mjs";
 import {effectSourceName} from "../module/helpers/effect-views.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 /* The two levels of a tooltip: what is told at a glance, and what waits for the held key (or the setting). */
 const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
@@ -180,7 +181,7 @@ test("on the sheet: a number's parts, gear and Actions by their rows, and nothin
   const item = name => { const {type, system, ...rest} = srdItem(name); return {...rest, id: name, uuid: `Item.${name}`, name: rest.name ?? name, type, actor, flags: {},
     system: {active: true, modifiers: [], ruleElements: [], ...system}, toObject: () => structuredClone({system})}; };
   const items = ["chain-mail-", "longsword-", "fireball-"].map(item);
-  actor.items = Object.assign(items, {get: id => items.find(entry => entry.id === id)});
+  actor.items = withGet(items);
   const {pointAt} = await tips();
   const on = {}, sheet = Object.assign(new Sheet(), {actor, element: {addEventListener: (type, listener) => { (on[type] ??= []).push(listener); }}});
   await sheet._onFirstRender({}, {});

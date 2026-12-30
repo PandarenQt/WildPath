@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryCarry, dragPolicy} from "../module/adapters/foundry-v14-carry.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 /**
  * A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, row, column, carriedBy]`), a wall along `wallX` if given. A
@@ -19,7 +20,7 @@ function world(tokens, {wallX=null, gridless=false}={}) {
       update: async (data, operation) => { token.updates.push({data, operation}); Object.assign(token, data); }};
     return token;
   });
-  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = withGet(list);
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: Object.assign([scene], {get: id => (id === "scene" ? scene : undefined)})};
   return {scene, game, carry: createFoundryCarry({game})};
 }

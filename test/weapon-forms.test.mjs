@@ -7,6 +7,7 @@ import {createFoundryEnchantments} from "../module/adapters/foundry-v14-enchantm
 import {hostedRules} from "../module/helpers/effect-sources.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {attackEventTags} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 // The SRD's own weapons: each attack a top-level Action, those of one weapon sharing their converted source id.
 const packs = new URL("../packs/_source/srd-items/", import.meta.url);
@@ -15,7 +16,7 @@ const packed = prefix => JSON.parse(readFileSync(new URL(files.find(file => file
 const weapon = (file, id, over={}) => ({...packed(file), id, effects: [], ...over});
 const longsword = (n, over) => [weapon("longsword-phb", `sword${n}`, over), weapon("longsword-two-handed-", `both${n}`)];
 const ids = list => list.map(item => item.id);
-const actorOf = (items, effects=[]) => ({id: "hero", uuid: "Actor.hero", effects, system: {details: {level: 5}}, items: Object.assign(items, {get: id => items.find(item => item.id === id)})});
+const actorOf = (items, effects=[]) => ({id: "hero", uuid: "Actor.hero", effects, system: {details: {level: 5}}, items: withGet(items)});
 const tagsOf = (actor, item) => attackTags(actor, item.system.definition, {item}).tags;
 
 test("a weapon's forms are the Actions of its own copy: the second Longsword's go with the second, whatever they are named", () => {

@@ -112,7 +112,7 @@ When something moves the mount against its will, or knocks it or you Prone, you 
 
 ## Weapon actions
 
-If the GM turned on **Weapon actions**, small buttons beside each weapon on the action bar make extra kinds of attack with it. You need proficiency with the weapon. Each costs what the weapon's attack costs and works once per Short Rest, whichever weapon you use it with. Giving the weapon away and taking it back does not return the use. A used one is dimmed until then. Hold X over one to read what it does. The use is spent on a miss too. Saves are against 8 + the ability modifier of the attack + your Proficiency Bonus.
+If the GM turned on **Weapon actions**, small buttons beside each weapon on the action bar make extra kinds of attack with it. A weapon you can hold in one or two hands has them once: beside its two-handed attack, or beside the one-handed one while you hold a Shield. You need proficiency with the weapon. Each costs what the weapon's attack costs and works once per Short Rest, whichever weapon you use it with. Giving the weapon away and taking it back does not return the use. A used one is dimmed until then. Hold X over one to read what it does. The use is spent on a miss too. Saves are against 8 + the ability modifier of the attack + your Proficiency Bonus.
 
 | Weapon action | Weapons | On a hit |
 | --- | --- | --- |

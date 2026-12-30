@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {withGet} from "./fixtures/collection.mjs";
 
 // Only the globals needed to import the real sheet and Actor classes; no Foundry application emulation.
 const dropped = [];
@@ -256,7 +257,7 @@ test("a creature with three attuned Items attunes no fourth, until it ends one o
   const ring = (id, attunement) => ({id, name: id, effects: [], system: {attunement, ruleElements: []},
     async update(changes) { this.system.attunement = changes["system.attunement"]; }});
   const items = [ring("a", "attuned"), ring("b", "attuned"), ring("c", "attuned"), ring("d", "required")];
-  sheet.actor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+  sheet.actor.items = withGet(items);
   let more = 0;
   sheet.actor.getStatistic = key => ({totalModifier: (key === "attunement.max") ? more : 0});
   const toggle = async id => {
@@ -301,7 +302,7 @@ test("on an item that holds itself, a player still unattunes a binding that does
     update: async () => void done.push(`${id} unattuned`), delete: async () => void done.push(`${id} ended`)});
   const bindings = [binding("charm"), binding("curse", hold)];
   const sword = {id: "sword", name: "sword", type: "gear", system: {active: true, attunement: "", ruleElements: [hold]},
-    effects: Object.assign(bindings, {get: id => bindings.find(each => each.id === id)})};
+    effects: withGet(bindings)};
   for ( const each of bindings ) each.parent = sword;
   sheet.actor.items = Object.assign([sword], {get: () => sword});
   for ( const effectId of ["charm", "curse"] ) for ( const name of ["toggleAttuned", "endEnchantment"] ) {

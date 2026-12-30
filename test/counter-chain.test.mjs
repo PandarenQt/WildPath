@@ -13,6 +13,7 @@ import {actorSystem, fakeActor, counterattackFixture, fakeTokenDocument, runtime
 import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {Collection} from "./fixtures/collection.mjs";
 
 // A chain of the SRD's Counterspells through the real authority: who is asked, and what each pays.
 
@@ -43,7 +44,7 @@ async function chain(t, {wizard=slots(2), mage=slots(2), ally=null, saves=[], on
   targetActor.toObject = () => ({system: structuredClone({...targetActor.system})});
   const creatures = {wizard: sourceActor, mage: targetActor, ...(ally ? {ally: allyActor} : {})};
   for ( const actor of Object.values(creatures) ) {
-    actor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([
+    actor.items = new Collection([
       ...((actor === sourceActor) ? [[action.id, action]] : []), ["counterspell", counterspell]]);
     if ( actor !== sourceActor ) actor.testUserPermission = user => user?.isGM === true;
     actor.update = async updates => { for ( const [path, value] of Object.entries(updates) ) {
@@ -263,7 +264,7 @@ test("a reaction's attack takes its creature's added die, which is then spent", 
     tweak: ({fighter}) => {
       const effect = {id: "bardic", name: "Bardic Inspiration", disabled: false, statuses: new Set(),
         flags: {wildpath: {conditionEffect: {conditionId: "bardic", metadata: {addDie: {faces: 6}}}}}};
-      fighter.effects = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["bardic", effect]]);
+      fighter.effects = new Collection([["bardic", effect]]);
     }});
   assert.deepEqual(asked, [["player", `spend:${fighter.uuid}`, "add:bardic", "keep"]]);
   assert.deepEqual([lost, points, fighter.effects.get("bardic").deleted], [3, 1, true], "12 + 5 hits, the die is gone, the point is kept");
@@ -318,7 +319,7 @@ test("the Concentration save an Opportunity Attack's damage forces offers its cr
       const bless = {id: "bless", uuid: "Effect.bless", name: "Bless", disabled: false, statuses: new Set(),
         flags: {wildpath: {conditionEffect: {conditionId: "bless", concentration: {sourceRef: mover.uuid}}}}};
       bless.toObject = () => ({_id: bless.id, name: bless.name, flags: bless.flags});
-      mover.effects = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["bless", bless]]);
+      mover.effects = new Collection([["bless", bless]]);
     }});
   assert.deepEqual(asked.map(([who]) => who), ["gm", "player"], "the GM for the monster's hit, the mover's player for its save");
   assert.deepEqual([rolls.length, points, lost, mover.effects.get("bless").deleted], [0, 0, 3, undefined], "the reroll keeps it");

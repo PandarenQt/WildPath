@@ -2,7 +2,8 @@ import {createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridField
   from "./foundry-v14-tactical-grid-adapter.mjs";
 import {createReachFootprint, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {AREA_SHAPES, createRadialFootprint, onSideOf, ringSections, suggestLanes, wallSections} from "../helpers/tactical-areas.mjs";
-import {areaPointHeight} from "./foundry-v14-area-placement.mjs";
+import {areaPointHeight, withinHeights} from "./foundry-v14-area-placement.mjs";
+import type {PlacedHeights} from "./foundry-v14-area-placement.mjs";
 import {foundryFloorCollision} from "./foundry-v14-cover.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {AREA_ENDS_WHEN, AREA_TURN_UNITS, customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
@@ -1630,12 +1631,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * areasEndedBy), it meets that one alone, by anything it names, and reaches the field nearest its user.
    * A surface (`persistence.surface`) changes there by its kind's rows too (surfaceEndings): everyone is told once of each
    * change, then what it became is laid (laySurface), after every area has been judged, so no change sets off another. A creature
-   * struck changes only a surface it stands in, not one it flies over; one painted (`areaFootprints.level`) only those on its Level.
+   * struck changes only a surface it stands in, not one it flies over. An area meets only those at the heights it reaches
+   * (`footprints[].heights`) with no floor between, on its own Level (`areaFootprints.level`), as it does creatures.
    * Returns the changes told, as an Action taken back leaves them.
-   * shortcut: a lasting area's own later triggers do not reach, nor is its band of height compared, and an attack roll at an
-   * area always hits; upgrade each when a table needs it.
+   * shortcut: a lasting area's own later triggers do not reach, and an attack roll at an area always hits; upgrade each when
+   * a table needs it.
    */
-  async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]}>; level?: string | null}; parentArea?: unknown;
+  async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]; heights?: PlacedHeights}>; level?: string | null}; parentArea?: unknown;
     aimedArea?: {sceneId: string; regionId: string}} | null;
     state?: {input?: {damage?: {components?: Array<{amount?: unknown; damageType?: string}>}} | null; source?: {tokenRef?: string | null} | null; actionDefinition?: Data | null; configuration?: {castingLevel?: number | null; effectiveDefinition?: Data | null} | null;
       results?: {drawResolution?: {parts?: Record<string, unknown>} | null;
@@ -1647,7 +1649,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !scene || !definition || !isActiveGM() || (!placed && !aimed && options?.parentArea) ) return [];
     if ( !sceneAreas(scene).some(({flag}) => endingsOf(flag).length) ) return [];
     const struck = placed ? [] : definition.attack ? rolledTargets(state as Data, {attack: definition.attack}) : outcomeTargets(state as Data, {});
-    const reached: Array<{fields: Field[]; token?: AreaToken}> = placed?.footprints ?? struck.flatMap(target => {
+    const reached: Array<{fields: Field[]; token?: AreaToken | undefined; heights?: PlacedHeights | undefined}> = placed?.footprints ?? struck.flatMap(target => {
       const token = scene.tokens.get(String(target?.tokenId ?? ""));
       const {footprint} = (token ? createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(token) : {}) as {footprint?: {fields: Field[]}};
       return footprint ? [{...footprint, token}] : [];
@@ -1661,8 +1663,9 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const types = ((definition.damage ?? []) as Array<{id?: string; damageType?: string}>)
       .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !(drawn[part.id ?? ""] as unknown[]).length))
       .map(part => part.damageType).filter(Boolean);
-    // What its user's rules added to it (a Flame Tongue's fire), before the target's own defenses.
-    if ( !placed ) types.push(...(state?.results?.damageResolution?.results ?? []).flatMap(result => Object.keys(result?.byDamageType ?? {})));
+    // What its user's rules added to it (a Flame Tongue's fire), before the target's own defenses; by its area too when that is
+    // a weapon's (a sweep with a sword dipped in fire).
+    if ( !placed || definition.attack ) types.push(...(state?.results?.damageResolution?.results ?? []).flatMap(result => Object.keys(result?.byDamageType ?? {})));
     const facts = reachingFacts(definition, castLevel, types);
     // What it is without its damage: an ending that matches this too is not one by damage.
     const undamaging = {...facts, tags: facts.tags.filter(tag => !tag.startsWith("damage:"))};
@@ -1676,10 +1679,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       const fields = areaFields(flag, scene);
       const near = aimed ? nearestField(fields, String(state?.source?.tokenRef ?? "").split(".").at(-1)!, scene) : null;
       const level = [...(region.levels ?? [])][0] ?? null;
-      if ( placed?.level && level && (placed.level !== level) ) continue;
-      const touching = ending.surface ? reached.filter(({token}) => !token || areaCovers(flag, token, {fields})) : reached;
-      const keys = new Set((near ? [{fields: [near]}] : touching).flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
       const floor = floorOf(flag, scene);
+      const on = floor?.level ?? level;
+      if ( placed?.level && on && (placed.level !== on) ) continue;
+      const touching = ending.surface ? reached.filter(({token}) => !token || areaCovers(flag, token, {fields})) : reached;
+      const keys = new Set((near ? [{fields: [near], heights: undefined}] : touching).flatMap(({fields, heights}) => fields
+        .filter(field => !heights || meets(heights, flag, field, floor, scene))
+        .map(field => keyOf(field, flag.topology))));
       const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
       if ( !lost.length ) continue;
       if ( ending.damage ) {
@@ -1733,6 +1739,17 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     await say([...told]);
     for ( const lay of laying ) await lay();
     return [...told];
+  }
+
+  /** Whether a placed area of these `heights` meets a lasting one on a `field`: their heights overlap and no floor lies between, as for a creature. */
+  function meets(heights: PlacedHeights, flag: AreaFlag, field: Field, floor: AreaFlag["floor"], scene: AreaScene) {
+    const {point} = toCenter(field, {scene, grid: scene.grid});
+    if ( !point || !withinHeights(heights, point, flag.band, scene) ) return !point;
+    // From half a cube up, as a creature is looked for: what lies on a floor is not shut off by that floor.
+    const half = scene.grid.distance / 2;
+    const lies = floor?.height ?? flag.band.bottom;
+    return (lies === null) || (lies === heights.from)
+      || !foundryFloorCollision(scene)?.({...point, elevation: heights.from + half}, {...point, elevation: lies + half}, {levels: [undefined]});
   }
 
   /** The other surfaces of an area's kind on its Scene that act by that kind's rules, as it does; none for any other area. */
@@ -1800,6 +1817,28 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       duration: rounds ? {unit: "round", value: rounds} : null});
     if ( region ) await say([game.i18n?.format("WILDPATH.SURFACE.Painted", {name: named.name}) ?? ""]);
     return region;
+  }
+
+  /** The GM takes every surface off `fields` of a Level (paint-surface.mjs), on the active GM: a part of it, or all of an attached one. */
+  async function unpaint({sceneId, fields, topology, level=null}: {sceneId: string; fields: Field[]; topology: string; level?: string | null}) {
+    const scene = game.scenes?.get(sceneId);
+    if ( !scene || !isActiveGM() ) return;
+    const keys = coveredKeys(fields, topology as AreaFlag["topology"]);
+    const gone = new Set<string>();
+    for ( const {region, flag} of sceneAreas(scene) ) {
+      const surface = surfaceOf(flag.persistence);
+      const on = [...(region.levels ?? [])][0] ?? null;
+      // One may have ended with another (end).
+      if ( !surface || (level && on && (level !== on)) || ![...(scene.regions ?? [])].includes(region) ) continue;
+      const covered = areaFields(flag, scene);
+      const kept = covered.filter(field => !keys.has(keyOf(field, flag.topology)));
+      if ( kept.length === covered.length ) continue;
+      if ( kept.length && !flag.attached ) await relocate(region, kept);
+      // One another area laid beside it (layMargin, leaveBehind) goes alone: ending it would end that area.
+      else await (flag.parentRegionId ? region.delete() : end(region));
+      gone.add(game.i18n?.format("WILDPATH.SURFACE.Gone", {name: surface.name}) ?? "");
+    }
+    await say([...gone]);
   }
 
   /** The field of `fields` nearest a Token's centre, the first of several; null without the Token. */
@@ -3016,7 +3055,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return fields.length ? relocate(region, fields, {drawn: true}) : [];
   }
 
-  return {create, carry, paint, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+  return {create, carry, paint, unpaint, end, endOwn, endWithSource, endWithItem, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, onEffectDeleted,
     onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, onCombatEnded, ownAreas, endBeyond};
 }

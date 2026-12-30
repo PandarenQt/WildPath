@@ -4,10 +4,8 @@ import {setGlobals} from "./fixtures/restore-globals.mjs";
 import {inFight} from "../module/adapters/foundry-v14-creature-tokens.mjs";
 import {createFoundryFights, hostileTargets, suggestedSurprised, SURPRISE_QUERY} from "../module/adapters/foundry-v14-fights.mjs";
 import {askFight, askSurprised} from "../module/applications/fight-offer.mjs";
+import {collection} from "./fixtures/collection.mjs";
 
-/** Foundry's Collection iterates its values. */
-class Collection extends Map { [Symbol.iterator]() { return this.values(); } }
-const collection = entries => new Collection(entries.map(entry => [entry.id, entry]));
 
 /** A Scene with its Tokens: `{<id>: {side, pc, hidden, statuses, type, details, immune, x, ...}}`. One square is 5 feet. */
 function sceneOf(creatures, id="s") {

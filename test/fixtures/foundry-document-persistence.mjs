@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {runInNewContext} from "node:vm";
 import {withFoundryActorSystem} from "./foundry-actor-system.mjs";
 import {registerFoundryV14ConditionStatuses} from "../../module/adapters/foundry-v14-status-effects-adapter.mjs";
+import {Collection} from "./collection.mjs";
 
 function applyUpdates(document, updates) {
   for ( const [path, value] of Object.entries(updates) ) {
@@ -40,15 +41,11 @@ class EffectDocument {
   }
 }
 
-class EffectCollection extends Map {
-  [Symbol.iterator]() { return this.values(); }
-}
-
 /** Full resource fields from module/data/fields.mjs, independent synthetic document instances. */
 export function foundryDocumentFixture({statusEffects, failPayment=false, failRollback=false, installedApp=null}={}) {
   const calls = [];
   const createActor = (uuid, isToken) => withFoundryActorSystem({id: "qa-actor", uuid, isToken,
-    effects: new EffectCollection(),
+    effects: new Collection(),
     system: {resources: Object.fromEntries(["action", "bonus", "reaction", "movement"].map(key => {
       const max = key === "movement" ? 30 : 1;
       return [key, {base: max, bonus: 0, max, value: max, recovery: "turn"}];

@@ -97,7 +97,7 @@ function hostilesAround(document: TokenDocumentLike) {
   const version = rulesVersion();
   const kept = HOSTILES.get(document);
   if ( kept?.version === version ) return kept;
-  const observers = (globals.game.wildpath?.reactionServices?.({scene: document.parent, token: document})?.movement?.observers ?? [])
+  const observers = (globals.game.wildpath?.reactionServices?.({scene: document.parent, token: document, resolutionKind: "step"})?.movement?.observers ?? [])
     .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor as never, document.actor as never,
       {distance: fieldsToFeet(observer.reachFields, (document.parent as {grid?: {distance?: number}} | null)?.grid?.distance),
         grounded: onGround(document as never)})));

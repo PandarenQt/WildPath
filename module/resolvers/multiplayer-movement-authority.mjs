@@ -1,4 +1,5 @@
 import {MOVEMENT_KINDS} from "../helpers/movement.mjs";
+import {collectTriggeredAutomations} from "../helpers/automation-events.mjs";
 import {encounterTurnKey, movementTracked} from "../helpers/combat.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES,
@@ -558,7 +559,7 @@ export function createMultiplayerMovementAuthority({
           if ( (afterStepReactions || areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
             approval.reactionBoundary = movementReactionBoundary(record?.progress ?? progress, intent.movementId, baseTransitionCount);
           }
-          if ( beforeStep ) stepReactions = await resolveBeforeStepReactions({approval, documents, supplied: services, triggers,
+          if ( beforeStep ) stepReactions = await resolveBeforeStepReactions({approval, intent, documents, supplied: services, triggers,
             progress: record?.progress ?? progress, transitionIndex: baseTransitionCount,
             usedTriggerIds: record?.usedReactionTriggerIds ?? [], reauthorize: authorize});
         }
@@ -960,9 +961,11 @@ export function createMultiplayerMovementAuthority({
           stop ? {reason: "entered-area", stoppedBy} : {});
         continue;
       }
-      const supplied = reactionServices({event: clonePlainData(event), intent: operation.intent});
+      const supplied = suppliedFor(operation.intent, await movementDocuments(operation.intent), "movement", clonePlainData(event));
+      // Those to movement as they were when the step was approved; those to what answers it, as they are now.
+      const approved = new Set(operation.reactionTriggers.map(trigger => trigger.id));
       const services = {...supplied, reactions: {...supplied.reactions,
-        triggers: operation.reactionTriggers,
+        triggers: [...operation.reactionTriggers, ...listed(supplied.reactions?.triggers, {event}).filter(trigger => !approved.has(trigger.id))],
         usedTriggerIds: [...(supplied.reactions?.usedTriggerIds ?? []), ...record.usedReactionTriggerIds]}};
       const hosted = await actionCoordinator.resolveTriggeredEvent({event: clonePlainData(event), services,
         options: {persistencePort, targetActors: services.targetActors},
@@ -1108,14 +1111,23 @@ export function createMultiplayerMovementAuthority({
     record.committed = true;
   }
 
-  /** The provider reads the Scene and the moving Token; native intents carry entity refs, so resolve them here. */
+  function listed(triggers, context) { return ((typeof triggers === "function") ? triggers(context) : triggers) ?? []; }
+
+  /** The Scene and the moving Token, which the provider reads: native intents name them by entity refs it can't resolve. */
+  async function movementDocuments(intent) {
+    try { return await resolveMovementCompletionDocuments({completion: intent, game}); }
+    catch (error) { return failure(FOUNDRY_MOVEMENT_CODES.TOKEN_NOT_FOUND, error?.message ?? String(error)); }
+  }
+
+  function suppliedFor(intent, documents, resolutionKind, event=null) {
+    return reactionServices({intent, resolutionKind, ...(event ? {event} : {}), ...(documents.ok ? {scene: documents.scene, token: documents.token} : {})}) ?? {};
+  }
+
   async function movementReactionServices(intent) {
-    let documents;
-    try { documents = await resolveMovementCompletionDocuments({completion: intent, game}); }
-    catch (error) { documents = failure(FOUNDRY_MOVEMENT_CODES.TOKEN_NOT_FOUND, error?.message ?? String(error)); }
-    const services = reactionServices({intent, ...(documents.ok ? {scene: documents.scene, token: documents.token} : {})}) ?? {};
-    const {triggers=[]} = services.reactions ?? {};
-    return {documents, services, triggers: (typeof triggers === "function") ? triggers({intent}) : triggers};
+    const documents = await movementDocuments(intent);
+    // Only those to movement, asked at every step; the rest once one of them answers it (resolveBeforeStepReactions).
+    const services = suppliedFor(intent, documents, "step");
+    return {documents, services, triggers: listed(services.reactions?.triggers, {intent})};
   }
 
   /**
@@ -1124,14 +1136,23 @@ export function createMultiplayerMovementAuthority({
    * this step's reactions resolve here and the step is approved only after them. A reaction that does not
    * complete, or one that displaces the mover, stops the movement before the step.
    */
-  async function resolveBeforeStepReactions({approval, documents, supplied, triggers, progress, transitionIndex, usedTriggerIds,
+  async function resolveBeforeStepReactions({approval, intent, documents, supplied, triggers, progress, transitionIndex, usedTriggerIds,
     reauthorize=null}) {
     const eventId = movementEventId(progress, `transition-proposed:${transitionIndex}`);
     const [previous, proposed] = approval.evaluation.footprints;
-    const prepared = beforeStepReaction({game, scene: documents.scene, token: documents.token, supplied, eventId,
+    const prepare = () => beforeStepReaction({game, scene: documents.scene, token: documents.token, supplied, eventId,
       movement: {movementId: progress.movementId, movementKind: approval.path.movementKind, movementMode: approval.path.movementMode},
       step: {transitionIndex, previous, proposed, transition: approval.evaluation.transitions[0],
         cumulativeCost: progress.cumulativeCost ?? 0}});
+    let prepared = prepare();
+    // Someone answers this step: what may answer that reaction in turn (Shield on an Opportunity Attack) is needed too.
+    const {context={}} = supplied.reactions ?? {};
+    if ( collectTriggeredAutomations({triggers, event: prepared.event,
+      context: (typeof context === "function") ? context({event: prepared.event}) : context}).matches.length ) {
+      supplied = suppliedFor(intent, documents, "movement");
+      triggers = listed(supplied.reactions?.triggers, {intent});
+      prepared = prepare();
+    }
     const services = {...prepared.services, reactions: {...prepared.services.reactions, triggers,
       usedTriggerIds: [...(supplied.reactions?.usedTriggerIds ?? []), ...usedTriggerIds]}};
     let finish;

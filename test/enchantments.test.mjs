@@ -5,6 +5,7 @@ import {attunedCount, hostedRules, itemEffectSuppressed, unattunedOnArrival} fro
 import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 import {setGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 test("an enchantment's effect by level, and how many of its creator's oldest end past its limit", () => {
   const effects = [{name: "+1", level: {max: 9, class: "artificer"}, ruleElements: []}, {name: "+2", level: {min: 10, class: "artificer"}, ruleElements: []}];
@@ -232,7 +233,7 @@ test("dropHeld lets go of a weapon, not armor whose binding gives its holder an 
     {id: "gauntlet", type: "action", flags: {wildpath: {grantedBy: "plate", grantedByEffect: "infusion"}}, system: {definition: {attack: {}}}}
   ];
   const updates = [];
-  const actor = {items: Object.assign(list, {get: id => list.find(item => item.id === id)}),
+  const actor = {items: withGet(list),
     updateEmbeddedDocuments: async (type, data) => updates.push(...data.map(entry => entry._id))};
   actor.heldItems = WildPathActor.prototype.heldItems;
   await WildPathActor.prototype.dropHeld.call(actor);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createFoundryFalling, fallDamageDice} from "../module/adapters/foundry-v14-falling.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluateRuleElement, grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
 const resolveAction = async options => ({ok: true, action: options.action});
@@ -377,7 +378,7 @@ function drops(list, {statuses={}, movement={}, chooseGlide=null, wall=null}={})
       getStatistic: ([domain], {context}) => ({totalModifier: (typeof rules[domain] === "function") ? rules[domain](context.fall) : (rules[domain] ?? 0)})};
     return token;
   });
-  scene.tokens = Object.assign(tokens, {get: id => tokens.find(token => token.id === id)});
+  scene.tokens = withGet(tokens);
   const [hurt, raised] = [[], []];
   const falling = createFoundryFalling({game, resolveAction, chooseGlide,
     coordinator: completing(({resolved}) => hurt.push(resolved.action.system.definition.damage[0].expression.number)),

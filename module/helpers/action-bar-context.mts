@@ -1,5 +1,5 @@
 import {createActionBarViewModel} from "./ui-view-models.mjs";
-import {pickLabel} from "./combat-statistics.mjs";
+import {pickLabel, weaponForms} from "./combat-statistics.mjs";
 import {asksBeforeRolls, holdsReactionPolicy, reactionPolicyOf} from "./automation-events.mjs";
 import {attunementLets} from "./effect-sources.mjs";
 import {activeEffectViews} from "./effect-views.mjs";
@@ -247,8 +247,10 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   const byRef = new Map(bar.actions.map(action => [action.ref, action]));
   const items = new Map([...(actor.items ?? [])].map(item => [item.id, item]));
   const commonById = new Map(common.map(action => [action.id, action]));
-  // A weapon action (`weaponItem`) stands beside its weapon's own, not among the common actions.
-  const weaponOf = (action: ActionView) => commonById.get(action.id ?? "")?.weaponItem ?? null;
+  // Which weapon action a common action is (its `weapon-action:<row>` tag), and its weapon: it stands beside that weapon's
+  // own Action, not among the common actions as the Opportunity Attack does.
+  const rowOf = (action: ActionView) => ((rawDefinition(action)?.tags ?? []) as string[]).find(tag => tag.startsWith("weapon-action:"));
+  const weaponOf = (action: ActionView) => (rowOf(action) ? commonById.get(action.id ?? "")?.weaponItem ?? null : null);
   // A magic item's Action needs its item equipped and, when it needs attunement, attuned (as the authority checks).
   const sourceItem = (action: ActionView) => items.get(String((items.get(action.id ?? "")?.flags?.wildpath as Data | undefined)?.grantedBy ?? ""));
   const attunementAsked = (action: ActionView) => (items.get(action.id ?? "") as {system?: {definition?: {attunement?: string}}} | undefined)?.system?.definition?.attunement;
@@ -395,7 +397,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     const cost = enabled ? spendsOf(action) : [];
     // A spell with a slot to choose, while usable.
     const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor, cost, unpaid) : null;
-    const weaponActions = itemReady(action) ? commonActions.filter(entry => action.id && (weaponOf(entry) === action.id)).map(view(groupId)) : [];
+    const weaponActions = itemReady(action) ? weaponActionViews().filter(entry => action.id && (weaponOf(entry) === action.id)).map(view(groupId)) : [];
     return {id: action.id, label: action.label,
     img: action.img ?? "icons/svg/sword.svg", enabled,
     disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
@@ -425,6 +427,17 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
   const commonActions = common.length ? viewModel({actor, actions: common}).actions : [];
   const ownGroup = commonActions.filter(action => !weaponOf(action));
+  // A weapon with several forms (a Longsword's two-handed attack) has each once: beside its two-handed form, which hits
+  // hardest, while its creature can use that (no Shield), else beside its first.
+  let onForms: ActionView[] | null = null;
+  const weaponActionViews = () => (onForms ??= commonActions.filter(action => {
+    const weapon = items.get(weaponOf(action) ?? "");
+    if ( !weapon ) return false;
+    const forms = new Set((weaponForms as (item: unknown, items: unknown[]) => Array<{id?: string | null}>)(weapon, [...items.values()]).map(({id}) => id));
+    const same = commonActions.filter(other => forms.has(weaponOf(other)) && (rowOf(other) === rowOf(action)));
+    return action === (same.find(other => ((rawDefinition(other)?.attack as {properties?: string[]} | undefined)?.properties ?? []).includes("two-handed")
+      && !forbidden(other)) ?? same[0]);
+  }));
   // What lowers a counter, by name where its creature can tell.
   const capView = (resource: ResourceView) => {
     const by = capNames(actor, resource.source?.slug ?? resource.id);

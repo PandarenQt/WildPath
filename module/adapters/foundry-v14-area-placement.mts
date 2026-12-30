@@ -233,19 +233,45 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
     && !((definition?.area?.shape === AREA_SHAPES.EMANATION) && (token.id === sourceToken.id)));
   if ( !definition ) return tokens;
   const gridDistance = Number(scene.grid?.distance) || 5;
+  const heights = foundryAreaHeights({sourceToken, footprint, definition});
+  return tokens.filter(token => {
+    const elevation = standingAt(token).elevation;
+    return withinHeights(heights, centerOf(token, scene), {bottom: elevation, top: elevation + ((Number(token.depth) || 1) * gridDistance)}, scene);
+  });
+}
+
+/** How high a placed area reaches (areaHeights), as plain data: `top` null is without end, `from` the height it spreads from, `tilt` an aimed one's (aimedTilt). */
+export interface PlacedHeights {bottom: number; top: number | null; from: number; tilt?: {slope: number; x: number; y: number}}
+
+/** The heights a placed area reaches: whom it targets and which lasting areas it meets (`reach`) are judged by them alike. */
+export function foundryAreaHeights({sourceToken, footprint, definition}: {sourceToken: Token; footprint: Footprint; definition: AreaDefinition}): PlacedHeights {
+  const scene = sourceToken.parent as {grid?: {size?: number; distance?: number}};
+  const gridDistance = Number(scene.grid?.distance) || 5;
   const heightOn = (field: Field) => heightStanding(sourceToken, footprint.topology, field);
   // A cone or line (aimed) is level with its caster, or tilted from it, whatever stands at its corner.
   const point = (footprint.aim ? null : (footprint.point ?? footprint.origin)) as Field | null | undefined;
   const pointHeight = point ? fieldHeight(sourceToken, footprint.topology, point) : 0;
   const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance,
     ground: point ? groundHeight(sourceToken, point, pointHeight) : 0});
-  const tilt = aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn});
-  return tokens.filter(token => {
-    const elevation = standingAt(token).elevation;
-    const rise = tilt ? tilt.slope * tilt.distanceTo(token) : 0;
-    return (elevation <= (top + rise)) && ((elevation + ((Number(token.depth) || 1) * gridDistance)) >= (bottom + rise));
-  });
+  const tilt = aimedTilt({footprint, sourceToken, scene, heightOn});
+  return {bottom, top: Number.isFinite(top) ? top : null, from: point ? pointHeight : standingAt(sourceToken).elevation, ...(tilt ? {tilt} : {})};
 }
+
+/** Whether what stands or lies at `point`, from `bottom` to `top` (null: without end), is within an area's heights there. */
+export function withinHeights(heights: PlacedHeights, point: Point, {bottom, top}: {bottom: number | null; top: number | null}, scene: unknown) {
+  const {tilt} = heights;
+  const rise = tilt ? tilt.slope * feetAcross(tilt, point, scene as FeetScene) : 0;
+  return ((bottom ?? -Infinity) <= ((heights.top ?? Infinity) + rise)) && ((top ?? Infinity) >= (heights.bottom + rise));
+}
+
+interface FeetScene {grid?: {size?: number; distance?: number} | undefined}
+/** How far apart two points of the Scene are, in feet. */
+const feetAcross = (a: Point, b: Point, {grid}: FeetScene) =>
+  (Math.hypot(a.x - b.x, a.y - b.y) / (Number(grid?.size) || 100)) * (Number(grid?.distance) || 5);
+const centerOf = (token: Token, {grid}: FeetScene) => {
+  const size = Number(grid?.size) || 100;
+  return {x: standingAt(token).x + (((Number(token.width) || 1) * size) / 2), y: standingAt(token).y + (((Number(token.height) || 1) * size) / 2)};
+};
 
 /**
  * How high the ground of a field is for an area `sourceToken` places on it: the highest floor there at or under `from` (the
@@ -287,24 +313,20 @@ export function areaPointHeight(sourceToken: Token, point: Point) {
  * creature's, so a creature `d` feet away (across) is reached `slope * d` feet higher or lower (2024: areas are 3D). Aimed
  * where no creature stands, it stays level. Null when it is level.
  */
-function aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn}: {footprint: Footprint; sourceToken: Token;
-  scene: {grid?: {size?: number; distance?: number} | undefined}; gridDistance: number; heightOn(field: Field): number | null}) {
+function aimedTilt({footprint, sourceToken, scene, heightOn}: {footprint: Footprint; sourceToken: Token;
+  scene: FeetScene; heightOn(field: Field): number | null}) {
   const aim = (footprint as {aim?: Point}).aim;
   if ( !aim ) return null;
-  const size = Number(scene.grid?.size) || 100;
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const field = (adapter.pointToField(aim) as {ok: boolean; field?: Field}).field ?? null;
   if ( !field ) return null;
-  const centerOf = (token: Token) => ({x: standingAt(token).x + (((Number(token.width) || 1) * size) / 2),
-    y: standingAt(token).y + (((Number(token.height) || 1) * size) / 2)});
-  const from = centerOf(sourceToken);
-  const across = (point: Point) => (Math.hypot(point.x - from.x, point.y - from.y) / size) * gridDistance;
+  const from = centerOf(sourceToken, scene);
   // To the field's center, not the exact click: anywhere on it tilts alike, as the preview keeps one result per field.
-  const reach = across((adapter.fieldToCenterPoint(field as never) as {point?: Point}).point ?? aim);
+  const reach = feetAcross(from, (adapter.fieldToCenterPoint(field as never) as {point?: Point}).point ?? aim, scene);
   const caster = standingAt(sourceToken).elevation;
   const aimed = heightOn(field);
   const slope = (reach && (aimed !== null)) ? (aimed - caster) / reach : 0;
-  return slope ? {slope, distanceTo: (token: Token) => across(centerOf(token))} : null;
+  return slope ? {slope, ...from} : null;
 }
 
 /**

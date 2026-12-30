@@ -178,7 +178,7 @@ Puts a door, a chest or another thing to break in the middle of your view. Its m
 
 ## Paint a surface
 
-With the **Surfaces** setting on, this tool in the Token controls puts water, ice, grease, oil, webs, steam, electrified water or burning ground on the map without a spell. Choose the surface, its width and how many rounds it stays (leave Rounds empty to keep it), then click where it lies. Each click adds one more; press Esc to stop. A surface you paint changes the ones under it: water puts out burning ground, and fire lights grease. (The Grease spell's grease does not burn: its own rules say so.) To remove one, delete its Region on the Regions layer. Turning the setting off changes nothing that already lies there. The GM running the game paints: a second GM is told so.
+With the **Surfaces** setting on, this tool in the Token controls puts water, ice, grease, oil, webs, steam, electrified water or burning ground on the map without a spell. Choose the surface, its width and how many rounds it stays (leave Rounds empty to keep it), then click where it lies. Each click adds one more; press Esc to stop. A surface you paint changes the ones under it: water puts out burning ground, and fire lights grease. (The Grease spell's grease does not burn: its own rules say so.) To take surfaces away, choose **Remove surfaces** in the same window and click them: only the squares you click are cleared, and a spell's own area ends when nothing of it is left. Turning the setting off changes nothing that already lies there. The GM running the game paints: a second GM is told so.
 
 ## Share Coins
 

@@ -14,6 +14,7 @@ import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {endEffectsOffMount} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {hookGame, runtimeHooks} from "./fixtures/runtime-hooks.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const RIDE = {ridden: true, control: true, controllerTurn: true};
 const turns = () => new Promise(resolve => setImmediate(resolve));
@@ -50,7 +51,7 @@ function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) 
   };
   const [hero, horse, other] = [place("hero", 5, 4, 1), place("horse", 5, 5, 2, {getGrantedMovement: () => movement}), place("other", 5, 7, 1)];
   const list = [hero, horse, other];
-  scene.tokens = Object.assign(list, {get: id => list.find(token => token.id === id)});
+  scene.tokens = withGet(list);
   const ride = {id: "ride", parent: horse.actor, statuses: new Set(["ridden"]),
     flags: {wildpath: {conditionEffect: {sourceRef: "Actor.hero", originRef: "Actor.hero", metadata}}},
     async delete() { horse.actor.effects.splice(horse.actor.effects.indexOf(ride), 1); await mounts.onEffectDeleted(ride); }};

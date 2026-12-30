@@ -13,6 +13,7 @@ import {actionDefinitionFromAction, validateActionDefinition} from "../module/he
 import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
 
@@ -1401,7 +1402,7 @@ test("a Dragonborn's Breath Weapon deals the damage its recorded ancestry names,
       const breath = {...srdItem(name), id: "breath"};
       breath.flags = {wildpath: {...breath.flags.wildpath, grantedBy, training: own}};
       const items = [species, breath];
-      breath.actor = {items: Object.assign(items, {get: id => items.find(item => item.id === id)}), system: actorSystem(), effects: []};
+      breath.actor = {items: withGet(items), system: actorSystem(), effects: []};
       const {ok, definition} = actionDefinitionFromAction(breath);
       assert.equal(ok, true);
       return [definition.damage[0].damageType, definition.configuration.length];

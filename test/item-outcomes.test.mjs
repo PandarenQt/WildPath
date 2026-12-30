@@ -7,6 +7,7 @@ import {resolveActionEffects, shouldResolveEffects, effectEntrySkip} from "../mo
 import {applyItemOutcomes, armorBaseAC, destroyOne, makeNonmagical, owningItem, wearDown, wornDownItem} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {runAuthorityAction} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {answer, pendingIds} from "./fixtures/pending-answers.mjs";
+import {withGet} from "./fixtures/collection.mjs";
 
 const destroyRow = {id: "destroyed", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"};
 const dropRow = {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"};
@@ -104,7 +105,7 @@ function creature(entries, log, extra={}) {
   const actor = {uuid: "Actor.me", name: "Mage", ...extra};
   const list = entries.map(entry => ({type: "action", system: {}, ...entry, actor,
     update: async data => log.push(["update", entry.id, data]), delete: async () => log.push(["delete", entry.id])}));
-  actor.items = Object.assign(list, {get: id => list.find(item => item.id === id)});
+  actor.items = withGet(list);
   actor.deleteEmbeddedDocuments = async (type, ids) => log.push(["deleteMany", ids]);
   return actor;
 }
@@ -316,7 +317,7 @@ function wearer(entries, log) {
     item.createEmbeddedDocuments = async (type, data) => log.push(["effect.create", entry.id, data]);
     return item;
   });
-  actor.items = Object.assign(list, {get: id => list.find(item => item.id === id)});
+  actor.items = withGet(list);
   actor.deleteEmbeddedDocuments = async (type, ids) => log.push(["deleteEmbedded", ids]);
   return actor;
 }
