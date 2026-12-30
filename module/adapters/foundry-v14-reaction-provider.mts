@@ -87,6 +87,12 @@ interface ProviderContext {
   readonly token?: TokenLike | null;
   /** The Action's own turns to hostility (hostileTurns: a neutral creature it attacks, or attacking), before they are recorded. */
   readonly turned?: readonly HostileTurn[] | null;
+  /**
+   * "action": for an Action, which no reaction to movement answers, so none is worked out. "step": for one step of a move,
+   * only the reactions to movement, so a step nobody answers asks nothing more; else every one (an Action's among them, for
+   * what answers a reaction to the step).
+   */
+  readonly resolutionKind?: string;
 }
 
 const MOVEMENT_EVENT = "movement.transition-proposed";
@@ -148,14 +154,15 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
     const avoidance = {...avoided, steps: Math.floor((avoided.feet ?? 0) / (Number(scene.grid?.distance) || 5))};
     const free = (mover.actor?.statuses?.has("disengaged") === true) || avoidance.always;
     // Outside a started encounter movement is not tracked, and provokes nothing (no Opportunity Attacks).
-    const tracked = movementTracked(mover.actor);
+    const tracked = (context.resolutionKind !== "action") && movementTracked(mover.actor);
+    const wanted = (event: string) => ((context.resolutionKind === "step") ? event.startsWith("movement.") : (tracked || (event !== MOVEMENT_EVENT)));
     for ( const token of scene.tokens ) {
       if ( !token.actor ) continue;
       // Its own Action's outcome (2014 Divine Smite: "when you hit"): only its triggers bound to `sourceTokenId: "{self}"`,
       // those on itself (`targetTokenId: "{self}"`: Stone's Endurance when it falls or bleeds), and those on another creature's
       // Action (`notSourceTokenId: "{self}"`), for the reactions to its own: it may Counterspell a Counterspell.
       if ( token.id === mover.id ) {
-        const own = ownActionReactions(token);
+        const own = ownActionReactions(token, wanted);
         triggers.push(...own.map(entry => entry.trigger));
         gates.push(...own.flatMap(entry => entry.gate ?? []));
         continue;
@@ -167,11 +174,16 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
       // A creature that can't make Opportunity Attacks (Staggering Blow) reacts to no movement.
       const staggered = token.actor.statuses?.has("no-opportunity-attacks") === true;
       // One made as an Opportunity Attack (`asOpportunity`: War Caster's spell) is gated as the common one, Disengage too.
-      const reactions = tokenReactions(token, {avoided: avoidance, scene}).filter(entry =>
-        !((staggered || !tracked) && (entry.event === MOVEMENT_EVENT)) && !(disengaged && (entry.data.asOpportunity === true)));
-      // Every creature makes Opportunity Attacks (Baldur's Gate 3), unless an Item of its own reacts to movement,
-      // even one switched off or set to Never.
-      if ( tracked && !disengaged && !staggered && !ownsMovementReaction(token) ) reactions.push(...opportunityAttack(token, avoidance));
+      const reactions = tokenReactions(token, {avoided: avoidance, scene, wanted}).filter(entry =>
+        !(staggered && (entry.event === MOVEMENT_EVENT)) && !(disengaged && (entry.data.asOpportunity === true)));
+      // Its Opportunity Attack costs the most here (every rule on its creature counts in it), and each step of a move asks
+      // again: worked out once, and only where something reads it.
+      let memo: ReturnType<typeof opportunityDefinition> | undefined;
+      const opportunity = () => ((memo === undefined) ? (memo = opportunityDefinition(token)) : memo);
+      const hostile = tokensHostile(token, mover);
+      // Every creature makes Opportunity Attacks (Baldur's Gate 3) on a hostile one, unless an Item of its own reacts to
+      // movement, even one switched off or set to Never.
+      if ( tracked && hostile && !disengaged && !staggered && !ownsMovementReaction(token) ) reactions.push(...opportunityAttack(token, opportunity(), avoidance));
       triggers.push(...reactions.map(entry => entry.trigger));
       gates.push(...reactions.flatMap(entry => entry.gate ?? []));
       // Its Opportunity Attacks from there too, where a feature lets it attack or cast as if it stood in another's space.
@@ -184,13 +196,13 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
           triggers.push(trigger);
           elsewhere.set(String(trigger.id), {key, stands, viewer: (from.sight === "own") ? token : stands, token});
         }
-        observers.push({id: key, token, from: stands, needsSight: true, context: {hostile: tokensHostile(token, mover)},
-          reachFields: reachFields(opportunityDefinition(token)?.definition ?? movable[0]!.definition, scene)});
+        observers.push({id: key, token, from: stands, needsSight: true, context: {hostile},
+          reachFields: reachFields(opportunity()?.definition ?? movable[0]!.definition, scene)});
       }
       const watching = reactions.filter(entry => entry.event === MOVEMENT_EVENT);
       // An `asOpportunity` reaction watches its creature's Opportunity Attack reach, not its own Action's range; a
       // `besideOpportunity` one judges its own reach in its predicate, so it leaves the shared reach alone (0).
-      const opportunityReach = watching.some(entry => entry.data.asOpportunity === true) ? opportunityDefinition(token)?.definition : null;
+      const opportunityReach = watching.some(entry => entry.data.asOpportunity === true) ? opportunity()?.definition : null;
       if ( watching.length ) observers.push({
         id: token.id,
         token,
@@ -198,7 +210,7 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
           : reachFields(((entry.data.asOpportunity === true) ? opportunityReach : null) ?? entry.definition, scene))),
         // Every reaction it has needs to see the mover: the token ruler warns of none while it can't.
         needsSight: watching.every(entry => entry.data.asOpportunity === true),
-        context: {hostile: tokensHostile(token, mover)}
+        context: {hostile}
       });
     }
     // A lasting area's reach bar (`bars.attacks`: Antilife Shell) keeps a reaction from reaching across its edge as it keeps an
@@ -418,7 +430,8 @@ function requiresChecker(token: TokenLike) {
       actorSystem: actor.system ?? null, tags: definition.tags ?? []}).ok;
 }
 
-function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoided; scene?: SceneLike} = {}) {
+/** `token`'s own reactions, to the events `wanted` admits. */
+function tokenReactions(token: TokenLike, {avoided = {}, scene, wanted}: {avoided?: Avoided; scene?: SceneLike; wanted: (event: string) => boolean}) {
   const actor = token.actor!;
   // Its summoner's rules last (summonedOwners), each an owner of its Triggers like an Item.
   const items = [...(actor.items ?? []), ...effectReactionItems(actor), ...(summonedOwners as (actor: unknown) => ItemLike[])(actor)];
@@ -439,7 +452,7 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
       const data = (element.data ?? {}) as Data;
       if ( (element.type !== "Trigger") || (element.enabled === false) ) return [];
       const event = String(data.event ?? data.eventType ?? "");
-      if ( ((data.kind ?? data.triggerKind) !== "reaction") || !event ) return [];
+      if ( ((data.kind ?? data.triggerKind) !== "reaction") || !event || !wanted(event) ) return [];
       // A common Action (Retaliation's `commonAction: "opportunity"`: its first melee attack or Unarmed Strike), else
       // the Action it carries (`data.action`: a feature's reaction that is no Action to use by hand, Fanatical Focus's refill),
       // the Item itself or the Action it names. `eachAction` (a predicate over each Action's `actionTags` and the Action
@@ -584,8 +597,8 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
  * than a `smite` (`flags.wildpath.slotSpellTurn`, recordSlotSpell). Its creature's other `smite` reactions (the 2024
  * spell) are offered beside it, as options.
  */
-function ownActionReactions(token: TokenLike) {
-  const own = tokenReactions(token).filter(entry => [(entry.trigger.event as Data | undefined)?.sourceTokenId,
+function ownActionReactions(token: TokenLike, wanted: (event: string) => boolean) {
+  const own = tokenReactions(token, {wanted}).filter(entry => [(entry.trigger.event as Data | undefined)?.sourceTokenId,
     (entry.trigger.event as Data | undefined)?.targetTokenId, (entry.trigger.event as Data | undefined)?.notSourceTokenId].includes(token.id));
   const turn = combatTurnKey(token.actor);
   const casting = (turn !== null) && (token.actor?.flags?.wildpath?.slotSpellTurn === turn);
@@ -640,9 +653,8 @@ function opportunityDefinition(token: TokenLike) {
   return action && definition?.ok && definition.definition ? {action, definition: definition.definition} : null;
 }
 
-/** The common Opportunity Attack of `token`'s creature, unless it is set to Never; never against `avoided` movement. */
-function opportunityAttack(token: TokenLike, avoided: Avoided = {}) {
-  const found = opportunityDefinition(token);
+/** The common Opportunity Attack (`found`) of `token`'s creature, unless it is set to Never; never against `avoided` movement. */
+function opportunityAttack(token: TokenLike, found: ReturnType<typeof opportunityDefinition>, avoided: Avoided = {}) {
   const policy = found ? policyOf(found.action) : "never";
   if ( !found || (policy === "never") ) return [];
   const definition = whereOffered(found.definition);
