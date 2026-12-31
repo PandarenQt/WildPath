@@ -93,8 +93,11 @@
 - **Done (2026-12-31): the owner's answers Q176 to Q185, tried live.** Height costs movement and provokes; cones and lines aim down or up
   (L makes them level); an Action lets go of its targets (a personal setting keeps them); players see each other's Hit Points and death saves in
   the party frame; Wet ends magical sleep and invisibility; a form's action bar leaves out weapons it can't use; Bleeding Cut deals 1d4 for three
-  turns. A world made with 1.0.0 was updated without loss. 5,702 tests pass, Quench 115 of 115. Known: the action bar's movement counter shows
-  walking Speed to a flier; the ruler may show 5 ft more on a slant into Difficult Terrain. Not tried: areas with height other than a Web, flown through.
+  turns. A world made with 1.0.0 was updated without loss. 5,702 tests pass, Quench 115 of 115. Known: the ruler may
+  show 5 ft more on a slant into Difficult Terrain.
+- **Done (2026-12-31): seven live passes over the 1.1.0 build**, 19 faults repaired, each with a test and tried again live: lasting areas have a top,
+  stairs inside a grid space, dead creatures' turns, closed prompts, vehicles drawn under those aboard, a lost Fly Speed. 5,719 tests pass, Quench 115
+  of 115. The last pass still found two, so more follow until two in a row find nothing.
 - **Next: release 1.1.0** (owner's word given 2026-12-31 if the last update test passes), after live passes that find nothing new. Built beside it,
   joined after it: the owner's answers Q156 to Q161 ("use the recommendations"), and Wild Path's own combat effects, drawn by code on the canvas
   without modules or media files (owner, 2026-12-31). The premium books still wait for the owner's word.
