@@ -169,7 +169,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     schemaVersion: normalizeSchemaVersion(raw.schemaVersion) ?? ACTION_DEFINITION_SCHEMA_VERSION,
     id: stringOrNull(raw.id ?? raw.actionId ?? item?.id ?? item?.uuid),
     slug: stringOrNull(raw.slug ?? raw.key ?? itemSystem.slug ?? item?.slug),
-    label: stringOrNull(raw.label ?? raw.name ?? item?.name),
+    // Blank for one made in the Builder before 1.1.0: then its Item's name.
+    label: stringOrNull(raw.label) ?? stringOrNull(raw.name) ?? stringOrNull(item?.name),
     category: stringOrDefault(raw.category ?? raw.type, "action"),
     tags: normalizeStrings(raw.tags ?? itemSystem.tags),
     source: clonePlain(raw.source ?? itemSourceData),

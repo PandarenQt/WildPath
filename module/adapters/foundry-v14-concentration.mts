@@ -33,7 +33,8 @@ function nameOf(effect: Data, i18n: Data, named: (item: Data) => string = item =
   if ( item?.name ) return named(item);
   const name = String(effect.name ?? "");
   const [before = "", after = ""] = String(i18n.localize("WILDPATH.AREA.Concentrating")).split("{area}");
-  return (isMarker(effect) && name.startsWith(before) && name.endsWith(after)) ? name.slice(before.length, name.length - after.length) : name;
+  // Stored names are trimmed: an unnamed spell's marker is "Concentrating:" alone.
+  return (isMarker(effect) && name.startsWith(before.trimEnd()) && name.endsWith(after)) ? name.slice(before.length, name.length - after.length) : name;
 }
 
 /** What `sustained` (sustainedEffects) shows as, or null when `actor` concentrates on nothing. */
