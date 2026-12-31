@@ -544,7 +544,7 @@ choice. 2024 Elemental Adept: `DamageDieMinimum {domains: ["damage.spell"], mini
 **Weapon damage rolled twice (2026-10-31).** A feature's `flags.wildpath.damageTwice: true | {tagsAll?: string[],
 once?: "turn" | null}` (2024 Savage Attacker: `true`, read as `{tagsAll: ["weapon"], once: "turn"}`) makes the hits of
 attacks with every tag in `tagsAll` (the attack's type and statistic (`weapon`: a weapon Action carries no "weapon"
-tag of its own), its Action's tags, the weapon's category and properties) carry `bestOfTwo` in their damage statistic.
+tag of its own; an Unarmed Strike is no hit with a weapon and never fits `weapon`), its Action's tags, the weapon's category and properties) carry `bestOfTwo` in their damage statistic.
 With `once: "turn"` each feature has its own use a turn (`flags.wildpath.onceUsed.<item id>-damageTwice`, recorded by
 the hit like a once-per-turn extra). A fitting feature with `once: null` is taken before one not yet used this turn, so
 a once-a-turn use is not spent on a hit the unlimited one covers; among those, the first. `once: null` applies on every

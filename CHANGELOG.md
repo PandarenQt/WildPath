@@ -24,6 +24,7 @@
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
 - Fixed: after the GM dragged a monster that had a timed condition or effect, that effect's end failed with "ActiveEffect ... does not exist!". Players went on seeing it until they reloaded, and other effects that should have ended with it could stay for good.
 - Fixed: a Monk's Grapple and Shove use Dexterity for their save DC when that is better, and so does the escape from the Grapple. They used Strength. For a Monk you already have, use Refresh items.
+- Fixed: Savage Attacker no longer rolls the damage of an Unarmed Strike twice. It is for hits with a weapon.
 - Fixed: Stinking Cloud's Poisoned condition ends with the turn it began on, not a turn later. For a copy you already have, use Refresh items.
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
 - Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.

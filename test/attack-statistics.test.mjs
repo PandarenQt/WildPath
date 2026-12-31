@@ -137,6 +137,7 @@ test("extra damage rules join a matching attack's damage, and a once-per-turn ru
   assert.deepEqual(actionCombatStatistics(savage, melee, {turn: "c:1:0"}).damage.bestOfTwo, {once: {key: "feat-damageTwice", turn: "c:1:0"}});
   assert.equal(actionCombatStatistics(savage, {...melee, attack: {type: "melee", statistic: "spell"}, tags: ["spell"]}, {turn: "c:1:0"})
     .damage?.bestOfTwo, undefined, "not a weapon");
+  assert.equal(actionCombatStatistics(savage, {...melee, tags: ["unarmed"]}, {turn: "c:1:0"}).damage?.bestOfTwo, undefined, "an Unarmed Strike is no weapon");
   savage.flags = {wildpath: {onceUsed: {"feat-damageTwice": "c:1:0"}}};
   assert.equal(actionCombatStatistics(savage, axe, {turn: "c:1:0"}).damage?.bestOfTwo, undefined, "used this turn");
   // A homebrew feature with the shape (`{tagsAll, once}`): melee weapon attacks only, its own use.

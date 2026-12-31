@@ -509,6 +509,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const fitting = own ? [...(actor?.items ?? [])].filter(entry => itemCounts(entry, actor))
     .map(entry => ({entry, spec: damageTwiceSpec(entry?.flags?.wildpath?.damageTwice)}))
     .filter(({entry, spec}) => spec && spec.tagsAll.every(tag => twiceTags.includes(tag))
+      // An Unarmed Strike is a weapon attack by its statistic, but no hit with a weapon.
+      && !(spec.tagsAll.includes("weapon") && twiceTags.includes("unarmed"))
       && !((spec.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[damageTwiceKey(entry)] === turn))) : [];
   const twice = fitting.find(({spec}) => spec.once === null) ?? fitting[0] ?? null;
   const bestOfTwo = twice ? (((twice.spec.once === "turn") && turn) ? {once: {key: damageTwiceKey(twice.entry), turn}} : {}) : null;
