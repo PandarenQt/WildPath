@@ -7,6 +7,7 @@ import {lookingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {isStagedMovementWrite} from "../adapters/foundry-v14-staged-movement-commit.mjs";
 import {applyLightToToken, applySensesToToken, planeHidesFromPlayers, sensesKey, sightJudged} from "../adapters/foundry-v14-senses.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {lacksModeSpeed} from "../helpers/movement-modes.mjs";
 
 const BaseTokenDocument = globalThis.TokenDocument ?? class {};
 
@@ -41,6 +42,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
    */
   prepareDerivedData() {
     super.prepareDerivedData();
+    keepMode(this);
     if ( this.actor?.type === "vehicle" ) this.sort = (Number(this._source.sort) || 0) - BENEATH;
     applyLightToToken(this);
   }
@@ -50,6 +52,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     // As it was before: Foundry's own refresh may prepare it again.
     const before = PREPARED_SENSES.get(this);
     super._onRelatedUpdate(update, operation);
+    keepMode(this);
     if ( sensesKey(this) === before ) {
       // Its wounds or conditions may be what another's sense notices it by, or what hides another from it.
       if ( this.object && sightJudged(this.parent) ) globalThis.canvas?.perception?.update?.({refreshVision: true});
@@ -132,6 +135,15 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     if ( approval.reactionBoundary ) runtime.expectReactionPause(approval.reactionBoundary);
     return parentResult;
   }
+}
+
+/**
+ * `token` moves the way it is set to, or by Foundry's default while its creature lacks the Speed that needs: left on Fly
+ * once the Fly spell ended, every move was refused and it was stuck where it stood.
+ */
+function keepMode(token) {
+  const chosen = token._source?.movementAction;
+  if ( chosen ) token.movementAction = lacksModeSpeed(chosen, token.actor) ? token._inferMovementAction() : chosen;
 }
 
 function currentUser() {

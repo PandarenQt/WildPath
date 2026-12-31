@@ -54,7 +54,8 @@ Height is a direction like the two across: a willing creature pays for it, and l
 - **Whole feet.** Under a rule with fractions the whole move is rounded down, never each part of it
   (`movementPaymentFromEvaluation`).
 - **Every way in is one.** The Token HUD's height, the elevation keys, a drag and a route all write a movement operation. The GM's
-  changes in a fight cost feet as the GM's drags do. Free: the Token's settings window (Foundry's displacement), Teleport (Blink),
+  changes in a fight cost feet as the GM's drags do. A Token left set to fly or burrow when its creature has lost that Speed is prepared
+  as one that walks (`WildPathTokenDocument`, `lacksModeSpeed`); the authority still refuses a flight without a Fly Speed. Free: the Token's settings window (Foundry's displacement), Teleport (Blink),
   an Undo, a fall and a landing, and anything outside a fight. A change that stays within one grid space is no step.
 - **Stairs.** A Region that changes the Level moves the creature on by its own movement mode, so the height it climbs costs feet as
   any climb. Foundry's Teleport Token Region is free.

@@ -49,6 +49,32 @@ test("a vehicle is drawn and clicked beneath the creatures aboard it, however of
   }
 });
 
+test("a Token left on Fly walks while its creature has no Fly Speed, and flies again with one", () => {
+  const base = Object.getPrototypeOf(WildPathTokenDocument.prototype);
+  const inherited = ["prepareDerivedData", "_onRelatedUpdate", "_inferMovementAction"].map(name => [name, base[name]]);
+  Object.assign(base, {prepareDerivedData() {}, _onRelatedUpdate() {}, _inferMovementAction: () => "walk"});
+  try {
+    const speeds = {walk: 30, fly: 60};
+    const token = Object.assign(new WildPathTokenDocument(), {actor: {type: "character", items: [], effects: [], system: {speeds}}, light: {}, reset() {},
+      movementAction: "fly", _source: {movementAction: "fly", light: {}}});
+    token.prepareDerivedData();
+    assert.equal(token.movementAction, "fly");
+    delete speeds.fly;
+    token._onRelatedUpdate();
+    assert.equal(token.movementAction, "walk", "the Fly spell ended");
+    token.prepareDerivedData();
+    assert.equal(token.movementAction, "walk");
+    speeds.fly = 60;
+    token._onRelatedUpdate();
+    assert.equal(token.movementAction, "fly", "cast again");
+    token._source.movementAction = "swim";
+    token.prepareDerivedData();
+    assert.equal(token.movementAction, "swim", "no Speed of its own needed");
+  } finally {
+    for ( const [name, method] of inherited ) if ( method ) base[name] = method; else delete base[name];
+  }
+});
+
 test("a creature on a plane no player's creature sees into is named by no public card, as a hidden one", () => {
   const parent = {grid: {distance: 5, size: 100, type: 1}, tokens: []};
   const place = (name, x, {statuses=[], senses={}, hasPlayerOwner=false}={}) => {

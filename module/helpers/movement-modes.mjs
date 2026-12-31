@@ -22,6 +22,11 @@ const MODE_RULES = Object.freeze({
 export function willingMode(mode, actor) {
     return (actor?.statuses?.has("prone") && !["fly", "burrow"].includes(mode)) ? "crawl" : mode;
 }
+/** Whether `mode` needs a Speed that `actor` does not have (any more): its Fly spell ended, its flying form is over. */
+export function lacksModeSpeed(mode, actor) {
+    const speeds = actor?.system?.speeds;
+    return Boolean(mode && speeds) && !movementAllowance(mode, speeds).ok;
+}
 /** What each foot of `actor`'s willing move in `mode` costs, before terrain, which adds to it (2024: 1 extra foot each). */
 export function willingCostMultiplier(mode, actor) {
     const allowance = movementAllowance(willingMode(mode, actor), actor?.system?.speeds ?? {}, actor?.system?.resourceCaps);
