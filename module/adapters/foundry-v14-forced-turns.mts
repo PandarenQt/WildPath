@@ -12,6 +12,7 @@ import {ATTACK_POOL, chooseClickAttack, isPlainWeaponAttack, type ClickAttack} f
 import {commonAction, reactionMove} from "../helpers/common-actions.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {freeMovementFeet, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
+import {plannedStepFeet} from "../helpers/movement-paths.mjs";
 import {COMPEL_HEADINGS} from "../helpers/rule-elements.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -94,11 +95,13 @@ async function forcedWay(token: ForcedToken, {move, feet = 0, heading, from, mos
   const adapter = createFoundryV14TacticalGridAdapter({scene: scene as never});
   const footprintAt = (position: Point) => (adapter.tokenToFootprint(token as never, {position: {elevation: token.elevation ?? 0, ...position}}) as {footprint?: unknown}).footprint;
   let spent = 0;
-  // Without a grid it goes a foot a step (forcedDestination).
-  const defaultAmount = scene.grid.isGridless ? 1 : gridFeet;
   const blocked = (from: Point, to: Point, position: Point, before: Point) => {
     if ( stops(from, to, position) ) return true;
-    const step = {fromFootprint: footprintAt(before), toFootprint: footprintAt(position), movementKind: "voluntary", movementMode: token.movementAction ?? "walk",
+    const [fromFootprint, toFootprint] = [footprintAt(before), footprintAt(position)] as ({anchor: object; topology: string} | undefined)[];
+    // Without a grid it goes a foot a step (forcedDestination).
+    const defaultAmount = scene.grid.isGridless ? 1 : (fromFootprint && toFootprint)
+      ? plannedStepFeet(fromFootprint.anchor, toFootprint.anchor, toFootprint.topology, scene.grid) : gridFeet;
+    const step = {fromFootprint, toFootprint, movementKind: "voluntary", movementMode: token.movementAction ?? "walk",
       transitionIndex: 0, defaultAmount, path: {anchors: [0, 1, 2]}, ...(scene.grid.isGridless ? {points: [to]} : {})};
     if ( transitionPolicy?.(step)?.ok === false ) return true;
     spent += stepCostPolicy?.(step)?.amount ?? defaultAmount;

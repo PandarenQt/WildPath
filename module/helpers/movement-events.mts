@@ -8,9 +8,13 @@ import {requireEntityRefString} from "./entity-refs.mjs";
 export type MovementKind = "voluntary" | "forced" | "teleport";
 export type MovementProgressStatus = "pending" | "moving" | "paused" | "interrupted" | "completed";
 
+interface MovementLevels {readonly bottom: number; readonly top: number}
+
 export interface MovementPathSnapshot {
   readonly topology: GridTopology;
   readonly anchors: readonly GridField[];
+  /** The cubes it fills at each anchor; a voluntary move's (createMovementPath). */
+  readonly levels?: readonly MovementLevels[];
   readonly movementKind: MovementKind;
   readonly movementMode: string;
 }
@@ -20,6 +24,8 @@ export interface MovementStepSnapshot {
   readonly from: GridField;
   readonly to: GridField;
   readonly allowed: boolean;
+  /** The turn's diagonal steps up to this one, where the Scene's rule for them alternates (stepSpaces). */
+  readonly diagonals?: number;
   readonly cost: {
     readonly amount: number;
     readonly unit: string;
@@ -83,15 +89,17 @@ export interface MovementProgressResult {
   readonly duplicate: boolean;
 }
 
-/** Match an observed segment by ordered index, including routes that revisit an anchor. */
-export function completedMovementPrefix(progress: MovementProgress, anchors: readonly GridField[], startTransitionIndex=0): number {
+/** Match an observed segment by ordered index, including routes that revisit an anchor or rise and fall over one. */
+export function completedMovementPrefix(progress: MovementProgress, {anchors, levels}: Pick<MovementPathSnapshot, "anchors" | "levels">,
+  startTransitionIndex=0): number {
   if ( !Number.isInteger(startTransitionIndex) || startTransitionIndex < 0 || !anchors.length
     || startTransitionIndex + anchors.length > progress.approvedPath.anchors.length ) {
     throw new Error("Observed movement segment is outside the approved route.");
   }
   for ( const [index, anchor] of anchors.entries() ) {
     const approved = progress.approvedPath.anchors[startTransitionIndex + index];
-    if ( !approved || fieldKey(anchor, progress.approvedPath.topology) !== fieldKey(approved, progress.approvedPath.topology) ) {
+    if ( !approved || fieldKey(anchor, progress.approvedPath.topology) !== fieldKey(approved, progress.approvedPath.topology)
+      || !sameHeight(levels?.[index], progress.approvedPath.levels?.[startTransitionIndex + index]) ) {
       throw new Error("Observed ordered movement is not a prefix of the approved route.");
     }
   }
@@ -234,6 +242,7 @@ export function advanceMovementProgress(progress: MovementProgress, observation:
       completedTransitionCount: count,
       // The route walked, as an interruption gives it: what a creature carried along follows (foundry-v14-carry.mts).
       completedAnchors: progress.approvedPath.anchors.slice(0, count + 1),
+      ...completedLevels(progress, count),
       actualTotalCost: cumulativeCost,
       budgetCost: progress.consumesBudget ? cumulativeCost : 0
     }, observation));
@@ -247,6 +256,7 @@ export function advanceMovementProgress(progress: MovementProgress, observation:
       completedTransitionCount: count,
       remainingTransitionCount: total - count,
       completedAnchors: progress.approvedPath.anchors.slice(0, count + 1),
+      ...completedLevels(progress, count),
       remainingAnchors: progress.approvedPath.anchors.slice(count),
       completedCost: cumulativeCost,
       interruption: observation.interruption
@@ -254,6 +264,8 @@ export function advanceMovementProgress(progress: MovementProgress, observation:
   }
   return {progress: next, events, duplicate: false};
 }
+
+const completedLevels = ({approvedPath: {levels}}: MovementProgress, count: number) => (levels ? {completedLevels: levels.slice(0, count + 1)} : {});
 
 export function diffMovementFootprints(before: TokenGridFootprint, after: TokenGridFootprint): {
   readonly leftFields: readonly GridField[];
@@ -272,9 +284,12 @@ export function diffMovementFootprints(before: TokenGridFootprint, after: TokenG
 
 export function sameMovementFootprint(left: TokenGridFootprint, right: TokenGridFootprint): boolean {
   if ( left.topology !== right.topology || left.size !== right.size || left.effectiveSize !== right.effectiveSize
-    || fieldKey(left.anchor, left.topology) !== fieldKey(right.anchor, right.topology) ) return false;
+    || fieldKey(left.anchor, left.topology) !== fieldKey(right.anchor, right.topology) || !sameHeight(left.levels, right.levels) ) return false;
   return JSON.stringify([...canonicalFields(left).keys()]) === JSON.stringify([...canonicalFields(right).keys()]);
 }
+
+/** A forced move's path carries no height: it is judged by its fields alone. */
+const sameHeight = (left?: MovementLevels, right?: MovementLevels) => !left || !right || (left.bottom === right.bottom);
 
 function canonicalFields(footprint: TokenGridFootprint): Map<string, GridField> {
   if ( !["square", "hex"].includes(footprint.topology) || !footprint.fields.length ) throw new Error("Invalid movement footprint.");

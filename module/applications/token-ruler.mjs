@@ -31,12 +31,13 @@ function pathPositions(token, last) {
     const size = globals.canvas.grid.size;
     return waypoints.flatMap((waypoint, index) => {
         const from = waypoints[index - 1] ?? waypoint;
-        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x), Math.abs(waypoint.y - from.y)) / size));
-        // In the air over all but a jump's last place (areaCovers).
         const height = (at) => Number(at.elevation ?? source["elevation"]) || 0;
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x) / size, Math.abs(waypoint.y - from.y) / size, Math.abs(height(waypoint) - height(from)) / (globals.canvas.grid.distance || 5))));
+        // In the air over all but a jump's last place (areaCovers).
         const over = (step) => (index > 0) && (waypoint.action === "jump") && canJump(token.document.actor) && ((step < steps) || overGround(waypoints, index + 1));
         return Array.from({ length: steps + (index ? 0 : 1) }, (_, offset) => offset + (index ? 1 : 0)).map(step => ({ ...source, airborne: over(step),
-            elevation: height(from) + ((height(waypoint) - height(from)) * step / steps),
+            // A third of 35 feet must not end a hair under its space.
+            elevation: Math.round((height(from) + ((height(waypoint) - height(from)) * step / steps)) * 1e6) / 1e6,
             ...token.getSnappedPosition({ x: from.x + ((waypoint.x - from.x) * step / steps), y: from.y + ((waypoint.y - from.y) * step / steps) }) }));
     });
 }
@@ -198,7 +199,9 @@ export function registerTokenRuler() {
                 const drags = dragPolicy(token);
                 const dragged = (to) => {
                     const { field } = foundryOffsetToGridField(to, { scene: token.parent });
-                    return Boolean(field && drags?.([field]));
+                    const { k } = to;
+                    const levels = (k === undefined) ? undefined : { bottom: k, top: k + Math.max(Math.ceil(Number(token.depth) || 1), 1) - 1 };
+                    return Boolean(field && drags?.([field], levels));
                 };
                 const terrain = difficultTerrainPolicy(token);
                 // Where the core counts terrain (its cost is not the distance), what that space costs this creature instead.
@@ -218,10 +221,6 @@ export function registerTokenRuler() {
                     return terrain?.({ ...place, elevation, defaultAmount: distance, movementMode: mode })?.amount ?? distance;
                 };
                 return (cost, from, to, distance) => {
-                    const [a, b] = [from, to];
-                    // Straight up or down is free, as the authority charges it.
-                    if ((a.i === b.i) && (a.j === b.j) && (a.k !== b.k))
-                        return 0;
                     const pulled = (drags && dragged(to)) ? distance : 0;
                     drag.set(to, pulled); // `to` is the aggregator's own entry
                     return own(cost, from, to, distance) + (distance * extra) + pulled;

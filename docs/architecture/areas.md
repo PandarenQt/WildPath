@@ -319,9 +319,9 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   judges it (both use `footprintCovered`). `areaBarPolicy(token, {elevation})` is the movement authority's transition
   policy for a voluntary move (movement-paths.md), composed with Frightened's: a refused step is `AREA_BARRED` ("<label>
   bars it from entering." or "... leaving.", told to a player as `WILDPATH.REFUSAL.AreaBarred` or `AreaBarredOut`). It
-  judges the GM's drags too, as Frightened does, since the GM moves the monsters a ward keeps out; a move that only
-  changes elevation (one anchor, so no step) is judged by the authority as one step in place, so a flier cannot drop
-  through a banded area's top nor rise out of it; only moves that are no walk (V14 displacement, a Teleport
+  judges the GM's drags too, as Frightened does, since the GM moves the monsters a ward keeps out; each step is
+  judged at the heights it goes from and to (`feet`), and a change of height within one grid space (no step) as one step in
+  place, so a flier cannot drop through a banded area's top nor rise out of it; only moves that are no walk (V14 displacement, a Teleport
   Token Region's, and Token configuration edits) pass. A pending opening bars nothing. It is
   copied to `flags.wildpath.area.persistence.bars`; an older Region without it bars nothing. Uses: Hallow's "can't
   willingly enter" for the chosen types (`who` with `oneOf` on `actor.system.details.type`), a homebrew binding circle
@@ -842,8 +842,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
 - **Empty areas.** An area that catches nobody still happens: it is paid and leaves its lasting area.
   `targeting.required` now defaults to false for `area`, and the target-dependent stages pass through
   when nobody was targeted.
-- **Height alone.** A move that only changes elevation (typed in the Token HUD, a fall) has no transition and tells no
-  movement event, but the authority still works out what it enters, leaves, moves in, sweeps and presses
+- **Height alone.** A willing move straight up or down has steps like any other (movement-paths.md, "Up and down"). A fall, or a
+  change within one grid space, has none and tells no movement event, but the authority still works out what it enters, leaves, moves in, sweeps and presses
   (`areaCrossings`), and those areas answer once it is done.
 - **Elevation.** The `elevation` band is relative to the floor of the caster's Level. A missing bound is
   open, so a ground hazard is `{bottom: 0, top: 0}`. A creature is inside only if its height overlaps
@@ -1906,7 +1906,7 @@ On a grid, distance is 3D (2024): a creature fills grid-sized cubes, from its To
 grid units). Each Token footprint carries them (`levels: {bottom, top}`, `footprintLevels`), and `footprintDistance`
 is the larger of the fields across and the cubes between. A creature flying 10 feet up beside you is 10 feet away.
 - **What counts it.** Range, reach, "within 5 feet" (Prone, Pack Tactics, Sneak Attack's ally), and auras. A
-  footprint without levels (a movement path's) measures flat, as before.
+  footprint without levels (a forced move's path) measures flat.
 - **Areas** (`areaHeights`, foundry-v14-area-placement.mts) reach a band of heights, and cover the creatures in it:
   - a Sphere its radius above and below its point; a Cylinder its `area.height` up from it (down from it when
     negative: Control Water's whirlpool); one of height 0, a circle or a square, the creatures on that ground, wherever it is aimed; a Cube its side up from its base;
@@ -1923,11 +1923,20 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
     is, however low it stands: in a pit, or under a gallery's floor. A circle lies on the ground beneath it. Shortcut: an empty platform above the
     caster's feet counts as the ground beneath it;
   - Creatures at other elevations are no longer left out of every area (`strictElevation: false`).
-- **Aimed up or down (2026-10-21).** A cone or line aimed at a creature above or below its caster tilts toward it:
-  its band rises (or falls) by the slope from the caster's height to that creature's, times each creature's distance
-  across (`aimedTilt`), measured to the center of the field clicked, wherever on it the click is. Aimed where no creature stands, it stays level. Quench: a line aimed at a goblin 30 feet up
-  reaches it; aimed level along the same row it passes beneath.
-- Shortcuts: Opportunity Attacks measure flat; lasting areas keep their own elevation band (else their height, else open).
+- **Aimed up or down (2026-10-21; at empty ground, owner's Q182, 2026-12-31).** A cone or line goes to the height of the place
+  it is aimed at (`aimedRise`): that of the creature standing there, else of the ground. Its band rises (or falls) by the slope
+  from the caster's height to that one, times each creature's distance across, measured to the center of the field clicked,
+  wherever on it the click is. It reaches no farther up or down than it is long (`tilt.reach`). The fields where it has gone into
+  the ground are left out of the footprint, except one a creature stands in (`aboveGround`), so the highlight, a surface it
+  lights and a lasting area end there too.
+  - **Kept level.** The L key, once the first corner is clicked, keeps it level (and lets go again); the second point then
+    carries `level: true` to the authority. A notice says while aiming how many feet up or down it goes, or that it is kept
+    level.
+  - The ground is `groundHeight`. In a Scene Level without defined floors it is that Level's bottom, so upstairs and in a cellar
+    a creature on its feet aims level.
+  - Shortcuts: an empty ledge above the caster can't be aimed at; past the edge of a balcony that is a Level of its own the aim
+    stays level; a touch screen has no L.
+- Shortcut: lasting areas keep their own elevation band (else their height, else open).
 - **High ground (Baldur's Gate 3, 2026-10-15).** With the `highGround` world setting on (off by default), an attack
   from 8 feet or more above its target gets +2, and from 8 feet or more below −2 (`highGroundBonus`). The runtime
   sends it per target (`attack.bonusByTarget`, by Token); the attack stage makes it an `attack-bonus` override, added

@@ -6,6 +6,7 @@
  * A forced turn (foundry-v14-forced-turns.mts) walks the same way to the best place in reach.
  */
 import { fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { plannedStepFeet } from "../helpers/movement-paths.mjs";
 import { findWalk } from "../helpers/walk-path.mjs";
 import { voluntaryMovementPolicies } from "./foundry-v14-movement-adapter.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -34,9 +35,12 @@ function stepper(token, action = token.document.movementAction) {
     const stepCost = (from, to) => {
         if (!free(to, false) || token.constrainMovementPath([waypoint(from), waypoint(to)], { preview: true })[1])
             return null;
-        const step = { fromFootprint: footprintAt(from), toFootprint: footprintAt(to), movementKind: "voluntary",
-            movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: scene.grid.distance, path: { anchors: [0, 1, 2] } };
-        return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? scene.grid.distance);
+        const [fromFootprint, toFootprint] = [footprintAt(from), footprintAt(to)];
+        const defaultAmount = (fromFootprint && toFootprint)
+            ? plannedStepFeet(fromFootprint.anchor, toFootprint.anchor, toFootprint.topology, scene.grid) : scene.grid.distance;
+        const step = { fromFootprint, toFootprint, movementKind: "voluntary",
+            movementMode: action ?? "walk", transitionIndex: 0, defaultAmount, path: { anchors: [0, 1, 2] } };
+        return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? defaultAmount);
     };
     return { key, footprintOf, footprintAt, free, stepCost };
 }

@@ -1,10 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
+import {aimedRise, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {GLIDE_WAIT, cancelPicking, isPicking, placeFoundryArea, placeFoundryGlide} from "../module/applications/area-placement.mjs";
 import {askAndPaint} from "../module/applications/paint-surface.mjs";
 import {GRID_TOPOLOGIES, fieldKey, footprintDistance} from "../module/helpers/grid-footprints.mjs";
+import {sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
 import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
 import {casterScene} from "./fixtures/caster-scene.mjs";
@@ -150,7 +151,7 @@ test("the preview is worked out again only on another field or corner, and alway
       grid: {sizeX: 100, sizeY: 100, getTopLeftPoint: offset => board.getCenterPoint(offset)},
       interface: {grid: {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer: () => { shown = []; },
         highlightPosition: (_layer, cell) => shown.push(cell)}}},
-    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key}}, ui: {notifications: {info() {}, warn: text => assert.fail(text)}}});
+    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key, format: key => key}}, ui: {notifications: {info() {}, warn: text => assert.fail(text)}}});
   for ( const [kind, caster] of Object.entries(scenes) ) for ( const [shape, size, type] of areas ) {
     const {grid} = caster.parent;
     board = grid;
@@ -253,4 +254,80 @@ test("the cast of a lasting area that acts on one side leaves the other side alo
   assert.deepEqual(covered("enemies"), ["foe", "neutral"], "Spirit Guardians' cast hurts no ally");
   assert.deepEqual(covered("allies"), ["ally"]);
   assert.deepEqual(covered(null), ["ally", "foe", "neutral"]);
+});
+
+/** A caster on column 1 at `elevation`, creatures (`[id, column, elevation]`) along the row above it, and a 30-foot cone or 60-foot line down that row, aimed at the ground of its own. */
+function flyer(elevation, creatures=[]) {
+  const {scene, caster} = casterScene();
+  const place = (token, column, height, y=400) => Object.assign(token, {x: column * 100, y, elevation: height,
+    getCenterPoint: (p=token) => ({x: p.x + 50, y: p.y + 50}), getOccupiedGridSpaceOffsets: (p=token) => [{i: p.y / 100, j: p.x / 100}]});
+  place(caster, 1, elevation, 500);
+  const others = creatures.map(([id, column, height]) => place({...caster, id, actor: {uuid: `Actor.${id}`, statuses: new Set()}}, column, height));
+  scene.tokens = withGet([caster, ...others]);
+  const aim = (shape, column, {level=false, size=shape === "cone" ? 30 : 60}={}) => {
+    const definition = {area: {shape, size: {value: size}}, range: {type: "self"}, targeting: {type: "area"}};
+    const placed = foundryAreaFootprint({definition, sourceToken: caster, points: [{x: 200, y: 500}, {x: (column * 100) + 50, y: 550, ...(level ? {level} : {})}]});
+    assert.equal(placed.ok, true, placed.reason);
+    const {footprint} = placed;
+    return {footprint, columns: [...new Set(footprint.fields.map(field => field.y))].sort((a, b) => a - b), rise: aimedRise({footprint, sourceToken: caster}).rise,
+      hit: foundryAreaTargetTokens({sourceToken: caster, footprint, definition}).map(token => token.id).filter(id => id !== "caster").sort()};
+  };
+  return {scene, caster, aim};
+}
+
+test("a cone or line aimed from the air at empty ground goes down to it; kept level it passes over", () => {
+  const {aim} = flyer(25, [["orc", 5, 0], ["harpy", 7, 25]]);
+  for ( const shape of ["cone", "line"] ) {
+    const [down, level] = [aim(shape, 6), aim(shape, 6, {level: true})];
+    assert.deepEqual([down.rise, level.rise], [-25, 0], shape);
+    assert.deepEqual(down.hit, ["orc"], shape);
+    assert.deepEqual(level.hit, ["harpy"], `${shape}, level`);
+  }
+  assert.deepEqual(flyer(15, [["orc", 6, 0]]).aim("line", 3).hit, [], "aimed at the ground short of it, it has gone into the ground");
+  assert.deepEqual(flyer(15, [["orc", 4, 0]]).aim("line", 5).hit, ["orc"]);
+});
+
+test("the fields shown end where the area goes into the ground, but a creature below that ground keeps its own", () => {
+  const steep = flyer(30).aim("line", 3);
+  assert.ok(Math.max(...steep.columns) <= 4, steep.columns.join());
+  assert.equal(Math.max(...flyer(30).aim("line", 3, {level: true}).columns), 13);
+  assert.equal(flyer(0).aim("line", 3).columns.length, 12, "on the ground nothing changes");
+});
+
+test("it goes no farther down than it is long, and from an upper floor it stays on that floor", () => {
+  assert.deepEqual(flyer(60, [["orc", 4, 0]]).aim("cone", 4, {size: 30}).hit, [], "60 feet up, a 30-foot cone");
+  assert.deepEqual(flyer(60, [["orc", 4, 0]]).aim("line", 4, {size: 60}).hit, ["orc"]);
+  const upstairs = flyer(20, [["guard", 4, 20]]);
+  upstairs.caster.level = "upper";
+  upstairs.scene.levels = {get: () => ({elevation: {bottom: 20, top: 40}})};
+  const {rise, hit} = upstairs.aim("line", 3);
+  assert.deepEqual([rise, hit], [0, ["guard"]]);
+});
+
+test("the L key keeps a cone level, and a notice says what the next click does until it is placed", async t => {
+  const {scene, caster} = flyer(15);
+  const [shown, heard, gone] = [[], {}, []];
+  const view = {addEventListener: (name, handler) => { heard[name] = handler; }, removeEventListener() {}};
+  const say = text => { shown.push(text); return {update: ({message}) => shown.push(message), remove: () => gone.push(shown.at(-1))}; };
+  setGlobals(t, {addEventListener: view.addEventListener, removeEventListener() {},
+    canvas: {app: {view}, canvasCoordinatesFromClient: point => point, grid: Object.assign(Object.create(scene.grid), {sizeX: 100, sizeY: 100}),
+      interface: {grid: {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer() {}, highlightPosition() {}}}},
+    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key, format: (key, {feet}) => `${key} ${feet}`}}, ui: {notifications: {info: say, warn: text => assert.fail(text)}}});
+  const event = (x, y) => ({clientX: x, clientY: y, button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}});
+  const press = () => heard.keydown({key: "L", target: null, stopImmediatePropagation() {}, preventDefault() {}});
+  const place = async keys => {
+    shown.length = 0;
+    const placing = placeFoundryArea({definition: {area: {shape: "cone", size: {value: 30}}, range: {type: "self"}, targeting: {type: "area"}}, sourceToken: caster, hint: null});
+    press(); // before the first click there is nothing to keep level
+    heard.pointerdown(event(200, 500));
+    heard.pointermove(event(450, 550));
+    for ( let index = 0; index < keys; index++ ) press();
+    heard.pointerdown(event(450, 550));
+    return (await placing).points[1];
+  };
+  assert.deepEqual([await place(0), [...shown]], [{x: 450, y: 550}, ["WILDPATH.AREA.AimDown 15"]]);
+  assert.deepEqual([await place(1), [...shown]], [{x: 450, y: 550, level: true}, ["WILDPATH.AREA.AimDown 15", "WILDPATH.AREA.AimLevel"]]);
+  assert.deepEqual([await place(2), shown.at(-1), gone.length], [{x: 450, y: 550}, "WILDPATH.AREA.AimDown 15", 3]);
+  const sent = sanitizeActionIntentPayload({area: {points: [{x: 200, y: 500, level: "yes"}, {x: 450, y: 550, level: true}]}});
+  assert.deepEqual(sent.area.points, [{x: 200, y: 500}, {x: 450, y: 550, level: true}], "and the GM's client is told");
 });

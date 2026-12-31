@@ -11,6 +11,7 @@ import { ATTACK_POOL, chooseClickAttack, isPlainWeaponAttack } from "../helpers/
 import { commonAction, reactionMove } from "../helpers/common-actions.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { freeMovementFeet, movementAllowance, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
+import { plannedStepFeet } from "../helpers/movement-paths.mjs";
 import { COMPEL_HEADINGS } from "../helpers/rule-elements.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
 import { WILDPATH } from "../config.mjs";
@@ -74,12 +75,14 @@ async function forcedWay(token, { move, feet = 0, heading, from, most, game }) {
     const adapter = createFoundryV14TacticalGridAdapter({ scene: scene });
     const footprintAt = (position) => adapter.tokenToFootprint(token, { position: { elevation: token.elevation ?? 0, ...position } }).footprint;
     let spent = 0;
-    // Without a grid it goes a foot a step (forcedDestination).
-    const defaultAmount = scene.grid.isGridless ? 1 : gridFeet;
     const blocked = (from, to, position, before) => {
         if (stops(from, to, position))
             return true;
-        const step = { fromFootprint: footprintAt(before), toFootprint: footprintAt(position), movementKind: "voluntary", movementMode: token.movementAction ?? "walk",
+        const [fromFootprint, toFootprint] = [footprintAt(before), footprintAt(position)];
+        // Without a grid it goes a foot a step (forcedDestination).
+        const defaultAmount = scene.grid.isGridless ? 1 : (fromFootprint && toFootprint)
+            ? plannedStepFeet(fromFootprint.anchor, toFootprint.anchor, toFootprint.topology, scene.grid) : gridFeet;
+        const step = { fromFootprint, toFootprint, movementKind: "voluntary", movementMode: token.movementAction ?? "walk",
             transitionIndex: 0, defaultAmount, path: { anchors: [0, 1, 2] }, ...(scene.grid.isGridless ? { points: [to] } : {}) };
         if (transitionPolicy?.(step)?.ok === false)
             return true;

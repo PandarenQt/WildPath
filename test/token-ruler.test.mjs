@@ -56,7 +56,7 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   scene.regions[0].testPoint = ({elevation}) => elevation === 0;
   scene.grid.getTopLeftPoint = ({k}) => ({elevation: k * 5});
   assert.deepEqual([0, 1].map(k => actions.walk.getCostFunction(ogre)(20, {i: 0, j: 3, k: 0}, {i: 0, j: 2, k}, 5)), [15, 5], "as high as the step ends");
-  assert.equal(actions.walk.getCostFunction(ogre)(5, {i: 0, j: 2, k: 0}, {i: 0, j: 2, k: 1}, 5), 0, "straight up is free");
+  assert.equal(actions.walk.getCostFunction(ogre)(5, {i: 0, j: 2, k: 0}, {i: 0, j: 2, k: 1}, 5), 5, "straight up costs its feet");
   scene.regions[0].testPoint = ({x}) => x < 300;
   ogre.actor.system.abilities = {might: {value: 16}};
   assert.equal(actions.jump.getCostFunction(ogre)(20, {i: 0, j: 3}, {i: 0, j: 2}, 5), 5, "a jump goes over it");
@@ -252,4 +252,22 @@ test("the action bar is told what this user's planned path leaves, and when the 
   globalThis.game.combats = [{started: true, combatant: orc, combatants: [orc, {tokenId: "ana", actor}]}];
   drag(10);
   assert.equal(movementAfterPath(actor), null);
+});
+
+test("the ruler warns of an Opportunity Attack on a rise out of reach alone", t => {
+  const saved = globalThis.game;
+  t.after(() => { globalThis.game = saved; });
+  const placed = (id, x) => ({id, name: id, x, y: 0, width: 1, height: 1, elevation: 0, toObject() { return {x: this.x, y: 0, width: 1, height: 1, elevation: this.elevation}; },
+    actor: {id, uuid: `Actor.${id}`, items: [], statuses: new Set(), system: {resources: {reaction: {value: 1, max: 1}}}}});
+  const [harpy, ogre] = [placed("harpy", 0), placed("ogre", 100)];
+  const scene = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, regions: [], tokens: [harpy, ogre]};
+  for ( const token of scene.tokens ) token.parent = scene;
+  let reachFields = 1;
+  globalThis.game = {user: {isGM: true}, i18n: {format: (_key, {name}) => name, localize: key => key},
+    wildpath: {reactionServices: () => ({movement: {observers: [{id: "ogre", token: ogre, reachFields, context: {hostile: true}}]}})}};
+  const warned = (from, to) => movementWarnings({document: {...harpy, toObject: harpy.toObject}}, Array.from({length: Math.abs(to - from) + 1}, (_, step) =>
+    ({x: 0, y: 0, width: 1, height: 1, elevation: (from + (Math.sign(to - from) * step)) * 5})));
+  assert.deepEqual([warned(0, 1), warned(0, 2), warned(4, 0)], [[], ["ogre"], []], "within its 5 feet, out of it, and down into it");
+  reachFields = 2;
+  assert.deepEqual([warned(0, 2), warned(0, 3)], [[], ["ogre"]], "a reach weapon reaches higher");
 });

@@ -210,14 +210,14 @@ function stepFixture(t, definition=strike()) {
   for ( const entry of game.users.values() ) entry.active = true;
   // Only its user reacts here: the helper's own Opportunity Attack would be asked for too.
   helper.actor.statuses = new Set(["no-opportunity-attacks"]);
-  for ( const token of scene.tokens ) token.toObject = () => ({x: token.x, y: token.y, width: 1, height: 1});
+  for ( const token of scene.tokens ) Object.assign(token, {elevation: 0, toObject: () => ({x: token.x, y: token.y, elevation: 0, width: 1, height: 1})});
   const provide = () => createFoundryReactionProvider({resolve: () => null})({scene, token: foe});
-  const step = async (to=10, act=() => {}, answer=null) => {
+  const step = async (to=10, act=() => {}, answer=null, {rise=0}={}) => {
     const adapter = createFoundryV14TacticalGridAdapter({scene});
     const at = x => adapter.tokenToFootprint(foe, {position: {...foe.toObject(), x: x * 50}}).footprint;
     const supplied = provide();
     const {event, services} = foundryBeforeStepReaction({game, scene, token: foe, supplied, eventId: "step", movement: {movementId: "move", movementKind: "voluntary", movementMode: "walk"},
-      step: {transitionIndex: 0, previous: {...at(9), fields: [{x: foe.x / 50, y: 0}]}, proposed: {...at(9), fields: [{x: to, y: 0}]}, transition: {}, cumulativeCost: 0}});
+      step: {transitionIndex: 0, previous: {...at(9), fields: [{x: foe.x / 50, y: 0}]}, proposed: {...at(9), fields: [{x: to, y: 0}], levels: {bottom: rise, top: rise}}, transition: {}, cumulativeCost: 0}});
     const asked = [];
     const answers = {promptPorts: [createTestPromptAdapter({id: "answers", queue: Array.from({length: 3}, () => request => {
       asked.push(...request.payload.candidates.map(candidate => candidate.label ?? candidate.actionDefinition?.label ?? candidate.action?.label));
@@ -253,9 +253,18 @@ test("a feature that lets it attack from another's space lets it make its Opport
   moveTo(foe, 9);
 });
 
+test("an Opportunity Attack is offered when the foe goes straight up out of reach", async t => {
+  const {step, targetActor} = stepFixture(t);
+  const before = health(targetActor);
+  const {asked, children} = await step(9, () => {}, null, {rise: 2});
+  assert.deepEqual([asked.length, children], [1, ["completed"]]);
+  assert.ok(health(targetActor) < before);
+});
+
 test("not from there while the foe stays in reach, while the helper is gone or of another, nor by a feature with a cost", async t => {
   const {step, provide, helper, sourceActor, action} = stepFixture(t);
   assert.deepEqual((await step(9)).asked, [], "it stays beside the helper");
+  assert.deepEqual((await step(9, () => {}, null, {rise: 1})).asked, [], "5 feet over it is still in reach");
   const elsewhere = () => provide().movement.observers.filter(observer => observer.from).length;
   assert.equal(elsewhere(), 1);
   helper.actor.statuses.add("dead");

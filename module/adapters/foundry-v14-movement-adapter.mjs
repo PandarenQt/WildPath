@@ -23,8 +23,10 @@ import {mountOf} from "./foundry-v14-creature-tokens.mjs";
 import {dragPolicy} from "./foundry-v14-carry.mjs";
 import {areaBarPolicy} from "./foundry-v14-persistent-areas.mjs";
 import {
+  alternatingDiagonals,
   createMovementPath,
-  evaluateMovementPath
+  evaluateMovementPath,
+  stepSpaces
 } from "../helpers/movement-paths.mjs";
 import {
   CREATURE_SIZES,
@@ -432,7 +434,7 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
       reason: result.reason,
       waypoint
     };
-    return {ok: true, index, anchor: result.anchor, elevation: state.elevation ?? 0};
+    return {ok: true, index, anchor: result.anchor, levels: result.footprint.levels, elevation: state.elevation ?? 0};
   });
   const failed = converted.find(entry => !entry.ok);
   if ( failed ) return failure(
@@ -441,13 +443,17 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
     {waypointIndex: failed.index}
   );
 
-  const key = ({anchor}) => fieldKey(anchor, footprintResult.topology);
-  const places = [{anchor: footprintResult.anchor, elevation: originState.elevation ?? 0}, ...converted]
+  // A willing creature moves up and down as it moves along: a grid space of height is a step of its own. What moves it by
+  // force or at once (a fall, a push, a teleport) crosses fields alone, and a change within one space is no step.
+  const rises = (sanitized.movementKind === MOVEMENT_KINDS.VOLUNTARY) && footprintResult.footprint.levels;
+  const key = ({anchor, levels}) => `${fieldKey(anchor, footprintResult.topology)}|${rises ? levels?.bottom : ""}`;
+  const places = [{anchor: footprintResult.anchor, levels: footprintResult.footprint.levels, elevation: originState.elevation ?? 0}, ...converted]
     .filter((place, index, all) => !index || (key(place) !== key(all[index - 1])));
   const anchors = places.map(({anchor}) => clonePlain(anchor));
   const movementPath = createMovementPath({
     id: sanitized.movementId,
     anchors,
+    ...(rises ? {levels: places.map(({levels}) => levels)} : {}),
     topology: footprintResult.topology,
     size: footprintResult.footprint.size,
     footprintDefinition: footprintResult.footprint.definition,
@@ -503,7 +509,7 @@ export function voluntaryMovementPolicies(token, {game=globalThis.game, elevatio
     // creature's (foundry-v14-carry.mts).
     stepCostPolicy: (terrain || drags) && (step => {
       const cost = step.airborne ? null : terrain?.(step);
-      const extra = (cost ? cost.amount - step.defaultAmount : 0) + (drags?.(step.toFootprint?.fields ?? []) ? step.defaultAmount : 0);
+      const extra = (cost ? cost.amount - step.defaultAmount : 0) + (drags?.(step.toFootprint?.fields ?? [], step.toFootprint?.levels) ? step.defaultAmount : 0);
       return extra ? {source: "dragging", ...cost, amount: step.defaultAmount
         + (extra / willingCostMultiplier(step.movementMode ?? "walk", token.actor))} : null;
     }),
@@ -547,7 +553,8 @@ export async function authorizeFoundryMovementIntent({
   measurementMode=null,
   stepCostPolicy=null,
   occupancyPolicy=null,
-  transitionPolicy=null
+  transitionPolicy=null,
+  diagonals=null
 }={}) {
   const documents = await resolveFoundryMovementDocuments({intent, game});
   if ( !documents.ok ) return movementApproval(false, {
@@ -597,11 +604,14 @@ export async function authorizeFoundryMovementIntent({
     const own = voluntaryMovementPolicies(documents.token, {game, elevation: documents.intent.destination?.elevation,
       byGM: game?.users?.get?.(documents.intent.sourceUserId)?.isGM === true});
     const bars = transitionPolicy ? null : own.bars;
-    transitionPolicy ??= own.transitionPolicy;
+    // The height each step goes from and to; the last one ends where the move does, within its grid space.
+    const heights = translated.elevations.with(-1, documents.intent.destination?.elevation ?? translated.elevations.at(-1));
+    transitionPolicy ??= own.transitionPolicy && (step => own.transitionPolicy({...step,
+      feet: [translated.elevations[step.transitionIndex], heights[step.transitionIndex + 1]]}));
     stepCostPolicy ??= own.stepCostPolicy && (step => own.stepCostPolicy({...step, elevation: translated.elevations[step.transitionIndex + 1]}));
     occupancyPolicy ??= own.occupancyPolicy;
-    // A move that only changes elevation keeps one anchor and so has no step to judge: its rise or drop through a banded
-    // area's top or bottom is judged as one step in place.
+    // A move within one grid space (a foot up) has no step to judge: its rise or drop through a banded area's top or bottom
+    // is judged as one step in place.
     const [anchor] = translated.path.anchors;
     const inPlace = (bars && (translated.path.anchors.length === 1)) ? bars({fromFootprint: translated.tokenFootprint,
       toFootprint: translated.tokenFootprint, movementKind: MOVEMENT_KINDS.VOLUNTARY, transitionIndex: 0,
@@ -644,6 +654,7 @@ export async function authorizeFoundryMovementIntent({
     occupancyPolicy,
     transitionPolicy,
     stepCostPolicy,
+    diagonals: diagonals ?? diagonalsThisTurn({token: documents.token, sceneContext: translated.sceneContext, scene: documents.scene}),
     context: {
       source: "foundry-v14-token-movement",
       movementId: documents.intent.movementId,
@@ -670,6 +681,26 @@ export async function authorizeFoundryMovementIntent({
     foundryOriginState: translated.originState,
     payment: movementPaymentFromEvaluation(evaluation)
   });
+}
+
+/**
+ * The diagonal steps `token` has made this turn, for a Scene whose rule makes every second one cost more (stepSpaces);
+ * null under any other. Foundry's ruler counts them from the same record.
+ */
+function diagonalsThisTurn({token, sceneContext, scene}) {
+  const {diagonals: rule, topology} = sceneContext.grid;
+  if ( !alternatingDiagonals(rule) ) return null;
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
+  const actions = globalThis.CONFIG?.Token?.movement?.actions ?? {};
+  let [before, last] = [null, null];
+  for ( const waypoint of token.movementHistory ?? [] ) {
+    const {anchor, footprint} = tokenFootprintAtMovementState({adapter, tokenDocument: token, state: waypoint});
+    if ( !anchor ) continue;
+    if ( last && (actions[waypoint.action]?.measure !== false) ) before = stepSpaces(last.anchor, anchor, {topology, rule, before,
+      climbed: (footprint.levels?.bottom ?? 0) - (last.levels?.bottom ?? 0)}).diagonals;
+    last = {anchor, levels: footprint.levels};
+  }
+  return before;
 }
 
 /** Whether a willing move may spend its creature's movement now: on its turn (`movementTurn`), or moved by a GM. */
@@ -716,8 +747,8 @@ function authorizeGridlessMovement({documents, game}) {
 }
 
 /**
- * The whole feet of a move without a grid, as Foundry measures it from waypoint to waypoint, Difficult Terrain read at each
- * foot. Straight up or down (a height typed in the Token HUD) is free, as on a grid.
+ * The whole feet of a move without a grid, as Foundry measures it from waypoint to waypoint, up and down too, Difficult
+ * Terrain read at each foot.
  */
 function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
   const ground = difficultTerrainPolicy(token);
@@ -728,10 +759,6 @@ function gridlessMoveFeet({token, scene, origin, waypoints, movementMode}) {
   let from = origin;
   for ( const waypoint of waypoints ) {
     const to = {...from, ...waypoint};
-    if ( (to.x === from.x) && (to.y === from.y) ) {
-      from = to;
-      continue;
-    }
     const place = ({x, y, elevation}) => ({x, y, elevation: elevation ?? 0});
     const {distance} = scene.grid.measurePath([place(from), place(to)]);
     const terrain = (jumps && (waypoint.action === "jump")) ? null : ground;
@@ -857,7 +884,7 @@ export function movementResolutionId(movementId) {
 }
 
 /**
- * What a move costs its creature: the evaluation's cost less the feet its budget gives free (`freeFeet`, the first of the
+ * What a move costs its creature, in whole feet as its movement is kept (a Scene may count a diagonal as 7.07): the evaluation's cost less the feet its budget gives free (`freeFeet`, the first of the
  * move). `paid`: the part of the same move's cost already paid for, before this one.
  */
 export function movementPaymentFromEvaluation(evaluation={}, {paid=0}={}) {
@@ -882,7 +909,9 @@ export function movementPaymentFromEvaluation(evaluation={}, {paid=0}={}) {
   const costMultiplier = Number(evaluation.budget?.metadata?.costMultiplier) || 1;
   const feet = (measurementMode === MOVEMENT_MEASUREMENT_MODES.FIELDS ? gridDistance : 1) * costMultiplier;
   const freeFeet = Number(evaluation.budget?.metadata?.freeFeet) || 0;
-  const actorResourceAmount = Math.max(((paid + amount) * feet) - freeFeet, 0) - Math.max((paid * feet) - freeFeet, 0);
+  // The whole move is rounded down, not each part of it, and parts of a foot must not add up to 29.99.
+  const charged = part => Math.floor(Math.max((part * feet) - freeFeet, 0) + 1e-6);
+  const actorResourceAmount = charged(paid + amount) - charged(paid);
 
   return {
     consumesBudget: true,

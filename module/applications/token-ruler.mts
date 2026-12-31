@@ -34,7 +34,7 @@ interface Globals {
     _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void; refresh(rulerData: {plannedMovement: Data}): void; clear(): void; destroy(): void}}}}};
   CONFIG: {Token: {rulerClass: unknown; movement: {costAggregator?: (results: SpaceCost[]) => number; actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) =>
     (cost: number, from: unknown, to: unknown, distance: number) => number}>}}};
-  canvas: {grid: {size: number; units: string; isGridless?: boolean}};
+  canvas: {grid: {size: number; distance: number; units: string; isGridless?: boolean}};
   CONST: {REGION_VISIBILITY: {ALWAYS: number}};
   game: {user?: {id?: string; isGM?: boolean}; i18n: {format(key: string, data: Data): string; localize(key: string): string};
     wildpath?: {reactionServices?(context: Data): {movement?: {observers?: Observer[]}}}};
@@ -59,12 +59,14 @@ function pathPositions(token: TokenLike, last: Waypoint): Data[] {
   const size = globals.canvas.grid.size;
   return waypoints.flatMap((waypoint, index) => {
     const from = waypoints[index - 1] ?? waypoint;
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x), Math.abs(waypoint.y - from.y)) / size));
-    // In the air over all but a jump's last place (areaCovers).
     const height = (at: Waypoint) => Number(at.elevation ?? source["elevation"]) || 0;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(waypoint.x - from.x) / size, Math.abs(waypoint.y - from.y) / size,
+      Math.abs(height(waypoint) - height(from)) / (globals.canvas.grid.distance || 5))));
+    // In the air over all but a jump's last place (areaCovers).
     const over = (step: number) => (index > 0) && (waypoint.action === "jump") && canJump(token.document.actor as never) && ((step < steps) || overGround(waypoints, index + 1));
     return Array.from({length: steps + (index ? 0 : 1)}, (_, offset) => offset + (index ? 1 : 0)).map(step => ({...source, airborne: over(step),
-      elevation: height(from) + ((height(waypoint) - height(from)) * step / steps),
+      // A third of 35 feet must not end a hair under its space.
+      elevation: Math.round((height(from) + ((height(waypoint) - height(from)) * step / steps)) * 1e6) / 1e6,
       ...token.getSnappedPosition({x: from.x + ((waypoint.x - from.x) * step / steps), y: from.y + ((waypoint.y - from.y) * step / steps)})}));
   });
 }
@@ -230,7 +232,9 @@ export function registerTokenRuler() {
       const drags = dragPolicy(token as never);
       const dragged = (to: unknown) => {
         const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
-        return Boolean(field && drags?.([field]));
+        const {k} = to as {k?: number};
+        const levels = (k === undefined) ? undefined : {bottom: k, top: k + Math.max(Math.ceil(Number((token as {depth?: number}).depth) || 1), 1) - 1};
+        return Boolean(field && drags?.([field], levels));
       };
       const terrain = difficultTerrainPolicy(token as never);
       // Where the core counts terrain (its cost is not the distance), what that space costs this creature instead.
@@ -248,9 +252,6 @@ export function registerTokenRuler() {
         return terrain?.({...place, elevation, defaultAmount: distance, movementMode: mode})?.amount ?? distance;
       };
       return (cost, from, to, distance) => {
-        const [a, b] = [from, to] as {i: number; j: number; k?: number}[];
-        // Straight up or down is free, as the authority charges it.
-        if ( (a!.i === b!.i) && (a!.j === b!.j) && (a!.k !== b!.k) ) return 0;
         const pulled = (drags && dragged(to)) ? distance : 0;
         drag.set(to as object, pulled); // `to` is the aggregator's own entry
         return own(cost, from, to, distance) + (distance * extra) + pulled;
