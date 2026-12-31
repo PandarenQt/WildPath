@@ -250,7 +250,7 @@ test("two quick clicks on Add checked parts add them once, and a failure draws t
   const data = await creature("stirge-mmStirge00000000");
   const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
   let renders = 0;
-  class ApplicationV2 { element = {querySelectorAll: selector => ((selector === 'input[name="add"]:checked') ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
+  class ApplicationV2 { element = {querySelectorAll: selector => ((selector === 'input[name="add-item"]:checked') ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
   Object.assign(globalThis, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}},
     game: {user: {isGM: true}, actors: [stirge], i18n: {format: key => key}}, ui: {}, fromUuid: async () => imported(data)});
   const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
@@ -284,7 +284,7 @@ test("Refresh items refreshes only the checked Items, and none when none is chec
   app.render = async () => {};
   assert.deepEqual((await app._prepareContext()).entries.map(entry => entry.name), ["staff", "bow"]);
   const click = async values => {
-    app.element = {querySelectorAll: selector => (selector === 'input[name="refresh"]:checked') ? values.map(value => ({value})) : []};
+    app.element = {querySelectorAll: selector => (selector === 'input[name="refresh-item"]:checked') ? values.map(value => ({value})) : []};
     await WildPathRefreshItems.DEFAULT_OPTIONS.actions.refresh.call(app);
   };
   await click([]);
@@ -346,7 +346,7 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
     rows = Object.entries({refresh: entries, add: missing, rename: renamed, remove: removed})
       .flatMap(([box, list]) => list.map(({name, checked}, index) => ({box, name, checked, value: String(index)})));
     app.element = {querySelectorAll: selector => rows.filter(row =>
-      selector === `input[name="${row.box}"]${row.checked ? ":checked" : ":not(:checked)"}`)};
+      selector === `input[name="${row.box}-item"]${row.checked ? ":checked" : ":not(:checked)"}`)};
   };
   const shown = () => rows.map(({box, name, checked}) => [box, name, checked]);
   await app.render();
@@ -366,7 +366,8 @@ test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists
   await rename.call(app);
   assert.deepEqual([updates.slice(1), shown().filter(([box]) => box === "rename")], [[[["old", "Fireball"]]], [["rename", "mine", false]]], "only the name the GM checked");
   const template = await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8");
-  assert.ok(template.includes('name="{{../box}}" value="{{@index}}" {{checked entry.checked}}>'));
+  // Never the bare word: a form's field named "remove" hides the form's own remove(), and the window cannot close.
+  assert.ok(template.includes('name="{{../box}}-item" value="{{@index}}" {{checked entry.checked}}>'));
   for ( const box of ["refresh", "add", "rename", "remove"] ) assert.ok(template.includes(`{{> list box="${box}"`), box);
 });
 

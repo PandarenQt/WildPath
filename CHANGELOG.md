@@ -30,6 +30,7 @@
 - Where you pick one of your weapons, such as for Dip or Magic Weapon, those you hold come before those put away.
 - Taking away part of a surface says it is gone in part, not that it is gone.
 - An Action that would give back what is already full, such as Font of Inspiration, says so. Before, it said the creature could not pay.
+- Fixed: the Refresh items window could not be closed when it listed an item whose compendium copy is gone.
 - Fixed: casting Spirit Guardians hurt the caster's allies.
 - An Action that Bright Light forbids says so on its button.
 - Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.

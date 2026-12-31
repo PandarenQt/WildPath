@@ -71,9 +71,9 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length && !this.#renamed.length};
   }
 
-  /** Those of `entries` whose checkbox (`name`, its value the place in the list) is in `state`; none before the first draw. */
+  /** Those of `entries` whose checkbox (`name`-item, its value the place in the list) is in `state`; none before the first draw. */
   #boxes<T>(name: string, entries: readonly T[], state=":checked"): T[] {
-    return [...(this.element?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]${state}`) ?? [])].map(input => entries[Number(input.value)]!);
+    return [...(this.element?.querySelectorAll<HTMLInputElement>(`input[name="${name}-item"]${state}`) ?? [])].map(input => entries[Number(input.value)]!);
   }
 
   static async #onRefresh(this: WildPathRefreshItems) {
