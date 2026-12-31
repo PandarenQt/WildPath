@@ -5801,6 +5801,14 @@ test("size and range limits on offers: Hill's Tumble, Trip and Repelling Blast L
   assert.deepEqual([near(5), near(10)], [true, false]);
 });
 
+test("a species whose text gives another Speed than 30 feet changes its character's; a Wood Elf's comes from its lineage alone", () => {
+  const speeds = (pack, prefix) => (packed(pack, prefix).system.ruleElements ?? []).filter(rule => rule.data?.domains?.includes("resources.movement.max"))
+    .map(rule => rule.data.value);
+  assert.deepEqual(speeds("srd-classes", "goliath-"), [5]);
+  assert.deepEqual(["elf-wood-", "dwarf-", "human-"].flatMap(prefix => speeds("srd-classes", prefix)), []);
+  assert.deepEqual(speeds("srd-items", "elven-lineage-wood-elf-"), [5]);
+});
+
 test("senses: creatures', species' and effects' Darkvision, Blindsight, Tremorsense and Truesight become GrantSense", () => {
   assert.deepEqual(senseRules({ranges: {darkvision: 120, blindsight: null}}).map(rule => rule.data), [{sense: "darkvision", range: 120}]);
   assert.deepEqual(senseRules({darkvision: 60, trueseight: 30}).map(rule => rule.data), [{sense: "darkvision", range: 60},

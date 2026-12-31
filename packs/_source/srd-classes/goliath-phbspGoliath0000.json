@@ -52,7 +52,21 @@
         "optional": false
       }
     ],
-    "size": "medium"
+    "size": "medium",
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "speed",
+        "type": "Modifier",
+        "data": {
+          "domains": [
+            "resources.movement.max"
+          ],
+          "modifierType": "untyped",
+          "value": 5
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

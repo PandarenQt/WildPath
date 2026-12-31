@@ -423,6 +423,8 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
   another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
   dropped. shortcut: components, Concentration dropped, a creature brought along are by hand.
+- **A species' Speed (2026-12-31):** where its text gives another than a character's own 30 feet (`Speed: 35 feet`, the Goliath), the species
+  Item changes the walking Speed by the difference (a `Modifier` on `resources.movement.max`). A Wood Elf's comes from its lineage feature.
 - **A species' spells (2026-12-27, gap batch 13):** an elf's or gnome's lineage and a tiefling's legacy. The species Item,
   which its spells are `grantedBy`, carries `castingAbilities` (Intelligence, Wisdom, Charisma) and `freeCast: {spells,
   resourceId: "free-cast.<species>.{spell}"}`: `{spell}` is the spell's identifier, so each spell has its own pool, once per

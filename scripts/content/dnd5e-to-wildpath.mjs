@@ -8888,6 +8888,11 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
     fields.size = sizes.includes("medium") ? "medium" : (sizes[0] ?? "medium");
     // Its senses (Darkvision 60 ft) are its creature's while it is theirs.
     const rules = [...senseRules(system.senses), ...spells.rules];
+    // Its Speed where its text gives another than a character's own 30 feet (the Goliath's 35): dnd5e's data also counts
+    // what a feature of its own already adds (the Wood Elf's lineage).
+    const pace = Number(/\bSpeed:\s*(\d+) feet\b/iu.exec(plainText(document))?.[1]) || 30;
+    if ( pace !== 30 ) rules.push({schemaVersion: 1, id: "speed", type: "Modifier",
+      data: {domains: ["resources.movement.max"], modifierType: "untyped", value: pace - 30}});
     if ( rules.length ) fields.ruleElements = rules;
   }
   const source = {system: "dnd5e", pack, id: document._id, type: document.type, book,
