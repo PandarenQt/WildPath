@@ -96,6 +96,10 @@ Live (14.369, after the maintainer relaunched the world):
 
 ## SRD 5.2 packs (2026-10-14)
 
+dnd5e's compendiums carry some text that the published SRD 5.2.1 does not have. `scripts/content/srd-wording.mjs` puts the
+document's own wording in its place as the packs are written, and leaves out what the document lacks (2026-12-31, compared
+sentence by sentence).
+
 **SRD 5.2: Spells, Equipment and Features** (`srd-items`, Items) and **SRD 5.2: Creatures** (`srd-creatures`,
 Actors) are converted from dnd5e 6.0.2's 2024 compendiums by `scripts/content/convert-dnd5e-srd.mjs`. The mapping
 itself is `dnd5e-to-wildpath.mjs`.

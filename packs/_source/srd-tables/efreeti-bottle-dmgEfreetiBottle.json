@@ -3,7 +3,7 @@
   "_key": "!tables!dmgEfreetiBottle",
   "name": "Efreeti Bottle",
   "img": "icons/consumables/drinks/alcohol-spirits-bottle-green.webp",
-  "description": "<p>The first time the @UUID[Compendium.wildpath.srd-items.Item.dmgEfreetiBottle]{bottle} is opened, the DM rolls on the following table to determine what happens.</p>",
+  "description": "<p>The first time the @UUID[Compendium.wildpath.srd-items.Item.dmgEfreetiBottle]{bottle} is opened, the GM rolls on the following table to determine what happens.</p>",
   "formula": "1d10",
   "replacement": true,
   "displayRoll": true,

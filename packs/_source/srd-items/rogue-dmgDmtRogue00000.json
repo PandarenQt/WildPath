@@ -6,7 +6,7 @@
   "img": "icons/environment/people/infantry.webp",
   "system": {
     "active": false,
-    "description": "<p> An NPC of the DM's choice becomes Hostile toward you. You don't know the identity of this NPC until they or someone else reveals it. Nothing less than a <em>Wish</em> spell or divine intervention can end the NPC's hostility toward you.</p>",
+    "description": "<p> An NPC of the GM's choice becomes Hostile toward you. You don't know the identity of this NPC until they or someone else reveals it. Nothing less than a <em>Wish</em> spell or divine intervention can end the NPC's hostility toward you.</p>",
     "quantity": 1,
     "weight": 0,
     "slot": "",

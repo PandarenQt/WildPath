@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {spellListsOf, PROGRESSION_TYPES, baseWeapons, bringingItems, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
   nameIndex, scaleTables, slugify, withLongUses, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
+import {NOT_IN_SRD, srdWording} from "./srd-wording.mjs";
 import {withTextFacts} from "./text-facts.mjs";
 import {readPack as readPackFiles} from "./packs.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
@@ -18,6 +19,7 @@ import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
  *   from a copy; opening a LevelDB pack writes to it.
  * - Only documents whose own source says CC-BY-4.0 (SRD 5.2) are written: Items to packs/_source/srd-items and
  *   creatures to packs/_source/srd-creatures. Both folders are this script's own and are rewritten whole.
+ * - Text dnd5e has beyond the published document gets the document's own words (srd-wording.mjs).
  * - Every note, meaning what is not automated and why, goes to docs/content/srd-conversion.md for review.
  */
 const [from, ...rest] = process.argv.slice(2);
@@ -32,14 +34,14 @@ const ITEM_PACKS = ["equipment24", "spells24", "classes24", "feats24", "origins2
 // Classes', subclasses', features' and species' scale values (Sneak Attack, Land's Aid, Divine Spark, Breath Weapon).
 const scales = scaleTables(["classes24", "origins24", "feats24"].flatMap(pack => readPack(from, pack)));
 const names = nameIndex([...ITEM_PACKS, "actors24", "content24", "tables24"].flatMap(pack => readPack(from, pack)));
-const wanted = document => isSrd2024(document) && (!only || only.has(document.name));
+const wanted = document => isSrd2024(document) && !NOT_IN_SRD.has(document._id) && (!only || only.has(document.name));
 // Spells SRD 5.2.1 prints that dnd5e leaves unlicensed, by dnd5e id: cast by the SRD creatures whose stat blocks name
 // them (Ice Knife: the silver dragons, Q18.1), and not shipped on their own (Q90's default).
 const SRD_521_SPELLS = new Set(["phbsplIceKnife00"]);
 const admitted = document => (SRD_521_SPELLS.has(document._id)
   ? {...document, system: {...document.system, source: {...document.system?.source, license: "CC-BY-4.0", rules: "2024"}}} : document);
 // The spells a creature's Spellcasting casts, by id; and the class spell lists each is on (who may read its scroll).
-const spells = Object.fromEntries(readPack(from, "spells24").map(admitted).filter(isSrd2024).map(document => [document._id, document]));
+const spells = Object.fromEntries(readPack(from, "spells24").map(admitted).filter(document => isSrd2024(document) && !NOT_IN_SRD.has(document._id)).map(document => [document._id, document]));
 // A wrong folder reads as nothing: refuse before the committed packs are rewritten from it.
 for ( const pack of [...ITEM_PACKS, "actors24"] ) {
   if ( !readPack(from, pack).length ) throw new Error(`${join(from, pack)} has no documents; nothing was written`);
@@ -165,6 +167,8 @@ function kind(item) {
   if ( (item.type === "feature") || (item.type === "gear") ) return item.type;
   return item.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")) ? "manual" : "automated";
 }
+
+for ( const documents of [items, actors, progressions, convertedTables] ) documents.splice(0, documents.length, ...documents.map(srdWording));
 
 // Never anything but SRD 5.2 under the repository, a creature's own Items (the spells it casts) included.
 for ( const document of [...items, ...actors, ...progressions, ...convertedTables].flatMap(entry => [entry, ...(entry.items ?? [])]) ) {

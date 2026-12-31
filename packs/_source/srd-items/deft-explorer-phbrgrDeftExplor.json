@@ -6,7 +6,7 @@
   "img": "icons/tools/navigation/map-chart-tan.webp",
   "system": {
     "active": true,
-    "description": "<p>Thanks to your travels, you gain the following benefits.</p><p><strong>Expertise.</strong> Choose one of your skill proficiencies with which you lack Expertise. You gain Expertise in that skill.</p><p><strong>Languages.</strong> You know two languages of your choice from the language tables in chapter 2.</p>",
+    "description": "<p>Thanks to your travels, you gain the following benefits.</p><p><strong>Expertise.</strong> Choose one of your skill proficiencies with which you lack Expertise. You gain Expertise in that skill.</p><p><strong>Languages.</strong> You know two languages of your choice from the language tables in \"Character Creation\".</p>",
     "ruleElements": []
   },
   "flags": {

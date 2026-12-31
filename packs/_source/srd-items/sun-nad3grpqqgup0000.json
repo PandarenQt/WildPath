@@ -6,7 +6,7 @@
   "img": "icons/magic/nature/symbol-sun-yellow.webp",
   "system": {
     "active": true,
-    "description": "<p> A magic item (chosen by the DM) appears on your person. In addition, you gain 10 Temporary Hit Points daily at dawn until you die.</p>",
+    "description": "<p> A magic item (chosen by the GM) appears on your person. In addition, you gain 10 Temporary Hit Points daily at dawn until you die.</p>",
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-sun",

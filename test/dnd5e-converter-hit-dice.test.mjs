@@ -7,17 +7,17 @@ import {srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C11 (hit-dice-spend, the converter): healing with Hit Point Dice, what spent Hit Point Dice heal, and a
 // consumable's removals, read from dnd5e data and wording. Synthetic documents in dnd5e 6.x's shape (mechanics only); the
-// wording is the SRD's.
+// wording is the SRD's or in its manner.
 const POOLS = [12, 10, 8, 6].map(faces => ({resourceId: `hit-die.d${faces}`, faces}));
 const passiveHeal = (_id, name, faces, value, formula) => activity(_id, "heal", {name, activation: {type: "", override: true, condition: ""},
   consumption: {targets: [{type: "hitDice", value: String(value), target: faces, scaling: {mode: "amount", formula: "1"}}], spellSlot: false},
   healing: {number: 2, denomination: faces.slice(1), bonus: "@mod", types: ["healing"], custom: {enabled: Boolean(formula), formula: formula ?? ""},
     scaling: {mode: "whole", number: 1}}});
 
-const VIGOR = "<p>You tap into your life force to heal yourself. Roll one or two of your unexpended Hit Point Dice, and regain a number"
+const VIGOR = "<p>Roll one or two of your unexpended Hit Point Dice, and regain a number"
   + " of Hit Points equal to the roll's total plus your spellcasting ability modifier. Those dice are then expended.</p>";
-const vigor = (text=VIGOR) => convertItem({_id: id("Arcane Vigor"), name: "Arcane Vigor", type: "spell", img: "icons/svg/item-bag.svg",
-  effects: [], system: {source: SRD, identifier: "arcane-vigor", description: {value: text}, level: 2, school: "abj",
+const vigor = (text=VIGOR) => convertItem({_id: id("Own Vigor"), name: "Own Vigor", type: "spell", img: "icons/svg/item-bag.svg",
+  effects: [], system: {source: SRD, identifier: "own-vigor", description: {value: text}, level: 2, school: "abj",
     properties: ["vocal", "somatic"], preparation: {mode: "prepared"}, activation: {type: "bonus"}, duration: {units: "inst"},
     range: {units: "self"}, target: {affects: {type: "creature", count: "1"}}, activities: {
       c: activity("actcast000000000", "utility", {name: "Cast", target: {override: false, prompt: true, template: {}, affects: {}}}),
@@ -42,9 +42,9 @@ const lifedrinker = (text=LIFEDRINKER) => {
         l: heal("actlargest000000", "Heal (Largest Hit Die)", "largest"), s: heal("actsmallest00000", "Heal (Smallest Hit Die)", "smallest")}}});
 };
 
-test("Arcane Vigor heals its caster with one to slot-level Hit Point Dice plus its spellcasting modifier, never scaled by the slot", () => {
+test("Own Vigor heals its caster with one to slot-level Hit Point Dice plus its spellcasting modifier, never scaled by the slot", () => {
   const result = vigor();
-  assert.deepEqual(result.items.map(item => item.name), ["Arcane Vigor (Cast)"], "its heal activities are no Actions of their own");
+  assert.deepEqual(result.items.map(item => item.name), ["Own Vigor (Cast)"], "its heal activities are no Actions of their own");
   const definition = result.items[0].system.definition;
   valid(definition);
   assert.deepEqual([definition.range, definition.targeting], [{type: "self"}, {type: "self"}]);
@@ -159,8 +159,8 @@ test("a death-save floor is read from its change-a-roll wording only; other word
   assert.deepEqual([other.items[0].system.ruleElements, other.notes], [[], ["death save: changing its roll is by hand"]]);
 });
 
-test("the reconverted SRD packs: Arcane Vigor's dice up to its slot level, Lifedrinker's one die, the Potion and the Periapt", () => {
-  const cast = srdItem("arcane-vigor-cast-phbsplArcaneVigo").system.definition;
+test("the reconverted SRD packs, and a healing spell of Hit Point Dice up to its slot level: Lifedrinker's one die, the Potion and the Periapt", () => {
+  const cast = vigor().items[0].system.definition;
   valid(cast);
   const system = {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
     pools: [{id: "spell-slot.2", value: 1, max: 1}, {id: "spell-slot.3", value: 1, max: 1}, {id: "hit-die.d10", value: 1, max: 1},

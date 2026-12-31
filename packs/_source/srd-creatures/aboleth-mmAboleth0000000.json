@@ -114,7 +114,7 @@
       "img": "icons/magic/light/explosion-glow-spiral-teal.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">If destroyed, the aboleth gains a new body in 5d10 days, reviving with all its Hit Points in the Far Realm or another location chosen by the DM.</p>",
+        "description": "<p class=\"feature\">If destroyed, the aboleth gains a new body in 5d10 days, reviving with all its Hit Points in the Far Realm or another location chosen by the GM.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-eldritch-restoration-days-new-body",
