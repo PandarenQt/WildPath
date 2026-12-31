@@ -4,8 +4,8 @@ import {nameParts} from "./combat-carousel-context.mjs";
 
 /**
  * What the party frame shows: each of the party's creatures with its portrait and active conditions, as everyone sees them on
- * the board, and what only its owner and the GM see in the turn order and on the landing page: its Hit Points, its death
- * saves and what it concentrates on.
+ * the board; the Hit Points and death saves of the players' characters, for every player (owner, 2026-12-31; the turn order
+ * and the landing page keep them to the owner and the GM), and what a creature concentrates on, for its owner and the GM alone.
  */
 
 interface ConditionDefinition {id: string; name: string; img: string; stacking?: boolean}
@@ -38,11 +38,17 @@ function healthView(health: {value?: number; max?: number; temp?: number} | unde
   return {value, max, temp, percent: Math.round(100 * value / whole), tempPercent: Math.round(100 * temp / whole)};
 }
 
+/** Whether the GM hid every Token it has on the viewed Scene. */
+function hiddenHere(actor: PartyActor) {
+  const tokens = (actor as {getActiveTokens?(): Array<{document?: {hidden?: boolean}}>}).getActiveTokens?.() ?? [];
+  return (tokens.length > 0) && tokens.every(({document}) => document?.hidden === true);
+}
+
 export function partyFrameContext({roster, user, conditions=[], concentrationsOf=() => []}: {roster: readonly PartyEntry[]; user: {isGM?: boolean};
   conditions?: readonly ConditionDefinition[]; concentrationsOf?: (actor: PartyActor) => readonly Concentration[]}) {
   return roster.map(({actor, follower}) => {
     const owned = (user.isGM === true) || actor.testUserPermission(user, "OWNER");
-    const health = owned ? healthView(actor.system?.resources?.health) : null;
+    const health = (owned || (!follower && !hiddenHere(actor))) ? healthView(actor.system?.resources?.health) : null;
     const concentrations = concentrationsOf(actor);
     const name = partyName(actor);
     return {uuid: actor.uuid, name, ...nameParts(name), img: actor.img ?? null, follower, health,

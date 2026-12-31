@@ -6,7 +6,7 @@ Wild Path plays by the 2024 rules unless your GM sets **Rules** to 2014. Conditi
 
 - **Bleeding** and **Envenomed**: damage at the start of each of your turns. Envenomed stacks.
 - **Burning**: 1d4 Fire damage at the start of each of your turns, until the fire is put out. Use **Extinguish** in the Common group on the action bar: it takes your Action and leaves you Prone. Ending a move underwater puts it out too.
-- **Wet**: you have Resistance to Fire damage and Vulnerability to Cold and Lightning damage, and you can't burn. Water on the ground gives it when your GM uses surfaces, until 3 rounds after you leave the water. The GM can also give it from the Token HUD.
+- **Wet**: you have Resistance to Fire damage and Vulnerability to Cold and Lightning damage, and you can't burn. With surfaces on, getting Wet also wakes you from magical sleep and ends magical invisibility, but not hiding. Water on the ground gives it when your GM uses surfaces, until 3 rounds after you leave the water. The GM can also give it from the Token HUD.
 - **Cursed**: a curse is on you; its effect or its text says what it does. Remove Curse ends it.
 - **Ethereal**: you are on the Ethereal Plane. You and creatures that are not can't target each other. They don't see you, unless they have Ethereal Sight, See Invisibility or Truesight.
 - **Half, Three-Quarters and Total Cover**: cover you have wherever you stand (inside a creature that swallowed you, for instance). Walls between you and an attacker may give more. A creature with Total Cover can't be targeted directly.

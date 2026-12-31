@@ -586,6 +586,11 @@ block:
 - **What the creature keeps.** Its own Items of the kept types (features and gear by default) keep
   contributing: its feats and the properties of its gear. A policy can narrow this, for example
   `keepItemTypes: ["feature"]` when gear melds into the form.
+- **Its own weapons** (2026-12-31, `weaponLostToForm`, helpers/transformations.mts). A weapon attack is an Action Item, so a form keeps its creature's own
+  only with `action` in `keepItemTypes` (the Vampire's bat); an Unarmed Strike (tagged `unarmed`: Martial Arts) comes from a feature and stays with a form that keeps
+  features. One lost to the form is off the action bar, with its weapon actions (their uses are kept, so a form gives none back), and is
+  no Opportunity Attack, no click's or compelled attack and no weapon to choose (Dip). The sheet lists it and can still use it. Nothing is written: all of
+  it is back as the form ends. Actions that are no weapon attack stay.
 - **What the form adds.** Copies of the form's features and Actions are added while transformed, so its
   attacks are usable through the normal Action runtime.
 - **The effect.** It is an ordinary effect, "Transformed: <form>", whose `flags.wildpath.transformation`

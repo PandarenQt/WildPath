@@ -47,3 +47,21 @@ export function tokenFormCreatures<T extends {transformation?: {policy?: {formRe
 export function itemContributesWhileTransformed(itemType: string | undefined, policy: TransformationPolicy) {
   return (policy.keepItemTypes ?? DEFAULT_KEPT_ITEM_TYPES).includes(String(itemType));
 }
+
+interface OwnAttack {type?: string; flags?: unknown; actor?: unknown; system?: object | null}
+interface AttackPart {attack?: {statistic?: string; weapon?: unknown} | null; tags?: readonly string[]}
+
+/**
+ * Whether `item` is a weapon attack its creature can't make in the form it has now: its own, not the form's copy, and of a
+ * type the form doesn't keep. Weapon attacks are Actions, so a form keeps them with `action` in `keepItemTypes`; an Unarmed
+ * Strike (tagged `unarmed`) comes from a feature, so it stays with a form that keeps features. Its sheet still lists it.
+ */
+export function weaponLostToForm(item: OwnAttack | null | undefined, actor: unknown = item?.actor): boolean {
+  if ( item?.type !== "action" ) return false;
+  const {attack, tags} = ((item.system as {definition?: unknown} | null | undefined)?.definition ?? {}) as AttackPart;
+  if ( !attack || ((attack.statistic ?? "weapon") !== "weapon") ) return false;
+  const transformation = (actor as {transformation?: {effect: {id?: string}; policy: TransformationPolicy} | null} | null | undefined)?.transformation;
+  if ( !transformation || ((item.flags as {wildpath?: {transformedBy?: string}} | undefined)?.wildpath?.transformedBy === transformation.effect.id) ) return false;
+  return !itemContributesWhileTransformed("action", transformation.policy)
+    && !(tags?.includes("unarmed") && itemContributesWhileTransformed("feature", transformation.policy));
+}

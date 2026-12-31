@@ -135,7 +135,8 @@ import {damageFacts, healingFacts, regainedOf} from "../helpers/damage-facts.mjs
 import {seenBy, shownContributionName} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD20} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
+import {surfacesOn} from "../helpers/surfaces.mjs";
+import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, magicEndedBy, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, relatedContext, summonerFromToken, summonerUuid, tokensOf} from "../helpers/related-creatures.mjs";
 import {previewTargetOutcome} from "./outcome-preview.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
@@ -513,6 +514,11 @@ export function registerFoundryV14MultiplayerResolution({
   for ( const [hook, created] of [["createActiveEffect", true], ["deleteActiveEffect", false]] ) {
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game}).catch(stepFailed("EffectEnded")));
   }
+  // Wet, given or given again (it starts anew), ends magical sleep and invisibility while surfaces are on (active GM).
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void takeBack.follow(() => endMagicBy(effect, options, {game})).catch(stepFailed("EffectEnded")));
+  globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
+    if ( changed?.start ) void takeBack.follow(() => endMagicBy(effect, options, {game})).catch(stepFailed("EffectEnded"));
+  });
   // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
   globalThis.Hooks?.on?.("updateItem", (item, changed, options) => {
     void takeBack.follow(() => automation.onGearChanged(item, changed, options)).catch(stepFailed("GearOn"));
@@ -2234,7 +2240,8 @@ export async function settleRoundEffects(combat, {removed=null, game=globalThis.
   }
   await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
     ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,
-    updates.length ? holder.updateEmbeddedDocuments("ActiveEffect", updates) : null]));
+    // Told apart from an effect given again, which starts anew too (endMagicBy).
+    updates.length ? holder.updateEmbeddedDocuments("ActiveEffect", updates, {wildpath: {settled: true}}) : null]));
 }
 
 /**
@@ -5142,6 +5149,14 @@ export async function endEffectsWithItem(item, {gone=false, game=globalThis.game
     ended.push(...await endOnce(holder, ending.map(effect => ({effect, when: endingOf(effect)}))));
   }
   return ended;
+}
+
+/** Ends the magic on its creature that `effect` ends as it is given (magicEndedBy), on the active GM, with the world's surfaces on. */
+export async function endMagicBy(effect, options={}, {game=globalThis.game}={}) {
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || options?.wildpath?.rollback || options?.wildpath?.settled || !surfacesOn() ) return [];
+  const actor = effect.parent;
+  const ending = magicEndedBy(effect).filter(({id}) => !statusEndingsPending.has(`${actor.uuid}.${id}`));
+  return ending.length ? endOnce(actor, ending.map(ended => ({effect: ended, when: effect.system.type}))) : [];
 }
 
 /** Effects that end once their creature rides no mount (`dismounts`), on the active GM: foundry-v14-mounts tells when. */

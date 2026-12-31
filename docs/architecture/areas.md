@@ -1102,6 +1102,11 @@ went with it, and the Dagger was back to 75%.
   - **Switched off** while surfaces lie there: they keep acting as they are until they end or are deleted, and nothing changes them any more.
   - **Told once.** One chat message for each Action, a line for each change. A surface that runs out says nothing, as any area.
   - `trigger.passes: true` (any lasting area): what it does to a creature walking in does not stop its move. Water wets whoever wades in.
+  - **Wet ends magic** (owner, 2026-12-31): a condition's `endsMagic: [{status, endsWhen?}]` (`WILDPATH.CONDITIONS`, only Wet's: Invisible, and an
+    Unconscious that damage ends) names the statuses whose magic it ends as it is given or given again (`endMagicBy`, active GM; `magicEndedBy`). Magic is an effect
+    whose source tags (`sourceTags`, what an Antimagic Field reads) are `spell` or `magical`, or that ends with such an effect (Sleep's Unconscious
+    with its marker). Hiding, a feature's effect, one the GM toggled and a creature at 0 Hit Points stay as they are, as does all of it with the setting
+    off, whoever gives Wet. One given while Wet lasts stays until Wet is given again (the next turn's start in the water).
   - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
     client, which the Paint a surface tool (`applications/paint-surface.mjs`) calls with the fields of an area Action's own clicks.
     It first changes what it lies on, as a spell making that surface would. The tool's Remove surfaces calls `areas.unpaint({sceneId, fields,

@@ -19,10 +19,15 @@ function healthView(health) {
     const whole = Math.max(max, value + temp);
     return { value, max, temp, percent: Math.round(100 * value / whole), tempPercent: Math.round(100 * temp / whole) };
 }
+/** Whether the GM hid every Token it has on the viewed Scene. */
+function hiddenHere(actor) {
+    const tokens = actor.getActiveTokens?.() ?? [];
+    return (tokens.length > 0) && tokens.every(({ document }) => document?.hidden === true);
+}
 export function partyFrameContext({ roster, user, conditions = [], concentrationsOf = () => [] }) {
     return roster.map(({ actor, follower }) => {
         const owned = (user.isGM === true) || actor.testUserPermission(user, "OWNER");
-        const health = owned ? healthView(actor.system?.resources?.health) : null;
+        const health = (owned || (!follower && !hiddenHere(actor))) ? healthView(actor.system?.resources?.health) : null;
         const concentrations = concentrationsOf(actor);
         const name = partyName(actor);
         return { uuid: actor.uuid, name, ...nameParts(name), img: actor.img ?? null, follower, health,

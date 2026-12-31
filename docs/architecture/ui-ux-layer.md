@@ -346,8 +346,9 @@ Live (two browsers, 14.369):
 `WildPathPartyFrame` (`module/applications/party-frame.mts`) renders `partyFrameContext` (`helpers/party-frame-context.mts`).
 - **Who:** `partyMembers` (the party a Party Rest, the landing page and XP use), in the sidebar's order. Below each, the creatures on the viewed Scene it
   controls (`system.companion.controllers`) that this user owns.
-- **Disclosure:** as the carousel and the landing page. Names, portraits and conditions are everyone's; Hit Points, death saves and
-  concentration (its marker among the effects too) only the owner's and the GM's. The turn order alone shows an ally's concentration (owner, 2026-12-30). A creature of an unlinked Token has that Token's name.
+- **Disclosure:** names, portraits and conditions are everyone's, and so are the Hit Points and death saves of the players' characters (owner,
+  2026-12-31), unless the GM hid every Token such a character has on the viewed Scene. A controlled creature's Hit Points and anyone's
+  concentration (its marker among the effects too) are only the owner's and the GM's, as all of these are in the carousel and on the landing page. The turn order alone shows an ally's concentration (owner, 2026-12-30). A creature of an unlinked Token has that Token's name.
 - **Concentration** (`concentrationsOf`, adapters/foundry-v14-concentration.mts; the turn order and the landing page read it too) comes from one look per drawing at every
   creature's effects: most spells' effects are on their targets alone and leave the caster no marker. The turn order shows everyone's to everyone.
 - **Updates:** the list of creatures is kept (`roster`) and looked for again only when who is in it may have changed: an Actor made, deleted, given or

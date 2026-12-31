@@ -8,7 +8,7 @@ const creature = (uuid, {owner=false, health={value: 15, max: 20}, saves={}, eff
   isOwner: owner, effects, testUserPermission: (_user, level) => owner || (level === "LIMITED"), system: {resources: {health}, deathSaves: saves}, ...more});
 const rowsOf = (actors, options={}) => partyFrameContext({roster: partyRoster(actors, () => []), user: {}, conditions, ...options});
 
-test("a player sees an ally's name and conditions, and Hit Points, death saves and concentration only of their own", () => {
+test("a player sees an ally's name, conditions, Hit Points and death saves, and concentration only of their own", () => {
   const down = {health: {value: 0, max: 20}, saves: {successes: 1, failures: 2}, effects: [{system: {type: "exhaustion", level: 2}}]};
   const actors = [creature("own", {...down, owner: true}), creature("ally", down)];
   const marker = {id: "m", img: "aura.svg", name: "Concentrating: Bless", flags: {wildpath: {conditionEffect: {concentration: {}}}}};
@@ -16,9 +16,18 @@ test("a player sees an ally's name and conditions, and Hit Points, death saves a
   const concentrationsOf = () => [{name: "Bless", img: null, markers: ["m"]}];
   const [own, ally] = rowsOf(actors, {concentrationsOf});
   assert.deepEqual([own.deathSaves.successes, own.deathSaves.failures, own.concentrations.length], [1, 2, 1]);
-  assert.deepEqual([ally.health, ally.deathSaves, ally.concentrations], [null, null, []]);
+  assert.deepEqual([ally.health, ally.deathSaves.failures, ally.concentrations], [own.health, 2, []]);
   assert.deepEqual(ally.conditions.map(({id, level}) => [id, level]), [["exhaustion", 2]], "as on its Token, but not its concentration's marker");
   assert.ok(rowsOf(actors, {user: {isGM: true}}).every(row => row.health && row.deathSaves), "the GM sees all");
+});
+
+test("a player sees no Hit Points of another's creature that is no party character, nor of a character the GM hid", () => {
+  const down = {health: {value: 0, max: 20}};
+  const shown = (actor, follower=false, user={}) => { const [row] = partyFrameContext({roster: [{actor, follower}], user, conditions}); return [row.health !== null, row.deathSaves !== null]; };
+  assert.deepEqual(shown(creature("wolf", down), true), [false, false]);
+  const on = (...hidden) => ({...down, getActiveTokens: () => hidden.map(each => ({document: {hidden: each}}))});
+  assert.deepEqual([shown(creature("a", on(true))), shown(creature("a", on(true, false))), shown(creature("a", on()))], [[false, false], [true, true], [true, true]]);
+  assert.deepEqual([shown(creature("a", {...on(true), owner: true})), shown(creature("a", on(true)), false, {isGM: true})], [[true, true], [true, true]], "its owner and the GM do");
 });
 
 test("the bar holds the temporary Hit Points too, whole when they go over the maximum", () => {
