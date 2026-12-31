@@ -299,13 +299,19 @@ export function registerFoundryV14MultiplayerResolution({
   // Once they are back and their client listens (its CLIENT_READY, `onClientReady`), the GM's prompt for such a request
   // can pass it back to them.
   const leads = () => game.users?.activeGM?.id === game.user?.id;
-  let led = leads();
+  let gmId = game.users?.activeGM?.id;
   globalThis.Hooks?.on?.("userConnected", (user, connected) => {
-    const tookOver = !led && leads();
-    led = leads();
+    const before = gmId;
+    gmId = game.users?.activeGM?.id;
+    const tookOver = (before !== gmId) && leads();
     // A GM who is the active one from now on: what this client still runs could no longer commit.
     if ( connected ) return void coordinator.yieldAuthority();
     setPassBackAvailable(user.id, false);
+    // The GM who ran the Actions and moves left and another one leads: only their page knew them. With no other GM, they may come back to it.
+    if ( gmId && (gmId !== before) && (user.id === before) ) {
+      coordinator.authorityGone();
+      movement.authorityGone(user.id);
+    }
     void coordinator.releaseRequestsOf(user.id);
     // Only as it takes over: a turn's work of the GM who stays the active one still runs.
     if ( !tookOver ) return;
@@ -3819,6 +3825,9 @@ function legendaryResistanceFor(actor, actorSystem, game) {
   return {policy, payerRef: actor.uuid, plan: payment.mutationPlan, ...(label ? {label} : {})};
 }
 
+/** A roller's name in an offer: on an unlinked Token that Token's, so the GM knows which of several ogres rolled. */
+const rollerNameOf = roller => roller?.token?.name ?? roller?.name ?? null;
+
 /**
  * Heroic Inspiration for a d20 that `roller` rolls (BG3, G8):
  * - a player's character may spend its own point after a failure (`own`); its controller (`chooser`) is asked;
@@ -3841,15 +3850,15 @@ export function inspirationOffer(roller, rollerSystem, game, {chooser, payers=()
   };
   if ( roller?.hasPlayerOwner ) {
     const own = option(roller, rollerSystem);
-    return own ? {own: true, chooser, rollerName: roller.name ?? null, label: format("WILDPATH.INSPIRATION.Own", {name: roller.name ?? ""}),
+    return own ? {own: true, chooser, rollerName: rollerNameOf(roller), label: format("WILDPATH.INSPIRATION.Own", {name: rollerNameOf(roller) ?? ""}),
       options: [own]} : null;
   }
   const options = payers().flatMap(payer => {
     try { return [option(payer, foundryActorSystemSnapshot(payer))].filter(Boolean); }
     catch { return []; }
   });
-  return options.length ? {own: false, chooser: ROLL_AUTHORITY.GM, rollerName: roller?.name ?? null,
-    label: format("WILDPATH.INSPIRATION.Monster", {name: roller?.name ?? ""}), options} : null;
+  return options.length ? {own: false, chooser: ROLL_AUTHORITY.GM, rollerName: rollerNameOf(roller),
+    label: format("WILDPATH.INSPIRATION.Monster", {name: rollerNameOf(roller) ?? ""}), options} : null;
 }
 
 /**
@@ -3892,8 +3901,8 @@ export function withAddedDice(offer, roller, game, {chooser, target, test=null, 
         metadata: {}}});
   }
   if ( !options.length ) return offer;
-  return joinOwnOptions(offer, options, {chooser, rollerName: roller?.name ?? null,
-    label: format("WILDPATH.INSPIRATION.OwnTest", {name: roller?.name ?? ""})});
+  return joinOwnOptions(offer, options, {chooser, rollerName: rollerNameOf(roller),
+    label: format("WILDPATH.INSPIRATION.OwnTest", {name: rollerNameOf(roller) ?? ""})});
 }
 
 /** Its reward for reducing a creature to 0 Hit Points (Dark One's Blessing: Temporary Hit Points), or null. */
@@ -4036,8 +4045,8 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     }
   }
   if ( !options.length ) return offer;
-  return joinOwnOptions(offer, options, {chooser, rollerName: roller?.name ?? null,
-    label: format("WILDPATH.INSPIRATION.OwnTest", {name: roller?.name ?? ""})});
+  return joinOwnOptions(offer, options, {chooser, rollerName: rollerNameOf(roller),
+    label: format("WILDPATH.INSPIRATION.OwnTest", {name: rollerNameOf(roller) ?? ""})});
 }
 
 /**
@@ -4247,9 +4256,9 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
   // Inspiration on a GM creature's roll, shown whatever the roll) an ally's help is still its own: asked of its controller,
   // and only when the roll failed (`failedOnly`). Its label names the roll: a save, or any other d20 test (Guided Strike's attack).
   const ownLabel = format((test === "save") ? "WILDPATH.INSPIRATION.OwnSave" : "WILDPATH.INSPIRATION.OwnTest",
-    {name: saverToken.actor?.name ?? ""});
+    {name: rollerNameOf(saverToken.actor) ?? ""});
   const labeled = options.map(option => (option.succeededOnly ? option : {...option, offerLabel: ownLabel}));
-  return joinOwnOptions(offer, labeled, {chooser, rollerName: saverToken.actor?.name ?? null, label: ownLabel});
+  return joinOwnOptions(offer, labeled, {chooser, rollerName: rollerNameOf(saverToken.actor), label: ownLabel});
 }
 
 /**

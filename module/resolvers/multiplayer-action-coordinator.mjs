@@ -231,6 +231,8 @@ export function createMultiplayerActionCoordinator({
       return sendEnvelope(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.CLIENT_READY,
         senderUserId: localUserId, ...((gmId === localUserId) ? {recipientPolicy: "all"} : {recipientUserId: gmId}), resolutionId: `client-ready:${localUserId}:${Date.now()}`, payload: {}}));
     },
+    /** The active GM left while another one is there: what they ran is gone for this client. */
+    authorityGone: () => authorityRestarted(),
     register() {
       if ( !transport || typeof transport.register !== "function" ) return {
         ok: false,
@@ -875,7 +877,7 @@ export function createMultiplayerActionCoordinator({
   }
 
   /**
-   * The active GM's page loaded (again): the records it ran are gone, so the requests open here wait for nobody and this
+   * The active GM's page loaded (again), or closed while another GM is there: the records it ran are gone, so the requests open here wait for nobody and this
    * client's own unfinished Actions never end. One notice, and none when there was neither (a first login).
    */
   function authorityRestarted() {

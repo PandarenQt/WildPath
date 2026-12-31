@@ -1466,6 +1466,19 @@ test("a GM's return closes the prompts their page left open and tells both Playe
   assert.equal(targetActor.system.resources.health.value, 30);
 });
 
+test("a GM gone while another one is there closes the prompts they left open and tells both Players once", async t => {
+  const {told, open, attack} = waitingTable(t);
+  void attack();
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  assert.equal(open.size, 1);
+  for ( let times = 0; times < 2; times++ ) {
+    for ( const id of ["player-a", "player-b"] ) told[`${id}:client`].authorityGone();
+    for ( let turn = 0; turn < 3; turn++ ) await settled();
+  }
+  assert.deepEqual([told["player-a"], told["player-b"]], [["AUTHORITY_RESTARTED"], ["AUTHORITY_RESTARTED"]]);
+  assert.equal(told["player-b:client"].isActing({}), false);
+});
+
 test("a finished or refused Action is not told as gone when the GM reloads later", async t => {
   const {gm, told, attack} = waitingTable(t);
   void attack();

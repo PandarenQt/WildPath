@@ -55,9 +55,9 @@ function occupantsAround(token) {
     const passLarger = has(token.actor, "occupancy.pass.larger");
     const enterHostile = has(token.actor, "occupancy.enter.hostile");
     // A dead creature is no longer in the way, nor one on another plane (planeOf), nor a hold's body lying on its creature
-    // (foundry-v14-holders, `holds`).
+    // (foundry-v14-holders, `holds`), nor a door whose lock was opened (foundry-v14-locks, `doorway`).
     return collectionContents(scene.tokens).filter(other => other.actor && (other.id !== token.id) && !deadCreature(other.actor)
-        && !liesOnCreature(other)
+        && !liesOnCreature(other) && !(other.actor.flags?.wildpath?.lock?.open && other.actor.flags.wildpath.lock.doorway)
         && ((other.level ?? null) === (token.level ?? null)) && (planeOf(other.actor) === planeOf(token.actor)))
         .flatMap(other => {
         const footprint = adapter.tokenToFootprint(other).footprint;

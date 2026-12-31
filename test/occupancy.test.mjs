@@ -139,6 +139,17 @@ test("a ram (occupancy.ram) ends its move in the first creature's space it enter
   assert.equal(walk(sphere([["ogre", 0, {size: "large"}]]), 1).ok, true, "ending in another of its squares");
 });
 
+test("a door whose lock was opened is in no creature's way in its doorway", () => {
+  const mover = world({others: [["door", 1]]});
+  const lock = {open: false, doorway: true};
+  mover.parent.tokens[1].actor.flags = {wildpath: {lock}};
+  assert.equal(walk(mover, 1).ok, false, "locked");
+  lock.open = true;
+  assert.equal(creatureOccupancyPolicy(mover), null);
+  lock.doorway = false;
+  assert.equal(walk(mover, 1).ok, false, "an open chest still fills its space");
+});
+
 test("a hold's body (holds) is in no creature's way, nor in a space", () => {
   const mover = world({others: [["net", 1]]});
   mover.parent.tokens[1].flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};

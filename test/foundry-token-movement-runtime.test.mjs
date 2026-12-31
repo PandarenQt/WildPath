@@ -4096,6 +4096,26 @@ test("a disconnect releases what this client runs, active GM or not; a connect h
   assert.deepEqual(calls, ["release player-a", "yield"]);
 });
 
+test("a GM who leaves while another one is there lets go of the Actions and moves they ran; one who leaves alone does not", async () => {
+  for ( const next of ["gm-b", null] ) {
+    const fixture = createMovementRuntimeFixture();
+    const game = fixture.playerGame ?? fixture.gmGame;
+    game.socket = {on() {}, emit() {}};
+    game.users.activeGM = {id: "gm-a"};
+    const handlers = await runtimeHooks(game);
+    const {coordinator, movement} = game.wildpath.multiplayer;
+    const calls = [];
+    coordinator.authorityGone = () => { calls.push("actions"); };
+    movement.authorityGone = id => { calls.push(`moves ${id}`); };
+    const leaves = id => handlers.userConnected.forEach(fn => fn({id}, false));
+    leaves("player-a");
+    assert.deepEqual(calls, []);
+    game.users.activeGM = next ? {id: next} : null;
+    leaves("gm-a");
+    assert.deepEqual(calls, next ? ["actions", "moves gm-a"] : []);
+  }
+});
+
 for ( const handoff of [false, true] ) {
   test(`approval owner cannot author events after its GM authority is ${handoff ? "replaced" : "unavailable"}`, async () => {
     const fixture = createMovementRuntimeFixture();

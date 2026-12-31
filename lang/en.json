@@ -3488,7 +3488,7 @@
       "TakenOver": "Another GM logged in and took over, so this Action was cancelled. Use it again once their page has loaded.",
       "TakenOverChat": "{action} was cancelled because another GM logged in and took over. Nothing was spent.",
       "AutomationNoGM": "No GM was connected, so these automatic Actions of {name} did not run: {actions}.",
-      "GMReloaded": "The GM's page reloaded before an Action or a move was finished, so it was cancelled. Make it again.",
+      "GMReloaded": "The GM's page reloaded or closed before an Action or a move was finished, so it was cancelled. Make it again.",
       "DispelEnded": "{name} (level {level}) ends: the check was {total} against DC {dc}.",
       "PhaseBegan": "{name} rises ({feature}): its mythic actions are available.",
       "EndedEffects": "{action} ends: {list}.",

@@ -1,6 +1,6 @@
 /**
  * Locks on placed objects (a door, a chest: applications/place-object.mjs): `flags.wildpath.lock` on the object's Actor,
- * `{pickDC?, forceDC?, key?, seal?, open?}`. A creature within 5 feet has the common Actions that can open it (`picklock`,
+ * `{pickDC?, forceDC?, key?, seal?, open?, doorway?}`. A creature within 5 feet has the common Actions that can open it (`picklock`,
  * `forcelock`, `openlock`: common-actions.mts); once one succeeds, the active GM marks it open and opens each drawn door
  * whose middle lies in the object's space.
  * - `pickDC` and `forceDC`: the DC of an Agility check with thieves' tools, and of a Might (Athletics) check; without one it
@@ -17,7 +17,7 @@ import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 
 type Data = Record<string, unknown>;
-export interface Lock {pickDC?: number; forceDC?: number; key?: string; seal?: {bonus?: number} | null; open?: boolean}
+export interface Lock {pickDC?: number; forceDC?: number; key?: string; seal?: {bonus?: number} | null; open?: boolean; doorway?: boolean}
 interface LockActor {statuses?: Iterable<string>; flags?: {wildpath?: {lock?: Lock}}; items?: Iterable<{name?: string}>;
   effects?: Iterable<{disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {metadata?: Data}}}}>; update?(data: Data): Promise<unknown>}
 interface LockScene {id?: string; tokens?: Iterable<LockToken> & {get?(id: string): LockToken | undefined}; walls?: Iterable<DrawnWall>;
@@ -90,8 +90,9 @@ export async function openLock({options, state}: {options?: {action?: {uuid?: st
   const lock = lockBeside(opener);
   if ( !lock || (lock[way] === null) || (lock[way] === false) ) return null;
   const {token} = lock;
-  await token.actor!.update?.({"flags.wildpath.lock.open": true});
   const doors = doorsAt(token);
+  // One that stood in the doorway it opened is no longer in the way there (foundry-v14-occupancy).
+  await token.actor!.update?.({"flags.wildpath.lock.open": true, ...(doors.length ? {"flags.wildpath.lock.doorway": true} : {})});
   if ( doors.length ) await token.parent!.updateEmbeddedDocuments?.("Wall", doors.map(({id}) => ({_id: id, ds: OPEN})));
   const {ChatMessage, foundry} = globalThis as unknown as {ChatMessage?: {create(data: Data): Promise<unknown>; getSpeaker(data: Data): unknown};
     foundry: {utils: {escapeHTML(text: string): string}}};

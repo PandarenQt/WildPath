@@ -26,7 +26,7 @@ import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./f
 import {deadCreature, liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {terrainCost} from "./foundry-v14-terrain.mjs";
 
-interface OccupantActor {statuses?: Set<string>; getStatistic?(domains: string[]): {totalModifier?: number} | null}
+interface OccupantActor {statuses?: Set<string>; flags?: {wildpath?: {lock?: {open?: boolean; doorway?: boolean}}}; getStatistic?(domains: string[]): {totalModifier?: number} | null}
 interface OccupantToken {
   id: string; x?: number; y?: number; width?: number; height?: number; hidden?: boolean; disposition?: number; elevation?: number; depth?: number; level?: string | null; actor?: OccupantActor | null;
   flags?: {wildpath?: {holds?: unknown}}; parent?: OccupantScene | null;
@@ -75,9 +75,9 @@ function occupantsAround(token: OccupantToken): Occupant[] {
   const passLarger = has(token.actor, "occupancy.pass.larger");
   const enterHostile = has(token.actor, "occupancy.enter.hostile");
   // A dead creature is no longer in the way, nor one on another plane (planeOf), nor a hold's body lying on its creature
-  // (foundry-v14-holders, `holds`).
+  // (foundry-v14-holders, `holds`), nor a door whose lock was opened (foundry-v14-locks, `doorway`).
   return (collectionContents(scene.tokens) as OccupantToken[]).filter(other => other.actor && (other.id !== token.id) && !deadCreature(other.actor)
-    && !liesOnCreature(other)
+    && !liesOnCreature(other) && !(other.actor.flags?.wildpath?.lock?.open && other.actor.flags.wildpath.lock.doorway)
     && ((other.level ?? null) === (token.level ?? null)) && (planeOf(other.actor) === planeOf(token.actor)))
     .flatMap(other => {
       const footprint = (adapter.tokenToFootprint(other) as {footprint?: Footprint}).footprint;

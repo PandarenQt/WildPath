@@ -12,6 +12,9 @@
 - The card of an area that reaches nobody, such as a Fireball on an empty space, says "No creature in the area".
 - Fixed: a Web, a Fog Cloud, a Forcecage and other lasting Cubes and Spheres no longer reach up without end. A creature that flies above one is not in it, and one that is held in can't rise out at the top. Areas already on the map keep their height.
 - Fixed: Spirit Guardians, Antilife Shell, Antimagic Field and other lasting areas around a creature no longer reach up and down without end. They reach as far above and below it as to its sides, and rise and sink with it. This holds for those already on the map.
+- Fixed: with two GMs, when the one running the game left in the middle of a player's Action or move, the player's prompts stayed open and answering them did nothing. They now close, and a message says to make it again.
+- When the GM is asked about a reroll for one of several monsters of a kind, the window says which one, such as Ogre (2).
+- Fixed: a placed door whose lock was opened still filled its doorway, so stepping through with the keys was refused with "A move can't end in another creature's space". Creatures can now step into the doorway.
 - Fixed: magical Darkness no longer counts as a wall. An attack into it, out of it or across it was refused with "That creature is behind Total Cover". Attacking a creature you can't see has Disadvantage, as before.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.

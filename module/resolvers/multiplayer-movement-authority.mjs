@@ -130,6 +130,8 @@ export function createMultiplayerMovementAuthority({
       };
       return transport.register(handleEnvelope);
     },
+    /** The active GM left while another one is there: they answer no move any more. */
+    authorityGone: authorityRestarted,
     requestMovementApproval,
     observeMovementCompletion,
     observeMovementProgress: observeMovementCompletion,
@@ -194,7 +196,7 @@ export function createMultiplayerMovementAuthority({
   }
 
   /**
-   * The active GM's page loaded (again): it knows no move this client asked it about. Each approval still waited for is
+   * The active GM's page loaded (again), or closed while another GM is there: it knows no move this client asked it about. Each approval still waited for is
    * refused, and a move held on its Token stops where it stands, with one notice when there was either.
    */
   function authorityRestarted(authorityUserId) {

@@ -13,7 +13,8 @@ function scene(objects, {items=[], walls=[]}={}) {
     getCenterPoint: data => ({x: data.x + 50, y: data.y + 50}),
     getOccupiedGridSpaceOffsets: (data={}) => [{i: (data.y ?? y) / 100, j: (data.x ?? x) / 100}]});
   where.tokens = [token("thief", [0, 0], {uuid: "Actor.thief", items}), ...objects.map(({at, lock, hidden=false, effects=[]}, index) => {
-    const actor = {effects, flags: {wildpath: {lock}}, update: async data => { actor.flags.wildpath.lock = {...lock, open: data["flags.wildpath.lock.open"]}; }};
+    const actor = {effects, flags: {wildpath: {lock}}, update: async data => { actor.flags.wildpath.lock = {...lock,
+      ...Object.fromEntries(Object.entries(data).map(([key, value]) => [key.split(".").at(-1), value]))}; }};
     return token(`object${index}`, at, actor, {hidden});
   })];
   where.tokens.get = id => where.tokens.find(each => each.id === id);
@@ -72,7 +73,7 @@ test("once one succeeds the active GM opens the lock and the drawn doors in its 
   assert.deepEqual([where.opened, said], [[], []]);
   assert.equal((await run("picklock", true)).id, "object0");
   assert.deepEqual([where.tokens[1].actor.flags.wildpath.lock, where.opened, said],
-    [{pickDC: 15, open: true}, [["Wall", {_id: "door", ds: 1}]], ["<p>WILDPATH.LOCK.Opened thief object0</p>"]]);
+    [{pickDC: 15, open: true, doorway: true}, [["Wall", {_id: "door", ds: 1}]], ["<p>WILDPATH.LOCK.Opened thief object0</p>"]]);
   assert.equal(await run("picklock", true), null, "open already");
   // Its duplicated Scene has the same Token ids; a hidden creature is not named.
   const copy = scene([{at: [100, 0], lock: {pickDC: 15}}]);

@@ -1752,7 +1752,8 @@ tool (`applications/place-object.mjs`); the rules are `adapters/foundry-v14-lock
   does. An effect on the object with `metadata.silencesSeal: true` silences it for as long as the effect lasts; the Action
   that gives it needs the tag `affects:objects`. A lock with only a seal then opens freely.
 - **Opened.** After the Action completes, the active GM (`openLock`) judges the lock again, writes `open: true`, opens
-  each drawn door (a Wall with a door) whose middle lies in the object's space, and posts who opened what.
+  each drawn door (a Wall with a door) whose middle lies in the object's space, and posts who opened what. An object that
+  opened a drawn door also gets `doorway: true`: while `open`, its space is in nobody's way (`foundry-v14-occupancy`).
 - **Not built.** A lock on a drawn door without an object, and locking again: the GM sets `open` or the door by hand.
   Breaking the object is its AC and Hit Points and leaves the drawn door as it is.
 

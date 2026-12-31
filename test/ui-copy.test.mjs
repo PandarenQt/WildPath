@@ -174,6 +174,11 @@ test("a Heroic Inspiration option says how many points its payer has, not a cap"
   const offer = inspirationOffer(hero, {pools: [{id: "heroic-inspiration", label: "Heroic Inspiration", value: 1, max: 4}]},
     {i18n: langI18n()}, {chooser: "source-controller"});
   assert.equal(offer.options[0].label, "Reroll, spending a point (Hero has 1)");
+  // One of several unlinked ogres is named by its Token.
+  const {rollerName, label} = inspirationOffer({...hero, name: "Ogre", token: {name: "Ogre (2)"}},
+    {pools: [{id: "heroic-inspiration", value: 1, max: 4}]}, {i18n: langI18n()}, {});
+  assert.equal(rollerName, "Ogre (2)");
+  assert.match(label, /Ogre \(2\)/u);
 });
 
 test("lang/en.json has no duplicate keys (a later one would silently replace the earlier)", async () => {

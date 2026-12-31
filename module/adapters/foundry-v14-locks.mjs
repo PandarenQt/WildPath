@@ -1,6 +1,6 @@
 /**
  * Locks on placed objects (a door, a chest: applications/place-object.mjs): `flags.wildpath.lock` on the object's Actor,
- * `{pickDC?, forceDC?, key?, seal?, open?}`. A creature within 5 feet has the common Actions that can open it (`picklock`,
+ * `{pickDC?, forceDC?, key?, seal?, open?, doorway?}`. A creature within 5 feet has the common Actions that can open it (`picklock`,
  * `forcelock`, `openlock`: common-actions.mts); once one succeeds, the active GM marks it open and opens each drawn door
  * whose middle lies in the object's space.
  * - `pickDC` and `forceDC`: the DC of an Agility check with thieves' tools, and of a Might (Athletics) check; without one it
@@ -75,8 +75,9 @@ export async function openLock({ options, state }, { game = globalThis.game } = 
     if (!lock || (lock[way] === null) || (lock[way] === false))
         return null;
     const { token } = lock;
-    await token.actor.update?.({ "flags.wildpath.lock.open": true });
     const doors = doorsAt(token);
+    // One that stood in the doorway it opened is no longer in the way there (foundry-v14-occupancy).
+    await token.actor.update?.({ "flags.wildpath.lock.open": true, ...(doors.length ? { "flags.wildpath.lock.doorway": true } : {}) });
     if (doors.length)
         await token.parent.updateEmbeddedDocuments?.("Wall", doors.map(({ id }) => ({ _id: id, ds: OPEN })));
     const { ChatMessage, foundry } = globalThis;
