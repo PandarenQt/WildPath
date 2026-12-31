@@ -2672,7 +2672,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   await steps.recordFreeOption(event, {game});
   await steps.markCasterConcentration(event, {game});
   // Last, once all it sustains exists.
-  await steps.endLostConcentration(event, {game});
+  await steps.endLostConcentration(event, {game, areas});
   await steps.endBrokenConcentration(event, {fromUuid, game});
   // Then what ends with each creature it killed (its Tokens that leave, the effects and areas that end with it): before
   // the follow-ups below, which are not awaited and may wait on a prompt, so a Trigger of theirs aimed at a killed
@@ -3468,11 +3468,18 @@ export async function endWithDeletedToken(token, {areas, summons, game=globalThi
  * A source that failed the check to keep the concentration its Action started (its own damage: Overchannel's backlash)
  * loses it: what it sustains once the Action completes, its lasting area's, summons' and marker's effects. Its earlier
  * concentration ended first (`endEarlierConcentration`), and the pipeline never created that concentration's effects.
- * Of several kept, only the one this Action started.
+ * Of several kept, only the one this Action started. A source Incapacitated or killed within its Action (a reaction to its
+ * hit) keeps nothing that ends so either: its Grappled landed after that condition did.
  */
-export async function endLostConcentration({options, state}={}, {game=globalThis.game}={}) {
-  if ( !state?.results?.concentrationResolution?.startedLost || !options?.actor?.uuid ) return [];
-  return endSustained(options.actor, game, state.input?.concentrationCast ?? null);
+export async function endLostConcentration({options, state}={}, {game=globalThis.game, areas=null}={}) {
+  const actor = options?.actor;
+  if ( !actor?.uuid ) return [];
+  const ended = [];
+  for ( const effect of collectionContents(actor.effects).filter(entry => !entry.disabled) ) {
+    ended.push(...await endConcentrationOnIncapacitation(effect, game, areas));
+  }
+  if ( state?.results?.concentrationResolution?.startedLost ) ended.push(...await endSustained(actor, game, state.input?.concentrationCast ?? null));
+  return ended;
 }
 
 /**

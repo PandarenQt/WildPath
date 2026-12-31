@@ -145,7 +145,9 @@ action-configuration.md).
   drops the Action's planned concentration effects and sets `concentrationResolution.startedLost`; the runtime then ends
   what the source sustains once the Action completes (its lasting area's, summons' or marker's effects:
   `endLostConcentration`). An Action's `ends.concentration` breaks its targets' concentration the same way, one step
-  later (`endBrokenConcentration`, action-definitions.md).
+  later (`endBrokenConcentration`, action-definitions.md). `endLostConcentration` also ends what a source Incapacitated or
+  killed within its own Action (a reaction to its hit) gave with an `incapacitated` ending: that condition's own hook ran
+  before the Action's effects landed.
 - **`ignoreResistance` / `ignoreImmunity`** on a damage component (any, not only these) skip every Resistance
   to it (a Resistance to all damage too), or any Immunity to it (damage-adjustment-resolver.mjs). Vulnerability still applies.
 - **`unreducible: true`** on a damage component (any, 2026-12-29): its target's Resistance, Immunity (one that heals too),

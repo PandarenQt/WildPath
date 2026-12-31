@@ -92,6 +92,11 @@ test("an effect ends once its creature, or its giver, is Incapacitated or dies (
   await endConcentrationOnIncapacitation({system: {type: "prone"}, parent: cleric}, game);
   await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: cleric}, {...game, user: {id: "player"}});
   assert.deepEqual([cleric.deleted, zombie.deleted], [[], []], "Prone, or another client");
+  // A reaction killed it within its own Action, before that Action's effects landed (a Grapple by a dead creature).
+  const {made: [killer, held], game: later} = creatures();
+  killer.effects.push({id: "dead", uuid: "Effect.dead", system: {type: "dead"}, parent: killer});
+  assert.deepEqual(await endLostConcentration({options: {actor: killer}, state: {}}, {game: later}), ["Effect.rage", "Effect.turned"]);
+  assert.deepEqual(held.deleted, ["turned", "incapacitated"]);
   await Promise.all(["unconscious", "dead"].map(type => endConcentrationOnIncapacitation({system: {type}, parent: cleric}, game)));
   assert.deepEqual([cleric.deleted, zombie.deleted], [["rage", "incapacitated"], ["turned", "incapacitated"]], "two at once end each once");
 });

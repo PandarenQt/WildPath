@@ -25,7 +25,7 @@
 - Fixed: after the GM dragged a monster that had a timed condition or effect, that effect's end failed with "ActiveEffect ... does not exist!". Players went on seeing it until they reloaded, and other effects that should have ended with it could stay for good.
 - Fixed: a Monk's Grapple and Shove use Dexterity for their save DC when that is better, and so does the escape from the Grapple. They used Strength. For a Monk you already have, use Refresh items.
 - Fixed: the card of Deflect Attacks, Stone's Endurance and the like shows all that comes off the damage. It showed only the die, without the modifier and level added to it.
-- Fixed: an attack whose attacker dies or is Stunned by a reaction to its hit, as by Deflect Attacks, is kept. Before, the GM read "The result could not be saved", and the attack's card and damage were lost.
+- Fixed: an attack whose attacker dies or is Stunned by a reaction to its hit, as by Deflect Attacks, is kept. Before, the GM read "The result could not be saved", and the attack's card and damage were lost. A creature it would have Grappled is not held.
 - Fixed: Savage Attacker no longer rolls the damage of an Unarmed Strike twice. It is for hits with a weapon.
 - Fixed: Stinking Cloud's Poisoned condition ends with the turn it began on, not a turn later. For a copy you already have, use Refresh items.
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
