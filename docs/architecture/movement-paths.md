@@ -59,7 +59,11 @@ Height is a direction like the two across: a willing creature pays for it, and l
 - **Stairs.** A Region that changes the Level moves the creature on by its own movement mode, so the height it climbs costs feet as
   any climb. Foundry's Teleport Token Region is free.
 - **Checkpoints.** Each grid space up or down is one of its own (below), so a reaction can stop a rise halfway.
+- **A Region's edge on a slant.** Foundry adds a waypoint where a move enters or leaves a Region that changes movement, midway in a
+  step. Its height can round to the next space while its place does not; `withinStep` leaves it out, so the step stays one.
 
+shortcut: Foundry's ruler counts such a waypoint as a step, so on a slant into Difficult Terrain it may show 5 feet more than is
+charged.
 shortcut: looking for a way (`plannedStepFeet`) counts each diagonal of an alternating rule as one and a half.
 
 ## Undoing a move

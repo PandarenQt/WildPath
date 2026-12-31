@@ -331,3 +331,17 @@ test("the L key keeps a cone level, and a notice says what the next click does u
   const sent = sanitizeActionIntentPayload({area: {points: [{x: 200, y: 500, level: "yes"}, {x: 450, y: 550, level: true}]}});
   assert.deepEqual(sent.area.points, [{x: 200, y: 500}, {x: 450, y: 550, level: true}], "and the GM's client is told");
 });
+
+test("a creature the GM hid does not give itself away by the height or the fields of an aim at its space", () => {
+  const {scene, aim} = flyer(20, [["gargoyle", 4, 40]]);
+  const at = () => { const {rise, columns} = aim("line", 4); return [rise, columns.at(-1)]; };
+  // Aimed at its own field, a row up from the caster's.
+  const place = foundry => { scene.tokens.get("gargoyle").y = 500; scene.tokens.get("gargoyle").hidden = foundry; };
+  place(false);
+  assert.equal(at()[0], 20);
+  place(true);
+  const hidden = at();
+  scene.tokens = withGet([scene.tokens.get("caster")]);
+  assert.deepEqual(hidden, at());
+  assert.equal(hidden[0], -20);
+});

@@ -1924,10 +1924,10 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
     caster's feet counts as the ground beneath it;
   - Creatures at other elevations are no longer left out of every area (`strictElevation: false`).
 - **Aimed up or down (2026-10-21; at empty ground, owner's Q182, 2026-12-31).** A cone or line goes to the height of the place
-  it is aimed at (`aimedRise`): that of the creature standing there, else of the ground. Its band rises (or falls) by the slope
+  it is aimed at (`aimedRise`): that of the creature standing there (not one the GM hid: the notice would give it away), else of the ground. Its band rises (or falls) by the slope
   from the caster's height to that one, times each creature's distance across, measured to the center of the field clicked,
   wherever on it the click is. It reaches no farther up or down than it is long (`tilt.reach`). The fields where it has gone into
-  the ground are left out of the footprint, except one a creature stands in (`aboveGround`), so the highlight, a surface it
+  the ground are left out of the footprint, except one a creature stands in below that ground (`aboveGround`), so the highlight, a surface it
   lights and a lasting area end there too.
   - **Kept level.** The L key, once the first corner is clicked, keeps it level (and lets go again); the second point then
     carries `level: true` to the authority. A notice says while aiming how many feet up or down it goes, or that it is kept

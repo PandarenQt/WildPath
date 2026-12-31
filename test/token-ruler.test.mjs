@@ -243,6 +243,9 @@ test("the action bar is told what this user's planned path leaves, and when the 
   assert.deepEqual([5, 15, 50].map(feet => { drag(feet); return movementAfterPath(actor); }), [30, 25, -10]);
   ruler.clear();
   delete actor.getStatistic;
+  // A diagonal of 7.07 feet is charged in whole feet, but the whole way must be affordable.
+  globalThis.canvas.grid.isGridless = false;
+  assert.deepEqual([4 * 5 * Math.SQRT2, 30.5].map(cost => { drag(cost); return movementAfterPath(actor); }), [2, -0.5]);
   // Outside a fight a walk costs nothing.
   globalThis.game.combats = [];
   drag(10);

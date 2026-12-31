@@ -158,14 +158,14 @@ export function registerTokenRuler() {
             const own = globals.game.user?.isGM || !actor || movementTurn(actor);
             const free = freeMovementFeet(actor);
             const value = Number.isFinite(speed) ? (own ? speed : 0) + free : undefined;
-            // Without a grid the authority charges whole feet (authorizeGridlessMovement).
             const [start, ...waypoints] = plannedPath(waypoint);
             // As the authority: a jump has a length only in an encounter.
             const tracked = movementTracked(actor);
             const jumps = tracked ? jumpCheck(this.token.document, { origin: start, waypoints }) : null;
             const planned = waypoint.measurement.cost - ((start.stage === "passed") ? start.measurement.cost : 0) - (jumps?.saved ?? 0);
-            // Two sums of Difficult Terrain's parts of a foot must not come to 9.99.
-            const cost = globals.canvas.grid.isGridless ? Math.floor(planned + 1e-6) : planned;
+            // Whole feet are charged, for a diagonal of 7.07 too (movementPaymentFromEvaluation), once the whole way is affordable;
+            // two sums of Difficult Terrain's parts of a foot must not come to 9.99.
+            const cost = (globals.canvas.grid.isGridless || !(planned > value)) ? Math.floor(planned + 1e-6) : planned;
             const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             // What the counter will read: the feet an effect gives are walked first, and on another creature's turn only those are;

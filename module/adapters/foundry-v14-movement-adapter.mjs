@@ -30,6 +30,7 @@ import {
 } from "../helpers/movement-paths.mjs";
 import {
   CREATURE_SIZES,
+  fieldDistance,
   fieldKey
 } from "../helpers/grid-footprints.mjs";
 import {
@@ -388,6 +389,16 @@ export function foundryMovementIntentToMovementPath({
   });
 }
 
+/** Whether `place` lies on the straight way of one step along and up or down, from `from` to `to`. */
+function withinStep(from, place, to, topology) {
+  const climbed = to.elevation - from.elevation;
+  const along = Math.hypot(to.x - from.x, to.y - from.y);
+  if ( !climbed || !along || (fieldDistance(from.anchor, to.anchor, topology) > 1) || (Math.abs(to.levels.bottom - from.levels.bottom) > 1) ) return false;
+  const part = Math.hypot(place.x - from.x, place.y - from.y) / along;
+  // Foundry rounds the place to a whole pixel.
+  return (part > 0) && (part < 1) && (Math.abs(part - ((place.elevation - from.elevation) / climbed)) < 0.05);
+}
+
 /** Reconstruct an observed completed route; source/destination authority is verified by the caller. */
 export function foundryMovementCompletionToMovementPath({completion, approval, originState, tokenDocument, scene}) {
   const token = resolveTokenDocument(tokenDocument);
@@ -434,7 +445,8 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
       reason: result.reason,
       waypoint
     };
-    return {ok: true, index, anchor: result.anchor, levels: result.footprint.levels, elevation: state.elevation ?? 0};
+    return {ok: true, index, anchor: result.anchor, levels: result.footprint.levels, elevation: state.elevation ?? 0,
+      x: state.x, y: state.y, stops: waypoint.checkpoint === true};
   });
   const failed = converted.find(entry => !entry.ok);
   if ( failed ) return failure(
@@ -447,8 +459,13 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
   // force or at once (a fall, a push, a teleport) crosses fields alone, and a change within one space is no step.
   const rises = (sanitized.movementKind === MOVEMENT_KINDS.VOLUNTARY) && footprintResult.footprint.levels;
   const key = ({anchor, levels}) => `${fieldKey(anchor, footprintResult.topology)}|${rises ? levels?.bottom : ""}`;
-  const places = [{anchor: footprintResult.anchor, levels: footprintResult.footprint.levels, elevation: originState.elevation ?? 0}, ...converted]
-    .filter((place, index, all) => !index || (key(place) !== key(all[index - 1])));
+  const places = [{anchor: footprintResult.anchor, levels: footprintResult.footprint.levels, elevation: originState.elevation ?? 0,
+    x: originState.x, y: originState.y}];
+  for ( const place of converted ) {
+    // On a slant Foundry's waypoint at a Region's edge lies within one step, over the one field but at the other's height.
+    if ( rises && (places.length > 1) && !places.at(-1).stops && withinStep(places.at(-2), places.at(-1), place, footprintResult.topology) ) places.pop();
+    if ( key(place) !== key(places.at(-1)) ) places.push(place);
+  }
   const anchors = places.map(({anchor}) => clonePlain(anchor));
   const movementPath = createMovementPath({
     id: sanitized.movementId,

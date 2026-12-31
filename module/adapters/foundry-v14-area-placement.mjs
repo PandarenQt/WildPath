@@ -126,22 +126,21 @@ export function foundryAreaFootprint({ definition, sourceToken, points }) {
     const footprint = { ...area.footprint, aim: { x: second.x, y: second.y, ...(second.level ? { level: true } : {}) } };
     return { ok: true, footprint: { ...footprint, fields: aboveGround({ sourceToken, footprint, definition }) } };
 }
-/** The fields of a cone or line that goes down at a slant which it reaches before it goes into the ground, and any a creature stands in. */
+/** The fields of a cone or line that goes down at a slant which it reaches before it goes into the ground, and any a creature stands in below that ground. */
 function aboveGround({ sourceToken, footprint, definition }) {
     const heights = foundryAreaHeights({ sourceToken, footprint, definition });
     if (!((heights.tilt?.slope ?? 0) < 0))
         return footprint.fields;
     const scene = sourceToken.parent;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
-    const sunk = footprint.fields.filter(field => {
+    return footprint.fields.filter(field => {
         const { point } = adapter.fieldToCenterPoint(field);
-        return point && !withinHeights(heights, point, { bottom: groundHeight(sourceToken, field), top: null }, scene);
+        const ground = groundHeight(sourceToken, field);
+        if (!point || withinHeights(heights, point, { bottom: ground, top: null }, scene))
+            return true;
+        // A creature in a pit stands below that ground.
+        return (heightStanding(sourceToken, footprint.topology, field) ?? ground) < ground;
     });
-    if (!sunk.length)
-        return footprint.fields;
-    // A creature in a pit may stand below that ground.
-    const cut = new Set(sunk.filter(field => heightStanding(sourceToken, footprint.topology, field) === null));
-    return footprint.fields.filter(field => !cut.has(field));
 }
 /**
  * A Cube (2024), `size` across. Originating from its caster ("a 15-foot Cube originating from you",
@@ -286,11 +285,12 @@ function groundHeight(sourceToken, field, from = standingAt(sourceToken).elevati
 }
 /**
  * The height of the creature standing on a field, the highest of several, also in a pit or under a gallery; null with
- * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at.
+ * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at; `hidden` false leaves out
+ * those the GM hid.
  */
-function heightStanding(sourceToken, topology, field) {
+function heightStanding(sourceToken, topology, field, { hidden = true } = {}) {
     const standing = foundryAreaTokens({ sourceToken, footprint: { topology, fields: [field] } })
-        .filter(token => !floorBetween(sourceToken, token))
+        .filter(token => (hidden || !token.hidden) && !floorBetween(sourceToken, token))
         .map(token => standingAt(token).elevation);
     return standing.length ? Math.max(...standing) : null;
 }
@@ -321,7 +321,8 @@ export function aimedRise({ footprint, sourceToken }) {
     // To the field's center, not the exact click: anywhere on it tilts alike, as the preview keeps one result per field.
     const across = feetAcross(centerOf(sourceToken, scene), adapter.fieldToCenterPoint(field).point ?? aim, scene);
     const caster = standingAt(sourceToken).elevation;
-    const aimed = heightStanding(sourceToken, footprint.topology, field) ?? aimedGround(sourceToken, field);
+    // Its player reads the height it is aimed at, so one the GM hid must not give itself away by it.
+    const aimed = heightStanding(sourceToken, footprint.topology, field, { hidden: false }) ?? aimedGround(sourceToken, field);
     return across ? { rise: aimed - caster, across } : level;
 }
 /**
