@@ -2104,17 +2104,23 @@ Built, off by default: an ally next to you in the turn order can go first while 
 - (a) **Switching freely.** Should allies also be able to pass the turn back and forth after someone has acted (yes / no)? It needs the
   once-a-turn limits rebuilt first. Rec. no for now: play with the simpler version first.
 
+A: (2026-12-31) as recommended: (a) no for now.
+
 ### Q177. Targets after an Action (2026-12-30)
 After an Action its targets stay chosen, as Foundry does, so the next Action goes at them without asking.
 - (a) **Clear them.** Should an Action let go of its targets when it is done, so the next one asks again, as in Baldur's Gate 3
   (yes / no)? Rec. yes, with a personal setting to keep them.
 (Built 2026-12-30: an ally or yourself is let go after an Action, so a healed friend is not struck next. The question is about enemies.)
 
+A: (2026-12-31) as recommended: (a) yes, with a personal setting to keep them.
+
 ### Q178. The party frame (2026-12-30)
 - (a) **Each other's Hit Points.** May players see the Hit Points, death saves and concentration of the other players' characters in
   the party frame (yes / no)? Built: no, only their own; the GM sees all. Rec. yes, as in Baldur's Gate 3.
 - (b) **Concentration elsewhere.** Answered 2026-12-30: only the turn order shows what an ally concentrates on; the party frame and
   the landing page show it to the owner and the GM.
+
+A: (2026-12-31) as recommended: (a) yes, Hit Points and death saves. Concentration stays as answered in (b): not in the party frame.
 
 ### Q179. How often Lucky asks (2026-12-30)
 Answered 2026-12-30: it starts on "Only to cancel". So does every feature that only touches its creature's own rolls and attacks on it; one for
@@ -2125,23 +2131,35 @@ Numbers for a greatsword, 65% to hit, at levels 1 / 5 / 11, for the one round it
 - (a) **Butt Strike** (Bonus Action, 1d4 plus the ability modifier) adds 54% / 29% / 20% damage. Keep it (yes / no)? Rec. yes: once per Short Rest.
 - (b) **Bleeding Cut** adds about 1 damage on average, the weakest of the eleven. Make it stronger, 1d4 a turn for 3 turns (yes / no)? Rec. yes.
 
+A: (2026-12-31) as recommended: (a) keep it, (b) 1d4 a turn for 3 turns.
+
 ### Q181. Surfaces (2026-12-30; the setting is off by default)
 - (a) **Wet.** Should it also end magical sleep and invisibility, as in Baldur's Gate 3 (yes / no)? Rec. yes, for magical effects only: a
   creature that is hiding or at 0 Hit Points stays as it is.
 - (b) **The Grease spell.** Should fire burn its grease (yes / no)? Built: no, its own text says so; painted grease burns. Rec. no.
 
+A: (2026-12-31) as recommended: (a) yes, magical effects only; (b) no, as built.
+
 ### Q182. Aiming down from the air (2026-12-30)
 - (a) Should a flying creature be able to aim a cone or line down at empty ground (yes / no)? Built: it stays level unless a creature
   stands where it aims. Rec. yes.
 
+A: (2026-12-31) as recommended: (a) yes.
+
 ### Q183. Enemies' concentration (2026-12-30)
 - (a) The turn order shows players what enemies concentrate on. Keep it (yes / no)? Rec. yes: it tells them whom to attack.
 
+A: (2026-12-31) as recommended: (a) keep it.
+
 ### Q184. Weapons in Wild Shape (2026-12-30)
 - (a) The action bar still offers a druid's own weapons in another form. Hide them unless the form can use them (yes / no)? Rec. yes.
+
+A: (2026-12-31) as recommended: (a) yes, hide them unless the form can use them.
 
 ### Q185. Opportunity Attacks on a change of height (2026-12-30)
 - (a) Should a creature that leaves reach by flying straight up provoke one (yes / no)? Built: no, only a move that also goes sideways does.
   Rec. yes, by the rules it leaves the reach.
 - (b) Should flying straight up or down cost movement (yes / no)? Built: no, only the squares moved sideways count. Rec. yes, by the rules
   every foot flown counts.
+
+A: (2026-12-31) as recommended: (a) yes, (b) yes.
