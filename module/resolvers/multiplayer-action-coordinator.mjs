@@ -1818,10 +1818,13 @@ function targetControllerUserIdsForRequest(record, request, state=null) {
   // creature's, so a reaction's caster that was its Action's target is never asked for another's save.
   const rollRequest = request?.payload?.rollRequest;
   const asked = ((rollRequest?.type === ROLL_TYPES.SAVING_THROW) || rollRequest?.metadata?.targetCheck) ? refsFromObject(rollRequest.source) : requestTargetRefs(request);
-  for ( const map of [record.requestContext.targetControllerUserIdsByTargetRef, record.services?.reactions?.controllerUserIdsByActor] ) {
+  const maps = [record.requestContext.targetControllerUserIdsByTargetRef, record.services?.reactions?.controllerUserIdsByActor];
+  for ( const map of maps ) {
     const own = lookupControllerUserIds(map, asked);
     if ( own.length ) return own;
   }
+  // Listed with no player, it is the GM's: never its attacker's player, who may be a target of the same Action too.
+  if ( maps.some(map => lookupByRefs(map, asked)) ) return [];
   const refs = uniqueStrings([
     ...requestTargetRefs(request),
     ...requestSourceRefs(request),

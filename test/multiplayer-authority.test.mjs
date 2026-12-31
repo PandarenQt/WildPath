@@ -319,7 +319,9 @@ for ( const messageMode of ["publicroll", "gm"] ) test(`a burst's saves go out t
       source: {actorId: "actor-source"}, targets: [target("orc"), target("goblin"), target("goblin-2")],
       save: {saveKey: "dex", dc: {value: 10}},
       damage: {saveOutcomePolicy: {success: "half", failure: "full"}, components: [{id: "burst", amount: 10, damageType: "fire"}]}},
-    requestContext: {sourceControllerUserIds: ["player-a"], targetControllerUserIdsByTargetRef: {orc: ["player-a"]}}})});
+    // As the runtime lists them: every target, the GM's with nobody, and the caster, who stands in its own burst.
+    requestContext: {sourceControllerUserIds: ["player-a"],
+      targetControllerUserIdsByTargetRef: {orc: ["player-a"], goblin: [], "goblin-2": [], "actor-source": ["player-a"]}}})});
   const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
     transport: hub.createEndpoint({userId: "player-a"}), rollProviders: [createTestRollProvider({result: {natural: 15, total: 15}})]});
   gm.register();
