@@ -22,17 +22,20 @@ export function keepsFlying(actor) {
 function floorOf(token) {
     return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
 }
-/** What `token` falls onto: the highest deck of a vehicle at or beneath it that its centre is over, else its Level's floor. */
-function landingOf(token) {
+/** The heights of the vehicles' decks at or beneath `token` that its centre is over. */
+function decksUnder(token) {
     const others = collectionContents(token.parent?.tokens);
-    const decks = others.filter(other => {
+    return others.filter(other => {
         if ((other.id === token.id) || (other.actor?.type !== "vehicle") || ((other.level ?? null) !== (token.level ?? null)) || (elevationOf(other) > elevationOf(token)))
             return false;
         const [at, half, centre] = [standingAt(other), other.getCenterPoint({ x: 0, y: 0 }), centreOf(token)];
         return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
-    });
-    return Math.max(floorOf(token), ...decks.map(elevationOf));
+    }).map(elevationOf);
 }
+/** What `token` falls onto: the highest deck under it, else its Level's floor. */
+const landingOf = (token) => Math.max(floorOf(token), ...decksUnder(token));
+/** Whether `token` stands on a vehicle's deck: pushed off it (foundry-v14-forced-movement), it falls. */
+export const standsOnDeck = (token) => decksUnder(token).includes(elevationOf(token));
 /** Where `token` is, not where its movement animation shows it (Foundry writes that on the document while it plays). */
 const elevationOf = (token) => Number(token._source?.elevation ?? token.elevation) || 0;
 /** How a fall from `height` feet hurts: `{dice}` d6s (one per full 10 feet, 20 at most). */

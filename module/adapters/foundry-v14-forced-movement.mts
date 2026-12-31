@@ -9,7 +9,7 @@ import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./fou
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
-import {keepsFlying} from "./foundry-v14-falling.mjs";
+import {keepsFlying, standsOnDeck} from "./foundry-v14-falling.mjs";
 import {attackSight} from "./foundry-v14-senses.mjs";
 import {tokenDistance} from "./foundry-v14-auras.mjs";
 import {deadCreature, liesOnCreature, mountOf, ownTurnCombat, planeOf, ridersOf} from "./foundry-v14-creature-tokens.mjs";
@@ -139,9 +139,9 @@ export function forcedDestination(token: PushToken, from: Point, fields: number,
 
 /** The Tokens whose spaces stop a forced step of `token`: the living on its plane (as occupancy counts them), without `except`. */
 function inTheWay(scene: PushScene, token: PushToken, except: readonly PushToken[] = []) {
-  const creature = (other: PushToken) => other.actor as {statuses?: Iterable<string> | null} | null | undefined;
-  // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
-  return [...scene.tokens].filter(other => (other !== token) && !except.includes(other)
+  const creature = (other: PushToken) => other.actor as {statuses?: Iterable<string> | null; type?: string} | null | undefined;
+  // A vehicle is a deck to stand on (its `occupancy.share`), as in a move of one's own. A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
+  return [...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (creature(other)?.type !== "vehicle")
     && (planeOf(creature(other)) === planeOf(creature(token))) && !deadCreature(creature(other)) && !liesOnCreature(other));
 }
 
@@ -454,8 +454,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         && pushable(foundryTokenCreatureSize(token), spec.maxSize))
       // The farthest moves first when pushed, the nearest when pulled, so none blocks another needlessly.
       .sort((a, b) => (spec.toward ? 1 : -1) * (distanceOf(a) - distanceOf(b)));
+    const aboard = tokens.filter(token => standsOnDeck(token as never));
     const lifts = (token: PushToken) => (Number(spec.up) > 0) && !saved.has(token.id) && !mountOf(token as never);
-    const moved = [];
+    const moved: PushToken[] = [];
     const heldBack: Parameters<typeof tellMoved>[0][number][] = [];
     const impacts: Array<[PushImpact, Parameters<typeof collide>[1]]> = [];
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
@@ -511,8 +512,8 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, origin, fields, {toward: spec.toward === true, blocked});
       const start = standingAt(token);
       if ( destination ) {
-        // One lifted next must stand there first, so it goes a field an update.
-        if ( lifts(token) ) await walk(token, token.getCompleteMovementPath?.([start, destination]).slice(1).map(({x, y}) => ({x, y})) ?? [destination]);
+        // One lifted next, or that may be off its deck, must stand there first, so it goes a field an update.
+        if ( lifts(token) || aboard.includes(token) ) await walk(token, token.getCompleteMovementPath?.([start, destination]).slice(1).map(({x, y}) => ({x, y})) ?? [destination]);
         else await token.update({...destination}, {wildpath: {movementKind: "forced"}});
         moved.push(token);
       }
@@ -544,10 +545,11 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       await blink(token, {x, y, elevation: elevation + Number(spec.up)}, "forced");
       if ( !moved.includes(token) ) moved.push(token);
     }
+    const offDeck = aboard.filter(token => moved.includes(token) && !lifted.includes(token) && !standsOnDeck(token as never));
     // Once everyone stands where the push left them.
     const hurt = (async () => {
       for ( const [impact, struck] of impacts ) await collide(impact, struck);
-      await Promise.all(lifted.filter(token => token.actor && !keepsFlying(token.actor as never)).map(token => fall?.(token.actor as never, token as never)));
+      await Promise.all([...lifted, ...offDeck].filter(token => token.actor && !keepsFlying(token.actor as never)).map(token => fall?.(token.actor as never, token as never)));
     })();
     if ( apart ) hurt.catch(error => logger.warn("Wild Path | A push's impact failed", error));
     else await hurt;

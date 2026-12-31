@@ -857,6 +857,20 @@ test("push.up lifts its creature after the push, and one that can't fly falls fr
   assert.deepEqual([at("orc")[2], fallen.length], [20, 1], "a rider goes up only with its mount: fall would leave it in the air");
 });
 
+test("a creature pushed off the deck of a vehicle in the air falls; one still on it, or that flies, does not", async () => {
+  const world = scene([["ship", 1000, 1000, 3], ["caster", 1100, 1100], ["edge", 1200, 1100], ["bat", 1200, 1000], ["mate", 1000, 1200], ["inner", 1100, 1200]]);
+  for ( const token of world.tokens ) Object.assign(token, {elevation: 40, getCompleteMovementPath: path => path, actor: {uuid: token.id,
+    type: (token.id === "ship") ? "vehicle" : "npc", getGrantedMovement: () => ((token.id === "bat") ? [{mode: "fly"}] : [])}});
+  const fallen = [];
+  for ( const [source, target] of [["caster", "edge"], ["caster", "bat"], ["mate", "inner"]] ) {
+    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get(source), fall: async (_actor, token) => fallen.push(token.id)})
+      .afterResolution({state: {source: {tokenRef: source}, actionDefinition: {save: {ability: "might"}, push: {distance: 5}},
+        results: {saveResolution: {results: [failedSave(target)]}}}});
+  }
+  assert.deepEqual(["edge", "bat", "inner"].map(id => [world.tokens.get(id).x, world.tokens.get(id).y]), [[1300, 1100], [1300, 900], [1200, 1200]]);
+  assert.deepEqual(fallen, ["edge"]);
+});
+
 test("push.up waits for the whole push and lifts in one update, though a fight returns a move at its first field (live, 1.0)", async () => {
   const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000]]);
   const orc = world.tokens.get("orc");

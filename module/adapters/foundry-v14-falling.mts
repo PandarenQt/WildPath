@@ -13,7 +13,7 @@ import {collectionContents} from "../helpers/collections.mjs";
 /**
  * Falling (2024, G6): a creature above the floor of its Level, or above the deck of a vehicle under it (landingOf), that gets Prone, or a condition that takes its Speed to
  * 0, falls unless it can hover (a `GrantMovement` with `hover`). So does a flyer that gets Incapacitated or dies, or whose
- * last Fly Speed ends with its effect (onFlightEnded). The active GM drops its Token to the floor as forced
+ * last Fly Speed ends with its effect (onFlightEnded), and one that a push takes off a vehicle's deck. The active GM drops its Token to the floor as forced
  * movement, then resolves the fall as an authority Action: 1d6 Bludgeoning per 10 feet fallen (20d6 at most), and Prone.
  * Creatures falling at once come down together and are hurt one after another, so a reaction to one fall
  * (`rider.otherFalls`: Feather Fall, up to five creatures) spares those still to come.
@@ -57,17 +57,22 @@ function floorOf(token: FallToken) {
   return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
 }
 
-/** What `token` falls onto: the highest deck of a vehicle at or beneath it that its centre is over, else its Level's floor. */
-function landingOf(token: FallToken) {
+/** The heights of the vehicles' decks at or beneath `token` that its centre is over. */
+function decksUnder(token: FallToken) {
   const others = collectionContents((token.parent as {tokens?: object} | null | undefined)?.tokens) as (FallToken & {actor?: {type?: string} | null;
     getCenterPoint(at: Point): Point})[];
-  const decks = others.filter(other => {
+  return others.filter(other => {
     if ( (other.id === token.id) || (other.actor?.type !== "vehicle") || ((other.level ?? null) !== (token.level ?? null)) || (elevationOf(other) > elevationOf(token)) ) return false;
     const [at, half, centre] = [standingAt(other as never), other.getCenterPoint({x: 0, y: 0}), centreOf(token as never)];
     return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
-  });
-  return Math.max(floorOf(token), ...decks.map(elevationOf));
+  }).map(elevationOf);
 }
+
+/** What `token` falls onto: the highest deck under it, else its Level's floor. */
+const landingOf = (token: FallToken) => Math.max(floorOf(token), ...decksUnder(token));
+
+/** Whether `token` stands on a vehicle's deck: pushed off it (foundry-v14-forced-movement), it falls. */
+export const standsOnDeck = (token: FallToken) => decksUnder(token).includes(elevationOf(token));
 
 /** Where `token` is, not where its movement animation shows it (Foundry writes that on the document while it plays). */
 const elevationOf = (token: FallToken) => Number(token._source?.elevation ?? token.elevation) || 0;

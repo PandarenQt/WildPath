@@ -59,6 +59,7 @@ creature. Mythic traits are from Mythic Odysseys of Theros (2014). Build the sea
    **Built 2026-11-01** in the carry adapter (`adapters/foundry-v14-carry.mts`): after a vehicle's voluntary move, the
    active GM moves every Token standing wholly on the spaces it set out from by its offset, in one jump, as forced
    movement. The GM's Ctrl+Z takes the vehicle and its riders back together (movement-paths.md). shortcut: nothing checks walls on the riders' jump.
+   Who is on its deck is read by `fieldKey` in the grid's own topology, so on hexes too; a push off a deck in the air drops the creature (areas.md, Falling).
    A vehicle's Token sorts beneath every creature's at its height (`WildPathTokenDocument#prepareDerivedData`, 2026-12-31), so
    those aboard are seen and clicked. Only the prepared `sort` is lowered: the stored one still orders vehicles among themselves.
    **Journeys built 2026-12-27:** the journey tool lists each vehicle with a `travelSpeed` and a player character aboard,

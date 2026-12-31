@@ -25,7 +25,10 @@
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
 - Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.
 - Fixed: when the GM moves a vehicle, one Ctrl+Z takes back the vehicle and everyone aboard. The same goes for a creature that drags or carries another. Before, each press took back one creature and left it behind.
+- Fixed: on a hex grid, moving a vehicle moved every creature on the Scene along with it. Now only those aboard go with it.
 - Fixed: a creature aboard an airship, or another vehicle in the air, that got Prone or Unconscious fell through the deck to the ground.
+- Fixed: a creature on a ship's deck could not be pushed or pulled at all, as if something were in the way.
+- Fixed: a creature pushed off the deck of an airship, or another vehicle in the air, stayed up there. It now falls. One that walks off still stays at its height.
 - Fixed: in a fight, the ruler no longer counts the feet a vehicle carried a creature among those it moved.
 - Fixed: a character turned into a weak creature, such as a bat, had a Speed of 5 feet, in the air too, because its gear was too heavy for the form. What it carries no longer counts while it has the form.
 - Fixed: a creature whose flying form ended in the air, such as a bat or an eagle, stayed up there. It now falls, as it does when the Fly spell ends.

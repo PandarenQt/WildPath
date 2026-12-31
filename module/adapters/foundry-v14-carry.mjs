@@ -4,7 +4,7 @@ import { effectEndings, effectsFrom } from "../helpers/effect-sources.mjs";
 import { parseEntityRef } from "../helpers/entity-refs.mjs";
 import { createBoundedIdCache } from "../helpers/multiplayer-authority.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { CREATURE_SIZE_ORDER, fieldDistance, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
+import { CREATURE_SIZE_ORDER, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { forcedStepBlocker, walk } from "./foundry-v14-forced-movement.mjs";
 import { blink, spaceBeside } from "./foundry-v14-teleport.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
@@ -256,7 +256,9 @@ export function createFoundryCarry({ game }) {
         const adapter = createFoundryV14TacticalGridAdapter({ scene });
         const anchors = data.completedAnchors ?? [];
         const [start, end] = [anchors[0], anchors.at(-1)].map(anchor => adapter.fieldToCenterPoint(anchor).point);
-        const deck = new Set((data.origin?.footprint?.fields ?? []).map(field => `${field.x}.${field.y}`));
+        const topology = adapter.tokenToFootprint(vehicle).footprint?.topology;
+        const spaceOf = (field) => fieldKey(field, topology);
+        const deck = new Set((data.origin?.footprint?.fields ?? []).map(spaceOf));
         if (!start || !end || !deck.size)
             return;
         const [before, after] = [data.origin?.footprint?.levels, data.actualDestination?.footprint?.levels];
@@ -266,7 +268,7 @@ export function createFoundryCarry({ game }) {
             if ((token === vehicle) || mountOf(token))
                 return false;
             const { fields = [], levels } = adapter.tokenToFootprint(token).footprint ?? {};
-            return fields.length > 0 && (gap(levels, before) <= 1) && fields.every(field => deck.has(`${field.x}.${field.y}`));
+            return fields.length > 0 && (gap(levels, before) <= 1) && fields.every(field => deck.has(spaceOf(field)));
         });
         // The one furthest along the way first, so none lands where another still stands.
         const ahead = (token) => (standingAt(token).x * (end.x - start.x)) + (standingAt(token).y * (end.y - start.y));

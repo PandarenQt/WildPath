@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryCarry, dragPolicy} from "../module/adapters/foundry-v14-carry.mjs";
 import {withGet} from "./fixtures/collection.mjs";
+import {v14HexGrid} from "./fixtures/foundry-grids.mjs";
+import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 /**
  * A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, row, column, carriedBy]`), a wall along `wallX` if given. A
@@ -273,6 +275,17 @@ test("riding along: Tokens standing on a vehicle where it set out move with it b
   assert.deepEqual(scene.tokens.get("swimmer").updates, [], "off its deck: it stays");
   assert.deepEqual(await carry.onMovementEvent({...sailed, data: {...sailed.data, movementKind: "forced"}}), [],
     "only its own voluntary move carries its riders");
+});
+
+test("riding along on a hex grid: only those on the deck go with it, not every creature on the Scene", async () => {
+  const {scene, carry} = world([["ship", 10, 10], ["bow", 10, 11], ["ashore", 4, 4]]);
+  const grid = scene.grid = v14HexGrid(FOUNDRY_GRID_TYPES.HEXODDR);
+  scene.tokens.get("ship").actor.system = {aboard: []};
+  const field = j => { const {q, r} = grid.offsetToCube({i: 10, j}); return {q, r}; };
+  const moved = await carry.onMovementEvent({type: "movement.completed", data: {movementKind: "voluntary", tokenRef: "token:scene.ship",
+    completedAnchors: [field(10), field(11), field(12)], origin: {footprint: {fields: [field(10), field(11)]}}}});
+  assert.deepEqual(moved.map(token => token.id), ["bow"]);
+  assert.deepEqual([position(scene.tokens.get("bow")), position(scene.tokens.get("ashore"))], [{x: 1300, y: 1000}, {x: 400, y: 400}]);
 });
 
 test("one Ctrl+Z takes back a vehicle's move and everyone aboard, each move by itself; another user's leaves nothing of it", async t => {
