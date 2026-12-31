@@ -436,6 +436,8 @@ test("an Action's rolls are asked of whoever used it, a co-owner or the GM, whic
       "another creature's own users are still asked");
   }
   assert.deepEqual(await askedFor({gmId: "zz-gm"}), ["player-a"], "an Action the authority starts asks its player");
+  assert.deepEqual(await askedFor({gmId: "zz-gm", ownerIds: ["player-b", "player-a"]}), ["player-b"],
+    "of two controllers the one named first (whose own character it is), not the directory's first");
 });
 
 test("disconnected chooser falls back only to GM when policy allows", async () => {

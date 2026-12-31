@@ -1244,9 +1244,9 @@ function activeUserById(users, id) {
   return users.find(user => user.active && userMatchesRef(user, ref)) ?? null;
 }
 
+/** The first of `refs` who is active, in the order they are named (a creature's own player first), not the directory's. */
 function selectActiveUser(users, refs) {
-  const candidates = uniqueStrings(refs);
-  return users.find(user => user.active && candidates.some(ref => userMatchesRef(user, ref))) ?? null;
+  return uniqueStrings(refs).map(ref => activeUserById(users, ref)).find(Boolean) ?? null;
 }
 
 function userMatchesRef(user, ref) {

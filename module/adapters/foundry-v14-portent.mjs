@@ -12,6 +12,7 @@ import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { combatantOf, combatOf } from "./foundry-v14-creature-tokens.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { reactionPolicyOf } from "../helpers/automation-events.mjs";
+import { ownCharacterFirst } from "../helpers/related-creatures.mjs";
 import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { claimCard, isRecentRoll } from "../helpers/chat-card-view-model.mjs";
 import { requestShownDice } from "./foundry-digital-roll-provider.mjs";
@@ -30,7 +31,7 @@ export function portentFeature(actor) {
 /** Whoever answers for a creature's choice (a Diviner's Portent, an ally's offer): its active players, and the active GM. */
 export function controllerAuthority(actor, game) {
     const players = [...(game.users?.values?.() ?? [])].filter((user) => user.active && !user.isGM && actor.testUserPermission?.(user, "OWNER"))
-        .map((user) => user.id);
+        .sort(ownCharacterFirst(actor)).map((user) => user.id);
     return { kind: "specific", userIds: [...players, game.users?.activeGM?.id].filter(Boolean) };
 }
 /**

@@ -138,7 +138,7 @@ import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance, droppedD2
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {surfacesOn} from "../helpers/surfaces.mjs";
 import {attunementLets, castFor, concentrationCast, concentrationGroups, concentrationLimit, conditionsFrom, creatureRefs, endedByNew, effectAddedDice, effectEndings, effectGiverActor, effectMarks, effectsFrom, endsOn, freedItems, itemCounts, itemEndings, magicEndedBy, markedBy, revealedTo, shownName, sourceSuppressed, sustainsEffect} from "../helpers/effect-sources.mjs";
-import {controllersOfToken, relatedContext, summonerFromToken, summonerUuid, tokensOf} from "../helpers/related-creatures.mjs";
+import {controllersOfToken, ownCharacterFirst, relatedContext, summonerFromToken, summonerUuid, tokensOf} from "../helpers/related-creatures.mjs";
 import {previewTargetOutcome} from "./outcome-preview.mjs";
 import {AREA_SOURCE_ENDINGS, CREATURE_SIZE_ORDER, customEffectId, rollsWithoutTarget} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -6173,6 +6173,7 @@ async function resolveFoundryDocumentRef(ref, {game=globalThis.game, kind="docum
 function ownerUserIdsForDocument(document, {game=globalThis.game}={}) {
   return collectionContents(game?.users)
     .filter(user => user && user.isGM !== true && documentOwnedByUser(document, user))
+    .sort(ownCharacterFirst(document))
     .map(user => user.id)
     .filter(Boolean);
 }

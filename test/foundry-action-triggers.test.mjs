@@ -2236,6 +2236,9 @@ test("playerOf: a creature's first active non-GM owner, else none", () => {
     {id: "player", active: true}]), actor), "player");
   assert.equal(playerOf(users([{id: "gm", active: true, isGM: true}]), actor), null);
   assert.equal(playerOf({}, actor), null);
+  // Of two who own it, the one whose character it is, though the other is listed first.
+  assert.equal(playerOf(users([{id: "other", active: true}, {id: "player", active: true, character: {id: "hilde"}}]),
+    {id: "hilde", testUserPermission: () => true}), "player");
 });
 
 test("turn.started: another creature's aura with a \"can\" (on: \"others\") is asked of that aura's owner, not the GM listed first", async t => {

@@ -16,6 +16,9 @@ export const RELATED_CREATURES = Object.freeze(["giver", "summoner", "mount", "t
 /** The related creatures an automatic Trigger can act as (`actsFor`): a mount and an attack's creatures are no rule's own. */
 export const ACTING_CREATURES = Object.freeze(["giver", "summoner", "bearer"]);
 
+/** Sorts a creature's players: whoever has it as their own character first, so of several who own it that one is asked. */
+export const ownCharacterFirst = actor => (a, b) => Number(b.character?.id === actor.id) - Number(a.character?.id === actor.id);
+
 /**
  * What an effect's source ref names, or null: an Actor for a WildPath creature ref (`actor:<id>`, or `token:<id>` /
  * `token:<scene>.<id>` on any Scene, an unlinked Token's own Actor), else the document its uuid names (`uuid:` optional).

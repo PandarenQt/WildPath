@@ -24,7 +24,7 @@ import {atCastLevel} from "../helpers/spellcasting.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {enchantmentsOf} from "./foundry-v14-enchantments.mjs";
 import {withEventNumbers} from "../helpers/value-expressions.mjs";
-import {relatedCreature} from "../helpers/related-creatures.mjs";
+import {ownCharacterFirst, relatedCreature} from "../helpers/related-creatures.mjs";
 import {tokensHostile} from "./foundry-v14-hostility.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
@@ -217,12 +217,13 @@ const runsOut = (creature: StoredCreature) => allEffects(creature).some(effect =
 });
 
 /**
- * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it
+ * Its creature's active non-GM owner (whose character it is first), else null: who answers the choices of an Action the authority raises for it
  * (a turn, an initiative, a lasting area's trigger). With none given, the chooser (SOURCE_CONTROLLER) would take the first
  * active user it may ask, a GM listed first among them, and an Action with no initiator counts the authority as one.
  */
 export function playerOf(game: {users?: {values?(): Iterable<{id: string; active?: boolean; isGM?: boolean}>}}, actor: AutomationActor) {
-  return [...(game.users?.values?.() ?? [])].find(user => user.active && !user.isGM && actor.testUserPermission?.(user, "OWNER"))?.id ?? null;
+  return [...(game.users?.values?.() ?? [])].filter(user => user.active && !user.isGM && actor.testUserPermission?.(user, "OWNER"))
+    .sort(ownCharacterFirst(actor))[0]?.id ?? null;
 }
 
 /** A Token's part of an authority Action's source or target: nothing for a creature without one on a Scene. */

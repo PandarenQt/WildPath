@@ -75,6 +75,9 @@ connected: a co-owner, or the GM acting for a player's creature (`preferInitiato
 controllers when that user has left, when the authority started the Action, and in a reaction. An offer of another
 creature's names its users (`specific`), so it never goes to who acted.
 
+Of several players who own a creature, the first active one in its list is asked, and the list puts whoever has it as their
+own character first (`ownCharacterFirst`), so at a table where everyone owns everyone's, each player rolls for their own.
+
 Chooser resolution happens at the application/infrastructure boundary using active user ids. No live
 Foundry `User` document is stored in `ResolutionState`.
 

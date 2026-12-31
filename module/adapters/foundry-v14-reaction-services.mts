@@ -10,6 +10,7 @@ import {combatTurnKey} from "../helpers/combat.mjs";
 import {closeCombatContext, longRangeContext, underwaterContext} from "./foundry-v14-senses.mjs";
 import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs";
 import {createAutomationEvent} from "../helpers/automation-events.mjs";
+import {ownCharacterFirst} from "../helpers/related-creatures.mjs";
 import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {movementTransitionRelations} from "../helpers/movement-transition.mjs";
 import {zeroHpAgainst} from "./foundry-v14-zero-hp.mjs";
@@ -71,7 +72,7 @@ function reactionParticipants(game: MovementReactionGame, tokens: readonly Token
     for (const ref of [t.uuid, `uuid:${t.uuid}`, `token:${t.id}`, ...scoped]) actorDocuments[ref] = t.actor;
   }
   const controllers = Object.fromEntries(Object.entries(actorDocuments).map(([key, value]) =>
-    [key, [...game.users.values()].filter(user => user.active && !user.isGM && value.testUserPermission(user, "OWNER")).map(user => user.id)]));
+    [key, [...game.users.values()].filter(user => user.active && !user.isGM && value.testUserPermission(user, "OWNER")).sort(ownCharacterFirst(value)).map(user => user.id)]));
   for (const ids of Object.values(controllers)) if (!ids.length) ids.push(game.user.id);
   const resourcesByActor = () => {
     const snapshots = new Map(actors.map(value => {

@@ -121,8 +121,7 @@ async function castingWindow(actor) {
 }
 
 /** The connected player who answers for a creature: the one whose character it is, else one who owns it; none: undefined. */
-const restingPlayer = actor => usersOf().find(user => user.active && !user.isGM && (user.character?.id === actor.id)
-  && actor.testUserPermission(user, "OWNER")) ?? usersOf().find(user => user.id === playerOf(globalThis.game, actor));
+const restingPlayer = actor => usersOf().find(user => user.id === playerOf(globalThis.game, actor));
 
 /** The players a Party Rest on this client waits for: `{waiting: Map<uuid, {actor, user}>, done(uuid)}`; null without one. */
 let party = null;
