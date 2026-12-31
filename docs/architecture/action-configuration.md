@@ -359,7 +359,7 @@ Bulwark Rune spending charges as d6s off a hit.
 `resourceId` and `faces`: the amount is taken from each pool in its order, as far as the creature's pool value goes, one
 cost requirement per pool used. Too few in all (or no creature known) refuses the choice
 (`RESOURCE_UNAVAILABLE`) at configuration. Each listed component becomes the spent dice, one `dice` term per size; when
-its expression is an `add`, only its `dice` terms are replaced and its other terms stay (Arcane Vigor's
+its expression is an `add`, only its `dice` terms are replaced and its other terms stay (a healing spell's
 `add(dice, spellcasting-modifier)`), while a lone dice or constant placeholder is replaced whole, as with `faces`.
 `hitDie: true | {minimum: n}` stamps `metadata.hitDie = {count, minimum?}` on each component it writes, for the roll to
 read (a healing one is floored at `minimum` per die and follows its creature's Hit Die outcomes: rule-elements.md, Hit
@@ -372,13 +372,13 @@ flat terms kept, `hitDie` stamped); only `per`'s constant replaces a component w
            {"resourceId": "hit-die.d8", "faces": 8}, {"resourceId": "hit-die.d6", "faces": 6}]}
 ```
 
-Largest die first; a size choice per use is Q154 (a). Uses: Arcane Vigor and Lifedrinker heal with Hit Point Dice; a
+Largest die first; a size choice per use is Q154 (a). Uses: Lifedrinker heals with Hit Point Dice, as a spell may; a
 homebrew feat paying its necrotic dice with Hit Point Dice (`collection: "damage"`, no `hitDie`); a sorcerer's points
 spent from a borrowed pool before its own (two `pools` of one face).
 
 **Bounds reading earlier choices (2026-11-28).** A `number` choice's `min` and `max`, and a `select-many`'s `min`,
 `max` and `budget`, are ValueExpressions that read its creature (`actorSystem`) and the choices resolved before it, as `choices.<id>` (the selection: its `value`, its
-`metadata.castingLevel`): Arcane Vigor's `"max": {"type": "context", "path": "choices.spell-slot.metadata.castingLevel"}`.
+`metadata.castingLevel`): such a spell's `"max": {"type": "context", "path": "choices.spell-slot.metadata.castingLevel"}`.
 A bound may read only a choice listed before it. A bound it can't work out (a later or absent choice, a missing ability)
 refuses the choice, as a `select-many` budget does; a misordered bound fails visibly. Another use: a Lay on Hands-like
 pool spent "up to the level of the slot you expend".

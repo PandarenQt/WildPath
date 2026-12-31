@@ -3,7 +3,7 @@
   "_key": "!tables!phbsplReincarnat",
   "name": "Reincarnated Species",
   "img": "icons/creatures/magical/spirit-undead-horned-blue.webp",
-  "description": "<p>Roll [[/r 1d10]] and consult the table below to determine the body’s species, or the DM chooses another playable species.</p>",
+  "description": "<p>Roll [[/r 1d10]] and consult the table below to determine the body’s species, or the GM chooses another playable species.</p>",
   "formula": "1d10",
   "replacement": true,
   "displayRoll": true,

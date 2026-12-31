@@ -156,7 +156,7 @@
       "img": "icons/magic/control/buff-strength-muscle-damage-red.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The commoner has proficiency in one skill of the DM's choice and has Advantage whenever it makes an ability check using that skill.</p>",
+        "description": "<p class=\"feature\">The commoner has proficiency in one skill of the GM's choice and has Advantage whenever it makes an ability check using that skill.</p>",
         "ruleElements": [
           {
             "schemaVersion": 1,

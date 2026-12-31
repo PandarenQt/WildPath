@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1162 automated, 153 manual, 232 features. Creatures: 383.
+Items: 1161 automated, 153 manual, 232 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -92,7 +92,6 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Arcane Recovery | classes24 | Arcane Recovery (feature) | — |
 | Arcane Sword | spells24 | Arcane Sword (automated) | — |
 | Arcane Sword | actors24 | Arcane Sword (1 items) | — |
-| Arcane Vigor | spells24 | Arcane Vigor (Cast) (automated) | — |
 | Arcanist's Magic Aura | spells24 | Arcanist's Magic Aura (automated) | effect: "Masked" marks its creature (narrative) |
 | Archdruid | classes24 | Archdruid (feature), Archdruid (automated) | — |
 | Archelon | actors24 | Archelon (4 items) | — |

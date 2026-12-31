@@ -34,7 +34,7 @@
       "drawn": false,
       "img": "icons/svg/d20-black.svg",
       "name": "",
-      "description": "A geyser erupts and spouts water, beer, mayonnaise, tea, vinegar, wine, or oil (DM’s choice) 30 feet into the air for [[/r 1d4#Geyser duration (minutes)]] minutes."
+      "description": "A geyser erupts and spouts water, beer, mayonnaise, tea, vinegar, wine, or oil (GM’s choice) 30 feet into the air for [[/r 1d4#Geyser duration (minutes)]] minutes."
     },
     {
       "_id": "U8QzXRMnrYX14lFR",
@@ -104,7 +104,7 @@
       "drawn": false,
       "img": "icons/svg/d20-black.svg",
       "name": "",
-      "description": "[[/r 1d4 + 4#Bright-pink toads]] bright-pink @UUID[Compendium.wildpath.srd-creatures.Actor.mmFrog0000000000]{toads} crawl forth. Whenever a toad is touched, it transforms into a Large or smaller monster of the DM’s choice that acts in accordance with its alignment and nature. The monster remains for 1 minute, then disappears in a puff of bright-pink smoke."
+      "description": "[[/r 1d4 + 4#Bright-pink toads]] bright-pink @UUID[Compendium.wildpath.srd-creatures.Actor.mmFrog0000000000]{toads} crawl forth. Whenever a toad is touched, it transforms into a Large or smaller monster of the GM’s choice that acts in accordance with its alignment and nature. The monster remains for 1 minute, then disappears in a puff of bright-pink smoke."
     },
     {
       "_id": "udTEwZi4QrPNpiRQ",
@@ -160,7 +160,7 @@
       "drawn": false,
       "img": "icons/svg/d20-black.svg",
       "name": "",
-      "description": "A pyramid with a 60-foot-square base bursts upward. Inside is a burial chamber containing a @UUID[Compendium.wildpath.srd-creatures.Actor.mmMummy000000000]{Mummy} , a @UUID[Compendium.wildpath.srd-creatures.Actor.mmMummyLord00000]{Mummy Lord} , or some other Undead of the DM’s choice. Its sarcophagus contains treasure of the DM’s choice."
+      "description": "A pyramid with a 60-foot-square base bursts upward. Inside is a burial chamber containing a @UUID[Compendium.wildpath.srd-creatures.Actor.mmMummy000000000]{Mummy} , a @UUID[Compendium.wildpath.srd-creatures.Actor.mmMummyLord00000]{Mummy Lord} , or some other Undead of the GM’s choice. Its sarcophagus contains treasure of the GM’s choice."
     },
     {
       "_id": "1Ki8jM8135BzIQcF",
@@ -174,7 +174,7 @@
       "drawn": false,
       "img": "icons/svg/d20-black.svg",
       "name": "",
-      "description": "A giant beanstalk sprouts, growing to a height of the DM’s choice. The top leads where the DM chooses, such as to a great view, a cloud giant’s castle, or another plane of existence."
+      "description": "A giant beanstalk sprouts, growing to a height of the GM’s choice. The top leads where the GM chooses, such as to a great view, a cloud giant’s castle, or another plane of existence."
     }
   ],
   "flags": {

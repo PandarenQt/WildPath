@@ -14106,7 +14106,7 @@ const HIT_DIE_POOLS = Object.freeze([12, 10, 8, 6].map(faces => Object.freeze({r
 
 /**
  * Healing with its user's Hit Point Dice (wave E HDS): dnd5e's heal activities with no activation that spend `hitDice`, in a
- * document whose text says "your (unexpended) Hit Point Dice" (Arcane Vigor, Lifedrinker; not a Healer's "its Hit Point
+ * document whose text says "your (unexpended) Hit Point Dice" (Lifedrinker; not a Healer's "its Hit Point
  * Dice"), folded into the Action it is converting as one healing entry and a `hit-dice` number choice that spends the dice
  * (`spendAmount` `pools` with `hitDie`). Its count is the activity's; a spell's "amount" scaling raises the choice's maximum
  * with the slot (`choices.spell-slot.metadata.castingLevel`), never the dice (no `scaleDice`). Its flat part is the

@@ -49,6 +49,7 @@
 - Fixed: Winged Boots, Wings of Flying, a Cloak of Invisibility, Boots of Speed, Armor of Invulnerability and a Ring of X-ray Vision stop working when their wearer takes them off or gives them away. Before, the wearer went on flying or stayed Invisible for the rest of the hour. For those you already have, use Refresh items.
 - Fixed: a creature whose flying form ended in the air, such as a bat or an eagle, stayed up there. It now falls, as it does when the Fly spell ends.
 - With physical dice, a third result in a row that the dice can't show ended the Action without saying why. A notice now says so. A player's roll goes to the GM then, and the player is told.
+- The SRD compendiums now use the published SRD 5.2.1's own words where they carried other text: a sentence of Wish, the lore of the three Fiendish Legacies, a patron's examples and some names. One spell that the SRD does not have, Arcane Vigor, is gone from them; a character who has it keeps it.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
 - Fixed: in a fight, a creature could not walk onto or off stairs whose edge lies inside a grid space. Off the grid lines, such stairs held it for good.
 - Fixed: after a reload, a card that was taken back says so again, and a card that asks the GM to decide has its buttons again.

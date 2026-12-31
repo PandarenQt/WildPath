@@ -156,7 +156,7 @@
       "img": "icons/skills/melee/strike-weapons-orange.webp",
       "system": {
         "active": true,
-        "description": "<p>The adult black dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast <em>Melf's Acid Arrow</em> (level 3 version).</p>",
+        "description": "<p>The adult black dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast <em>Acid Arrow</em> (level 3 version).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-multiattack-use",
