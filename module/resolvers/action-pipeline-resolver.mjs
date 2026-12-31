@@ -4460,6 +4460,7 @@ function ownHealing(state, input) {
  * comes from the runtime: `{states, dependents: [{target, effects}], policy}`. A source that loses the concentration this
  * Action starts (`startingConcentration`) keeps none of its effects, and `results.concentrationResolution.startedLost`
  * tells the runtime to end what it sustains once it completes (its lasting area, summons, marker).
+ * A creature the damage drops to 0 Hit Points can't concentrate any more, so it loses it without a save.
  */
 function createConcentrationStage() {
   return createResolutionPipelineStage({
@@ -4479,12 +4480,16 @@ function createConcentrationStage() {
 
       let current = state;
       const rolled = {...(concentration.rolled ?? {})};
+      const dropped = new Set(normalizeArray(state.results.damageDurabilityResolution?.mutationPlans)
+        .filter(entry => (entry.type === "durabilityDamage") && fallsToZero(entry.plan) && !keptUp(entry.plan))
+        .map(entry => rollModeTargetKey(entry.target)));
       // What a payer already spent in this Action (a save's reroll, an attack's, a mode cancelled) counts too: every
       // offer was planned from one snapshot, so one Heroic Inspiration, Reaction or added die pays once per Action.
       const paid = new Set([...normalizeArray(current.results?.actionResult?.mutationPlans)
         .filter(plan => ["resourcePayment", "conditionEffect"].includes(plan?.type)), ...rollModeCancelPayments(input),
       ...Object.values(rolled).map(entry => entry.payment ?? {})].flatMap(spentPaths));
       for ( const [index, check] of planningChecks.checkRequests.entries() ) {
+        if ( dropped.has(rollModeTargetKey(check.target)) ) rolled[check.id] = {lost: true};
         if ( rolled[check.id] ) continue;
         const requestId = requestIdFor(current, `concentration:${index + 1}`);
         const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
@@ -4560,9 +4565,10 @@ function createConcentrationStage() {
   });
 }
 
-/** A Concentration check's result as ConcentrationResolver reads it: its roll, or kept outright (`maintained`). */
+/** A Concentration check's result as ConcentrationResolver reads it: its roll, or kept (`maintained`) or lost (`lost`) outright. */
 function concentrationResult(check, entry) {
-  return {requestId: check.id, total: entry?.total, natural: entry?.natural, ...(entry?.maintained ? {maintained: true} : {})};
+  return {requestId: check.id, total: entry?.total, natural: entry?.natural, ...(entry?.maintained ? {maintained: true} : {}),
+    ...(entry?.lost ? {lost: true} : {})};
 }
 
 /** Whether `roll` loses the concentration `check` tests, as ConcentrationResolver judges it. */

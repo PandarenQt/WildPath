@@ -55,6 +55,22 @@ test("a failed Concentration save may succeed instead (Mind Sharpener), paid onc
   assert.deepEqual([passed.pendingRequests.length, outcome(passed)], [0, ["maintained"]], "not asked on a success");
 });
 
+test("a creature the damage drops to 0 Hit Points loses its concentration without a save; one kept at 1 still rolls", () => {
+  const hit = (id, health, extra={}) => planStagedActionResolution({id, actorSystem: system, action, source: {actorId: "actor-source"},
+    targets: [{id: "caster", actorId: "actor-caster", tokenId: "token-caster", disposition: "enemy"}],
+    damage: {components: [{id: "bolt", amount: 22, damageType: "fire"}]},
+    durability: {targetSystems: {"token-caster": {resources: {health}, pools: []}}, ...extra},
+    concentration: {states: {caster: {concentrating: true, actorId: "actor-caster", sourceRef: "token:token-caster"}}, dependents: []}}).state;
+  const down = hit("resolution:dropped", {value: 22, max: 30, temp: 0});
+  assert.deepEqual([down.status, down.pendingRequests.length, outcome(down)], ["ready-to-commit", 0, ["broken"]]);
+  assert.equal(down.results.concentrationResolution.checks.breakEvents.length, 1);
+  const asked = state => state.pendingRequests.map(request => request.payload.rollKind);
+  assert.deepEqual(asked(hit("resolution:hurt", {value: 23, max: 30, temp: 0})), ["concentration"]);
+  assert.deepEqual(asked(hit("resolution:shielded", {value: 22, max: 30, temp: 5})), ["concentration"], "its Temporary Hit Points count");
+  assert.deepEqual(asked(hit("resolution:kept-up", {value: 22, max: 30, temp: 0},
+    {zeroHpByTarget: {"token-caster": {name: "Endurance", mode: "set", hitPoints: 1}}})), ["concentration"]);
+});
+
 test("a Concentration save's offer names the save and its total, the DC only to the GM", () => {
   const asked = (id, offer) => {
     const {label, labelData} = roll(plan(id, {offer: {rollerName: "Troll", label: "x", options: [SHARPENER], ...offer}}), 4).pendingRequests[0].payload;

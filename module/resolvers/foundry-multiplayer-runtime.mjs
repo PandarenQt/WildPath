@@ -2889,7 +2889,7 @@ export function resolvedTests(state) {
     tests.push({test, target: result.target, targets: [source], data: facts(test, {...(save?.check ? testedBy(ability) : {ability}), success: result.success,
       natural: result.roll?.die, total: result.total ?? result.roll?.total, margin: result.margin, roll: result.roll})});
   }
-  for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest ) tests.push({
+  for ( const {checkRequest, success, total, margin} of normalizeArray(concentrationResolution?.checks?.decisions) ) if ( checkRequest && (total != null) ) tests.push({
     test: "save", target: {...checkRequest.target, uuid: checkRequest.target?.uuid ?? checkRequest.target?.actorRef ?? checkRequest.targetRef}, targets: [source],
     data: {...facts("save", {ability: checkRequest.ability, success, total, margin,
       natural: state.input?.concentration?.rolled?.[checkRequest.id]?.natural}), ...(state.input?.concentration?.rolled?.[checkRequest.id]?.shown), concentration: true}});

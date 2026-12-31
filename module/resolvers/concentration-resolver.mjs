@@ -62,14 +62,14 @@ export function planConcentrationChecks({damageResolution=null, durabilityResolu
 /* -------------------------------------------- */
 
 /**
- * Each check judged on its result (`{requestId, total, natural, maintained?}`; `maintained`: kept outright, whatever it
- * rolled), and the break events of those that failed. A check without a rolled total is left undecided.
+ * Each check judged on its result (`{requestId, total, natural, maintained?, lost?}`; `maintained`: kept outright, whatever it
+ * rolled; `lost`: lost without a roll), and the break events of those that failed. A check without a rolled total is left undecided.
  */
 export function resolveConcentrationCheckResults({checkRequests=[], results=[]}={}) {
   const decisions = [];
   for ( const request of checkRequests ) {
     const result = results.find(entry => entry.requestId === request.id);
-    const save = result?.maintained ? {ok: true, success: true} : resolveSaveAgainstDC({
+    const save = (result?.maintained || result?.lost) ? {ok: true, success: !result.lost} : resolveSaveAgainstDC({
       roll: {total: result?.total ?? null, die: result?.natural ?? null},
       dc: {value: request.dc},
       target: request.target

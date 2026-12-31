@@ -25,8 +25,10 @@ adjusted damage result
 
 `resolveConcentrationCheckResults({checkRequests, results})`:
 
-- matches each result (`{requestId, total, natural, maintained?}`) to its check by request id
+- matches each result (`{requestId, total, natural, maintained?, lost?}`) to its check by request id
 - compares its total with the check's DC through `SaveResolver`; `maintained` keeps the concentration whatever it rolled
+- `lost` ends it without a roll: the stage gives it to a creature the damage drops to 0 Hit Points (after what keeps it up,
+  Relentless Endurance or a ward), so nobody is asked for a save that could not help
 - returns `{decisions, breakEvents}`: a check without a rolled total gets no decision, never a guess
 
 ## Live Action integration
