@@ -21,6 +21,8 @@ const OPEN = 1;
 const WAYS = { picklock: "pickDC", forcelock: "forceDC", openlock: "opens" };
 /** Whether an Action's uuid names one of them. */
 export const isLockAction = (uuid) => Object.hasOwn(WAYS, commonActionId(uuid) ?? "");
+/** Whether `actor` has a lock that nobody has opened yet. */
+export const isLocked = (actor) => Boolean(actor?.flags?.wildpath?.lock) && !actor.flags.wildpath.lock.open;
 const nameOf = (name) => String(name ?? "").trim().toLowerCase();
 function waysIn(lock, object, opener) {
     const silenced = [...(object.effects ?? [])].some(effect => !effect.disabled && (effect.flags?.wildpath?.conditionEffect?.metadata?.silencesSeal === true));

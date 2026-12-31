@@ -2,7 +2,7 @@ import {WILDPATH} from "../config.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {eatAndDrink} from "../helpers/supplies.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
-import {partyMembers} from "./party-rest.mjs";
+import {isDead, partyMembers} from "./party-rest.mjs";
 import {gmTool, keepOnScreen} from "./gm-tool.mjs";
 
 /**
@@ -88,6 +88,8 @@ async function exhaustingSaves(actor, save, dcs) {
   let situations = null;
   let failed = 0;
   for ( const dc of dcs ) {
+    // Its sixth level kills it.
+    if ( isDead(actor) ) break;
     const roll = await actor.rollTest?.({save, judged: true, asks: true, situations});
     if ( roll ) situations ??= roll.situations ?? [];
     const total = countedRollTotal(roll);
@@ -112,7 +114,7 @@ export async function hardships({actors, hours, pace=null, trial=null, forage=nu
   for ( const actor of actors ) {
     const saves = !trial ? [] : Array.from({length: (trial.each === "hour") ? wholeHours(hours) : 1}, (_, index) => trial.dc + (trial.rises ? index : 0));
     if ( await exhaustingSaves(actor, trial?.ability, saves) ) worn.push(actor.name);
-    if ( !forage ) continue;
+    if ( !forage || isDead(actor) ) continue;
     const total = countedRollTotal(await actor.rollTest?.({skill: forage.skill, judged: true,
       ...(domains.includes(`check.${forage.skill}`) ? {rollMode: mode} : {})}));
     if ( (total != null) && (total >= forage.dc) ) {
@@ -220,7 +222,8 @@ function optionRows(row) {
 async function askAndTravel() {
   const game = globalThis.game;
   const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
-  const actors = partyMembers(game.actors);
+  // The dead go nowhere: they roll nothing, and their Speed of 0 does not hold up the party.
+  const actors = partyMembers(game.actors).filter(actor => !isDead(actor));
   const vehicles = journeyVehicles(actors, {vehicles: game.actors, scene: game.scenes?.viewed});
   const travelled = Math.max(0, ...actors.map(actor => travelledToday(actor, game.time.worldTime)));
   const row = (name, label, field) => `<div class="form-group"><label for="wildpath-journey-${name}">${game.i18n.localize(label)}</label>

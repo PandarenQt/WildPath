@@ -9,6 +9,7 @@
 import { tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { ownPools } from "../adapters/foundry-v14-item-outcomes.mjs";
+import { isLocked } from "../adapters/foundry-v14-locks.mjs";
 import { INCAPACITATING } from "../adapters/foundry-v14-occupancy.mjs";
 import { donningOf, payDonning } from "../helpers/combat.mjs";
 import { COINS, giveItem, isObject, otherForms, writeInOrder } from "../helpers/crafting.mjs";
@@ -34,9 +35,9 @@ function feetBetween(actor, other, scene) {
         .map(near => tokenDistance(token, near)).filter(feet => feet !== null));
     return distances.length ? Math.min(...distances) : null;
 }
-/** Whether players may take what `actor` has: it is no player's, and dead or opened by the GM (`flags.wildpath.openToTake`). */
+/** Whether players may take what `actor` has: it is no player's, and dead or opened by the GM (`flags.wildpath.openToTake`) with its lock, if any, open too. */
 export const canBeSearched = (actor) => !!actor && !actor.hasPlayerOwner
-    && (deadCreature(actor) || (actor.flags?.wildpath?.openToTake === true));
+    && (deadCreature(actor) || ((actor.flags?.wildpath?.openToTake === true) && !isLocked(actor)));
 /**
  * The objects `actor` has, each once (not again for its other forms: a Longsword's two-handed Action). A dead creature's
  * special weapons (2024: a Frost Giant's Frost Axe, useless to anyone else) are Actions without a price: left out, unless

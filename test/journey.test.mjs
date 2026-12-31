@@ -95,6 +95,15 @@ test("the dialog shows the party's highest count; left alone each keeps its own,
   assert.deepEqual(await journey(null), [2, 0], "cleared, as left alone");
   assert.deepEqual(await journey(7), [1, 1]);
   assert.deepEqual(await journey(0), [0, 0]);
+  bo.statuses = new Set(["dead"]);
+  assert.deepEqual(await journey(7), [1, 0], "the dead don't travel");
+});
+
+test("a traveler its sixth Exhaustion level kills rolls nothing more", async () => {
+  const ana = traveler("Ana");
+  ana.toggleCondition = async () => { ana.statuses = new Set(["dead"]); };
+  await travel({pace: "normal", hours: 12, actors: [ana], time: clock(), trial: {ability: "fortitude", dc: 12, each: "hour"}, forage: {skill: "survival", dc: 10}});
+  assert.equal(ana.dcs, 1);
 });
 
 test("the vehicles of a journey: with a travel Speed and a party member aboard, an unlinked Token's own Actor too", () => {

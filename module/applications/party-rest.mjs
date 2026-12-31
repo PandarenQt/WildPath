@@ -34,7 +34,7 @@ const wait = config => globalThis.foundry.applications.api.DialogV2.wait({classe
 /*  A Long Rest held open                        */
 /* -------------------------------------------- */
 
-const isDead = actor => Boolean(actor.statuses?.has?.("dead"));
+export const isDead = actor => Boolean(actor.statuses?.has?.("dead"));
 
 /** The creatures whose Long Rest this client holds open; other clients read them from its user's `flags.wildpath.resting`. */
 const resting = new Set();

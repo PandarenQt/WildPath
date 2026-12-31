@@ -203,6 +203,11 @@ test("a dead or opened creature near by is searched and its gear taken once; a l
   assert.deepEqual(await Promise.all([send("ana", take), send("ana", take)]), [{ok: true}, {ok: false, reason: "Gone"}]);
   assert.deepEqual([names(ana), names(goblin)], [["Potion"], ["Arrows 3", "Bite"]]);
   assert.deepEqual(objectsOf(goblin).map(item => item.name), ["Arrows"]);
+  goblin.flags.wildpath.lock = {pickDC: 15};
+  const arrow = {...take, itemIds: ["arrows"]};
+  assert.equal((await send("ana", arrow)).reason, "NotOpen", "its lock keeps what the GM lets them take");
+  goblin.flags.wildpath.lock.open = true;
+  assert.deepEqual(await send("ana", {...arrow, op: "search"}).then(({ok}) => ok), true);
   assert.deepEqual(await hand.handleConsent({}, {user: {id: "bo"}}), {ok: false}, "only the GM's client may ask");
 });
 

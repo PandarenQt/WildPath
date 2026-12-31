@@ -15,6 +15,8 @@
 - Fixed: with two GMs, when the one running the game left in the middle of a player's Action or move, the player's prompts stayed open and answering them did nothing. They now close, and a message says to make it again.
 - When the GM is asked about a reroll for one of several monsters of a kind, the window says which one, such as Ogre (2).
 - Fixed: a placed door whose lock was opened still filled its doorway, so stepping through with the keys was refused with "A move can't end in another creature's space". Creatures can now step into the doorway.
+- Fixed: a dead character no longer goes along on a journey. It rolled the saves and foraged, and its Speed of 0 kept the whole party in place when the slowest member set the pace.
+- Fixed: players could take what was in a locked chest without opening the lock, once its **Players may take its gear** was ticked. The lock now holds until it is picked, forced, unlocked or broken.
 - Fixed: magical Darkness no longer counts as a wall. An attack into it, out of it or across it was refused with "That creature is behind Total Cover". Attacking a creature you can't see has Disadvantage, as before.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.

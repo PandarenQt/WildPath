@@ -151,7 +151,7 @@ Players can also rest from their own sheets; a Long Rest asks first, and the cha
 
 ## Journey
 
-The party travels some hours at a pace:
+The party travels some hours at a pace, without its dead:
 
 - **Fast**, 4 miles an hour: Disadvantage on Perception, Survival and Stealth checks.
 - **Normal**, 3 miles an hour: Disadvantage on Stealth checks.
@@ -174,7 +174,7 @@ To travel by ship, drop the characters on the vehicle's sheet to bring them aboa
 
 Puts a door, a chest or another thing to break in the middle of your view. Its material sets its AC and its size its Hit Points; type your own to change them. Attacks can target it, it has Immunity to Poison and Psychic damage, and its Token goes when it reaches 0 Hit Points. One that still holds gear stays instead, so the characters can search it. A door drawn on the map stays shut: open it yourself. The object stays among your Actors in the **Objects** folder (you may rename it), to drag out again. To clear them all, use **Delete All** on that folder.
 
-**Locks.** The same window can lock the object. Type a DC to pick it, a DC to force it, the name of the item that is its key, or any of them. A magical seal raises both DCs by the number you type, or shuts the lock completely when you type none, and the key does not work until magic silences the seal. A creature within 5 feet then sees the ways to open it among its common actions. Success also opens a door drawn on the map under the object, and creatures can then stand in the doorway.
+**Locks.** The same window can lock the object. Type a DC to pick it, a DC to force it, the name of the item that is its key, or any of them. A magical seal raises both DCs by the number you type, or shuts the lock completely when you type none, and the key does not work until magic silences the seal. A creature within 5 feet then sees the ways to open it among its common actions. Success also opens a door drawn on the map under the object, and creatures can then stand in the doorway. For a locked chest, tick **Players may take its gear** on its sheet as well: they can take what is in it once the lock is open.
 
 ## Paint a surface
 

@@ -35,6 +35,10 @@ const WAYS = {picklock: "pickDC", forcelock: "forceDC", openlock: "opens"} as co
 /** Whether an Action's uuid names one of them. */
 export const isLockAction = (uuid: unknown) => Object.hasOwn(WAYS, commonActionId(uuid) ?? "");
 
+/** Whether `actor` has a lock that nobody has opened yet. */
+export const isLocked = (actor: {flags?: {wildpath?: {lock?: Lock}}} | null | undefined): boolean =>
+  Boolean(actor?.flags?.wildpath?.lock) && !actor!.flags!.wildpath!.lock!.open;
+
 const nameOf = (name: unknown) => String(name ?? "").trim().toLowerCase();
 
 function waysIn(lock: Lock, object: LockActor, opener: LockActor | null | undefined): Omit<LockBeside, "token"> {
