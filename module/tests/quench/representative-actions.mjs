@@ -70,7 +70,7 @@ export function registerRepresentativeActionTests(quench) {
         const sourceBase = await fixtures.createActor({name:"Source",system:foundry.utils.mergeObject(
           {resources:{action:{base:1,value:1},bonus:{base:1,value:1}}},structuredClone(sourceSystem))});
         const targetBase = await fixtures.createActor({name:"Target",
-          system:{resources:{health:{base:30,value:targetHealth}}}});
+          system:{resources:{health:{base:Math.max(30,targetHealth),value:targetHealth}}}});
         const source = await fixtures.createToken(scene,sourceBase,{name:"Source",x:size,y:size});
         const target = await fixtures.createToken(scene,targetBase,{name:"Target",
           x:targetCell[0] * size,y:targetCell[1] * size});
@@ -160,7 +160,7 @@ export function registerRepresentativeActionTests(quench) {
       it("a damaged caster that fails its concentration check ends the effect it sustains", async function () {
         const definition = {...DEFINITIONS.meleeDice(),
           damage:[{id:"blast",expression:{type:"constant",value:100},damageType:"force",provenance:"weapon-base"}]};
-        const {record,target,prepared} = await useAction({definition,prepare:async ({scene,target,size}) => {
+        const {record,target,prepared} = await useAction({definition,targetHealth:140,prepare:async ({scene,target,size}) => {
           const base = await fixtures.createActor({name:"Held",system:{resources:{health:{base:30,value:30}}}});
           const victim = await fixtures.createToken(scene,base,{name:"Held",x:5 * size,y:5 * size});
           await victim.actor.createEmbeddedDocuments("ActiveEffect",[{type:"condition",name:"Stunned",statuses:["stunned"],
@@ -168,11 +168,12 @@ export function registerRepresentativeActionTests(quench) {
               concentration:{required:true,sourceRef:`token:${target.id}`,breakRemovesEffect:true}}}}}]);
           return {victim};
         }});
-        // 100 damage makes the DC 50, which no d20 reaches: the check fails deterministically.
+        // 100 damage makes the DC 30, which no d20 reaches: the check fails deterministically. It keeps 40 Hit Points, as a
+        // creature that drops to 0 loses its concentration without a roll.
         const check = record.state.rollResults.find(entry => entry.type === "concentration-roll");
         assert.exists(check,"the damaged caster rolled a concentration check");
         assert.equal(record.state.results.concentrationResolution.checks.breakEvents.length,1);
-        assert.equal(target.system.resources.health.value,0);
+        assert.equal(target.system.resources.health.value,40);
         assert.deepEqual(prepared.victim.actor.effects.filter(effect => effect.type === "condition").map(e => e.system.type),[],
           "the Stun it sustained ended with the damage");
       });
