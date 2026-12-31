@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {createTakeBack, leftInPlace} from "../module/adapters/foundry-v14-take-back.mjs";
-import {buildFoundryActionUseIntent, endEffectsOnTargets, foundryActionIntentToStagedOptions, markCasterConcentration, recordSlotSpell} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {buildFoundryActionUseIntent, endEffectsOnTargets, foundryActionIntentToStagedOptions, markCasterConcentration, recordSlotSpell, redrawEarlierCards} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {actionItem, actorSystem, completed, fakeActor, fakeGame, fakeScene, fakeTokenDocument, runtimeClients, setGlobal, targetActorSystem} from "./fixtures/action-runtime.mjs";
 import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
@@ -431,4 +431,11 @@ test("the runtime keeps the newest Action and draws its button", () => {
   for ( const step of ["falling.onEffectCreated", "falling.onFlightEnded", "automation.onEffectCreated", "automation.onEffectDeleted"] ) {
     assert.ok(runtime.includes(`takeBack.follow(() => ${step}(`), `${step} runs as part of the Action that caused it`);
   }
+});
+
+test("after a reload, the cards drawn before the system's chat hooks are drawn again: a taken-back one and a GM decision's", () => {
+  const drawn = [], message = (id, wildpath, logged=true) => ({id, logged, flags: {wildpath}});
+  redrawEarlierCards({chat: {updateMessage: ({id}) => { drawn.push(id); }}, game: {messages: [message("plain", {resolutionId: "r1"}),
+    message("taken", {resolutionId: "r2", takenBack: []}), message("decision", {gmPrompt: {entries: []}}), message("older", {takenBack: []}, false)]}});
+  assert.deepEqual(drawn, ["taken", "decision"]);
 });

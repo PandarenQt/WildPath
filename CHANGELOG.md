@@ -13,6 +13,7 @@
 - Fixed: a Web, a Fog Cloud, a Forcecage and other lasting Cubes and Spheres no longer reach up without end. A creature that flies above one is not in it, and one that is held in can't rise out at the top. Areas already on the map keep their height.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
 - Fixed: in a fight, a creature could not walk onto or off stairs whose edge lies inside a grid space. Off the grid lines, such stairs held it for good.
+- Fixed: after a reload, a card that was taken back says so again, and a card that asks the GM to decide has its buttons again.
 - Fixed: a double click where a wall starts no longer casts a wall of a single space. It asks for the direction.
 - Fixed: the ruler and the action bar now count the Speed you move with. A fast flier was told "Not enough movement" for a flight it could make. The bar's movement counter shows your Fly Speed while your Token is set to fly, and so for swimming, climbing and burrowing.
 - If Foundry's Grid Diagonals setting counts diagonal steps in another way, such as 5-10-5, they now cost that much. Before, the ruler showed it but every step cost 5 feet.

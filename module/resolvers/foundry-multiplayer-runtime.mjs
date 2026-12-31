@@ -446,6 +446,7 @@ export function registerFoundryV14MultiplayerResolution({
     openings: {roll: (entry, card) => areas.rollOpenings(entry, card), open: (entry, card) => areas.openOpenings(entry, card)}});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_PROMPT_QUERY] = gmPrompts.handleQuery;
   globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => gmPrompts.onRender(message, html));
+  redrawEarlierCards({game});
   // What may change a sheet roll's Advantage or Disadvantage before its d20 (Q72), asked and paid on the active GM's client.
   const rollModeOffers = createRollModeOffers({game, logger, fromUuid: uuid => globalThis.fromUuidSync?.(uuid) ?? null,
     optionsFor: (token, roll) => withRollModeOffers(token, game, roll.save ? "save" : "check", {chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
@@ -739,6 +740,17 @@ export function registerFoundryV14MultiplayerResolution({
 }
 
 /* -------------------------------------------- */
+
+/**
+ * Foundry draws the chat before `ready`, so before this runtime's own chat hooks: after a reload, the cards they add to (a
+ * GM decision's buttons, "Taken back.") are drawn again. One not drawn yet gets the hooks by itself.
+ */
+export function redrawEarlierCards({game=globalThis.game, chat=globalThis.ui?.chat}={}) {
+  for ( const message of game.messages ?? [] ) {
+    const {gmPrompt, takenBack} = message.flags?.wildpath ?? {};
+    if ( message.logged && (gmPrompt || takenBack) ) void chat?.updateMessage?.(message);
+  }
+}
 
 /**
  * A move held at checkpoints is one Token update a step, and Foundry keeps an undo for each: a later step's is dropped, so
