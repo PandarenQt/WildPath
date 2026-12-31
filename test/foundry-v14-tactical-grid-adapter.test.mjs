@@ -645,6 +645,16 @@ test("a wall across a deck leaves the ship its whole space, from its own corner"
   assert.deepEqual([anchor, footprint.fields.length], [{x: 2, y: 3}, 80]);
 });
 
+test("a Large Token that a wall under its middle stops a pixel short stands where Foundry draws it", () => {
+  const scene = sizedScene();
+  const bear = sizedToken(scene, "bear", 2.99, 2, 2, 2, {size: "large"});
+  // The wall cuts off its right half.
+  bear.getOccupiedGridSpaceOffsets = () => [{i: 2, j: 3, k: 0}, {i: 3, j: 3, k: 0}];
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
+  assert.deepEqual(adapter.tokenToFootprint(bear).anchor, {x: 2, y: 3});
+  assert.deepEqual(adapter.tokenToFootprint(bear, {position: {x: 299, y: 200}}).anchor, {x: 2, y: 3});
+});
+
 test("a Token of its creature size's own square, or on hexes, keeps that size's space", () => {
   const scene = sizedScene();
   const adapter = createFoundryV14TacticalGridAdapter({scene});

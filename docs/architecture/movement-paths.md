@@ -139,6 +139,9 @@ anchor
 -> next anchor
 ```
 
+On squares a Token's anchor is the space nearest its corner, as Foundry reads it: Foundry stops a Large Token a pixel short
+of a wall under its middle.
+
 The anchor is only the compact coordinate needed to reconstruct the full footprint. A Large square
 creature shifting one field still costs one anchor transition, but its full 2x2 footprint is checked
 for blocked or occupied fields.

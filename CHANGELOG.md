@@ -40,6 +40,7 @@
 - Fixed: a rider of a Broom of Flying could not move at all, the Imp's raven form flew 20 feet, not 60, and the Quasit's bat form 10, not 40. For those you already have, use Refresh items.
 - Fixed: a creature on a ship's deck could not be pushed or pulled at all, as if something were in the way.
 - Fixed: a creature pushed off the deck of an airship, or another vehicle in the air, stayed up there. It now falls. One that walks off still stays at its height.
+- Fixed: a Large or bigger creature, or a ship, that a wall stopped halfway through counted as standing a space to the left of where its Token is, or a space above. Reach, areas and the movement it paid went by the wrong space, and those aboard a ship slid out of place.
 - Fixed: in a fight, the ruler no longer counts the feet a vehicle carried a creature among those it moved.
 - Fixed: a character turned into a weak creature, such as a bat, had a Speed of 5 feet, in the air too, because its gear was too heavy for the form. What it carries no longer counts while it has the form.
 - Fixed: a creature whose flying form ended in the air, such as a bat or an eagle, stayed up there. It now falls, as it does when the Fly spell ends.

@@ -765,8 +765,14 @@ function resolveTokenAnchor({
   explicitPosition
 }) {
   const candidates = [];
+  // On squares the nearest space, as Foundry reads a Token's place: a wall under the middle of a Large one stops it a pixel short.
+  const nearest = (at, position) => {
+    const size = (gridInfo.topology === GRID_TOPOLOGIES.SQUARE) ? finiteNumber(grid?.size) ?? 0 : 0;
+    const half = side => size * (Number.isInteger(finiteNumber(position?.[side] ?? tokenDocument[side]) ?? 1) ? 0.5 : 0.25);
+    return {...at, x: at.x + half("width"), y: at.y + half("height")};
+  };
   if ( explicitPosition ) {
-    const positionField = foundryPointToGridField(explicitPosition, {scene, grid});
+    const positionField = foundryPointToGridField(nearest(explicitPosition, explicitPosition), {scene, grid});
     if ( positionField.ok ) candidates.push({source: "explicit-position", field: positionField.field});
   }
 
@@ -778,7 +784,7 @@ function resolveTokenAnchor({
 
   const point = tokenPositionPoint(tokenDocument);
   if ( point ) {
-    const pointField = foundryPointToGridField(point, {scene, grid});
+    const pointField = foundryPointToGridField(nearest(point), {scene, grid});
     if ( pointField.ok ) candidates.push({source: "token-position", field: pointField.field});
   }
 
