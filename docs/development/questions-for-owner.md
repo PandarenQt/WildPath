@@ -1854,6 +1854,7 @@ Asked by the wave E srd-area-reads design.
 ### Q156. Combat sounds: where do the files come from? (2026-12-27)
 - May the system ship a free set (which one, under which licence), or does each GM pick files?
 - Default until answered (built): the GM picks files; none ship.
+- **Answered 2026-12-31: as recommended.** The GM picks the files; none ship.
 
 ### Q157. What players may see (2026-12-27)
 - (a) An enemy the GM hid within 5 ft gives a ranged attack Disadvantage while the player's odds leave it out: right?
@@ -1863,6 +1864,7 @@ Asked by the wave E srd-area-reads design.
 - Default until answered (built): (a) yes; (b) no, the GM only; (c) no; (d) no setting; (e) after.
 - **(a) answered 2026-12-06: yes, Disadvantage on the authority's roll, and nothing of it in a player's odds** (as built).
   (b) to (e) are open.
+- **(b) to (e) answered 2026-12-31: as recommended.** (b) hidden, with a "Show the DC" tick box; (c) the GM only; (d) a setting, off at first; (e) after Resistance, Wet counted too.
 
 ### Q158. Reactions and spells that choose for the player (2026-12-27)
 - (a) Feather Fall spares the next falling creatures that are not hostile, without asking which. (b) Call Lightning asks
@@ -1870,6 +1872,7 @@ Asked by the wave E srd-area-reads design.
   the caster sees them, and asks again at each later save of a lasting area. (d) Ending concentration from its chip asks
   first. Is each right?
 - Default until answered (built): as described.
+- **Answered 2026-12-31: as recommended.** (a) and (d) as built; (b) asked once, at the cast; (c) only creatures the caster sees, asked once per spell.
 
 ### Q159. Movement and falling (2026-12-27)
 - (a) A Feather Fall lands its creature at once, not 60 ft each round. (b) A dead flyer still takes falling damage.
@@ -1877,6 +1880,7 @@ Asked by the wave E srd-area-reads design.
   until it is aimed again, and the costly movement toward the caster is by hand.
 - Default until answered (built): (a), (b) and (d) as described; (c) yes, unless its text says otherwise.
 - **(c) answered 2026-12-06: yes** (as built, unless its text says otherwise). (a), (b) and (d) are open.
+- **(a), (b), (d) answered 2026-12-31: as recommended.** (a) and (b) as built; (d) Gust of Wind follows its caster.
 
 ### Q160. Spells from items, and costly components (2026-12-27)
 - (a) A spell cast from an item keeps its component tags, so Silenced can stop it. (b) A scroll's DC gains its user's bonus
@@ -1889,6 +1893,7 @@ Asked by the wave E srd-area-reads design.
   Hat of Many Spells ("gains a special Somatic component") and the Helm of Brilliance (a gem "as a component", which is
   still spent). The Moon card's Wish keeps its components: its text gives the ability to the creature, not the card.
   (b) to (d) are open.
+- **(b) to (d) answered 2026-12-31: as recommended.** (b) as built; (c) coins of the same value pay after asking, with neither the cast is refused; (d) the player, with the Circle spells after a Long Rest.
 
 ### Q161. Creatures, companions and gear (2026-12-27)
 - (a) Does another failed save against a Death Dog's bite start its Poisoned anew? (b) When several players control one
@@ -1910,6 +1915,7 @@ Asked by the wave E srd-area-reads design.
   isn't the rider's player's own (its player, or the GM) is asked whether it is willing; whether a
   creature is trained to be controlled is left to the table.
 - (b) and (e) are open.
+- **(b) and (e) answered 2026-12-31: as recommended.** (b) the player who gives the command; (e) a tick box on the roll.
 
 ### Q162. An ooze that splits (2026-12-27)
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.

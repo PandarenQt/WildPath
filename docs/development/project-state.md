@@ -90,8 +90,14 @@
 - **Done (2026-12-31): the small repairs of that check, tried live.** Moves of height alone enter and leave areas; a reaction prompt nobody
   answers in 10 minutes ends the move in plain words, the GM's own too; a suppressed effect ends in time; a turn start stops when its fight
   is deleted. 5,671 tests pass, Quench 115 of 115. Known: a fight deleted while its lair round is being written still logs an error.
-- **Next: the owner.** The plan's batches (owner, 2026-12-30: keep building until nothing planned is left) are all built and tried live.
-  What is left waits for answers (`questions-for-owner.md`), for the word to reconvert the premium books, or for the word to publish 1.1.0.
+- **Done (2026-12-31): the owner's answers Q176 to Q185, tried live.** Height costs movement and provokes; cones and lines aim down or up
+  (L makes them level); an Action lets go of its targets (a personal setting keeps them); players see each other's Hit Points and death saves in
+  the party frame; Wet ends magical sleep and invisibility; a form's action bar leaves out weapons it can't use; Bleeding Cut deals 1d4 for three
+  turns. A world made with 1.0.0 was updated without loss. 5,702 tests pass, Quench 115 of 115. Known: the action bar's movement counter shows
+  walking Speed to a flier; the ruler may show 5 ft more on a slant into Difficult Terrain. Not tried: areas with height other than a Web, flown through.
+- **Next: release 1.1.0** (owner's word given 2026-12-31 if the last update test passes), after live passes that find nothing new. Built beside it,
+  joined after it: the owner's answers Q156 to Q161 ("use the recommendations"), and Wild Path's own combat effects, drawn by code on the canvas
+  without modules or media files (owner, 2026-12-31). The premium books still wait for the owner's word.
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
   of truth. Merged to `main` on 2026-12-26 (fast-forward).
