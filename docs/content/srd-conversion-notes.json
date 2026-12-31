@@ -925,6 +925,7 @@
     "concentration: nothing it sustains was converted"
   ],
   "Troll [mmTroll000000000]": [
+    "Loathsome Limbs: activation: special is not an action-economy cost",
     "Charge: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Troll Limb [mmTrollLimb00000]": [

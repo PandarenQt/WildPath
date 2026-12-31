@@ -1566,7 +1566,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Triceratops | actors24 | Triceratops (2 items) | — |
 | Trident | equipment24 | Trident (automated), Trident (Thrown) (automated), Trident (Two-Handed) (automated) | — |
 | Trident of Fish Command | equipment24 | Trident of Fish Command (attack) (automated), Trident of Fish Command (attack) (Thrown) (automated), Trident of Fish Command (attack) (Two-Handed) (automated), Trident of Fish Command: Dominate Beast (automated) | — |
-| Troll | actors24 | Troll (6 items) | Charge: not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Troll | actors24 | Troll (6 items) | Loathsome Limbs: activation: special is not an action-economy cost; Charge: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Troll Limb | actors24 | Troll Limb (4 items) | Troll Spawn: "Troll" is passive or triggered (narrative): not automated |
 | True Polymorph | spells24 | True Polymorph (automated) | transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand |
 | True Resurrection | spells24 | True Resurrection (automated) | — |

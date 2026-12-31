@@ -35,9 +35,9 @@ test("Limited walls stop sight and light only two at once, movement at once", ()
 test("on the Scene the canvas shows, Foundry's own backend decides", () => {
   const scene = {walls: [wall()]};
   const asked = [];
-  const backends = {sight: {testCollision: (origin, destination, options) => { asked.push(options.type); return false; }}};
+  const backends = {sight: {testCollision: (origin, destination, options) => { asked.push([options.type, options.edgeTypes]); return false; }}};
   assert.equal(sceneCollision(scene, {canvas: {scene}, backends})(east[0], east[1], {type: "sight"}), false);
-  assert.deepEqual(asked, ["sight"]);
+  assert.deepEqual(asked, [["sight", {source: false}]], "never the edge of a darkness source: Darkness is no wall");
   assert.equal(sceneCollision(scene, {canvas: {scene: {}}, backends})(east[0], east[1], {type: "sight"}), true, "another Scene: its walls");
 });
 

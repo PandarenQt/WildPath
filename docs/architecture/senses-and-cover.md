@@ -112,6 +112,8 @@ Live (two browsers, 14.369), Dagger from QA Caster in torchlight at the Bandit C
   other, so they cancel); with Devil's Sight 2d20kh (only the Captain is blind).
 - **Darkness only on the Captain:** the same, because a creature inside magical Darkness can't see out.
 - Darkness gave no Total Cover.
+- **From outside it** (2026-12-31): Foundry's sight test also stops at a darkness source's edge, so an attack into, out of
+  or across magical Darkness was refused as Total Cover. `sceneCollision` leaves those edges out (`edgeTypes.source`).
 - **Senses that notice only some creatures** (2026-12-29): `GrantSense {sense, range, of: <predicate>}` gives Blindsight,
   Tremorsense, Truesight, See Invisibility or Ethereal Sight (`LIMITED_SENSES`) of the creatures `of` holds for alone: `{equals: {path:
   "actor.system.details.type", value: "undead"}}`, `{equals: {path: "damaged", value: true}}` (missing any Hit Points),

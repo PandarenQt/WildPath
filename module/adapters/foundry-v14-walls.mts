@@ -1,6 +1,7 @@
 /**
  * Walls on any Scene, not only the one the canvas shows. On the rendered Scene, Foundry's own polygon backends decide
- * (thresholds, levels and every edge). On any other, the Scene's wall documents do, as Foundry reads them: a one-way
+ * (thresholds, levels), but for the edges of light and darkness sources: magical Darkness is no wall, and what it hides
+ * is judged apart (foundry-v14-senses.mts). On any other, the Scene's wall documents do, as Foundry reads them: a one-way
  * wall only from its side, an open door not at all, Limited walls only two at once (sight and light).
  * shortcut: off the rendered Scene a Proximity or Distance wall blocks at any distance; upgrade if a threshold matters.
  *
@@ -79,7 +80,8 @@ export function sceneCollision(scene: SceneLike | null | undefined,
     const options = {...given, ...(level ? {level} : {})};
     const type = options.type ?? "move";
     const backend = (canvas?.scene === scene) ? backends?.[type] : null;
-    if ( backend?.testCollision ) return backend.testCollision.call(backend, origin, destination, {mode: "any", ...options, type} as Data);
+    if ( backend?.testCollision ) return backend.testCollision.call(backend, origin, destination,
+      {mode: "any", edgeTypes: {source: false}, ...options, type} as Data);
     return wallsBlock(scene, origin, destination, {...options, type});
   };
 }

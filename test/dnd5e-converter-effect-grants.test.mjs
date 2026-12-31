@@ -196,3 +196,12 @@ test("the reconverted SRD: what a summon activity's effects give its creatures",
   const troll = packed("srd-creatures", "troll-mmTroll000000000").items.find(item => item.name.startsWith("Loathsome")).system.definition;
   assert.equal(troll.summon.rules, undefined, "its Exhaustion is the troll's, not the limb's");
 });
+
+test("the SRD's Troll and Troll Limb regenerate by their own text, not the Oni's, and losing a limb costs no Action", () => {
+  for ( const [path, amount] of [["troll-mmTroll000000000", 15], ["troll-limb-mmTrollLimb00000", 5]] ) {
+    const {event, stoppedBy, deferDeath, action} = packed("srd-creatures", path).items.find(item => item.name === "Regeneration").system.ruleElements[0].data;
+    assert.deepEqual([event, stoppedBy, deferDeath, action.healing[0].expression.value], ["turn.started", ["acid", "fire"], true, amount], path);
+  }
+  const limbs = packed("srd-creatures", "troll-mmTroll000000000").items.find(item => item.name === "Loathsome Limbs").system.definition;
+  assert.deepEqual(limbs.costs, {allOf: []});
+});

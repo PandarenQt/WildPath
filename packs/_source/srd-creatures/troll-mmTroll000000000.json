@@ -82,12 +82,7 @@
           "schemaVersion": 1,
           "id": "action:srd-loathsome-limbs-troll-limb",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
-            ]
+            "allOf": []
           },
           "range": {
             "type": "self"
@@ -129,7 +124,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "activation: special is not an action-economy cost"
+            ]
           }
         }
       }
@@ -142,7 +139,7 @@
       "img": "icons/skills/wounds/injury-stitched-flesh-red.webp",
       "system": {
         "active": true,
-        "description": "<p>The troll regains 10 Hit Points at the start of each of its turns if it has at least 1 Hit Point.</p>",
+        "description": "<p>The troll regains 15 Hit Points at the start of each of its turns. If the troll takes Acid or Fire damage, this trait doesn't function on the troll's next turn. The troll dies only if it starts its turn with 0 Hit Points and doesn't regenerate.</p>",
         "ruleElements": [
           {
             "schemaVersion": 1,
@@ -150,13 +147,30 @@
             "type": "Trigger",
             "data": {
               "event": "turn.started",
+              "stoppedBy": [
+                "acid",
+                "fire"
+              ],
+              "deferDeath": true,
               "predicate": {
-                "not": {
-                  "equals": {
-                    "path": "actor.system.resources.health.value",
-                    "value": 0
+                "all": [
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "actor.flags.wildpath.damageTaken.acid",
+                        "value": true
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "actor.flags.wildpath.damageTaken.fire",
+                        "value": true
+                      }
+                    }
                   }
-                }
+                ]
               },
               "action": {
                 "schemaVersion": 1,
@@ -175,7 +189,7 @@
                     "id": "healing-1",
                     "expression": {
                       "type": "constant",
-                      "value": 10
+                      "value": 15
                     },
                     "healingType": "healing"
                   }
@@ -440,6 +454,7 @@
       },
       "conversion": {
         "notes": [
+          "Loathsome Limbs: activation: special is not an action-economy cost",
           "Charge: not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }

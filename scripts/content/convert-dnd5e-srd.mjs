@@ -79,6 +79,26 @@ const tables = Object.fromEntries(ownedTables.map(({table}) => [table._id, `Comp
 // Every table as dnd5e has it, by id, read only for the one a document embeds and rolls itself (Prismatic Spray's rays).
 const rollTables = Object.fromEntries(readPack(from, "tables24").map(table => [table._id, table]));
 
+// Where dnd5e's stat block is not the SRD's: its Troll and Troll Limb carry the Oni's Regeneration, and Loathsome Limbs,
+// which happens as a turn ends, costs the troll's Action. By creature id: what its trait regains, and what to call it.
+const REGENERATION = {mmTroll000000000: {name: "troll", amount: 15}, mmTrollLimb00000: {name: "limb", amount: 5}};
+const corrected = document => {
+  const own = REGENERATION[document._id];
+  if ( !own ) return document;
+  const copy = structuredClone(document);
+  for ( const item of copy.items ) {
+    const activities = Object.values(item.system.activities ?? {});
+    if ( item.system.identifier === "loathsome-limbs" ) for ( const activity of activities ) activity.activation.type = "special";
+    if ( item.system.identifier !== "regeneration" ) continue;
+    item.system.description.value = `<p>The ${own.name} regains ${own.amount} Hit Points at the start of each of its turns. If the ${own.name} takes Acid or Fire damage, this trait doesn't function on the ${own.name}'s next turn. The ${own.name} dies only if it starts its turn with 0 Hit Points and doesn't regenerate.</p>`;
+    for ( const activity of activities ) {
+      activity.activation.condition = "starts its turn";
+      activity.healing.bonus = String(own.amount);
+    }
+  }
+  return copy;
+};
+
 const items = [];
 const actors = [];
 const progressions = [];
@@ -122,7 +142,7 @@ for ( const pack of ITEM_PACKS ) {
   }
 }
 for ( const document of readPack(from, "actors24").filter(wanted) ) {
-  const converted = convertActor(document, {scales, pack: "actors24", names, spells, creatures, forms, tables, rollTables});
+  const converted = convertActor(corrected(document), {scales, pack: "actors24", names, spells, creatures, forms, tables, rollTables});
   if ( !converted.ok ) continue;
   const result = withTextFacts(withLongUses(converted), {actor: converted.actor});
   actors.push(result.actor);

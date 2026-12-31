@@ -12,10 +12,12 @@
 - The card of an area that reaches nobody, such as a Fireball on an empty space, says "No creature in the area".
 - Fixed: a Web, a Fog Cloud, a Forcecage and other lasting Cubes and Spheres no longer reach up without end. A creature that flies above one is not in it, and one that is held in can't rise out at the top. Areas already on the map keep their height.
 - Fixed: Spirit Guardians, Antilife Shell, Antimagic Field and other lasting areas around a creature no longer reach up and down without end. They reach as far above and below it as to its sides, and rise and sink with it. This holds for those already on the map.
+- Fixed: magical Darkness no longer counts as a wall. An attack into it, out of it or across it was refused with "That creature is behind Total Cover". Attacking a creature you can't see has Disadvantage, as before.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.
 - Fixed: damage that broke a concentration was refused, with "A creature or effect this action needs no longer exists", when the spell was on two or more Tokens of one creature, such as Bane on two goblins. The damage lands and the spell ends on each.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
+- Fixed: a Troll regains 15 Hit Points a turn and a Troll Limb 5, not after they take Acid or Fire damage, and they die only if they start their turn at 0 Hit Points without regenerating. They regained 10, fire or not, and died at once. Losing a limb no longer costs the Troll its Action. For a Troll you already have, use Refresh items.
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
 - Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.
