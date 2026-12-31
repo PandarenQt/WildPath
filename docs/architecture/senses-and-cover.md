@@ -176,7 +176,9 @@ Cover is worked out automatically for every Action (maintainer decision, 2026-10
 
 3. If no wall gives cover, a creature whose space a line crosses gives Half: never the attacker, the target, or the
    Token an origin belongs to (`origin.tokenId`, when an origin names one), nor one on another plane than the target's
-   (`planeOf`, an Ethereal creature: rule-elements.md "Planes").
+   (`planeOf`, an Ethereal creature: rule-elements.md "Planes"), nor one above or below the line where it crosses (`crosses`,
+   2026-12-31: upstairs, downstairs, flying overhead). The line is there as tall as the bodies at its two ends, so on one
+   ground size changes nothing.
 4. Cover its attacker's rules ignore (2026-10-31): `cover.ignored` Modifiers, read with the Action's tags, of 1 make Half
    Cover none, of 2 Three-Quarters Cover too; its tags include the attack's type and statistic. The Wand of the War
    Mage's enchantment gives 1 on spell attacks; Sharpshooter 2 on ranged weapon attacks; Spell Sniper 2 on spell attacks.
@@ -218,9 +220,7 @@ Scene, viewed or not.
 - **An area's point** (`areaPointHeight`, areas.md "Elevation") gives cover's origin its height, and the caster its Level.
 - What follows from it: attacks and instant areas, "can see" (`tokenSees`), fear's line of sight, Hide's cover from foes.
 - A lasting area's or aura's own trigger has no cover (Q37), but a floor between stops it (Q168, `floorBetween`).
-- Not covered: walls
-  are still read on the target's Level only; a creature on another floor whose square a line crosses still gives Half
-  Cover; the placement preview marks creatures behind a floor, as it does those behind a wall.
+- Not covered: walls are still read on the target's Level only; the placement preview marks creatures behind a floor, as it does those behind a wall.
 
 How each degree is applied:
 - **Attacks:** cover raises that target's AC against the attack (2024), in the authority's numbers and the odds alike:

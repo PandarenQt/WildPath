@@ -532,7 +532,8 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
     shapes: gridShapes(flag.fields, scene),
     // Difficult Terrain costs its movement twice over, or its `cost` times (foundry-v14-terrain.mts); Foundry's ruler shows that too.
     ...(flag.difficultTerrain ? {behaviors: [difficultTerrainBehavior(flag.difficultTerrain.cost ?? undefined)]} : {}),
-    elevation: {bottom: band.bottom, top: band.top},
+    // One around its creature rises and sinks with it: Foundry moves an attached Region's heights along.
+    elevation: {...reachedHeights(flag, attached ? bodyOf(sourceToken) : null)},
     ...(origin.level ? {levels: [origin.level]} : {}),
     attachment: {token: attached ? sourceToken.id : null},
     // Everyone sees a known hazard; V14's default would show it only on the Regions layer.
@@ -543,8 +544,20 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
 }
 
 /** Where an attached area's fields are centred, by the fields worked out from there (areaFields). */
-interface Origin {x?: number; y?: number; elevation: number; level: string | null}
+interface Origin {x?: number; y?: number; elevation: number; level: string | null; body?: Heights}
 const ORIGINS = new WeakMap<Field[], Origin>();
+
+interface Heights {bottom: number | null; top: number | null}
+/** The heights a Token's body stands between, its feet at `feet`. */
+const bodyOf = (token: AreaToken, feet = standingAt(token).elevation) =>
+  ({bottom: feet, top: feet + ((Number(token.depth) || 1) * token.parent.grid.distance)});
+/**
+ * The heights an area reaches: its band, or for one around a creature (its `body`) that has none, its size above and below that
+ * creature, as its cast does (areaHeights). So a flier far over Spirit Guardians is not in it.
+ */
+function reachedHeights({attached, band, size}: Pick<AreaFlag, "attached" | "band" | "size">, body: Heights | null | undefined): Heights {
+  return (attached && body && (band.bottom === null) && (band.top === null)) ? {bottom: body.bottom! - size, top: body.top! + size} : band;
+}
 
 /** The height and Level of an area its caster placed: its point's (areaPointHeight), an aimed one's (a cone, a line) its caster's. */
 function placedFloor(sourceToken: AreaToken, footprint: unknown): NonNullable<AreaFlag["floor"]> | null {
@@ -594,14 +607,16 @@ export function areaFields(flag: AreaFlag, scene: AreaScene, {position=null, anc
   const fields = reachFootprint({source: footprint.footprint, reachDistance: flag.size, gridDistance: scene.grid.distance,
     includeOccupied: flag.persistence?.includesSpace === true}).fields;
   const center = areaFieldsCenter((footprint.footprint as {fields: Field[]}).fields, scene);
-  if ( center ) ORIGINS.set(fields, {...center, level: caster.level ?? null,
-    elevation: Number((position as {elevation?: number} | null)?.elevation ?? standingAt(caster).elevation) + ((Number(caster.depth) || 1) * scene.grid.distance / 2)});
+  const body = bodyOf(caster, Number((position as {elevation?: number} | null)?.elevation ?? standingAt(caster).elevation));
+  if ( center ) ORIGINS.set(fields, {...center, level: caster.level ?? null, elevation: (body.bottom + body.top) / 2, body});
   return fields;
 }
 
 /** An area around a Token as one that stands where that Token is now, its own space covered too (`fixed`, `moveArea.detach`). */
 function standingFrom(flag: AreaFlag, scene: AreaScene) {
+  const anchor = scene.tokens.get(anchorOf(flag) ?? "");
   return {attached: false, shape: AREA_SHAPES.RADIAL as string, floor: floorOf({...flag, attached: true}, scene) ?? null,
+    band: reachedHeights({...flag, attached: true}, anchor ? bodyOf(anchor) : null),
     fields: areaFields({...flag, attached: true, persistence: {...flag.persistence, includesSpace: true}}, scene)};
 }
 
@@ -657,7 +672,8 @@ function footprintCovered(flag: AreaFlag, covered: Field[], footprint: Field[] |
   const within = (footprint ?? []).filter(field => keys.has(keyOf(field, flag.topology)));
   if ( !within.length ) return false;
   const head = feet + ((Number(token.depth) || 0) * token.parent.grid.distance);
-  return ((flag.band.bottom === null) || (head >= flag.band.bottom)) && ((flag.band.top === null) || (feet <= flag.band.top))
+  const {bottom, top} = reachedHeights(flag, ORIGINS.get(covered)?.body);
+  return ((bottom === null) || (head >= bottom)) && ((top === null) || (feet <= top))
     && !shutByFloor(flag, covered, within, token, feet);
 }
 
@@ -1108,7 +1124,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const chosen = persistence.onObject && (state?.configuration?.choices ?? []).some(choice => (choice.id === persistence.onObject)
       && (choice.value === true));
     const object = anchor ?? (chosen ? tokenAt(token.parent, areaFieldsCenter(flag.fields, token.parent)) : null);
-    if ( object ) Object.assign(flag, {attached: true, anchorTokenId: object.id}), data.attachment = {token: object.id};
+    if ( object ) {
+      Object.assign(flag, {attached: true, anchorTokenId: object.id});
+      data.attachment = {token: object.id};
+      // Its heights are around that Token, wherever it goes, not around where it was cast.
+      if ( !(area?.persistence as Data | undefined)?.elevation ) flag.band = {bottom: null, top: null};
+      data.elevation = {...reachedHeights(flag, bodyOf(object))};
+    }
     if ( carriedBy ) flag.carriedBy = carriedBy;
     // An attached area (a creature's own, an aura, a summon's): seen by the GM only while its Token is hidden, so it never
     // gives an ambush away (ownAreas keeps it so as the Token is hidden or revealed).
@@ -2079,7 +2101,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const {_id, ...data} = region.toObject?.() ?? {};
     let made: AreaRegion | undefined;
     try {
-      [made] = await scene.createEmbeddedDocuments("Region", [{...data, attachment: {token: anchor.id}, elevation: {...flag.band},
+      [made] = await scene.createEmbeddedDocuments("Region", [{...data, attachment: {token: anchor.id}, elevation: {...reachedHeights(flag, bodyOf(anchor))},
         shapes: gridShapes(flag.fields, scene),
         levels: anchor.level ? [anchor.level] : [], flags: {...(data.flags as Data | undefined), wildpath: {area: flag}}}]) as AreaRegion[];
       await marker?.update({"flags.wildpath.areaRegion": {sceneId: scene.id, regionId: made?.id},
@@ -2622,7 +2644,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     }
     const resized = {...flag, size, fields, band: {...flag.band, top}};
     const before = new Set(coveredTokens(flag, scene).map(token => token.id));
-    await region.update({"flags.wildpath.area.size": size, "flags.wildpath.area.band.top": top, "elevation.top": top,
+    const anchor = flag.attached ? scene.tokens.get(anchorOf(flag) ?? "") : null;
+    await region.update({"flags.wildpath.area.size": size, "flags.wildpath.area.band.top": top, elevation: {...reachedHeights(resized, anchor ? bodyOf(anchor) : null)},
       ...((fields === flag.fields) ? {} : {"flags.wildpath.area.fields": fields}),
       ...((size === flag.size) ? {} : {shapes: gridShapes(areaFields(resized, scene), scene)})}, {wildpath: {areaMove: true}});
     const live = region.flags?.wildpath?.area ?? resized;
@@ -3010,15 +3033,15 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !scene ) return [];
     const before = new Set(coveredTokens(flag, scene).map(token => token.id));
     const combat = combatOf(scene.tokens.get(flag.sourceTokenId ?? ""), game) ?? game.combat ?? null;
-    const {fields, floor, shape} = standingFrom(flag, scene);
-    await region.update({"flags.wildpath.area.fields": fields, "flags.wildpath.area.floor": floor, "flags.wildpath.area.shape": shape,
+    const {fields, floor, shape, band} = standingFrom(flag, scene);
+    await region.update({"flags.wildpath.area.fields": fields, "flags.wildpath.area.band": band, elevation: {...band}, "flags.wildpath.area.floor": floor, "flags.wildpath.area.shape": shape,
       "flags.wildpath.area.attached": false, "flags.wildpath.area.anchorTokenId": null, "flags.wildpath.area.persistence.clock": null,
       ...(duration ? {"flags.wildpath.area.persistence.duration": duration, "flags.wildpath.area.createdAt": combat?.round ? combatStart(combat) : null,
         "flags.wildpath.area.lasted": {at: worldTimeOf(game), seconds: 0}} : {}),
       // Seen by everyone, as a placed area is: it no longer goes hidden with its creature (ownAreas, and
       // Foundry itself, which marks the Region of a hidden Token `hidden` and leaves it so).
       "attachment.token": null, hidden: false, visibility: regionVisibility(null), shapes: gridShapes(fields, scene)}, {wildpath: {areaMove: true}});
-    return rehome(region, before, {...flag, fields, floor, shape, attached: false, anchorTokenId: null});
+    return rehome(region, before, {...flag, fields, floor, shape, band, attached: false, anchorTokenId: null});
   }
 
   /**

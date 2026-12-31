@@ -65,6 +65,27 @@ test("a creature between them gives Half cover; one beside the line does not", (
   assert.equal(cover([], [["bystander", 3, 2]]), "none");
 });
 
+test("a creature upstairs, downstairs or flying overhead is not in the way; one at the height of the line is", () => {
+  const between = (blocker, {attacker=0, target=0}={}) => {
+    const s = scene();
+    const at = (id, j, elevation) => Object.assign(token(s, id, 0, j), {elevation});
+    const [source, aimed] = [at("attacker", 0, attacker), at("target", 4, target)];
+    s.tokens.push(source, aimed, at("other", 2, blocker));
+    return coverBetween({source, target: aimed, collides: collidesIn(s)});
+  };
+  assert.deepEqual([between(30), between(5), between(0), between(4)], ["none", "none", "half", "half"], "over two on the ground");
+  assert.deepEqual([between(0, {attacker: 20, target: 20}), between(15, {attacker: 20, target: 20}), between(20, {attacker: 20, target: 20})],
+    ["none", "none", "half"], "under two upstairs");
+  assert.deepEqual([between(0, {target: 40}), between(20, {target: 40}), between(40, {target: 40})], ["none", "half", "none"], "halfway up to a flier");
+  // From an area's point on the floor above, as from a creature.
+  const s = scene();
+  const [target, below] = [Object.assign(token(s, "target", 0, 4), {elevation: 20}), Object.assign(token(s, "below", 0, 2), {elevation: 0})];
+  s.tokens.push(target, below);
+  assert.equal(coverBetween({origin: {x: 50, y: 50, elevation: 20}, target, collides: collidesIn(s)}), "none");
+  below.elevation = 20;
+  assert.equal(coverBetween({origin: {x: 50, y: 50, elevation: 20}, target, collides: collidesIn(s)}), "half");
+});
+
 test("a creature beside a foe diagonal to the attacker gives it no cover, whichever side it stands on", () => {
   for ( const [i, j] of [[4, 4], [4, 6], [6, 4], [6, 6]] ) {
     for ( const beside of [[i, 5], [5, j]] ) {

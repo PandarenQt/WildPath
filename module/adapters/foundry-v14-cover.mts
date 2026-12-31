@@ -17,6 +17,8 @@ export type CoverDegree = "none" | "half" | "threeQuarters" | "total";
 export const COVER_BONUS: Readonly<Record<CoverDegree, number>> = Object.freeze({none: 0, half: 2, threeQuarters: 5, total: 0});
 
 interface Point {x: number; y: number; elevation?: number}
+/** A corner of a creature's space, with the heights its body stands between. */
+interface Corner extends Point {bottom?: number; top?: number}
 interface Offset {i: number; j: number}
 interface CoverToken {
   id: string; x?: number; y?: number; width?: number; height?: number; elevation?: number; depth?: number; level?: unknown; _source?: {level?: unknown}; actor?: {statuses?: Iterable<string> | null} | null;
@@ -50,25 +52,32 @@ function boxCorners(token: CoverToken, size: number): Point[] {
 }
 
 /** The corners of each space `token` occupies, each inset toward its space's center, at half its height (as Foundry's vision). */
-function spaceCorners(token: CoverToken, scene: CoverScene): Point[][] {
-  const elevation = standingAt(token).elevation + ((Number(token.depth) || 1) * (Number(scene.grid.distance) || 5) / 2);
+function spaceCorners(token: CoverToken, scene: CoverScene): Corner[][] {
+  const bottom = standingAt(token).elevation;
+  const top = bottom + ((Number(token.depth) || 1) * (Number(scene.grid.distance) || 5));
+  const elevation = (bottom + top) / 2;
   const spaces = scene.grid.isGridless ? [boxCorners(token, scene.grid.size ?? 100)]
     : spacesOf(token).map(offset => scene.grid.getVertices(offset));
   return spaces.map(corners => {
     const center = centerOf(corners);
-    return corners.map(corner => ({...inset(corner, center), elevation}));
+    return corners.map(corner => ({...inset(corner, center), elevation, bottom, top}));
   });
 }
 
-/** Whether the segment a-b passes through any of `spaces` (another creature's squares, as polygons). */
-function crosses(a: Point, b: Point, spaces: Point[][]): boolean {
-  const segments = (polygon: Point[]) => polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]!] as const);
-  const intersects = (p: Point, q: Point, r: Point, s: Point) => {
+/**
+ * Whether the segment a-b passes through any of `spaces` (another creature's squares, as polygons) at that creature's height:
+ * one upstairs, downstairs or flying overhead is not in the way. The line is as tall there as its two ends' bodies.
+ */
+function crosses(a: Corner, b: Corner, spaces: Corner[][]): boolean {
+  const mix = (from=0, to=0, t: number) => from + ((to - from) * t);
+  const segments = (polygon: Corner[]) => polygon.map((point, index) => [point, polygon[(index + 1) % polygon.length]!] as const);
+  const intersects = (p: Corner, q: Corner, r: Corner, s: Corner) => {
     const d = (q.x - p.x) * (s.y - r.y) - (q.y - p.y) * (s.x - r.x);
     if ( !d ) return false;
     const t = ((r.x - p.x) * (s.y - r.y) - (r.y - p.y) * (s.x - r.x)) / d;
     const u = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d;
-    return (t > 0) && (t < 1) && (u >= 0) && (u <= 1);
+    return (t > 0) && (t < 1) && (u >= 0) && (u <= 1)
+      && (r.bottom! < mix(p.top, q.top, t)) && (r.top! > mix(p.bottom, q.bottom, t));
   };
   return spaces.some(polygon => segments(polygon).some(([r, s]) => intersects(a, b, r, s)));
 }
@@ -85,7 +94,8 @@ export function coverBetween({source = null, origin = null, target, collides}: {
   if ( !scene ) return "none";
   const level = scene.levels?.get?.(String(levelOf(target) ?? ""));
   const levels = [...new Set([origin ? origin.level : levelOf(source), levelOf(target)])].filter(Boolean);
-  const from = origin ? [origin] : (source ? spaceCorners(source, scene).flat() : []);
+  const height = origin?.elevation ?? standingAt(target).elevation;
+  const from: Corner[] = origin ? [{...origin, bottom: height, top: height}] : (source ? spaceCorners(source, scene).flat() : []);
   const spaces = spaceCorners(target, scene);
   if ( !from.length || !spaces.length ) return "none";
   const blocked = (a: Point, b: Point) => Boolean(collides(a, b, {type: "sight", mode: "any", levels, ...(level ? {level} : {})}));

@@ -853,7 +853,10 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   (`floorOf`); one its caster moves from another Level takes that Level's floor, `band` and Region `levels`; a GM's drag keeps
   its height. An area placed before that field goes by heights alone. Without its own band, a placed area (not an emanation) keeps its `area.height` from the floor (Sleet
   Storm's 40-foot Cylinder; shortcut: not the cast's point height). A Cube or Sphere without a height reaches its size up (2026-12-31: a flier
-  60 feet over a Web is not in it), from the highest of its Level's floor, its point and its caster, and is open below; `elevation: {}` keeps it open. Several areas can share a field, for example one on the ground and one in the air, and each
+  60 feet over a Web is not in it), from the highest of its Level's floor, its point and its caster, and is open below; `elevation: {}` keeps it open. One around a creature or object (attached) without a band reaches its size
+  above and below that Token, wherever it goes (`reachedHeights`, 2026-12-31: a flier 60 feet over Spirit Guardians is not in it, on
+  areas already placed too); its Region's own heights say the same and Foundry moves them along, for terrain. One left where it is (`fixed`, `detach`) keeps the
+  heights it had there as its band. Several areas can share a field, for example one on the ground and one in the air, and each
   one acts independently.
 - **Duration.** It is counted in rounds. An area runs out N rounds after the turn it was created on, and
   is deleted at that turn's start, before anyone in it is affected. Its rounds pass in its own combat: the one
@@ -1942,7 +1945,7 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
     a creature on its feet aims level.
   - Shortcuts: an empty ledge above the caster can't be aimed at; past the edge of a balcony that is a Level of its own the aim
     stays level; a touch screen has no L.
-- Shortcut: lasting areas keep their own elevation band (else their height, else open).
+- Shortcut: lasting areas keep their own elevation band (else their height or size, else open: a cone, a line).
 - **High ground (Baldur's Gate 3, 2026-10-15).** With the `highGround` world setting on (off by default), an attack
   from 8 feet or more above its target gets +2, and from 8 feet or more below −2 (`highGroundBonus`). The runtime
   sends it per target (`attack.bonusByTarget`, by Token); the attack stage makes it an `attack-bonus` override, added

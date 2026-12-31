@@ -146,6 +146,21 @@ test("areaBarsLanding: a teleport's landing across the edge of an area barring t
   assert.equal(areaBarsLanding(world({bars: null}).mover, into, "teleport"), null, "no area on the Scene bars");
 });
 
+test("an area around a creature reaches its size above and below it, wherever it is; its Region too, and one left standing keeps that", () => {
+  // Around the caster at square 8, 10 feet: squares 6 and 7 on the near side.
+  const around = (caster, mover, area={}) => world({caster: {elevation: caster}, mover: {elevation: mover},
+    area: {attached: true, shape: "emanation", size: 10, ...area}});
+  const enters = (...at) => walk(areaBarPolicy(around(...at).mover), [4, 5, 6]).ok;
+  assert.deepEqual([enters(0, 0), enters(0, 15), enters(0, 20), enters(0, 60)], [false, false, true, true], "its caster on the ground");
+  assert.deepEqual([enters(60, 60), enters(60, 0), enters(60, 50)], [false, true, false], "its caster in the air");
+  assert.equal(enters(0, 60, {band: {bottom: 0, top: 100}}), false, "a band of its own wins");
+  const {caster} = around(30, 0);
+  const data = persistence => persistentAreaRegionData({sourceToken: caster, combat: null, placement: {footprint: {topology: "square", fields: []},
+    definition: {id: "action:area", area: {shape: "emanation", size: {value: 10}, persistence}}}});
+  assert.deepEqual([data({}).elevation, data({}).flags.wildpath.area.band], [{bottom: 20, top: 45}, {bottom: null, top: null}], "Foundry moves the Region's heights along");
+  assert.deepEqual([data({fixed: true}).elevation, data({fixed: true}).flags.wildpath.area.band], Array(2).fill({bottom: 20, top: 45}), "one that stays where it was made");
+});
+
 test("an area's band bars only a creature at its height; the destination's elevation counts on the last step", () => {
   const {mover} = world({area: {band: {bottom: 0, top: 10}}});
   assert.equal(walk(areaBarPolicy(mover), [2, 3]).ok, false, "on the ground");
