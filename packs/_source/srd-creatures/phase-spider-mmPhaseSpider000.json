@@ -377,7 +377,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "ethereal"
+              "conditionId": "ethereal",
+              "toggle": true
             }
           ],
           "label": "Ethereal Jaunt"

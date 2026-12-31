@@ -180,11 +180,14 @@ export function createTakeBack({isActiveGM, records, combats=() => [], fromUuidS
       latest = null;
       return;
     }
+    const name = String(at(state, "actionDefinition.label") ?? at(options, "action.name") ?? "");
     if ( root !== latest?.root ) {
-      latest = {root, name: String(at(state, "actionDefinition.label") ?? at(options, "action.name") ?? ""), records: new Map(),
+      latest = {root, name, records: new Map(),
         operations: [], before: new Map(), after: new Map(), given: new Set(), removed: new Set(), ends: new Set(), hostility: pending.hostility, left: new Set()};
       withdrawButtons(root);
     }
+    // A reaction to it commits before it does: the Action asked about is its card's.
+    if ( state.id === root ) latest.name = name;
     earlier.add(own);
     latest.records.set(record, new Set([...(latest.records.get(record) ?? []), ...pending.before.keys()]));
     latest.operations.push(...operations);

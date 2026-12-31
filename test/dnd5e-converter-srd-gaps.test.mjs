@@ -969,7 +969,7 @@ test("Tree Stride teleports as far as both of its distances; Fey Step takes its 
       range: {value: "5", units: "ft"}, target: {override: false, template: {}, affects: {type: "willing", count: "3"}}})}}));
   const definition = actions(stride)[0].system.definition;
   assert.deepEqual(definition.effects, [{id: "effect-1", type: "condition", conditionId: "ethereal"},
-    {id: "effect-2", type: "condition", conditionId: "ethereal", appliesTo: "source"}]);
+    {id: "effect-2", type: "condition", conditionId: "ethereal", toggle: true, appliesTo: "source"}], "used again, it comes back");
   assert.deepEqual(definition.targeting, {type: "multiple", required: false, count: 3}, "it may go alone");
   assert.deepEqual(stride.notes, []);
 });

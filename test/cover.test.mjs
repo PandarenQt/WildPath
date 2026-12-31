@@ -65,6 +65,16 @@ test("a creature between them gives Half cover; one beside the line does not", (
   assert.equal(cover([], [["bystander", 3, 2]]), "none");
 });
 
+test("a dead creature between them gives no cover; an unconscious one does", () => {
+  const over = status => {
+    const s = scene();
+    const [source, target] = [token(s, "attacker", 0, 0), token(s, "target", 0, 4)];
+    s.tokens.push(source, target, Object.assign(token(s, "body", 0, 2), {actor: {statuses: new Set([status])}}));
+    return coverBetween({source, target, collides: collidesIn(s)});
+  };
+  assert.deepEqual([over("dead"), over("unconscious")], ["none", "half"]);
+});
+
 test("a creature upstairs, downstairs or flying overhead is not in the way; one at the height of the line is", () => {
   const between = (blocker, {attacker=0, target=0}={}) => {
     const s = scene();

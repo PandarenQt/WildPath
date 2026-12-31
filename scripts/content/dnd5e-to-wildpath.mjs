@@ -7514,12 +7514,13 @@ function speedGrantDefinition({document, activity, system, spell, level, notes, 
 /**
  * A use that "teleports from the Material Plane to the Ethereal Plane" (a Phase Spider's Ethereal Jaunt; a Nightmare's
  * Ethereal Stride, "and up to three willing creatures within 5 feet of it"): the Ethereal condition on its user, and on
- * the creatures it takes. Null for anything else.
- * shortcut: "or vice versa" (back to the Material Plane) is removing the condition.
+ * the creatures it takes; "or vice versa": used again, it brings its user back (`toggle`). Null for anything else.
+ * shortcut: those a Nightmare took along come back by removing their condition; upgrade when a toggle ends its use's effects on others.
  */
 function etherealDefinition({document, activity, system, spell, level, pool, names, scales}) {
   if ( (activity.type !== "utility") || !/\bteleports? (?:from the Material Plane )?to the Ethereal Plane\b/iu.test(plainText(document)) ) return null;
   const ethereal = {type: "condition", conditionId: "ethereal"};
+  const own = {...ethereal, ...(/\bvice versa\b/iu.test(plainText(document)) ? {toggle: true} : {})};
   const {targeting} = targetingOf({activity, system, notes: [], level, scales});
   const range = rangeOf({activity, system, document, attack: null});
   // "up to three": none at all too (it may go alone).
@@ -7527,7 +7528,7 @@ function etherealDefinition({document, activity, system, spell, level, pool, nam
   const others = ["single", "multiple"].includes(targeting?.type) ? {targeting: {...open, required: false}, ...(range ? {range} : {})} : null;
   return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}),
     ...(others ?? {range: {type: "self"}, targeting: {type: "self"}}),
-    effects: others ? [{id: "effect-1", ...ethereal}, {id: "effect-2", ...ethereal, appliesTo: "source"}] : [{id: "effect-1", ...ethereal}]};
+    effects: others ? [{id: "effect-1", ...ethereal}, {id: "effect-2", ...own, appliesTo: "source"}] : [{id: "effect-1", ...own}]};
 }
 
 /**

@@ -385,9 +385,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   }
   validateOpens(definition.opens, errors);
   normalizeArray(definition.effects).forEach((effect, index) => {
-    if ( (effect.toggle != null) && ((typeof effect.toggle !== "boolean") || (effect.toggle && ((effect.type !== "effect") || !onItsUser(effect, definition)))) ) {
+    if ( (effect.toggle != null) && ((typeof effect.toggle !== "boolean") || (effect.toggle && (!["effect", "condition"].includes(effect.type) || !onItsUser(effect, definition)))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `effects.${index}.toggle`,
-        "toggle is true or false, on a custom effect its Action's user gets (a self target, or appliesTo: \"source\")."));
+        "toggle is true or false, on a custom effect or a condition its Action's user gets (a self target, or appliesTo: \"source\")."));
     }
     // Ending it replaces the whole Action, and a marker on its user (`concentration`) is none of the effect's.
     else if ( effect.toggle && (definition.attack || definition.save || definition.damage.length || definition.concentration) ) {
@@ -651,7 +651,7 @@ const onItsUser = (effect, definition) => (effect?.appliesTo === "source") || ((
 
 /**
  * An Action with a `toggle: true` effect while its creature bears that effect from itself (a lantern's light, a cloak's
- * form): using it only ends that effect, with the others its use gave (`ends`), for its Action, Bonus Action or other
+ * form, a phase spider's Ethereal condition): using it only ends that effect, with the others its use gave (`ends`), for its Action, Bonus Action or other
  * economy cost; its pools, choices and every other part are left out. Read here, so the action bar, the
  * prompts, the authority and the pipeline all see the same Action. No cast (`followUp`), so nothing answers it as one.
  * shortcut: a lasting area, summon or transformation the same Action made stays; end those too when a toggle needs it.
@@ -660,12 +660,12 @@ function withToggledOff(raw, item) {
   // Only a toggle is normalized: every Action is read here, and few have one.
   const toggles = normalizeArray(raw?.effects)
     .flatMap((effect, index) => ((effect?.toggle === true) ? [normalizeEffectApplicationDefinition(effect, index)] : []))
-    .filter(effect => (effect.type === "effect") && onItsUser(effect, raw));
+    .filter(effect => ["effect", "condition"].includes(effect.type) && onItsUser(effect, raw));
   if ( !toggles.length || !item?.actor ) return raw;
   const borne = new Set(effectsFrom(item.actor, item.actor).flatMap(effect => [...(effect.statuses ?? [])]));
   // As normalizeActionDefinition names it, which the effect's status is made from.
   const id = raw.id ?? raw.actionId ?? item.id ?? item.uuid;
-  const statuses = toggles.map(effect => customEffectId(id, effect)).filter(status => borne.has(status));
+  const statuses = toggles.map(effect => (effect.type === "condition") ? effect.conditionId : customEffectId(id, effect)).filter(status => borne.has(status));
   if ( !statuses.length ) return raw;
   const economy = new Set(Object.values(ECONOMY_CAPABILITIES));
   const free = costs => {

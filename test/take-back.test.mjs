@@ -255,6 +255,30 @@ test("a reaction is taken back with the Action it answers; an Action whose react
   assert.deepEqual([takeBack.offers("slow"), takeBack.offers("quick")], [false, false], "only part of it is still held");
 });
 
+test("asked about the Action on the card, not about the reaction to it that was written first", async t => {
+  const guard = liveActor("guard", {system: {...targetActorSystem(20, 20), ...actorSystem()}});
+  const takeBack = createTakeBack({isActiveGM: () => true, records: () => [], fromUuidSync: () => guard});
+  const asked = [];
+  let click;
+  setGlobal(t, "game", {i18n: {localize: key => key, format: (_key, {name}) => name}});
+  setGlobal(t, "foundry", {utils: {escapeHTML: text => text}, applications: {api: {DialogV2: {confirm: async options => { asked.push(options.content); return false; }}}}});
+  setGlobal(t, "document", {createElement: () => ({dataset: {}, addEventListener: (_type, run) => { click = run; }}), querySelectorAll: () => []});
+  const attack = {resolutionId: "attack", intentId: "i1", state: {status: "completed"}};
+  const root = "attack";
+  for ( const [id, label, path] of [["parry", "Parry", "system.resources.reaction.value"], ["attack", "Bite", "system.resources.health.value"],
+    ["fall", "Fall", "system.resources.health.value"]] ) {
+    const state = {id, actionDefinition: {label}};
+    const pending = takeBack.prepare([{actor: guard, actorRef: guard.uuid, updates: {[path]: 0}, rollbackUpdates: {[path]: 1}}], {record: attack, root, state});
+    await guard.update({[path]: 0});
+    takeBack.commit(pending, {record: attack, root, state});
+  }
+  takeBack.settled(attack);
+  takeBack.onRender({flags: {wildpath: {resolutionId: "attack"}}}, {querySelector: () => ({append() {}})});
+  click({preventDefault() {}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(asked, ["<p>Bite</p>"]);
+});
+
 const DISPEL = {...JAB, id: "dispel", label: "Dispel", costs: BLAST.costs, damage: [], ends: {spells: 3}};
 const HASTE = {type: "effect", name: "Haste", flags: {wildpath: {conditionEffect: {conditionId: "haste", metadata: {spellLevel: 3},
   concentration: {sourceRef: "token:goblin-token"}}}}};

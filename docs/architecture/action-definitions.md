@@ -282,7 +282,8 @@ debuff with its own rules.
   beside its own status while it lasts, so a predicate's `hasCondition` sees them. Applied again with other statuses,
   as with other rules, it replaces the old copy. A choice adds them with `add-to-effect` (action-configuration.md):
   Rage of the Wilds' `rage-eagle` on Rage's `raging`.
-- **Used again, it ends (2026-12-24).** `toggle: true` on a custom effect its Action's user gets (a `self` target, or
+- **Used again, it ends (2026-12-24).** `toggle: true` on a custom effect, or a condition (2026-12-31: Ethereal Jaunt, "or vice
+  versa"), its Action's user gets (a `self` target, or
   `appliesTo: "source"`; validation refuses it elsewhere, and on an Action with an attack, a save, damage or its own
   `concentration`, which ending the effect would replace or leave behind: the effect's row takes `concentration`): while the user bears that effect from itself, the Action is
   read as another one (`withToggledOff`, in `actionDefinitionFromItem`) that only ends it, with every other effect the

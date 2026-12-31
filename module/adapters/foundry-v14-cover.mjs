@@ -1,7 +1,7 @@
 import { sceneCollision, wallsBlock } from "./foundry-v14-walls.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { spacesOf, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
-import { liesOnCreature, mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { deadCreature, liesOnCreature, mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
 /** What each degree adds to AC and Dexterity (Agility) saves. */
 export const COVER_BONUS = Object.freeze({ none: 0, half: 2, threeQuarters: 5, total: 0 });
 const levelOf = (token) => token?._source?.level ?? token?.level ?? null;
@@ -70,10 +70,10 @@ export function coverBetween({ source = null, origin = null, target, collides })
     const blocked = (a, b) => Boolean(collides(a, b, { type: "sight", mode: "any", levels, ...(level ? { level } : {}) }));
     // A creature between them (not either of them, nor the one its origin is the centre of, nor one on another plane than
     // the target's) gives Half Cover. A hold's body lying on its creature (foundry-v14-holders, `holds`) is none, nor is
-    // the creature it holds when that body is the target; nor a rider, nor either's own mount.
+    // the creature it holds when that body is the target; nor a rider, nor either's own mount; nor the dead, who lie on the ground.
     const others = [...scene.tokens].filter(token => ![target.id, source?.id, origin?.tokenId, target.flags?.wildpath?.holds?.tokenId,
         mountOf(target)?.id, mountOf(source)?.id]
-        .includes(token.id) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(target.actor)))
+        .includes(token.id) && !liesOnCreature(token) && !deadCreature(token.actor) && (planeOf(token.actor) === planeOf(target.actor)))
         .flatMap(token => spaceCorners(token, scene));
     // The attacker picks its best corner, and the target space it sees best: one past every wall and creature is no cover,
     // so of two foes side by side the one diagonal to the attacker has none from the other.

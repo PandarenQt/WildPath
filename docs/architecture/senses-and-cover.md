@@ -177,7 +177,8 @@ Cover is worked out automatically for every Action (maintainer decision, 2026-10
    | all | Total |
 
 3. If no wall gives cover, a creature whose space a line crosses gives Half: never the attacker, the target, or the
-   Token an origin belongs to (`origin.tokenId`, when an origin names one), nor one on another plane than the target's
+   Token an origin belongs to (`origin.tokenId`, when an origin names one), nor a dead one (`deadCreature`, a body on the
+   ground, not in the way of a move either), nor one on another plane than the target's
    (`planeOf`, an Ethereal creature: rule-elements.md "Planes"), nor one above or below the line where it crosses (`crosses`,
    2026-12-31: upstairs, downstairs, flying overhead). The line is there as tall as the bodies at its two ends, so on one
    ground size changes nothing.

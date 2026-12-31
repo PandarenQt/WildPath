@@ -8,6 +8,7 @@ import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-
 import {endEffectsOnTargets, foundryActionIntentToStagedOptions, reportDropped} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
+import {packed} from "./fixtures/packed.mjs";
 import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 /* `toggle`: an Action used again while its user bears its effect ends that effect. */
@@ -56,6 +57,16 @@ test("a toggle's Action ends its effect only while its user bears it from itself
   assert.deepEqual(read([borne("Actor.hero", "cloaked")], cloaked).targeting.type, "self");
 });
 
+test("a toggled condition: used again while its user has it from itself, a phase spider's jaunt brings it back", () => {
+  const jaunt = packed("srd-creatures", "phase-spider").items.find(item => item.name === "Ethereal Jaunt").system.definition;
+  const read = effects => actionDefinitionFromItem(hero(effects, jaunt).item).definition;
+  assert.deepEqual([read([]).effects.map(effect => effect.conditionId), read([]).ends ?? null], [["ethereal"], null]);
+  const back = read([borne("Actor.hero", "ethereal")]);
+  assert.deepEqual([back.effects, back.ends, back.costs.allOf.map(cost => cost.capability)],
+    [[], {statuses: ["ethereal"], fromSource: true}, ["bonus-action"]]);
+  assert.equal(read([borne("Actor.friend", "ethereal")]).effects.length, 1, "sent there by another, it goes by its own jaunt as before");
+});
+
 test("the action bar, the authority and the pipeline agree: usable with its pool empty, only the Bonus Action spent, its effect ended", async t => {
   const usable = ({actor}) => actionBarContext({actor: {...actor, items: [...actor.items.values()]}, conditions: []}).groups.flatMap(group => group.actions)
     .find(action => action.id === "glow-item").enabled;
@@ -76,14 +87,16 @@ test("the action bar, the authority and the pipeline agree: usable with its pool
   assert.deepEqual(actor.removed, ["glowing"], "without a Token too; another giver's stays");
 });
 
-test("toggle is validated: true or false, on a custom effect its user gets", () => {
+test("toggle is validated: true or false, on a custom effect or a condition its user gets", () => {
   const errors = definition => validateActionDefinition(definition).errors.map(entry => entry.path);
   const [row] = glow().effects;
   assert.deepEqual(errors(glow()), []);
   assert.deepEqual(errors(glow({effects: [{...row, toggle: "yes"}]})), ["effects.0.toggle"]);
   assert.deepEqual(errors(glow({targeting: {type: "single", count: 1}})), ["effects.0.toggle"]);
   assert.deepEqual(errors(glow({targeting: {type: "single", count: 1}, effects: [{...row, appliesTo: "source"}]})), []);
-  assert.deepEqual(errors(glow({effects: [{id: "effect-1", type: "condition", conditionId: "prone", toggle: true}]})), ["effects.0.toggle"]);
+  const ethereal = {id: "effect-1", type: "condition", conditionId: "ethereal", toggle: true};
+  assert.deepEqual(errors(glow({effects: [ethereal]})), []);
+  assert.deepEqual(errors(glow({targeting: {type: "single", count: 1}, effects: [ethereal]})), ["effects.0.toggle"]);
   // Nothing ending it would silently replace or leave behind.
   const damage = [{id: "damage-1", expression: {type: "constant", value: 2}, damageType: "fire"}];
   for ( const part of [{attack: {type: "melee", statistic: "weapon"}}, {save: {ability: "wits", dc: {value: 12}}}, {damage},

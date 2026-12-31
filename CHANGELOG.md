@@ -20,6 +20,9 @@
 - Fixed: players could take what was in a locked chest without opening the lock, once its **Players may take its gear** was ticked. The lock now holds until it is picked, forced, unlocked or broken.
 - Fixed: magical Darkness no longer counts as a wall. An attack into it, out of it or across it was refused with "That creature is behind Total Cover". Attacking a creature you can't see has Disadvantage, as before.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
+- Fixed: a dead creature no longer gives Half Cover to those behind it.
+- Fixed: **Take back** on an attack that a reaction answered asks about the attack. It named the reaction, such as Cutting Words, though it takes back both.
+- Fixed: a Phase Spider's Ethereal Jaunt and a Nightmare's Ethereal Stride, used again, bring it back from the Ethereal Plane. They cost their action and left it there. For one you already have, use Refresh items. Those a Nightmare took along come back when you remove their Ethereal condition.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.
 - Fixed: damage that broke a concentration was refused, with "A creature or effect this action needs no longer exists", when the spell was on two or more Tokens of one creature, such as Bane on two goblins. The damage lands and the spell ends on each.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".

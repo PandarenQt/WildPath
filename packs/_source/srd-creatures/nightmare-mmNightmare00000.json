@@ -337,6 +337,7 @@
               "id": "effect-2",
               "type": "condition",
               "conditionId": "ethereal",
+              "toggle": true,
               "appliesTo": "source"
             }
           ],
