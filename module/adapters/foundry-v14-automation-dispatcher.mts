@@ -773,6 +773,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
     // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
     const lastingAura = (around?: {radius?: unknown} | null) => Boolean(around?.radius) && TURN_EVENTS.includes(type);
+    // The dead keep their place in the turn order (unless the GM skips the defeated): on its turn a body bleeds no more, nor
+    // saves again. What heals it (a Troll's Regeneration) still runs.
+    const bodyTurn = () => TURN_EVENTS.includes(type) && deadCreature(actor as never);
     for ( const {id, definition, label, policy, around, owner, runsFor, carryKey, every, at: hour, actsFor, endsEffect} of automationTriggers(actor, event, contextOf(), owners, token as Placed | null) ) {
       if ( ["others", "swallowed"].includes(String(around?.on)) ) continue;
       // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
@@ -803,6 +806,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         }
         unanswered.add(owner.id);
       }
+      if ( bodyTurn() && (definition.damage as unknown[] | undefined)?.length ) continue;
       // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
       // that creature, from its Token (creatureToken): its cost, range, Emanation and `self` are that creature's. None
       // living runs nothing.
@@ -895,11 +899,11 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       void (async () => { for ( const run of answers ) await run(); })().catch(error => logger.warn(`Wild Path | An answer to ${type} failed`, error));
     }
     // A table its effect draws as its turn starts (2024 Confusion's behavior), posted as its creature's.
-    if ( type === "turn.started" ) await drawTurnTables(actor, token);
+    if ( (type === "turn.started") && !bodyTurn() ) await drawTurnTables(actor, token);
     // Suffocating, out of breath: a level of Exhaustion as its turn ends, or 0 Hit Points in 2014.
     if ( type === "turn.ended" ) await suffocate(actor as SuffocatingActor, token, legacyRules() ? dropToZero : null);
     // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
-    for ( const group of repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
+    for ( const group of bodyTurn() ? [] : repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
       type, data.resolutionId, effect => {
         const giver = (effectGiverActor as (effect: unknown) => {uuid?: string} | null)(effect);
         return {sourceOutOfSight: effectSourceOutOfSight(token as never, effect as never), giverDistance: giver ? distanceFrom(token)(giver) : undefined,

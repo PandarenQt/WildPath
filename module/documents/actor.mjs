@@ -10,7 +10,7 @@ import {foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-ad
 import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {crowdedConcentrations} from "../adapters/foundry-v14-concentration.mjs";
 import {placeRules} from "../adapters/foundry-v14-place-rules.mjs";
-import {combatTurnContext, creatureToken, creatureTokens} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {combatTurnContext, creatureToken, creatureTokens, deadCreature} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {weaponActionGrants, weaponActionsSetting} from "../helpers/weapon-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
@@ -1505,7 +1505,9 @@ export default class WildPathActor extends Actor {
     // the turn start) with the table's dice, as the GM's monster saves are; closed unrolled, it stays spent. Rolled after
     // the turn's refills are written, and written from pools read after the rolls: its prompt may wait on the GM.
     const recharged = {};
-    for ( const grant of again ? [] : this.getGrantedResources().filter(entry => entry.recharge) ) {
+    // The dead keep their place in the turn order: a body recharges nothing, and burns or bleeds no more.
+    const quiet = again || deadCreature(this);
+    for ( const grant of quiet ? [] : this.getGrantedResources().filter(entry => entry.recharge) ) {
       const pool = this.system.pools.find(entry => entry.id === grant.id);
       if ( !pool || (pool.value >= pool.max) ) continue;
       const shown = await requestShownDice("1d6", {title: game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: grant.label})});
@@ -1522,7 +1524,7 @@ export default class WildPathActor extends Actor {
     // 2024 Command, Drop: "The target drops whatever it is holding": its weapons and Shield are no longer held.
     if ( this.statuses?.has("commanded-drop") ) await this.dropHeld();
     // Its condition damage resolves on its Token in this combat (which may be on a Scene no one is viewing).
-    const triggers = again ? null : await this.applyConditionTriggers({events, token: combatant?.token ?? null});
+    const triggers = quiet ? null : await this.applyConditionTriggers({events, token: combatant?.token ?? null});
     return {
       ok: true,
       code: TURN_RECOVERY_CODES.OK,

@@ -531,3 +531,20 @@ test("a Trigger's Action refused or failed is told to the GM once, with its rule
     assert.deepEqual(await run({failed}), [], failed.reason);
   }
 });
+
+test("a dead creature's turn: it bleeds no more and repeats no save, but what heals it still runs", async () => {
+  const rule = (id, part) => ({schemaVersion: 1, id, type: "Trigger", enabled: true, predicate: null, data: {kind: "automation", event: "turn.started",
+    action: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, ...part}}});
+  const amount = {type: "dice", number: 1, faces: 4};
+  const held = {conditionEffect: {sourceRef: "s", metadata: {actionDefinitionId: "action:held", repeatSave: {timing: "turnStart", ability: "wits", dc: 15}}}};
+  const ran = async statuses => {
+    const effects = [{id: "bleeding", name: "Bleeding", system: {ruleElements: [rule("bleeds", {damage: [{id: "d", expression: amount, damageType: "bleeding"}]})]}},
+      {id: "knits", name: "Regeneration", system: {ruleElements: [rule("knits", {healing: [{id: "h", expression: amount}]})]}},
+      {id: "held", name: "Held", flags: {wildpath: held}, system: {}}];
+    const {automation, intents} = dispatcher("gm");
+    await automation.dispatch("turn.started", {actor: {id: "goblin", uuid: "Actor.goblin", statuses: new Set(statuses), items: [], effects, system: {}}});
+    return intents.map(({action}) => action.system?.definition?.id ?? action.id).map(id => id.replace(/^action:(repeat-save).*/, "$1").replace("action:", ""));
+  };
+  assert.deepEqual(await ran([]), ["bleeds", "knits", "repeat-save"]);
+  assert.deepEqual(await ran(["dead"]), ["knits"]);
+});

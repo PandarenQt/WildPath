@@ -132,6 +132,10 @@ and its Combatants are defeated no longer. Three failures count as death only at
 Action that ends its Dead wakes and can drop again. When that Action is rolled back, the restored Dead marks its Combatants
 defeated again.
 
+The dead keep their place in the turn order (Foundry's Skip Defeated is off by default), so their turns still start and end.
+On them `Actor#startTurn` rolls no recharge and runs no condition damage, and the automation dispatcher runs no Trigger that
+deals damage, no turn table and no repeated save. A Trigger that heals (a Troll's Regeneration) still runs.
+
 ## What ends with a death (2026-11-21, wave D, S2)
 
 `settleDeaths(actorUuids)` on the dying adapter (active GM only) settles each dead creature once the steps that run on

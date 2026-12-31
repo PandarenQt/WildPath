@@ -167,6 +167,19 @@ function startTurn(actor) {
   return actor.startTurn({combat, combatant, context, events: getCombatTurnStartLifecycleEvents(combat, combatant, context)});
 }
 
+test("a dead creature's turn starts with no recharge roll and no condition damage (Burning)", async () => {
+  const started = async statuses => {
+    const {posted} = table({policy: "physical", typed: [{total: 6}]});
+    let burned = 0;
+    const actor = Object.assign(creature({pools: [{id: "fire-breath", value: 0, max: 1}], grants: [{id: "fire-breath", label: "Fire Breath", recharge: 5}]}),
+      {statuses: new Set(statuses), applyConditionTriggers: async () => { burned++; }});
+    assert.equal((await startTurn(actor)).ok, true);
+    return [posted.length, burned];
+  };
+  assert.deepEqual(await started(["burning"]), [1, 1]);
+  assert.deepEqual(await started(["burning", "dead"]), [0, 0]);
+});
+
 test("Recharge is asked for after the turn's refills are written, named for its creature, and keeps what changed meanwhile", async () => {
   const {game, titles} = table({policy: "physical", typed: [{total: 6}]});
   const actor = creature({pools: [{id: "action", value: 0, max: 1, recovery: "turn"}, {id: "fire-breath", value: 0, max: 1},
