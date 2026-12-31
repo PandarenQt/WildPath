@@ -6,6 +6,8 @@ import {
   planEffectLifecycle
 } from "../module/resolvers/effect-lifecycle-resolver.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
+import {addConcentrationHolders} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {resolveTargetLookupValue} from "../module/helpers/target-actor-refs.mjs";
 
 /** The break of one caster's concentration, as ConcentrationResolver reports it. */
 const broken = ref => ({type: "concentration.broken", ref, sourceRef: ref});
@@ -125,6 +127,19 @@ test("lifecycle plans keep a Token's identity, not just the base Actor id its co
   assert.equal(result.mutationPlans.length, 1);
   assert.equal(result.mutationPlans[0].target.uuid, "Scene.s.Token.v1.Actor.base");
   assert.equal(result.mutationPlans[0].target.tokenId, "v1");
+});
+
+test("breaking a spell on two unlinked Tokens of one Actor plans each end on its own Token, whatever target the cast wrote", () => {
+  const targetActors = {};
+  const holders = ["v1", "v2"].map(id => ({id: "base", uuid: `Scene.s.Token.${id}.Actor.base`, token: {uuid: `Scene.s.Token.${id}`}}));
+  addConcentrationHolders(targetActors, {holders});
+  const ended = holders.map(holder => planEffectLifecycle({target: {id: holder.token.uuid, actorId: "base", actorRef: holder.uuid, uuid: holder.uuid},
+    effects: [{id: "bless", type: "effect", system: {}, flags: {wildpath: {conditionEffect: {conditionId: "blessed",
+      definition: {id: "blessed", name: "Blessed", custom: true, stacking: false, ruleElements: []},
+      concentration: {required: true, sourceRef: "token:caster", breakRemovesEffect: true},
+      metadata: {target: {id: "token:s.v", target: {actorId: "base", actorRef: "actor:base"}, actor: {id: "base", ref: "actor:base"}}}}}}}],
+    events: [{type: "concentration.broken", ref: "token:caster", sourceRef: "token:caster"}]}).mutationPlans[0]);
+  assert.deepEqual(ended.map(plan => resolveTargetLookupValue(targetActors, plan.target, plan)?.uuid), holders.map(({uuid}) => uuid));
 });
 
 test("a custom effect (an Action's buff) ends when its concentration breaks, and WildPath leaves its native duration to V14", () => {

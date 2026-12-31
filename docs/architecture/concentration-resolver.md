@@ -74,6 +74,8 @@ commit. `sustainsEffect` (effect-sources.mjs) is the one test for it, shared wit
 - or, once the Token it names is gone (new Tokens for the party on the next Scene), the effect is a marker
   (`CONCENTRATION_MARKERS`) on the creature itself, or its concentration `originRef` (the casting Item) is the creature's.
   While that Token stands, a copy of its creature that carries the same marker sustains nothing.
+- Each end is planned on the creature that holds the effect, not on the target its cast wrote on it, whose Actor every
+  unlinked copy shares (`normalizeConditionLifecycleEntry`): two such plans had no one creature to commit on.
 - An unlinked creature's Items' uuids go with its Token, so its Token deleted ends all it sustains
   (`endWithDeletedToken`; action-definitions.md "Ending with a deleted Token").
 

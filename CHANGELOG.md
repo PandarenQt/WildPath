@@ -14,6 +14,7 @@
 - Fixed: Spirit Guardians, Antilife Shell, Antimagic Field and other lasting areas around a creature no longer reach up and down without end. They reach as far above and below it as to its sides, and rise and sink with it. This holds for those already on the map.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.
+- Fixed: damage that broke a concentration was refused, with "A creature or effect this action needs no longer exists", when the spell was on two or more Tokens of one creature, such as Bane on two goblins. The damage lands and the spell ends on each.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".

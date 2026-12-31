@@ -34,8 +34,8 @@ export function planEffectLifecycle({
   events=[],
   metadata={}
 }={}) {
-  const fallbackTarget = normalizeTargetRef(target ?? actorTarget(actor));
-  const entries = normalizeConditionLifecycleEntries(effects ?? actor?.effects ?? [], fallbackTarget);
+  const holder = normalizeTargetRef(target ?? actorTarget(actor));
+  const entries = normalizeConditionLifecycleEntries(effects ?? actor?.effects ?? [], holder);
   const concentrationMatcher = createConcentrationBreakMatcher(events);
   const conditionPlans = [];
   const mutationPlans = [];
@@ -124,13 +124,13 @@ export function planEffectLifecycle({
 
 /* -------------------------------------------- */
 
-function normalizeConditionLifecycleEntries(effects, fallbackTarget) {
+function normalizeConditionLifecycleEntries(effects, holder) {
   return collectionContents(effects)
-    .map(effect => normalizeConditionLifecycleEntry(effect, fallbackTarget))
+    .map(effect => normalizeConditionLifecycleEntry(effect, holder))
     .filter(Boolean);
 }
 
-function normalizeConditionLifecycleEntry(effect, fallbackTarget) {
+function normalizeConditionLifecycleEntry(effect, holder) {
   const source = plainEffect(effect);
   if ( !source || typeof source !== "object" ) return null;
 
@@ -139,7 +139,8 @@ function normalizeConditionLifecycleEntry(effect, fallbackTarget) {
   if ( !conditionId ) return null;
   if ( source.type && source.type !== "condition" && !flag.conditionId ) return null;
 
-  const target = normalizeTargetRef(source.target ?? flag.metadata?.target ?? fallbackTarget);
+  // The creature that holds it, over the target its Action wrote on it: that one names the Actor every unlinked copy shares.
+  const target = holder ?? normalizeTargetRef(source.target ?? flag.metadata?.target);
   const duration = flag.definition?.custom ? null : clonePlain(flag.duration ?? source.duration ?? null);
   // V14 marks a run-out effect on its own duration, never on the flag's copy (a world saved before expiryAction "delete").
   if ( duration && (source.duration?.expired === true) ) duration.expired = true;
