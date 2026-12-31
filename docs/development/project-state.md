@@ -1,5 +1,46 @@
 # WildPath — Current Project State
 
+## PAUSED 2026-12-31: pick up here
+
+The owner paused the work. Start again only when asked. Check branches and commits with git before relying on this.
+
+**Where it stands**
+
+| Part | Branch | State |
+|---|---|---|
+| Release 1.1.0 | `main` = `port/live-proof-donor` = local `integ/v1` | Not released: `system.json` still says 1.0.0. 5,745 tests pass, typecheck clean |
+| The version after it | local `lane/v45` (`24ed19be5`), NOT on GitHub | Wild Path's own combat effects, the owner's answers to Q156 to Q161 (all recommendations), Divine Intervention and Wish. 5,852 tests pass, typecheck clean. Never tried in Foundry. Lacks the last two repairs of 1.1.0 |
+
+Live passes over 1.1.0: fifteen are done, 47 faults repaired; the last eight found 6, 2, 3, 4, 5, 3, 2 and 3. Pass 16 was stopped on the way, without a
+report. Its two repairs are in: those aboard a vehicle destroyed or deleted in the air fall; a Nightmare strides alone, and an Imp or Quasit trades
+one form for another. The owner's rule for the release: passes go on until two in a row find nothing.
+
+**To finish 1.1.0**
+
+1. Put the test world back (pass 16 did not), build the system and its packs from `integ/v1`, copy them into the stopped test Foundry, start it.
+2. Pass 16 again, then on until two in a row find nothing. It begins with what was repaired in the packs but not tried from freshly built ones:
+   Troll, Imp, Quasit, Phase Spider, Nightmare, Broom of Flying, Winged Boots and the other worn items, Stinking Cloud, Martial Arts, a Goliath, and
+   Refresh items on older copies. Then: Arcane Recovery asks and is used up with no slot spent; three console errors "reading '_id'" during Quench.
+3. Set version 1.1.0 and the `download` address in `system.json`, give the changelog's "Unreleased" its number and date, commit.
+4. Run the update test on that build: worlds made with 1.0.0 and older (`update-test/REPEAT.md` in the kit).
+5. If it passes, publish: push `main`, then the annotated tag `v1.1.0`. The owner has approved this release on that condition; GitHub only.
+
+**After 1.1.0:** merge `integ/v1` into `lane/v45` (generated files clash: keep ours, then build, `build:guide` and `check:srd`), try it live with two
+clients (the reports list the live checks), passes until clean, push. Its release needs the owner's word. Characters already in a world need Refresh items.
+
+**Questions the owner has not answered**
+
+- Should the arrows, thrown weapons, traps and objects of the combat effects be drawn more realistically, to match the fire?
+- Should the 1.0.0 download be removed from GitHub once 1.1.0 is out? Its packs hold some wording that is not in the SRD (corrected since). Do nothing without a yes.
+
+**Local kit:** `Documents/WildPath handoff kit 2026-12-31` on the owner's computer, never to be committed. It holds the reports of all passes
+(`reports/`), the pass scripts (`workflows/`), the helper scripts, the test world with the backup to restore it from (`live-v47-16.json`), the update
+test and the effects page. Its scripts name the temporary folder they ran in; change that path if the folder is gone. The test Foundry's licence copy
+is deleted: copy it again to start, and delete it at the end.
+
+**Leave alone:** the untracked `animations/` folder in the main checkout belongs to someone else, and `docs/development/session-handoff.md` is an older,
+local handoff with uncommitted changes; this file replaces it.
+
 ## Current state (verified 2026-12-30)
 
 - **Release 1.0.0 (2026-12-29, owner-approved; GitHub only).** The 62 findings of the release review, two audits and three
