@@ -691,6 +691,20 @@ for ( const cancel of [false, true] ) test(`a before-step reaction resolves insi
   assert.equal(fixture.coordinator.records.size, 1);
 });
 
+test("a key pressed again while a step waits for an answer asks nobody twice, and the first step still plays", async () => {
+  const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});
+  const press = id => withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(
+    {...checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}]}), id}, {}));
+  const first = press("first");
+  await until(() => latestReactionRequest(fixture));
+  const request = latestReactionRequest(fixture);
+  assert.equal(await press("again"), false);
+  assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.NOTICE.OwnMoveWaiting");
+  assert.equal(latestReactionRequest(fixture), request, "no second window");
+  await fixture.playerTransport.send(reactionResponse(request, "use"));
+  assert.notEqual(await first, false, fixture.warnings.at(-1));
+});
+
 for ( const ownPrompt of [false, true] ) test(`a reaction left unanswered for its whole time ends the move in those words, and its prompt is withdrawn${ownPrompt ? " (the GM's own prompt: the host waits for it)" : ""}`, async t => {
   t.mock.timers.enable({apis: ["setTimeout"]});
   const fixture = movementReactionFixture({event: "movement.transition-proposed", beforeStepReaction: proposedStepReaction});

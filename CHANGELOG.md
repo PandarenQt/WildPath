@@ -27,6 +27,7 @@
 - Fixed: when the GM moves a vehicle, one Ctrl+Z takes back the vehicle and everyone aboard. The same goes for a creature that drags or carries another. Before, each press took back one creature and left it behind.
 - Fixed: on a hex grid, moving a vehicle moved every creature on the Scene along with it. Now only those aboard go with it.
 - Fixed: a creature aboard an airship, or another vehicle in the air, that got Prone or Unconscious fell through the deck to the ground.
+- Fixed: pressing a movement key again while a step waits for an answer, such as an Opportunity Attack, opened the same window once more for every press. It is asked once, and the player is told that the move is waiting.
 - Fixed: a rider of a Broom of Flying could not move at all, the Imp's raven form flew 20 feet, not 60, and the Quasit's bat form 10, not 40. For those you already have, use Refresh items.
 - Fixed: a creature on a ship's deck could not be pushed or pulled at all, as if something were in the way.
 - Fixed: a creature pushed off the deck of an airship, or another vehicle in the air, stayed up there. It now falls. One that walks off still stays at its height.

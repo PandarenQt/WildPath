@@ -730,6 +730,8 @@ segment, before that segment plays, and holds the Token while the call is pendin
 3. The step is approved only after the window closes. A window that does not complete, or a reaction
    that displaced the mover, refuses the step (`MOVEMENT_REACTION_STOPPED`). The movement stops
    before that step, and a continuing record is marked interrupted.
+   While somebody is being asked, another voluntary step of the same Token that would ask too (the key pressed again)
+   is refused without a window (`awaitingAnswer`); the waiting step goes on.
 4. Used triggers are recorded on the movement record, so a used reaction is not offered again in
    the same movement. Before-step operations take no part in the after-step pause path.
 

@@ -100,6 +100,8 @@ export function createMultiplayerMovementAuthority({
     approvedMovements.delete(key);
   }});
   const inFlightMovementCommits = new Map();
+  // The Tokens with a step that waits for somebody's answer, by uuid.
+  const awaitingAnswer = new Set();
   const pendingApprovals = new Map();
   const initiatedAuthorities = createBoundedIdCache({limit: duplicateCacheLimit});
   // Root movements whose step approvals wait on before-step reactions (initiator side).
@@ -1183,8 +1185,23 @@ export function createMultiplayerMovementAuthority({
    * this step's reactions resolve here and the step is approved only after them. A reaction that does not
    * complete, or one that displaces the mover, stops the movement before the step.
    */
-  async function resolveBeforeStepReactions({approval, intent, documents, supplied, triggers, progress, transitionIndex, usedTriggerIds,
-    reauthorize=null}) {
+  async function resolveBeforeStepReactions(step) {
+    const mover = step.documents.token.uuid ?? step.documents.token.id;
+    let held = false;
+    // Somebody is about to be asked. False when they already are: a key pressed again meanwhile makes the same step once more.
+    const hold = () => {
+      const waiting = awaitingAnswer.has(mover);
+      if ( waiting && (step.approval.path.movementKind === MOVEMENT_KINDS.VOLUNTARY) ) return false;
+      held = !waiting;
+      awaitingAnswer.add(mover);
+      return true;
+    };
+    try { return await askBeforeStepReactions(step, hold); }
+    finally { if ( held ) awaitingAnswer.delete(mover); }
+  }
+
+  async function askBeforeStepReactions({approval, intent, documents, supplied, triggers, progress, transitionIndex, usedTriggerIds,
+    reauthorize=null}, hold) {
     const eventId = movementEventId(progress, `transition-proposed:${transitionIndex}`);
     const [previous, proposed] = approval.evaluation.footprints;
     const prepare = () => beforeStepReaction({game, scene: documents.scene, token: documents.token, supplied, eventId,
@@ -1196,6 +1213,7 @@ export function createMultiplayerMovementAuthority({
     const {context={}} = supplied.reactions ?? {};
     if ( collectTriggeredAutomations({triggers, event: prepared.event,
       context: (typeof context === "function") ? context({event: prepared.event}) : context}).matches.length ) {
+      if ( !hold() ) return {ok: false, eventId, usedTriggerIds: [], reason: "The creature's last move still waits for an answer."};
       supplied = suppliedFor(intent, documents, "movement");
       triggers = listed(supplied.reactions?.triggers, {intent});
       prepared = prepare();

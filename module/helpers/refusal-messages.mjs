@@ -85,6 +85,7 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/MOVEMENT_JUMP_TOO_FAR/, "WILDPATH.REFUSAL.JumpTooFar"],
   [/MOVEMENT_PRONE/, "WILDPATH.REFUSAL.MovementProne"],
   [/reaction stopped|reaction-stopped/i, "WILDPATH.REFUSAL.ReactionStopped"],
+  [/last move still waits for an answer/, "WILDPATH.NOTICE.OwnMoveWaiting"],
   [/displaced during a reaction/i, "WILDPATH.REFUSAL.Displaced"],
   // Creatures' spaces (foundry-v14-occupancy): said as such, before any other block.
   [/hostile creature's space/i, "WILDPATH.REFUSAL.CreatureInWay"],
