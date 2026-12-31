@@ -80,7 +80,7 @@ in place of a roll and adds `help` to that round's others). How it is judged is 
 (`{mode: "majority"|"average"|"running", successes?, failures?}`; none: each creature alone) and `outcomes`
 (`[{min, uuid?, to: "failed"|"succeeded"|"all"}]`, the highest row reached). `judgeRequest` and `outcomesDue` are pure. With
 every roll in, the active GM's button runs the row's Action through `dealDamage({actionUuid, tokenUuids})`
-(`applications/gm-damage.mts`): an authority Action on each creature, without cost, area or source.
+(`applications/gm-damage.mts`): an authority Action on each creature, without cost, area or source (`gmActionDefinition`: a spell at its own level, without their slots or their concentration).
 
 **Rolls outside an Action (2026-11-07).** A sheet roll (`Actor#rollTest`), initiative, spent Hit Dice, level-up Hit
 Points, 4d6 ability scores, a rest's partial refill (a wand's charges), Recharge and Portent's foretelling rolls are each

@@ -10,6 +10,8 @@
  */
 import { runAuthorityAction } from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import { DAMAGE_TYPES, damageTypeKey } from "../helpers/damage-type-label.mjs";
+import { discoverActionConfigurationChoices, withDuration } from "../helpers/action-configuration.mjs";
+import { atCastLevel, spellBaseLevel } from "../helpers/spellcasting.mjs";
 import { gmTool } from "./gm-tool.mjs";
 export const GM_DAMAGE_QUERY = "wildpath.gmDamage";
 const HEALING = { healing: "WILDPATH.GMDAMAGE.Healing", temporary: "WILDPATH.GMDAMAGE.Temporary" };
@@ -31,13 +33,21 @@ export function gmDamageDefinition({ amount, kind, save = null }, label) {
 /**
  * An Action Item (`item`) as it runs on creatures the GM names (a roll request's outcome), or null when it holds none: no
  * cost, on them wherever they stand, and `sourceless` as the GM's damage is, so its save DC and bonuses are those it writes.
+ * They are its source, so a spell is cast at its own level without their slots, and they don't concentrate on it.
  */
 export function gmActionDefinition(item) {
     const found = item?.system?.getActionDefinition?.();
     if (!found?.ok || !found.definition)
         return null;
-    const { area: _area, ...definition } = found.definition;
-    return { ...definition, costs: { allOf: [] }, metadata: { ...definition.metadata, sourceless: true } };
+    const { area: _area, controllerCosts: _paid, ...definition } = found.definition;
+    const free = withDuration(atCastLevel(definition, spellBaseLevel(definition) ?? 0), null, { concentration: false });
+    return { ...free, costs: { allOf: [] }, metadata: { ...definition.metadata, sourceless: true } };
+}
+/** The answer to a GM's spell's only choice, its free level, so no creature is asked for it; null when it asks for more, or nothing. */
+function freeLevel(definition) {
+    // Its area is gone and its creatures are given, so its choices are read as aimed at one.
+    const { requests = [] } = (definition?.configuration ? discoverActionConfigurationChoices({ definition: { ...definition, targeting: { type: "single" } } }) : {});
+    return ((requests.length === 1) && (requests[0].id === "spell-slot")) ? { choices: { "spell-slot": { paymentOptionId: requests[0].options[0].id } } } : null;
 }
 export function createGmDamage({ game, coordinator, resolveAction, logger = console, fromUuid, abilities }) {
     let sequence = 0;
@@ -60,6 +70,7 @@ export function createGmDamage({ game, coordinator, resolveAction, logger = cons
         const definition = damage ? gmDamageDefinition(damage, title)
             : data.actionUuid ? gmActionDefinition(await fromUuid(String(data.actionUuid))) : null;
         const label = String(definition?.label ?? title);
+        const configuration = freeLevel(definition);
         const tokens = await Promise.all((Array.isArray(data.tokenUuids) ? data.tokenUuids : []).map(uuid => fromUuid(String(uuid))));
         // Two Tokens of one linked creature take it once.
         const creatures = new Map(tokens.filter(token => token?.actor?.uuid && token.parent?.id).map(token => [token.actor.uuid, token]));
@@ -69,7 +80,7 @@ export function createGmDamage({ game, coordinator, resolveAction, logger = cons
             const source = { tokenId: token.id, sceneId: token.parent.id };
             void runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger,
                 senderUserId: String(game.user?.id), resolutionId: `gmDamage:${actorRef}:${foundryId()}:${++sequence}`, label, actorRef, source,
-                target: { actorRef, ...source }, definition, noCover: true })
+                target: { actorRef, ...source }, definition, configuration, noCover: true })
                 .catch(error => logger.warn("Wild Path | The GM's damage could not be dealt", error));
         }
         return { ok: true };

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createGmDamage, GM_DAMAGE_QUERY, gmDamageDefinition} from "../module/applications/gm-damage.mjs";
+import {createGmDamage, GM_DAMAGE_QUERY, gmActionDefinition, gmDamageDefinition} from "../module/applications/gm-damage.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 const save = {ability: "agility", dc: 15, half: true};
@@ -41,7 +41,7 @@ function table(userId="gm") {
   }};
   const tool = createGmDamage({game, coordinator, resolveAction: async options => ({ok: true, ...options}), fromUuid: uuid => tokens[uuid] ?? null,
     abilities: ["agility"], logger: {warn: () => {}}});
-  return {tool, runs, asked, game};
+  return {tool, runs, asked, game, tokens};
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const fire = {amount: 9, kind: "fire"};
@@ -55,6 +55,22 @@ test("each creature takes it once, as its own source, under an id never used bef
   assert.ok(runs.every(run => run.noCover && (run.intent.targetRefs[0].actorRef === run.intent.actorRef)));
   assert.equal(new Set(runs.map(run => run.resolutionId)).size, 3);
   assert.equal(gmDamageDefinition(fire, "x").metadata.sourceless, true, "the creature's own rules on damage it deals do not count");
+});
+
+test("a spell the GM lets happen to creatures takes no slot of theirs, asks them for none, and they don't concentrate on it", async () => {
+  const definition = {schemaVersion: 1, id: "action:hold", label: "Hold", costs: {allOf: [{capability: "action", amount: 1}]}, area: {shape: "radial", size: {value: 20, unit: "ft"}}, targeting: {type: "area"}, metadata: {spellLevel: 2},
+    effects: [{id: "held", type: "effect", name: "Held", concentration: true, duration: {value: 60, units: "seconds"}}], configuration: [{id: "spell-slot", type: "resource", required: true,
+      cost: {anyOf: [[{capability: "spell-slot.2", amount: 1}], [{capability: "spell-slot.3", amount: 1}]]}, levelByResourceId: {"spell-slot": {2: 2, 3: 3}}}]};
+  const made = gmActionDefinition({system: {getActionDefinition: () => ({ok: true, definition})}});
+  assert.deepEqual([made.costs, made.area, made.metadata], [{allOf: []}, undefined, {spellLevel: 2, sourceless: true}]);
+  assert.deepEqual([made.configuration[0].cost, made.configuration[0].metadata], [{anyOf: [[]]}, {freeCastLevel: 2}]);
+  assert.equal(made.effects[0].concentration, false);
+  assert.equal(definition.effects[0].concentration, true, "the Item's own is left as it is");
+  const {tool, runs, game, tokens} = table();
+  tokens.spell = {system: {getActionDefinition: () => ({ok: true, definition})}};
+  await tool.deal({actionUuid: "spell", tokenUuids: ["b"]}, game.user);
+  await settle();
+  assert.deepEqual(runs[0].intent.configuration, {choices: {"spell-slot": {paymentOptionId: "payment-1"}}});
 });
 
 test("a player deals nothing, by the tool or by a query; nor does an unknown ability or no creature", async () => {
