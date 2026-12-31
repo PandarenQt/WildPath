@@ -322,6 +322,10 @@ test("an Action lets go of its targets once it is done; a refused one and one on
   assert.deepEqual([await use(), during], [[], [1]], "chosen by hand: kept until it is done");
   assert.deepEqual(await use({targeting: {type: "multiple", required: true, count: 2}, chosen: [me, foe]}), [], "each of several");
   assert.deepEqual(await use({targeting: {type: "self"}, range: {type: "self"}, attack: undefined, damage: undefined}), [foe], "a Dash first: the attack after it has its target");
+  hero.rollTest = async () => { during.push(targets.size); };
+  const test = skills => ({targeting: {type: "self"}, range: {type: "self"}, attack: undefined, damage: undefined, metadata: {test: skills}});
+  assert.deepEqual([await use(test({skills: ["arcana"]})), during.at(-1)], [[], 1], "Study: about the creature targeted, which the check reads");
+  assert.deepEqual(await use(test({skills: ["perception"], finds: ["perception"]})), [foe], "Search: about none");
   ok = false;
   assert.deepEqual(await use(), [foe], "refused: try again");
   ok = true;

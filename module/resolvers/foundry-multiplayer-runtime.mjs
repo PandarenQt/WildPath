@@ -515,9 +515,9 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game}).catch(stepFailed("EffectEnded")));
   }
   // Wet, given or given again (it starts anew), ends magical sleep and invisibility while surfaces are on (active GM).
-  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void endMagicBy(effect, options, {game}).catch(stepFailed("EffectEnded")));
+  globalThis.Hooks?.on?.("createActiveEffect", (effect, options) => void takeBack.follow(() => endMagicBy(effect, options, {game})).catch(stepFailed("EffectEnded")));
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
-    if ( changed?.start ) void endMagicBy(effect, options, {game}).catch(stepFailed("EffectEnded"));
+    if ( changed?.start ) void takeBack.follow(() => endMagicBy(effect, options, {game})).catch(stepFailed("EffectEnded"));
   });
   // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
   globalThis.Hooks?.on?.("updateItem", (item, changed, options) => {

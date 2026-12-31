@@ -421,8 +421,10 @@ export function magicEndedBy(given) {
   return effects.filter(effect => endsMagic.some(({status, endsWhen}) => {
     if ( !gives(effect, [status]) || (down && (status === "unconscious")) ) return false;
     const watched = effectEndings(effect).filter(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === "self")).flatMap(ending => ending.status);
-    const whole = [effect, ...effects.filter(other => (other !== effect) && gives(other, watched))];
-    return whole.some(each => sourceTags(each).some(tag => ["spell", "magical"].includes(tag))) && (!endsWhen || whole.some(each => endsOn(each, endsWhen)));
+    const watchedOnes = effects.filter(other => (other !== effect) && gives(other, watched));
+    const magic = each => sourceTags(each).some(tag => ["spell", "magical"].includes(tag));
+    // Every one it watches: a poison's sleep that lasts while Poisoned is no magic because a spell poisoned its creature too.
+    return (magic(effect) || (watchedOnes.length && watchedOnes.every(magic))) && (!endsWhen || [effect, ...watchedOnes].some(each => endsOn(each, endsWhen)));
   }));
 }
 

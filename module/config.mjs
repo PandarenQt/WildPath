@@ -67,7 +67,7 @@ WILDPATH.WEAPON_ACTIONS = {
     action: {save: HIT_SAVE("fortitude"), effects: [{id: "bleeding", type: "effect", name: "WILDPATH.CONDITIONS.Bleeding", slug: "bleeding-cut",
       img: "icons/skills/wounds/blood-spurt-spray-red.webp", saveOutcomePolicy: "failure", duration: {value: 3, units: "rounds"},
       ruleElements: [weaponRule("bleeding-turn-damage", "Trigger", {kind: "automation", event: "turn.started", action: {schemaVersion: 1, id: "action:bleeding-cut-turn",
-        label: "WILDPATH.CONDITIONS.Bleeding", costs: {allOf: []}, damage: [{id: "bleeding", expression: {type: "dice", number: 1, faces: 4}, damageType: "bleeding"}]}})]}]}},
+        label: "WILDPATH.CONDITIONS.Bleeding", costs: {allOf: []}, metadata: {sourceless: true}, damage: [{id: "bleeding", expression: {type: "dice", number: 1, faces: 4}, damageType: "bleeding"}]}})]}]}},
   // One attack roll, and one of damage, against every creature in reach, friend or foe.
   sweep: {name: "WILDPATH.WEAPONACTION.Sweep", hint: "WILDPATH.WEAPONACTION.SweepHint", img: "icons/svg/windmill.svg", when: {tagsAll: ["melee", "heavy", "damage:slashing"]},
     action: {attack: {abilityDamage: false}, range: {type: "self"}, targeting: {type: "area"}, area: {shape: "emanation"}}},

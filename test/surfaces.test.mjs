@@ -490,6 +490,8 @@ test("getting Wet ends magical sleep and invisibility, and nothing else, while s
     "a sleep a wound would break; not one that has its own end, nor one no magic gave");
   const own = {endsWhen: [{when: "statusEnds", status: "slumber"}]};
   assert.deepEqual(await left([["deep", "unconscious", own], ["marker", "slumber", wakes]]), ["marker"], "a failed repeat's: the spell's by its marker, which then ends by its own rule");
+  const poison = {endsWhen: ["damaged", {when: "statusEnds", status: "poisoned"}]};
+  assert.deepEqual(await left([["drugged", "unconscious", poison], ["venom", "poisoned"], ["ray", "poisoned", spell]]), ["drugged", "venom", "ray"], "a poison's sleep beside a spell's Poisoned");
   assert.deepEqual(await left([["asleep", "unconscious", wakes], ["cast", "invisible", spell]], {health: 0}), ["asleep"], "at 0 Hit Points it stays down");
   for ( const over of [{on: false}, {options: {wildpath: {rollback: true}}}, {options: {wildpath: {settled: true}}}] ) {
     assert.deepEqual(await left([["cast", "invisible", spell]], over), ["cast"], JSON.stringify(over));

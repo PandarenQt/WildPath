@@ -633,6 +633,8 @@ export default class WildPathItem extends Item {
       // One of `findsAreas` finds hidden areas only (Study's Investigation), and one that `disarms` ends the trap beside it.
       const search = (test.finds ?? []).includes(skill) || ((test.findsAreas ?? []).includes(skill) && "areas") || (test.disarms && "disarm");
       const token = search ? sourceToken : null;
+      // A check that finds nothing is about the creatures targeted (Actor#rollTest), so it was used on them.
+      if ( !search ) view.used = [...(globalThis.game?.user?.targets ?? [])];
       const result = await this.actor.rollTest?.({skill, ...(token ? {search, token} : {})});
       if ( result?.messageId && token ) await searchHidden(result.messageId);
     }

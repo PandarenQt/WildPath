@@ -239,6 +239,7 @@ test("a hit asks its target's save, whose failure bleeds; a miss asks nobody, an
   const {duration, ruleElements, ruleElements: [{data}]} = failed.mutationPlans.find(plan => plan.type === "conditionEffect").definition;
   assert.deepEqual([duration.value, duration.units, data.event, data.action.damage[0].expression, data.action.damage[0].damageType],
     [3, "rounds", "turn.started", {type: "dice", number: 1, faces: 4}, "bleeding"], "1d4 at the start of its next 3 turns");
+  assert.equal(data.action.metadata.sourceless, true, "as the Bleeding condition's: what the bleeding creature's rules add to its own damage does not count");
   const bleeding = {id: "foe", items: [], effects: [{id: "bleeding", type: "effect", name: "Bleeding", system: {ruleElements}}], system: {}};
   assert.deepEqual(automationTriggers(bleeding, {type: "turn.started", data: {}}).map(({label}) => label), ["Bleeding"]);
   const missed = play(["attack-roll", 2]);

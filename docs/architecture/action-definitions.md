@@ -753,7 +753,7 @@ targets' shares.
 **Letting go (2026-12-31).** Once an Action is done, all `Item#use` does included (Study's check reads the targets), `letGoOfTargets`
 (`adapters/foundry-v14-targets.mts`) lets go of this user's targets, so the next one asks for its own: the Tokens clicked for it (`view.aimed`) whether
 it went through or not, those chosen before it (`view.used`) only when it did. An Action on no creature (`targeting` neither `single` nor `multiple`, and no `uses`:
-a Dash, an area) leaves them for the next. A click that attacks (`clickAttack`) lets go of its creature too. What the authority does afterwards (a rider, a used
+a Dash, an area) leaves them for the next, but a check about them (Study, Influence) lets go. A click that attacks (`clickAttack`) lets go of its creature too. What the authority does afterwards (a rider, a used
 Action, a reaction, Take back) names its creatures itself and reads no user's targets; no other user's are touched. With the `keepTargets` client setting only a
 friend or its user among the clicked is let go (`alliedTokens`), as the next attack would strike them at once.
 
