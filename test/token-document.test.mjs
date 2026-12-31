@@ -29,6 +29,26 @@ test("an unlinked Token is created with its ActorDelta in its source, so the ser
   assert.deepEqual(refused.updates, [], "a creation the inherited workflow refuses is left alone");
 });
 
+test("a vehicle is drawn and clicked beneath the creatures aboard it, however often it is prepared", () => {
+  const base = Object.getPrototypeOf(WildPathTokenDocument.prototype);
+  const previous = base.prepareDerivedData;
+  base.prepareDerivedData = () => {};
+  const prepared = (type, sort) => {
+    const token = Object.assign(new WildPathTokenDocument(), {actor: {type, items: [], effects: []}, sort, _source: {sort, light: {}}, light: {}});
+    token.prepareDerivedData();
+    token.prepareDerivedData();
+    return token.sort;
+  };
+  try {
+    assert.equal(prepared("npc", 3), 3);
+    assert.ok(prepared("vehicle", 40) < 0, "even one placed last, with the highest sort");
+    assert.equal(prepared("vehicle", 5) - prepared("vehicle", 4), 1, "two vehicles keep their own order");
+  } finally {
+    if ( previous === undefined ) delete base.prepareDerivedData;
+    else base.prepareDerivedData = previous;
+  }
+});
+
 test("a creature on a plane no player's creature sees into is named by no public card, as a hidden one", () => {
   const parent = {grid: {distance: 5, size: 100, type: 1}, tokens: []};
   const place = (name, x, {statuses=[], senses={}, hasPlayerOwner=false}={}) => {

@@ -17,6 +17,7 @@
 - Fixed: damage that broke a concentration was refused, with "A creature or effect this action needs no longer exists", when the spell was on two or more Tokens of one creature, such as Bane on two goblins. The damage lands and the spell ends on each.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
+- Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
 - Fixed: in a fight, a creature could not walk onto or off stairs whose edge lies inside a grid space. Off the grid lines, such stairs held it for good.
 - Fixed: after a reload, a card that was taken back says so again, and a card that asks the GM to decide has its buttons again.

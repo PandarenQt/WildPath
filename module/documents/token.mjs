@@ -16,6 +16,9 @@ const BaseTokenDocument = globalThis.TokenDocument ?? class {};
  */
 const PREPARED_SENSES = new WeakMap();
 
+/** More than any `sort` a Scene's Tokens reach, so a vehicle stays under those aboard. */
+const BENEATH = 1_000_000;
+
 export default class WildPathTokenDocument extends BaseTokenDocument {
   /** @inheritDoc Its sight and detection modes follow its creature's senses (adapters/foundry-v14-senses.mts). */
   _prepareDetectionModes() {
@@ -32,9 +35,13 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     return planeHidesFromPlayers(this);
   }
 
-  /** @inheritDoc Its light follows its creature's (a lit Torch: adapters/foundry-v14-senses.mts). */
+  /**
+   * @inheritDoc Its light follows its creature's (a lit Torch: adapters/foundry-v14-senses.mts). A vehicle is drawn, and
+   * clicked, beneath the creatures at its height: Foundry keeps the Token last picked on top, which hid everyone aboard.
+   */
   prepareDerivedData() {
     super.prepareDerivedData();
+    if ( this.actor?.type === "vehicle" ) this.sort = (Number(this._source.sort) || 0) - BENEATH;
     applyLightToToken(this);
   }
 
