@@ -7531,17 +7531,19 @@ function etherealDefinition({document, activity, system, spell, level, pool, nam
     effects: others ? [{id: "effect-1", ...ethereal}, {id: "effect-2", ...own, appliesTo: "source"}] : [{id: "effect-1", ...own}]};
 }
 
+const RETURNS_TO_TRUE_FORM = /\bor (?:it )?returns to its true form\b/iu;
+
 /**
  * A shape-shift whose other form loses a Speed ("its Fly Speed is available only in its true form": a Succubus): in that
- * form (an effect on its user), that Speed's factor is 0 (`speed.<mode>.multiplier`). Null for anything else.
- * shortcut: returning to its true form is removing the effect; how it looks is the table's.
+ * form (an effect on its user, ended when used again: `toggle`), that Speed's factor is 0 (`speed.<mode>.multiplier`). Null
+ * for anything else. shortcut: how it looks is the table's.
  */
 function otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img}) {
   const lost = (activity.type === "utility") ? /\bits (\w+) Speed is available only in its true form\b/iu.exec(plainText(document)) : null;
   if ( !lost ) return null;
   const mode = lost[1].toLowerCase();
   return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}), range: {type: "self"},
-    targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, ...(img ? {img} : {}),
+    targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, toggle: true, ...(img ? {img} : {}),
       ruleElements: [{schemaVersion: 1, id: `no-${mode}`, type: "Modifier", data: {domains: [`speed.${mode}.multiplier`], modifierType: "untyped",
         value: 0}}]}]};
 }
@@ -18725,6 +18727,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const revives = Boolean(removal?.conditions.includes("dead"));
   // What a successful save gives is the save's to decide, not its user's (Ray of Enfeeblement, Irresistible Dance).
   const chosen = groups.filter(group => !effects.some(effect => (effect.saveOutcomePolicy === "success") && group.ids.includes(effect.id)));
+  // "... or it returns to its true form" (an Imp's shapes): that choice too, and each use ends the form before it.
+  if ( (chosen.length > 1) && !definition.ends && (definition.targeting?.type === "self")
+    && effects.every(effect => effect.type === "effect") && RETURNS_TO_TRUE_FORM.test(plainText(document)) ) {
+    chosen.push({label: "True Form", ids: []});
+    definition.ends = {statuses: effects.map(effect => effect.slug ?? `${definition.id}:${effect.id}`), fromSource: true};
+  }
   if ( (chosen.length > 1) && !settled && !revives ) definition.configuration = [...(definition.configuration ?? []),
     effectChoice(chosen, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect",
       {bind: Boolean(removal?.ends)})];

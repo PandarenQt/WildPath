@@ -1724,6 +1724,8 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
       // Only on a creature that, as it was before this Action, passes it (a Death Dog's drain: one already Poisoned).
       ...(effect.predicate ? {predicate: clonePlain(effect.predicate)} : {}),
       ...(effect.appliesTo === "source" ? {appliesTo: "source"} : {}),
+      // Its user's own switch: it lands with nobody targeted too (ownUserRows).
+      ...(effect.toggle === true ? {toggle: true} : {}),
       // Its source is the Action's user (the resolver's), never the Item: "until the start of your next turn" and
       // "frightened of you" name a creature. The Item is its origin.
       ...(effect.source ? {source: effect.source} : {}),

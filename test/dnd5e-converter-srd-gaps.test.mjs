@@ -1082,6 +1082,15 @@ test("a form that loses a Speed, a toggled form effect, a swallow with no save, 
     + "its Fly Speed is available only in its true form.</p>"}, activities: {a: activity("utility", {activation: {type: "bonus"}, target: self})}}));
   assert.deepEqual(actions(succubus)[0].system.definition.effects[0].ruleElements[0].data,
     {domains: ["speed.fly.multiplier"], modifierType: "untyped", value: 0});
+  assert.equal(actions(succubus)[0].system.definition.effects[0].toggle, true, "used again, it flies");
+  const form = (id, name) => ({_id: id, name, transfer: false, disabled: false, statuses: [], changes: [{key: "system.attributes.movement.fly", mode: 5, value: "60"}]});
+  const shapes = convertItem(doc("feat", "Shape-Shift", "shape-shift", {description: {value: "<p>It shape-shifts to resemble a rat or a raven, or it returns "
+    + "to its true form.</p>"}, activities: {a: activity("utility", {activation: {type: "action"}, target: self,
+      effects: [{_id: "ratform000000000"}, {_id: "ravenform0000000"}]})}}, [form("ratform000000000", "Rat Form"), form("ravenform0000000", "Raven Form")]));
+  const {id, ends, configuration} = actions(shapes)[0].system.definition;
+  assert.deepEqual(configuration[0].options.map(option => option.label), ["Rat Form", "Raven Form", "True Form"]);
+  assert.deepEqual(configuration[0].effects[0].keep["effect-option-3"], [], "its true form gives it nothing");
+  assert.deepEqual(ends, {statuses: [`${id}:effect-1`, `${id}:effect-2`], fromSource: true}, "each use ends the form before it");
   const bear = convertItem(doc("feat", "Shape-Shift", "shape-shift", {description: {value: "<p>Its game statistics are the same in each form.</p>"},
     activities: {a: activity("utility", {activation: {type: "bonus"}, target: self})}},
   [{_id: "bearform00000000", name: "Speed: Bear Form", transfer: true, disabled: true, statuses: [], changes: [

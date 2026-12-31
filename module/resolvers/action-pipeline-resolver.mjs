@@ -396,7 +396,7 @@ function targetedNobody(state) {
 
 /**
  * Only its item rows and the concentration effects it leaves on its own user (`appliesTo: "source"`: the spell runs whoever
- * it caught), no other condition, or null when it has none. A row its draw keeps is left out: with nobody targeted nothing
+ * it caught) or switches on (`toggle`: a Nightmare's stride, going alone), no other condition, or null when it has none. A row its draw keeps is left out: with nobody targeted nothing
  * was drawn (the draw stage is skipped too).
  */
 function ownUserRows(effects, state) {
@@ -405,7 +405,7 @@ function ownUserRows(effects, state) {
   const drawn = new Set(normalizeArray(choice?.effects).filter(isKeepEffect).flatMap(effect => normalizeArray(effect.effectIds)));
   const own = entries => normalizeArray(entries).filter(entry => (entry?.appliesTo === "source") && !drawn.has(entry.id));
   const items = own(effects?.items);
-  const conditions = own(effects?.conditions).filter(entry => entry.concentration);
+  const conditions = own(effects?.conditions).filter(entry => entry.concentration || entry.toggle);
   return (items.length || conditions.length) ? {...effects, conditions, condition: null, items} : null;
 }
 
@@ -4272,7 +4272,7 @@ function createEffectStage() {
     id: ACTION_PIPELINE_STAGE_IDS.EFFECTS,
     run(state, services={}) {
       const input = preparedResolverInput(state);
-      // With nobody targeted it runs only its user's own item rows and concentration effects (skippedWithoutTargets); any
+      // With nobody targeted it runs only its user's own item rows, concentration effects and toggles (skippedWithoutTargets); any
       // other condition on its user is still skipped there.
       const effects = targetedNobody(state) ? ownUserRows(input.effects, state) : input.effects;
       if ( !shouldResolveEffects(effects) ) return continueResolutionStage({

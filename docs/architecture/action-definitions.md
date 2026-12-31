@@ -1705,7 +1705,8 @@ An effect row may act on an Item instead of a creature:
   `destroyed` on a 1) apply. The request carries the rows in `effects.items`, beside `effects.conditions`; a draw filters
   both, and the effects are none only when neither is left.
 - **No targets.** With nobody targeted (an area that caught no one) the effects stage still runs its `appliesTo:
-  "source"` item rows, and only those: a condition on its user is still skipped there, and a row its draw keeps waits for
+  "source"` item rows, concentration effects and `toggle` effects (a Nightmare's Ethereal Stride, going alone), and only those: any other
+  condition on its user is still skipped there, and a row its draw keeps waits for
   a roll nobody made.
 - **Applied after the commit.** The effects stage records `results.itemOutcomes` (`[{rowId, item, outcome, target,
   source?}]`), not mutation plans: deleting an Item cannot be rolled back. The runtime's `afterCompleted` applies them
@@ -2028,7 +2029,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   effect on that creature from the same use (its effect group, `effectGroupKey`: the same Action's id and source), so
   Guarded Mind ends Hypnotic Pattern's Incapacitated beside its Charmed. Effects from another source are judged on their
   own; a status toggled by hand has no group and ends alone. An effect this very use has just given stays
-  (`metadata.resolutionIds`), so a mode's Action ends the mode set before it. Only the target's copies end: a caster concentrating on the
+  (`metadata.resolutionIds`), so a mode's Action ends the mode set before it (an Imp's
+  Shape-Shift: Rat, Raven or Spider Form, or its True Form, which gives nothing). Only the target's copies end: a caster concentrating on the
   same spell over others keeps it on them (Q123's default). To keep a mark the same use gave (a cooldown on the same
   creature), tag the other effect (`metadata: {tags: ["glow"]}`) and end that one with `{tags: ["glow"]}`: tags end only the
   effects that have them. The authored check says where a mark would go too (`lostMarks`).

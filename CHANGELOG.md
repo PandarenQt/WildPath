@@ -22,7 +22,7 @@
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
 - Fixed: a dead creature no longer gives Half Cover to those behind it.
 - Fixed: **Take back** on an attack that a reaction answered asks about the attack. It named the reaction, such as Cutting Words, though it takes back both.
-- Fixed: a Phase Spider's Ethereal Jaunt and a Nightmare's Ethereal Stride, used again, bring it back from the Ethereal Plane. They cost their action and left it there. For one you already have, use Refresh items. Those a Nightmare took along come back when you remove their Ethereal condition.
+- Fixed: a Phase Spider's Ethereal Jaunt and a Nightmare's Ethereal Stride, used again, bring it back from the Ethereal Plane. They cost their action and left it there. For one you already have, use Refresh items. A Nightmare that takes nobody along now goes too, instead of losing its action. Those a Nightmare took along come back when you remove their Ethereal condition.
 - Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.
 - Fixed: damage that broke a concentration was refused, with "A creature or effect this action needs no longer exists", when the spell was on two or more Tokens of one creature, such as Bane on two goblins. The damage lands and the spell ends on each.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
@@ -40,6 +40,7 @@
 - Fixed: on a hex grid, moving a vehicle moved every creature on the Scene along with it. Now only those aboard go with it.
 - Fixed: a creature aboard an airship, or another vehicle in the air, that got Prone or Unconscious fell through the deck to the ground.
 - Fixed: pressing a movement key again while a step waits for an answer, such as an Opportunity Attack, opened the same window once more for every press. It is asked once, and the player is told that the move is waiting.
+- Fixed: an Imp or a Quasit that changed from one form to another kept both, so an Imp that had been a rat could not fly as a raven. The new form now replaces the old, and Shape-Shift offers True Form. A Succubus that uses Shape-Shift again returns to its true form. For those you already have, use Refresh items.
 - Fixed: a rider of a Broom of Flying could not move at all, the Imp's raven form flew 20 feet, not 60, and the Quasit's bat form 10, not 40. For those you already have, use Refresh items.
 - Fixed: a creature on a ship's deck could not be pushed or pulled at all, as if something were in the way.
 - Fixed: a creature pushed off the deck of an airship, or another vehicle in the air, stayed up there. It now falls. One that walks off still stays at its height.

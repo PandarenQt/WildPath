@@ -659,6 +659,7 @@
               "id": "effect-1",
               "type": "effect",
               "name": "Shape-Shift",
+              "toggle": true,
               "img": "icons/magic/control/silhouette-grow-shrink-tan.webp",
               "ruleElements": [
                 {

@@ -67,6 +67,16 @@ test("a toggled condition: used again while its user has it from itself, a phase
   assert.equal(read([borne("Actor.friend", "ethereal")]).effects.length, 1, "sent there by another, it goes by its own jaunt as before");
 });
 
+test("a toggle on its user lands with nobody targeted: a nightmare may stride alone", () => {
+  const definition = packed("srd-creatures", "nightmare").items.find(item => item.name === "Ethereal Stride").system.definition;
+  const planned = planStagedActionResolution({id: "resolution:stride", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+    action: {id: definition.id, type: "action", name: definition.label, system: {definition}},
+    source: {actorId: "nightmare", tokenId: "token-nightmare"}, targeting: {required: false, candidates: []}});
+  assert.equal(planned.ok, true, JSON.stringify(planned.state?.errors));
+  assert.deepEqual(planned.state.results.effectResolution.conditionPlans.map(plan => plan.conditionId),
+    ["ethereal"], "itself, and nobody else");
+});
+
 test("the action bar, the authority and the pipeline agree: usable with its pool empty, only the Bonus Action spent, its effect ended", async t => {
   const usable = ({actor}) => actionBarContext({actor: {...actor, items: [...actor.items.values()]}, conditions: []}).groups.flatMap(group => group.actions)
     .find(action => action.id === "glow-item").enabled;

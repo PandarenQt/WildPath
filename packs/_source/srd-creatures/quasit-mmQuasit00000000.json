@@ -413,6 +413,14 @@
               ]
             }
           ],
+          "ends": {
+            "statuses": [
+              "action:srd-shape-shift-change-form:effect-1",
+              "action:srd-shape-shift-change-form:effect-2",
+              "action:srd-shape-shift-change-form:effect-3"
+            ],
+            "fromSource": true
+          },
           "configuration": [
             {
               "id": "effect-choice",
@@ -434,6 +442,11 @@
                   "id": "effect-option-3",
                   "label": "Toad Form",
                   "value": "effect-option-3"
+                },
+                {
+                  "id": "effect-option-4",
+                  "label": "True Form",
+                  "value": "effect-option-4"
                 }
               ],
               "effects": [
@@ -453,7 +466,8 @@
                     ],
                     "effect-option-3": [
                       "effect-3"
-                    ]
+                    ],
+                    "effect-option-4": []
                   }
                 }
               ]
