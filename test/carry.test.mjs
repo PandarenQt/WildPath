@@ -268,11 +268,39 @@ test("riding along: Tokens standing on a vehicle where it set out move with it b
   const moved = await carry.onMovementEvent(sailed);
   assert.deepEqual(moved.map(token => token.id), ["bow", "stern"], "whoever stands on it, aboard or not; the one ahead first");
   assert.deepEqual(scene.tokens.get("bow").updates, [{data: {x: 1300, y: 1000}, operation: {movement: {bow: {waypoints:
-    [{x: 1300, y: 1000, action: "blink"}], showRuler: false}}, wildpath: {movementKind: "teleport"}}}], "one jump by its offset");
+    [{x: 1300, y: 1000, action: "displace"}], showRuler: false}}, wildpath: {movementKind: "teleport"}}}], "one jump by its offset");
   assert.deepEqual(position(scene.tokens.get("stern")), {x: 1200, y: 1100});
   assert.deepEqual(scene.tokens.get("swimmer").updates, [], "off its deck: it stays");
   assert.deepEqual(await carry.onMovementEvent({...sailed, data: {...sailed.data, movementKind: "forced"}}), [],
     "only its own voluntary move carries its riders");
+});
+
+test("one Ctrl+Z takes back a vehicle's move and everyone aboard, each move by itself; another user's leaves nothing of it", async t => {
+  // A 1x2 ship (columns 10-11) sails two spaces, then two more before its first move's riders were taken along.
+  const sail = async userId => {
+    const {scene, carry} = world([["ship", 10, 14], ["bow", 10, 11], ["stern", 10, 10], ["gull", 5, 5]]);
+    const ship = Object.assign(scene.tokens.get("ship"), {movement: {user: {id: userId}}});
+    ship.actor.system = {aboard: []};
+    const moved = (token, x) => ({type: "update", data: [{_id: token.id}], options: {movement: {[token.id]: {waypoints: [{x, y: token.y, action: "displace"}], method: "undo"}}}});
+    const gull = moved(scene.tokens.get("gull"), 0);
+    const history = [gull, ...((userId === "gm") ? [moved(ship, 1000), moved(ship, 1200)] : [])];
+    globalThis.canvas = {scene, tokens: {history}};
+    for ( const id of ["bow", "stern"] ) {
+      const token = scene.tokens.get(id);
+      const {update} = token;
+      token.update = async (...args) => { history.push(moved(token, token.x)); return update(...args); };
+    }
+    const leg = from => ({type: "movement.completed", data: {movementKind: "voluntary", tokenRef: "token:scene.ship",
+      completedAnchors: [{x: 10, y: from}, {x: 10, y: from + 2}], origin: {footprint: {fields: [{x: 10, y: from}, {x: 10, y: from + 1}]}}}});
+    await Promise.all([carry.onMovementEvent(leg(10)), carry.onMovementEvent(leg(12))]);
+    return {history, gull};
+  };
+  t.after(() => { delete globalThis.canvas; });
+  const {history} = await sail("gm");
+  assert.deepEqual(history.map(({data, options}) => [data.map(({_id}) => _id), Object.values(options.movement).map(({waypoints: [{x}]}) => x)]),
+    [[["gull"], [0]], [["ship", "bow", "stern"], [1000, 1100, 1000]], [["ship", "bow", "stern"], [1200, 1300, 1200]]]);
+  const other = await sail("pia");
+  assert.deepEqual(other.history, [other.gull]);
 });
 
 /** A leech attached to the bearer `on`: that creature's hold, given by the leech, which takes its giver along. */

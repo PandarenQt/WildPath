@@ -8,6 +8,7 @@ import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
+import { collectionContents } from "../helpers/collections.mjs";
 /** Conditions that make a flying creature fall: Prone, and those that take its Speed to 0. */
 export const FALLING_CONDITIONS = Object.freeze(["prone", "grappled", "restrained", "paralyzed", "petrified", "stunned", "unconscious"]);
 /** Those that drop only a creature flying by its own Fly Speed: one without it stands on something up there. */
@@ -20,6 +21,17 @@ export function keepsFlying(actor) {
 /** The elevation of the floor of `token`'s Level (0 without Levels): the ground it falls to. */
 function floorOf(token) {
     return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
+}
+/** What `token` falls onto: the highest deck of a vehicle at or beneath it that its centre is over, else its Level's floor. */
+function landingOf(token) {
+    const others = collectionContents(token.parent?.tokens);
+    const decks = others.filter(other => {
+        if ((other.id === token.id) || (other.actor?.type !== "vehicle") || ((other.level ?? null) !== (token.level ?? null)) || (elevationOf(other) > elevationOf(token)))
+            return false;
+        const [at, half, centre] = [standingAt(other), other.getCenterPoint({ x: 0, y: 0 }), centreOf(token)];
+        return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
+    });
+    return Math.max(floorOf(token), ...decks.map(elevationOf));
 }
 /** Where `token` is, not where its movement animation shows it (Foundry writes that on the document while it plays). */
 const elevationOf = (token) => Number(token._source?.elevation ?? token.elevation) || 0;
@@ -191,9 +203,9 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         const token = creatureToken(actor, { combats: game.combats ?? null });
         return (token && await fall(actor, token, options)) ? [token] : [];
     }
-    /** Drop `token` to its Level's floor and resolve the fall (none when it lands `safely`); false when it is on the floor, can hover or is falling. */
+    /** Drop `token` to what is under it (landingOf) and resolve the fall (none when it lands `safely`); false when it is on it already, can hover or is falling. */
     async function fall(actor, token, { safely = false } = {}) {
-        const floor = floorOf(token);
+        const floor = landingOf(token);
         const height = elevationOf(token) - floor;
         // A rider falls with its mount, or once it is off it (foundry-v14-mounts).
         if (mountOf(token))

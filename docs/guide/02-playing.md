@@ -179,4 +179,4 @@ The window's title names the creature an attack roll is against, or the one whos
 
 Under the field stand your bonuses by name, what gives Advantage or Disadvantage, and the lowest and highest total the roll can come to.
 
-A result the dice couldn't have given is asked for again.
+A result the dice couldn't have given is asked for again. After three in a row, a player's roll goes to the GM, and the GM's cancels the Action.

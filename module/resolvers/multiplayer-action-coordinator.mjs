@@ -806,7 +806,8 @@ export function createMultiplayerActionCoordinator({
 
   /** Ends an Action this client did not answer: a prompt it closed closes the other users' too, as a Player's does (receiveResolutionError). */
   function endUnanswered(record, {code, reason}, requestId, state) {
-    return PROMPT_CLOSED_CODES.has(code) ? cancelRecord(record, {code, reason: reason ?? "The prompt was closed."})
+    const ended = PROMPT_CLOSED_CODES.has(code) || (code === MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED);
+    return ended ? cancelRecord(record, {code, reason: reason ?? "The prompt was closed."})
       : sendAuthorityError(record, {code, reason}, {requestId, resolutionId: state.id});
   }
 
@@ -927,6 +928,10 @@ export function createMultiplayerActionCoordinator({
       answered = failure(MULTIPLAYER_AUTHORITY_CODES.PROMPT_FAILED, String(error?.message ?? error).slice(0, 1024));
     } finally {
       openRequests.delete(open);
+    }
+    // The GM is asked instead (receiveResolutionError).
+    if ( !open.withdrawn && (answered.code === MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED) && (envelope.senderUserId === activeGMId()) ) {
+      notify?.({type: "answer-rejected", error: {code: MULTIPLAYER_AUTHORITY_CODES.ROLL_LEFT_TO_GM, reason: answered.reason}});
     }
     // Its authority no longer knows the Action: there is nobody to answer.
     if ( open.withdrawn ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, ignored: true};
@@ -1638,8 +1643,7 @@ export async function answerRollLocally({rollRequest, title=null, promptPorts=[]
   const answered = await answerAskingAgain({request, promptPorts, rollProviders, context, notify});
   if ( answered.ok ) return answered.response.value;
   // Closing the prompt is no failure: a roll is a required request, so its close comes back as REQUIRED_REQUEST_CANCELLED.
-  // The last rejected entry was not asked again, so its roller is not told to enter it again either.
-  if ( !PROMPT_CLOSED_CODES.has(answered.code) && !REPROMPT_CODES.has(answered.code) ) {
+  if ( !PROMPT_CLOSED_CODES.has(answered.code) ) {
     notify?.({type: "answer-rejected", error: {code: answered.code, reason: answered.reason, requestId: request.id}});
   }
   return null;
@@ -1648,7 +1652,7 @@ export async function answerRollLocally({rollRequest, title=null, promptPorts=[]
 /**
  * One request answered on this client (answerPendingRequestLocally), a prompted answer the rules reject (a mistyped
  * physical roll: a 3 on 4d6) asked again up to MAX_PROMPT_ATTEMPTS times, its roller told why before each new try;
- * cancelling is final, and `stop` (the GM cancelled the Action meanwhile) asks no more. Each single request a user
+ * cancelling is final, the last one ends as `ROLL_NOT_ENTERED`, and `stop` (the GM cancelled the Action meanwhile) asks no more. Each single request a user
  * answers comes through here: the authority's own (an Action's, a follow-up's, a trigger's), one routed to another
  * client and a sheet roll, so one bad entry does not end a run whose parent already paid. Saves rolled together keep
  * their own per-row loop in answerSaveBatchLocally.
@@ -1657,7 +1661,8 @@ async function answerAskingAgain({request, notify=null, error={}, stop=null, ...
   let answered;
   for ( let attempt = 1; attempt <= MAX_PROMPT_ATTEMPTS; attempt++ ) {
     answered = await answerPendingRequestLocally({request, ...options});
-    if ( answered.ok || !REPROMPT_CODES.has(answered.code) || (attempt === MAX_PROMPT_ATTEMPTS) || stop?.() ) break;
+    if ( answered.ok || !REPROMPT_CODES.has(answered.code) || stop?.() ) break;
+    if ( attempt === MAX_PROMPT_ATTEMPTS ) return {...answered, code: MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED};
     notify?.({type: "answer-rejected", error: {code: answered.code, reason: answered.reason, requestId: request.id, ...error}});
   }
   return answered;
@@ -1695,7 +1700,8 @@ export async function answerSaveBatchLocally({requests=[], promptPorts=[], rollP
         : await answerPendingRequestLocally({request, ...digital});
       if ( answered.ok ) responses.set(request.id, answered.response);
       else if ( typed[index] && REPROMPT_CODES.has(answered.code) && (attempt < MAX_PROMPT_ATTEMPTS) ) again.push(request);
-      else return {...answered, requestId: request.id};
+      else return {...answered, requestId: request.id,
+        ...((typed[index] && REPROMPT_CODES.has(answered.code)) ? {code: MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED} : {})};
     }
     asking = again;
   }

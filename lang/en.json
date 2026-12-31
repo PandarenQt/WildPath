@@ -3473,6 +3473,8 @@
     },
     "NOTIFY": {
       "RollRejected": "That result is not possible for these dice. Check the roll and enter it again.",
+      "RollNotEntered": "Cancelled: three results in a row were not possible for these dice.",
+      "RollLeftToGM": "Three results in a row were not possible for these dice, so the GM enters this roll.",
       "ActionFailed": "The action could not be completed: {reason}",
       "Countered": "{action} fails. {reason}",
       "ReactionFailed": "{action} couldn't be used, and nothing was spent. {reason}",

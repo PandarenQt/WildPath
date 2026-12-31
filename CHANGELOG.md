@@ -19,6 +19,10 @@
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
 - Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.
+- Fixed: when the GM moves a vehicle, one Ctrl+Z takes back the vehicle and everyone aboard. The same goes for a creature that drags or carries another. Before, each press took back one creature and left it behind.
+- Fixed: a creature aboard an airship, or another vehicle in the air, that got Prone or Unconscious fell through the deck to the ground.
+- Fixed: in a fight, the ruler no longer counts the feet a vehicle carried a creature among those it moved.
+- With physical dice, a third result in a row that the dice can't show ended the Action without saying why. A notice now says so. A player's roll goes to the GM then, and the player is told.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
 - Fixed: in a fight, a creature could not walk onto or off stairs whose edge lies inside a grid space. Off the grid lines, such stairs held it for good.
 - Fixed: after a reload, a card that was taken back says so again, and a card that asks the GM to decide has its buttons again.

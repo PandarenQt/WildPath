@@ -60,6 +60,22 @@ test("a creature in the air that gets Prone, or loses its Speed, falls unless it
   assert.deepEqual(away.updates[0]?.data, {elevation: 0}, "on its own Scene");
 });
 
+test("a creature on the deck of a vehicle in the air does not fall through it; one above it falls onto it, one beside it to the ground", async () => {
+  const scene = {id: "scene", levels: {get: () => undefined}};
+  const made = (id, x, elevation, type="npc", half=50) => {
+    const token = {id, x, y: 0, elevation, level: null, updates: [], parent: scene, actor: {type},
+      getCenterPoint: (at=token) => ({x: at.x + half, y: at.y + half}), async update(data) { this.updates.push(data); }};
+    return token;
+  };
+  const ship = made("ship", 0, 30, "vehicle", 150);
+  const [aboard, above, beside] = [made("aboard", 100, 30), made("above", 200, 50), made("beside", 300, 30)];
+  scene.tokens = withGet([ship, aboard, above, beside]);
+  const falling = createFoundryFalling({game, coordinator: completing(), resolveAction});
+  for ( const token of [aboard, above, beside] ) await falling.onEffectCreated({statuses: new Set(["prone"]),
+    parent: {uuid: `Actor.${token.id}`, isToken: true, token, getGrantedMovement: () => []}});
+  assert.deepEqual([aboard, above, beside].map(token => token.updates), [[], [{elevation: 30}], [{elevation: 0}]]);
+});
+
 test("a creature falls once: the Prone its fall gives it, created before its Token's elevation lands, does not drop it again", async () => {
   // Live round 11: a flyer 30 ft up fell 3d6 then 2d6, its fall's own Prone reading the Token mid-move.
   let falling;

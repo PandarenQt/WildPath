@@ -998,7 +998,8 @@ const CANCELLED_MESSAGES = Object.freeze({
   [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM]: {notice: "WILDPATH.NOTIFY.CancelledByGM", chat: "WILDPATH.NOTIFY.CancelledByGMChat"},
   [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]: {notice: "WILDPATH.NOTIFY.TakenOver", chat: "WILDPATH.NOTIFY.TakenOverChat"},
   PROMPT_CANCELLED: {notice: "WILDPATH.REFUSAL.Cancelled"},
-  REQUIRED_REQUEST_CANCELLED: {notice: "WILDPATH.REFUSAL.Cancelled"}
+  REQUIRED_REQUEST_CANCELLED: {notice: "WILDPATH.REFUSAL.Cancelled"},
+  [MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED]: {notice: "WILDPATH.NOTIFY.RollNotEntered"}
 });
 
 function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
@@ -1029,7 +1030,8 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
   if ( cancelled ) {
     const resolutionId = event.envelope?.resolutionId ?? null;
     if ( event.envelope?.requestId ) closeFoundryPrompt({resolutionId, requestId: event.envelope.requestId});
-    if ( toldCancelled.has(resolutionId) ) return;
+    // A sheet roll has none.
+    if ( resolutionId && toldCancelled.has(resolutionId) ) return;
     toldCancelled.add(resolutionId);
     if ( toldCancelled.size > 50 ) toldCancelled.delete(toldCancelled.values().next().value);
     globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.(cancelled.notice) ?? "");

@@ -8,9 +8,10 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {relationsToSource} from "./foundry-v14-reaction-provider.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {collectionContents} from "../helpers/collections.mjs";
 
 /**
- * Falling (2024, G6): a creature above the floor of its Level that gets Prone, or a condition that takes its Speed to
+ * Falling (2024, G6): a creature above the floor of its Level, or above the deck of a vehicle under it (landingOf), that gets Prone, or a condition that takes its Speed to
  * 0, falls unless it can hover (a `GrantMovement` with `hover`). So does a flyer that gets Incapacitated or dies, or whose
  * last Fly Speed ends with its effect (onFlightEnded). The active GM drops its Token to the floor as forced
  * movement, then resolves the fall as an authority Action: 1d6 Bludgeoning per 10 feet fallen (20d6 at most), and Prone.
@@ -54,6 +55,18 @@ export function keepsFlying(actor: FallActor) {
 /** The elevation of the floor of `token`'s Level (0 without Levels): the ground it falls to. */
 function floorOf(token: FallToken) {
   return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
+}
+
+/** What `token` falls onto: the highest deck of a vehicle at or beneath it that its centre is over, else its Level's floor. */
+function landingOf(token: FallToken) {
+  const others = collectionContents((token.parent as {tokens?: object} | null | undefined)?.tokens) as (FallToken & {actor?: {type?: string} | null;
+    getCenterPoint(at: Point): Point})[];
+  const decks = others.filter(other => {
+    if ( (other.id === token.id) || (other.actor?.type !== "vehicle") || ((other.level ?? null) !== (token.level ?? null)) || (elevationOf(other) > elevationOf(token)) ) return false;
+    const [at, half, centre] = [standingAt(other as never), other.getCenterPoint({x: 0, y: 0}), centreOf(token as never)];
+    return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
+  });
+  return Math.max(floorOf(token), ...decks.map(elevationOf));
 }
 
 /** Where `token` is, not where its movement animation shows it (Foundry writes that on the document while it plays). */
@@ -238,9 +251,9 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return (token && await fall(actor, token, options)) ? [token] : [];
   }
 
-  /** Drop `token` to its Level's floor and resolve the fall (none when it lands `safely`); false when it is on the floor, can hover or is falling. */
+  /** Drop `token` to what is under it (landingOf) and resolve the fall (none when it lands `safely`); false when it is on it already, can hover or is falling. */
   async function fall(actor: FallActor, token: FallToken, {safely=false}: {safely?: boolean} = {}) {
-    const floor = floorOf(token);
+    const floor = landingOf(token);
     const height = elevationOf(token) - floor;
     // A rider falls with its mount, or once it is off it (foundry-v14-mounts).
     if ( mountOf(token) ) return false;

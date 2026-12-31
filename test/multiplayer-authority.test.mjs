@@ -676,6 +676,29 @@ test("the authority's own physical roll the rules reject is asked again, so a fo
   assert.equal(fixture.targetActor.system.resources.health.value, 6, "the second entry, 14, is dealt");
 });
 
+test("the GM's third impossible physical roll cancels the Action and says why; a Player's goes to the GM, and they are told", async () => {
+  const fixture = attackFixture();
+  const notified = [];
+  const {gm} = setupClients({gm: {rollProviders: [createPhysicalDiceProvider()],
+    promptPorts: [createTestPromptAdapter({queue: [99, 99, 99].map(natural => ({natural}))})], notify: event => notified.push(event.error?.code)}});
+  const resolved = createFixtureResolver(fixture, {sourceControllerUserIds: ["gm-a"], targetControllerUserIds: ["gm-a"]})({intent: {}});
+  const result = await gm.resolveAuthorityAction({resolutionId: "resolution:ray", resolved});
+  assert.equal(result.code, MULTIPLAYER_AUTHORITY_CODES.ROLL_NOT_ENTERED);
+  assert.equal(gm.getRecord("resolution:ray").state.status, RESOLUTION_STATE_STATUS.CANCELLED);
+  assert.deepEqual([...new Set(notified)], ["INVALID_MANUAL_RESULT", "ROLL_NOT_ENTERED"]);
+
+  const heard = [];
+  const asked = [];
+  const clients = setupClients({player: {rollProviders: [createPhysicalDiceProvider()],
+    promptPorts: [createTestPromptAdapter({queue: [99, 99, 99].map(natural => ({natural}))})], notify: event => heard.push(event.error?.code)},
+  gm: {rollProviders: [createPhysicalDiceProvider()], actionIntentResolver: createFixtureResolver(attackFixture()),
+    promptPorts: [createTestPromptAdapter({queue: [request => { asked.push(request.id); return {ok: false, status: "cancelled"}; }]})]}});
+  await declare(clients.player, fixture, "typo");
+  for ( let turn = 0; turn < 20; turn++ ) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(asked.length, 1, "the GM enters it instead");
+  assert.deepEqual(heard.slice(0, 3), ["INVALID_MANUAL_RESULT", "INVALID_MANUAL_RESULT", "ROLL_LEFT_TO_GM"]);
+});
+
 test("the authority's rejected entry is not asked again once the GM has cancelled that Action", async () => {
   const fixture = attackFixture();
   fixture.action = actionItem({...attackDefinition(), id: "action:ray", label: "Ray", costs: {allOf: []}, attack: undefined,

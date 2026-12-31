@@ -9,6 +9,33 @@ import { forcedStepBlocker, walk } from "./foundry-v14-forced-movement.mjs";
 import { blink, spaceBeside } from "./foundry-v14-teleport.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { mountOf, planeOf } from "./foundry-v14-creature-tokens.mjs";
+const undoList = (scene) => {
+    const { canvas } = globalThis;
+    return (canvas?.scene === scene) ? canvas?.tokens?.history ?? [] : [];
+};
+/**
+ * Moves what this client's undo list gained (since `before`) for `token`, taken along by `carrier`, into the entry of the
+ * carrier's own move from `start` (the centre of its first space there; a quick next move may be on the list already), so one
+ * Ctrl+Z takes both back; dropped when another user moved the carrier, whose move isn't on this list.
+ */
+function undoneTogether(token, carrier, before, start, userId) {
+    const history = undoList(carrier.parent);
+    const gained = history.filter(entry => !before.has(entry) && (entry.type === "update") && entry.data.every(({ _id }) => _id === token.id));
+    for (const entry of gained)
+        history.splice(history.indexOf(entry), 1);
+    const half = (Number(carrier.parent?.grid?.size) || 0) / 2;
+    const off = (entry) => {
+        const { x, y } = entry.options.movement[carrier.id].waypoints[0];
+        return start ? Math.hypot(x + half - start.x, y + half - start.y) : 0;
+    };
+    const own = (carrier.movement?.user?.id === userId)
+        ? history.filter(entry => entry.options?.movement?.[carrier.id]).reverse().sort((a, b) => off(a) - off(b))[0] : null;
+    const [first] = gained;
+    if (!own || !first?.options?.movement || own.options.movement[token.id])
+        return;
+    own.data.push(...first.data);
+    Object.assign(own.options.movement, first.options.movement);
+}
 const ENDS = new Set([AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED]);
 const key = (offset) => `${offset.i}.${offset.j}`;
 const feetPerField = (scene) => Number(scene?.grid?.distance) || 5;
@@ -98,7 +125,15 @@ export function createFoundryCarry({ game }) {
         const attached = others.filter(token => attachedTo(token, carrier, game));
         if (pushed && !attached.length)
             return [];
-        const moved = !pushed && Array.isArray(carrier.actor.system?.aboard) ? await rideAlong(scene, carrier, data) : [];
+        const moved = [];
+        const before = new Set(undoList(scene));
+        const setOut = createFoundryV14TacticalGridAdapter({ scene }).fieldToCenterPoint(anchors[0]).point;
+        const tookAlong = (token) => {
+            undoneTogether(token, carrier, before, setOut, game.user?.id);
+            moved.push(token);
+        };
+        if (!pushed && Array.isArray(carrier.actor.system?.aboard))
+            await rideAlong(scene, carrier, data, tookAlong);
         const carried = pushed ? [] : others.filter(token => !moved.includes(token) && !attached.includes(token) && effectsFrom(token.actor, carrier.actor, game)
             .some((effect) => effect.statuses?.has("carried")));
         const held = pushed ? [] : grappledBy(carrier, game).filter(({ token }) => !carried.includes(token) && !attached.includes(token) && !moved.includes(token));
@@ -162,7 +197,7 @@ export function createFoundryCarry({ game }) {
                 await blink(token, { x: from.x, y: from.y, ...height }, "forced");
             else if (!waypoints.length)
                 continue;
-            moved.push(token);
+            tookAlong(token);
         }
         for (const { token, feet, holds } of held) {
             const footprint = adapter.tokenToFootprint(token).footprint;
@@ -212,18 +247,18 @@ export function createFoundryCarry({ game }) {
                 waypoints.push({ ...(waypoints.pop() ?? at), elevation: itsElevation() });
             }
             await walk(token, waypoints);
-            moved.push(token);
+            tookAlong(token);
         }
         return moved;
     }
     /** A vehicle's riders: each Token standing wholly on its starting spaces, moved by the vehicle's own offset. */
-    async function rideAlong(scene, vehicle, data) {
+    async function rideAlong(scene, vehicle, data, tookAlong) {
         const adapter = createFoundryV14TacticalGridAdapter({ scene });
         const anchors = data.completedAnchors ?? [];
         const [start, end] = [anchors[0], anchors.at(-1)].map(anchor => adapter.fieldToCenterPoint(anchor).point);
         const deck = new Set((data.origin?.footprint?.fields ?? []).map(field => `${field.x}.${field.y}`));
         if (!start || !end || !deck.size)
-            return [];
+            return;
         const [before, after] = [data.origin?.footprint?.levels, data.actualDestination?.footprint?.levels];
         const climbed = (before && after) ? (after.bottom - before.bottom) * feetPerField(scene) : 0;
         const riders = [...scene.tokens].filter(token => {
@@ -235,15 +270,14 @@ export function createFoundryCarry({ game }) {
         });
         // The one furthest along the way first, so none lands where another still stands.
         const ahead = (token) => (standingAt(token).x * (end.x - start.x)) + (standingAt(token).y * (end.y - start.y));
-        const moved = [];
         for (const token of riders.sort((a, b) => ahead(b) - ahead(a))) {
             const from = standingAt(token);
             const to = { x: from.x + end.x - start.x, y: from.y + end.y - start.y, ...(climbed ? { elevation: (Number(from.elevation) || 0) + climbed } : {}) };
             // One jump, so a teleport's kind: a forced move must walk adjacent steps (found live: the jump was refused).
-            await blink(token, to);
-            moved.push(token);
+            // Displaced, as a mount's rider: the ruler doesn't count the ride among the feet it moved, and no portal takes it.
+            await blink(token, to, "teleport", {}, "displace");
+            tookAlong(token);
         }
-        return moved;
     }
     return { onMovementEvent, settled, tookAlong };
 }

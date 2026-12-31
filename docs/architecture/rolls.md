@@ -147,8 +147,9 @@ a Player, the authority's own (the GM's Action, and every run the GM starts itse
 `action.completed` follow-up, an area or Trigger Action) and a sheet roll. Saves rolled together in the
 batch-saves window keep their own per-row loop (`answerSaveBatchLocally`), also three tries. For a rejected
 entry, only the third one, a closed prompt, or the GM cancelling the Action meanwhile ends the resolution, so a
-follow-up whose parent has already paid (a drawn Eye Ray) is not lost to one typo. Any other failure (a prompt
-that throws) still ends it at once.
+follow-up whose parent has already paid (a drawn Eye Ray) is not lost to one typo. The third comes back as `ROLL_NOT_ENTERED`:
+the GM's own cancels the Action, for everyone asked, with the reason; a Player's goes to the GM as a prompt that failed
+does, and the Player is told (`ROLL_LEFT_TO_GM`). Any other failure (a prompt that throws) still ends it at once.
 
 ## Foundry Digital Adapter
 

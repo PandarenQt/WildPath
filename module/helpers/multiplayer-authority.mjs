@@ -71,7 +71,10 @@ export const MULTIPLAYER_AUTHORITY_CODES = Object.freeze({
   ACTION_REFUSED: "ACTION_REFUSED",
   ACTION_INTENT_RESOLUTION_FAILED: "ACTION_INTENT_RESOLUTION_FAILED",
   PROMPT_FAILED: "PROMPT_FAILED",
-  ROLL_FAILED: "ROLL_FAILED"
+  ROLL_FAILED: "ROLL_FAILED",
+  // A physical roll whose every try was impossible for its dice; a Player's then goes to the GM.
+  ROLL_NOT_ENTERED: "ROLL_NOT_ENTERED",
+  ROLL_LEFT_TO_GM: "ROLL_LEFT_TO_GM"
 });
 
 export const REQUEST_AUTHORITY_POLICIES = Object.freeze({

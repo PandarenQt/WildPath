@@ -90,9 +90,10 @@ In an encounter most moves are held at a checkpoint each step, which Foundry kee
 joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move (not on a gridless Scene, below). Where another change
 came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The Token layer runs one
 undo at a time (`foundry-v14-undo-queue.mts`), so a second Ctrl+Z is judged once the first is done. The records are
-session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes a move
-that took a creature along, that creature stays where the move left it, and a hold it is then beyond the reach of ends. A
-mount's rider goes back with it (companions.md, Mounts).
+session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes
+their own move, whoever it took along (a vehicle's riders, one dragged or carried) goes back with it: the carry adapter puts
+their moves into the undo entry of the mover's (`undoneTogether`). Those another user's move took along are on no undo list. A
+mount's rider goes back with it too (companions.md, Mounts).
 
 ## Canonical Path
 
@@ -942,6 +943,7 @@ smaller, with a Modifier `grapple.drag` (a Bugbear) or `grapple.drag.smaller` (a
 Grappler feat), or with `metadata.dragsFree` on the hold (a Shambling Mound).
 
 A vehicle that rises or comes down takes the creatures on its deck with it; one with room between it and the deck is not aboard. A
+creature that gets Prone or loses its Speed over a vehicle's deck falls no farther than the deck (falling's `landingOf`). A
 vehicle drags what it Grapples off its deck too (the Apparatus of the Crab); a Grappled creature on its deck rides along.
 A swallowed creature is no longer Grappled, so it is not dragged: its Token stays where it was swallowed until it gets out.
 

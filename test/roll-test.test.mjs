@@ -177,12 +177,13 @@ test("answerRollLocally asks again after a rejected physical roll, and counts a 
   assert.deepEqual([result.total, countedRollTotal(result)], [11, 18], "the total as rolled, counted as its floor");
   assert.equal(countedRollTotal(null), null);
 
-  // The last rejected entry ends the roll without telling the roller to enter it again.
+  // The last rejected entry ends the roll, and says so.
   const told = [];
   const given = await answerRollLocally({rollRequest, promptPorts: [createTestPromptAdapter({queue: [{natural: 25}, {natural: 0}, {natural: 21}]})],
     rollProviders: [createPhysicalDiceProvider()], context: {providerId: "physical-dice"}, notify: event => told.push(event)});
   assert.equal(given, null, "three bad entries roll nothing");
-  assert.equal(told.length, 2, "told to enter it again only before the second and third tries");
+  assert.deepEqual(told.map(event => event.error.code), ["INVALID_MANUAL_RESULT", "INVALID_MANUAL_RESULT", "ROLL_NOT_ENTERED"],
+    "told to enter it again before the second and third tries, then that the roll is over");
 });
 
 test("a check rolled to search marks its card with each source's roll mode, for the GM to search from it, and returns its id", async () => {

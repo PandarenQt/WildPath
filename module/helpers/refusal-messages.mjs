@@ -14,6 +14,8 @@ const ROLL_REJECTION_CODES = new Set(["INVALID_MANUAL_RESULT", "INVALID_ROLL_RES
 const ACTION_PATTERNS = Object.freeze([
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
+  [/^ROLL_NOT_ENTERED$/, "WILDPATH.NOTIFY.RollNotEntered"],
+  [/^ROLL_LEFT_TO_GM$/, "WILDPATH.NOTIFY.RollLeftToGM"],
   [/^REQUEST_AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NobodyToAnswer"],
   [/^Choice conflicts with /, "WILDPATH.REFUSAL.ChoicesConflict"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
