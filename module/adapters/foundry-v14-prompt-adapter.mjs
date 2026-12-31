@@ -38,6 +38,14 @@ export function closeFoundryPrompt({resolutionId=null, requestId=null}={}) {
   return true;
 }
 
+/**
+ * One of several open prompts closed: the one now on top takes the focus, as when it opened. Foundry leaves it nowhere,
+ * and the next die typed would go to the canvas and use a hotbar macro.
+ */
+function focusOpenPrompt(closed) {
+  [...openPrompts.values()].filter(dialog => dialog !== closed).at(-1)?.element?.querySelector?.("[autofocus]")?.focus();
+}
+
 /** Users whose WildPath client announced it is listening (CLIENT_READY) and has not disconnected since. */
 const readyUsers = new Set();
 
@@ -168,6 +176,7 @@ export function createFoundryV14PromptAdapter({
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light", ...(buttons ? ["reaction-prompt"] : [])],
         // Its button from the live state: a Player ready between building it and this render still counts.
         render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); limitTicks(dialog.element); slotRows(dialog.element); },
+        close: (_event, dialog) => focusOpenPrompt(dialog),
         buttons: [...(buttons?.slice(1) ?? []), ...(passBack ? [passBack] : [])],
         window: {
           title: (reaction && buttons) ? reactionTitle(shown) : shown.title
@@ -224,6 +233,7 @@ export function createFoundryV14PromptAdapter({
       const keys = requests.map(request => promptKey(request.resolutionId, request.id));
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
         render: (_event, dialog) => { for ( const key of keys ) openPrompts.set(key, dialog); },
+        close: (_event, dialog) => focusOpenPrompt(dialog),
         window: {title: batchTitle(rows)},
         content: renderBatchContent(rows),
         ok: {label: localize("WILDPATH.PROMPT.Batch.RollRest")},

@@ -13,6 +13,7 @@
 - Fixed: a Web, a Fog Cloud, a Forcecage and other lasting Cubes and Spheres no longer reach up without end. A creature that flies above one is not in it, and one that is held in can't rise out at the top. Areas already on the map keep their height.
 - Fixed: Spirit Guardians, Antilife Shell, Antimagic Field and other lasting areas around a creature no longer reach up and down without end. They reach as far above and below it as to its sides, and rise and sink with it. This holds for those already on the map.
 - Fixed: a creature on another floor, or flying high overhead, no longer gives Half Cover to those above or below it.
+- Fixed: with several windows open that ask for physical dice, the next one takes the keyboard when you answer one. Before, the next number you typed used the macro with that number on your hotbar.
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".

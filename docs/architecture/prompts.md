@@ -68,6 +68,8 @@ Manual and physical dice use the canonical `roll` pending request and the Roll d
 `createRollResultFromManualInput()` validates it and constructs the normalized `RollResult`.
 Under its field the prompt says what the roll adds and why it has Advantage or Disadvantage (`metadata.breakdown`,
 `requestBreakdown`; see rolls.md) and the least and most its total can be. It never says a DC, which stays on the authority.
+With several prompts open, the one on top takes the keyboard's focus when another closes (`focusOpenPrompt`): with the focus
+nowhere, Foundry reads the next digit typed as a hotbar key.
 
 Target selection and target refinement may be rendered as a list prompt when appropriate, but
 targeting legality remains in the Targeting domain. Full canvas/battlefield interaction belongs to

@@ -781,6 +781,27 @@ test("the batch-saves window is open under each save's request, so a cancel with
   assert.equal(closeFoundryPrompt({resolutionId: "resolution:burst", requestId: "save:orc"}), false, "and is no longer open");
 });
 
+test("answering one of several open roll windows gives the one now on top the keyboard, and the last gives it to none", async () => {
+  const windows = [];
+  const focused = [];
+  const DialogV2 = {input: options => new Promise(resolve => {
+    const name = `window ${windows.length + 1}`;
+    const dialog = {close: () => { options.close(null, dialog); resolve(null); },
+      element: {querySelector: selector => (selector === "[autofocus]") ? {focus: () => focused.push(name)} : null, querySelectorAll: () => []}};
+    windows.push(dialog);
+    options.render(null, dialog);
+  })};
+  const adapter = createFoundryV14PromptAdapter({DialogV2});
+  const save = id => ({id, resolutionId: "resolution:burst", type: RESOLUTION_REQUEST_TYPES.ROLL,
+    payload: {rollKind: "save", targets: [{id, target: {name: id}}]}});
+  const answers = [adapter.request(save("save:a"), {isGM: true}), adapter.request(save("save:b"), {isGM: true}), adapter.requestBatch([save("save:c"), save("save:d")], {isGM: true})];
+  for ( const at of [2, 0, 1] ) {
+    windows[at].close();
+    await answers[at];
+  }
+  assert.deepEqual(focused, ["window 2", "window 2"]);
+});
+
 test("a late cancel or failure for a request already answered leaves the Action running", async () => {
   const fixture = attackFixture();
   // Rolled damage, so the Player is asked again after the attack.
