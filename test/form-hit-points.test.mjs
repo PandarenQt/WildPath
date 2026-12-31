@@ -115,6 +115,18 @@ test("hitPoints \"fresh\": a pool as large as the form's maximum, dropped as the
   assert.deepEqual(calls, [{hitPoints: "fresh"}]);
 });
 
+test("a form that ends says so to its creature's lent Items; one replaced or taken back does not", () => {
+  const told = [];
+  const ending = options => {
+    const effect = Object.assign(Object.create(WildPathActiveEffect.prototype), {id: "form", flags: {wildpath: {transformation: {}}},
+      parent: {documentName: "Actor", items: [], effects: [], deleteTransformationCopies: async (_id, _effect, {ended}) => told.push(ended)}});
+    effect._onDelete(options, globalThis.game.user.id);
+  };
+  asUser("gm");
+  [{}, {wildpath: {ended: false}}, {wildpath: {rollback: true}}].forEach(ending);
+  assert.deepEqual(told, [true, false, false]);
+});
+
 test("a revert gives the creature its own Hit Points before the deletion, and an owned body what is left, once", async () => {
   const {host, caster, deletes} = await possessing();
   assert.equal(await caster.revertTransformation(), true);
@@ -320,6 +332,29 @@ test("a form's Fortitude does not change its creature's own Hit Point maximum; t
   assert.deepEqual(prepared(), [12, 49], "the form's 12 is used for rolls, not for Hit Points");
   raised = [{ability: "fortitude", mode: "override", value: 19}];
   assert.deepEqual(prepared(), [19, 59], "an Amulet of Health still counts");
+});
+
+test("a character's gear does not weigh down a form with a Might of its own: a loaded fighter as a bat flies at the bat's Speed", async () => {
+  const {caster: actor} = scene();
+  asUser("gm");
+  Object.assign(actor, {type: "character", items: [{id: "mail", name: "Chain Mail", type: "gear", flags: {}, system: {active: true, quantity: 1, weight: 200}}]});
+  actor.allApplicableEffects = () => actor.effects;
+  const source = () => ({abilities: {might: {value: 16}}, details: {level: 5, type: "humanoid"},
+    resources: {health: {base: 44, value: 44, temp: 0, bonus: 0}, movement: {base: 30, bonus: 0, value: 30, spent: 0}}});
+  const walk = () => {
+    actor.system = Object.assign(new WildPathActorBase(), {parent: actor, pools: [], classes: [], ...source()});
+    actor._source = {system: source()};
+    actor.system.prepareBaseData();
+    actor.system.prepareDerivedData();
+    return actor.system.speeds.walk;
+  };
+  assert.equal(walk(), 30);
+  const toad = {uuid: "Actor.toad", name: "Toad", type: "npc", system: {abilities: {might: {value: 1}}, resources: {movement: {base: 20}}}, items: []};
+  await actor.transform({...toad, toObject: () => structuredClone(toad)}, {takes: ["abilities.might.value", "resources.movement.base"]});
+  assert.equal(walk(), 20);
+  actor.effects.splice(0);
+  actor.items[0].system.weight = 300;
+  assert.equal(walk(), 5, "over its own capacity, its own shape is slowed as before");
 });
 
 const POSSESS = {schemaVersion: 1, id: "action:possess", label: "Possess", costs: {allOf: []}, targeting: {type: "single"},

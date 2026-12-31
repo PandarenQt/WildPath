@@ -208,7 +208,10 @@ test("a transformation's copied Items go as no ending, so an enchantment copied 
     system: {resources: {health: {temp: 0}}},
     async deleteEmbeddedDocuments(type, ids, options) { deleted.push([type, ids, options]); }});
   await caster.deleteTransformationCopies("form");
-  assert.deepEqual(deleted, [["Item", ["copied-gem"], {wildpath: {ended: false}}]]);
+  assert.deepEqual(deleted, [["Item", ["copied-gem"], {wildpath: {ended: false, formEnded: true}}]]);
+  // Another form follows, or the use is taken back: the form did not end, so it drops nobody it held in the air.
+  await caster.deleteTransformationCopies("form", null, {ended: false});
+  assert.equal(deleted[1][2].wildpath.formEnded, false);
 });
 
 test("a transformation's status (Wild Shape's) is on its effect, so its creature has it while the form lasts; none without one", async t => {

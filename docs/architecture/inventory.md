@@ -133,6 +133,8 @@ two-handed attack); natural weapons and Actions that gear grants weigh nothing.
   Encumbered (−20 ft, and Disadvantage on Might, Agility and Fortitude attack rolls, saves and checks). Over its
   capacity, the 5-foot cap too.
 - **Off:** the weight is shown, and nothing follows.
+- **In a form** that gives it another Might (Wild Shape, Polymorph), its load does nothing, as when the setting is off: what
+  it carries is part of the form.
 - **Unburdened:** a character with a `carrying.unburdened` Modifier above 0 gets neither the 5-foot cap nor the
   variant's Speed penalty, though Heavily Encumbered's Disadvantage stays; its load records `unburdened: true`.
 - **More or less capacity (2026-12-29):** `carrying.capacity.multiplier` Modifiers multiply the capacity (and the variant's

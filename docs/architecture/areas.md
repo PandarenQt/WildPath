@@ -1967,7 +1967,9 @@ fell; with Bludgeoning immunity it took nothing and stayed standing, without it 
   condition's fall and an Action's `fall`, each drop counted), and a condition arriving meanwhile (the fall's own Prone,
   created before the Token's new elevation lands, a second condition at once, or the Unconscious the dying step gives at
   0 HP after a fall that paused for a prompt) does not drop it again.
-- Shortcuts: a Fly Speed lost with an Item or
+- A flying form that ends drops its creature too: its Fly Speed is on the Items the form lent, deleted with `formEnded` in their
+  options, false when another form follows or the use is taken back.
+- Shortcuts: a Fly Speed lost with an Item of its own or
   suppressed drops nobody.
 - **Held up (2026-12-29).** An effect whose fly Speed has `aloft: <feet>` (Levitate) raises its Token to that height above its
   Level's floor as it comes (`onLifted`; one higher already stays, a rider stays with its mount), and it hovers there until the effect

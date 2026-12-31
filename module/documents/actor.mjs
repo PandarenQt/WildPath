@@ -1151,7 +1151,7 @@ export default class WildPathActor extends Actor {
   async transform(form, {takes=DEFAULT_FORM_STATISTICS, keepItemTypes=DEFAULT_KEPT_ITEM_TYPES, temporaryHealth=0,
     untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, concentrationCast=null, duration=null, keepsSpellcasting=false, status=null,
     copies: copiedTypes=DEFAULT_COPIED_ITEM_TYPES, hitPoints=null, inPlace=null}={}) {
-    if ( this.transformation ) await this.revertTransformation();
+    if ( this.transformation ) await this.revertTransformation({ended: false});
     // The creature's Tokens take the form's size; each one's own is kept to restore on revert.
     const tokens = tokensOf(this);
     const size = {width: form.prototypeToken?.width ?? 1, height: form.prototypeToken?.height ?? 1};
@@ -1201,11 +1201,11 @@ export default class WildPathActor extends Actor {
     return effect;
   }
 
-  /** End the active transformation: the form's copied features and Actions go with its effect. */
-  async revertTransformation() {
+  /** End the active transformation: the form's copied features and Actions go with its effect. `ended: false`: another form follows. */
+  async revertTransformation({ended=true}={}) {
     const active = this.transformation;
     if ( !active ) return false;
-    await this.deleteTransformationCopies(active.effect.id);
+    await this.deleteTransformationCopies(active.effect.id, null, {ended});
     await active.effect.delete();
     return true;
   }
@@ -1311,11 +1311,14 @@ export default class WildPathActor extends Actor {
     if ( ended.length ) await form.deleteEmbeddedDocuments("ActiveEffect", ended);
   }
 
-  /** Remove the Items a transformation copied from its form, and give the creature's Tokens their size back. */
-  async deleteTransformationCopies(effectId, deletedEffect=null) {
+  /**
+   * Remove the Items a transformation copied from its form, and give the creature's Tokens their size back. `ended` false
+   * is no ending of the form (another follows, it is taken back): a creature it held in the air does not fall.
+   */
+  async deleteTransformationCopies(effectId, deletedEffect=null, {ended=true}={}) {
     const copies = this.items.filter(entry => entry.flags?.wildpath?.transformedBy === effectId).map(entry => entry.id);
     // A copy going is no ending of the enchantments it carried (their own creators' `effect.ended`).
-    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies, {wildpath: {ended: false}});
+    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies, {wildpath: {ended: false, formEnded: ended}});
     const effect = deletedEffect ?? this.effects.get(effectId) ?? null;
     // 2024 Polymorph and Shapechange: Temporary Hit Points left from the form vanish when it ends. The form's only
     // shrink, so a pool above what it gave came from elsewhere (False Life cast in a Shapechanged form) and stays.

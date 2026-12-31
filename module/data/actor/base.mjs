@@ -287,7 +287,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
         * (2 ** Math.max(Number(this.parent?.getStatistic?.(["carrying.size"])?.totalModifier) || 0, 0))
         // Then its capacity's own factors.
         * this.#productOf(this.#namedModifiers(["carrying.capacity.multiplier"])),
-      mode: carryingMode(), unburdened: (Number(this.parent?.getStatistic?.(["carrying.unburdened"])?.totalModifier) || 0) > 0}) : null;
+      // What it wears and carries is part of a form with a Might of its own: a bat's would leave it a Speed of 5 feet.
+      mode: (this.abilities?.might?.formed === this.abilities?.might?.base) ? carryingMode() : "off", unburdened: (Number(this.parent?.getStatistic?.(["carrying.unburdened"])?.totalModifier) || 0) > 0}) : null;
     // Its Heavy Armor's Strength speed penalty is dropped while this is above 0 (keptItemRules); any creature, load or none.
     this.armorUnhindered = (Number(this.parent?.getStatistic?.(["armor.unhindered"])?.totalModifier) || 0) > 0;
     this.#deriveClasses();

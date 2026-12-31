@@ -193,7 +193,8 @@ export default class WildPathActiveEffect extends ActiveEffect {
   _onDelete(options, userId) {
     super._onDelete(options, userId);
     if ( userId !== game.user.id ) return;
-    if ( this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this);
+    if ( this.flags?.wildpath?.transformation ) void this.parent?.deleteTransformationCopies?.(this.id, this,
+      {ended: (options?.wildpath?.ended !== false) && !options?.wildpath?.rollback});
     const holder = (this.parent?.documentName === "Item") ? this.parent.actor : this.parent;
     if ( holder?.documentName !== "Actor" ) return;
     // A binding's by its Item too: a copied Item keeps its effects' ids, so two copies' bindings can share one.

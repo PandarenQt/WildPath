@@ -22,6 +22,8 @@
 - Fixed: when the GM moves a vehicle, one Ctrl+Z takes back the vehicle and everyone aboard. The same goes for a creature that drags or carries another. Before, each press took back one creature and left it behind.
 - Fixed: a creature aboard an airship, or another vehicle in the air, that got Prone or Unconscious fell through the deck to the ground.
 - Fixed: in a fight, the ruler no longer counts the feet a vehicle carried a creature among those it moved.
+- Fixed: a character turned into a weak creature, such as a bat, had a Speed of 5 feet, in the air too, because its gear was too heavy for the form. What it carries no longer counts while it has the form.
+- Fixed: a creature whose flying form ended in the air, such as a bat or an eagle, stayed up there. It now falls, as it does when the Fly spell ends.
 - With physical dice, a third result in a row that the dice can't show ended the Action without saying why. A notice now says so. A player's roll goes to the GM then, and the player is told.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
 - Fixed: in a fight, a creature could not walk onto or off stairs whose edge lies inside a grid space. Off the grid lines, such stairs held it for good.

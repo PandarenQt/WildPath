@@ -229,10 +229,11 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
   /**
    * An effect that gave a Fly Speed ended or was disabled (the Fly spell): its creature falls when no other is left, or
    * with `safeDescent` on that Speed (Wind Walk, Winged Boots) comes down unhurt. So does one its grappler lifted fall
-   * as that hold ends (`aloft`: foundry-v14-carry.mts).
+   * as that hold ends (`aloft`: foundry-v14-carry.mts), and one whose flying form ends: `effect` is then the Item that
+   * form lent it.
    * shortcut: a safe descent lands at once, not at its feet per round; upgrade with a descent each round. A deletion that is no ending (its replacement, a rollback) drops nobody, but one that
    * raised its creature (`aloft`) sets it down unhurt, as taking the raising back does; a recast's new effect is already there.
-   * shortcut: a Fly Speed lost with an Item (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
+   * shortcut: a Fly Speed lost with an Item of its own (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
    * those changes when content needs it.
    */
   async function onFlightEnded(effect: {parent?: unknown; flags?: {wildpath?: {aloft?: boolean}}; system?: {ruleElements?: Iterable<FlightRule>}},
