@@ -1188,6 +1188,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   one less of a stack is not gone until the last, so a consumable's own effect should not have it; an Action no Item
   carries (an effect's own Trigger given by hand) names none and never ends this way; effects already lying when an item
   gains it do not change; a creature deleted whole takes its items without ending what they gave others.
+  The converter gives it to what SRD gear does for its wearer "while wearing" it (`usedWhileWorn`: Winged Boots, Cloak of Invisibility).
 - **Ending when its giver dies (2026-11-21, wave D, S2).** `metadata.endsWhen: "sourceDies"`, one more value of the
   same key as `"damaged"` and `"leavesArea"`, ends the effect, on whoever holds it, once the creature that gave it
   dies (dying-and-death.md, "What ends with a death"). The dying adapter reads only this value.

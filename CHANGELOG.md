@@ -43,6 +43,7 @@
 - Fixed: a Large or bigger creature, or a ship, that a wall stopped halfway through counted as standing a space to the left of where its Token is, or a space above. Reach, areas and the movement it paid went by the wrong space, and those aboard a ship slid out of place.
 - Fixed: in a fight, the ruler no longer counts the feet a vehicle carried a creature among those it moved.
 - Fixed: a character turned into a weak creature, such as a bat, had a Speed of 5 feet, in the air too, because its gear was too heavy for the form. What it carries no longer counts while it has the form.
+- Fixed: Winged Boots, Wings of Flying, a Cloak of Invisibility, Boots of Speed, Armor of Invulnerability and a Ring of X-ray Vision stop working when their wearer takes them off or gives them away. Before, the wearer went on flying or stayed Invisible for the rest of the hour. For those you already have, use Refresh items.
 - Fixed: a creature whose flying form ended in the air, such as a bat or an eagle, stayed up there. It now falls, as it does when the Fly spell ends.
 - With physical dice, a third result in a row that the dice can't show ended the Action without saying why. A notice now says so. A player's roll goes to the GM then, and the player is told.
 - Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".

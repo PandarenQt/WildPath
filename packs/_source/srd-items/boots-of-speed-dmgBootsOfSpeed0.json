@@ -116,6 +116,9 @@
             "value": 600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": "itemGone"
           }
         }
       ],

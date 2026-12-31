@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, turnsWearerInvisible, withEffectInText,
+import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, turnsWearerInvisible, usedWhileWorn, withEffectInText,
   withLimitsInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -174,6 +174,15 @@ test("the Helm of Telepathy casts each of its spells once a day; probing deeper 
 });
 
 const srdItem = file => packed("srd-items", file).system;
+
+test("what worn gear does for its wearer ends once it is taken off", () => {
+  assertReads(usedWhileWorn, {reads: ["While wearing the boots, you can take a Magic action to fly.", "While you wear these boots, you can take a Bonus Action to click their heels.",
+    "You can take a Magic action to be immune for 10 minutes or until you are no longer wearing the armor."].map(text => ({text, expected: true})),
+  misses: [{text: "While holding this Shield, you can take a Bonus Action to cause it to animate."}, {text: "While wearing this ring, you have a Swim Speed of 40 feet."}]});
+  for ( const file of ["winged-boots-dmgWingedBoots00", "wings-of-flying-dmgWingsOfFlying", "cloak-of-invisibility-dmgCloakOfInvisi", "boots-of-speed-dmgBootsOfSpeed0"] )
+    assert.deepEqual(srdItem(file).definition.effects.map(({metadata}) => metadata?.endsWhen), ["itemGone"], file);
+  assert.doesNotMatch(JSON.stringify(srdItem("potion-of-flying-dmgPotionOfFlyin").definition), /itemGone/);
+});
 
 test("a ring turns its wearer Invisible until it is removed or they end it, and ending it leaves another Invisible alone", async () => {
   const TEXT = "While wearing this ring, you can take a Magic action to give yourself the &amp;Reference[Invisible] condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again.";

@@ -6769,6 +6769,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     make("visible", `${document.name} (Become Visible)`, {costs: {allOf: [{capability: "bonus-action", amount: 1}]},
       requires: {hasCondition: "invisible"}, ends: {tags: [tag], fromSource: true}});
   }
+  // What gear does for its wearer "while wearing" it lasts only that long (Winged Boots, Cloak of Invisibility), unlike a spell cast from it.
+  if ( (document.type === "equipment") && usedWhileWorn(plainText(document)) ) {
+    for ( const {type, system, flags} of items ) {
+      if ( (type !== "action") || (system.definition?.targeting?.type !== "self") || flags?.wildpath?.source?.castBy ) continue;
+      for ( const row of system.definition.effects ?? [] ) {
+        if ( !row.duration || row.metadata?.endsWhen ) continue;
+        row.metadata = {...row.metadata, endsWhen: "itemGone"};
+      }
+    }
+  }
   withBinding(document, items, (key, name, definition) => {
     const id = stableId(`${document._id}:${key}`);
     return {_id: id, _key: `!items!${id}`, name: `${document.name} (${name})`, type: "action", img, system: {active: true, description,
@@ -13747,6 +13757,9 @@ const HELD_SPELL_NOTE = "held spells: storing one spends an Action whatever its 
 
 /** "take a Magic action to give yourself the Invisible condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again" (2024 Ring of Invisibility). */
 export const turnsWearerInvisible = text => /\btake a Magic action to give yourself the (?:&(?:amp;)?Reference\[)?Invisible(?: apply=false)?\]? condition\. You remain Invisible until the \w+ is removed or until you take a Bonus Action to become visible again\b/iu.test(text) || null;
+
+/** Whether gear's text gives its wearer something to use only while it is worn ("While wearing the boots, you can", "no longer wearing the armor"). */
+export const usedWhileWorn = text => /\bwhile (?:you wear|you're wearing|wearing) (?:the|this|these) [\w\s-]{1,30}, you can take\b|\b(?:cease|no longer) wearing\b/iu.test(text.replaceAll("\u2019", "'")) || null;
 
 /**
  * The Action storing a spell in gear (heldSpellCapacity): one of its user's own spells of level 1 to `maxLevel` and a slot
