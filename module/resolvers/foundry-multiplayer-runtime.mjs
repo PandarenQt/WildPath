@@ -5153,12 +5153,18 @@ export async function endEffectsWithItem(item, {gone=false, game=globalThis.game
   return ended;
 }
 
-/** Ends the magic on its creature that `effect` ends as it is given (magicEndedBy), on the active GM, with the world's surfaces on. */
+/** Ends the magic on its creature that `effect` ends as it is given (magicEndedBy), on the active GM, with the world's surfaces on; the chat says so. */
 export async function endMagicBy(effect, options={}, {game=globalThis.game}={}) {
   if ( (game?.users?.activeGM?.id !== game?.user?.id) || options?.wildpath?.rollback || options?.wildpath?.settled || !surfacesOn() ) return [];
   const actor = effect.parent;
   const ending = magicEndedBy(effect).filter(({id}) => !statusEndingsPending.has(`${actor.uuid}.${id}`));
-  return ending.length ? endOnce(actor, ending.map(ended => ({effect: ended, when: effect.system.type}))) : [];
+  if ( !ending.length ) return [];
+  // Said as what an Action ends is: nothing else tells why it is seen again, or awake.
+  const token = creatureToken(actor);
+  const list = ending.map(({name}) => token?.hidden ? name : `${name} (${token?.name ?? actor.name})`).join(", ");
+  const ended = await endOnce(actor, ending.map(each => ({effect: each, when: effect.system.type})));
+  await globalThis.ChatMessage?.create?.({content: `<p>${escape(game.i18n.format("WILDPATH.NOTIFY.EndedEffects", {action: effect.name, list}))}</p>`});
+  return ended;
 }
 
 /** Effects that end once their creature rides no mount (`dismounts`), on the active GM: foundry-v14-mounts tells when. */

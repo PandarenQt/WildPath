@@ -469,15 +469,15 @@ test("the converter gives an area its kind where its text says it is one", () =>
 });
 
 test("getting Wet ends magical sleep and invisibility, and nothing else, while surfaces are on", async t => {
-  world(t);
+  const said = world(t);
   const user = {id: "gm"};
-  const game = {user, users: {activeGM: user}};
+  const game = {user, users: {activeGM: user}, i18n: {format: (key, data) => `${key.split(".").at(-1)}: ${Object.values(data).join(" | ")}`}};
   /** What is left on a creature with these effects once it is Wet. */
   const left = async (rows, {health=10, options={}, on=true}={}) => {
     globalThis.game.settings = {get: (_scope, key) => (key === "surfaces") && on};
-    const actor = {uuid: "Actor.a", system: {resources: {health: {value: health}}}, items: [], effects: [],
+    const actor = {uuid: "Actor.a", name: "Ann", system: {resources: {health: {value: health}}}, items: [], effects: [],
       deleteEmbeddedDocuments: async (_type, ids) => { actor.effects = actor.effects.filter(({id}) => !ids.includes(id)); }};
-    const made = (id, type, metadata={}) => ({id, documentName: "ActiveEffect", parent: actor, statuses: new Set([type]), system: {type}, flags: {wildpath: {conditionEffect: {metadata}}}});
+    const made = (id, type, metadata={}) => ({id, name: id, documentName: "ActiveEffect", parent: actor, statuses: new Set([type]), system: {type}, flags: {wildpath: {conditionEffect: {metadata}}}});
     actor.effects = [...rows.map(([id, type, metadata]) => made(id, type, metadata)), made("wet", "wet")];
     await endMagicBy(actor.effects.at(-1), options, {game});
     return actor.effects.map(({id}) => id).filter(id => id !== "wet");
@@ -486,6 +486,7 @@ test("getting Wet ends magical sleep and invisibility, and nothing else, while s
   const wakes = {...spell, endsWhen: ["damaged"]};
   assert.deepEqual(await left([["cast", "invisible", spell], ["cloak", "invisible", {tags: ["magical"]}], ["hiding", "invisible"], ["feature", "invisible", {tags: ["feature"]}],
     ["bless", "blessed", spell]]), ["hiding", "feature", "bless"]);
+  assert.deepEqual(said.splice(0), ["<p>EndedEffects: wet | cast (Ann), cloak (Ann)</p>"], "the chat says so");
   assert.deepEqual(await left([["asleep", "unconscious", wakes], ["dream", "unconscious", spell], ["knocked", "unconscious", {endsWhen: ["damaged"]}]]), ["dream", "knocked"],
     "a sleep a wound would break; not one that has its own end, nor one no magic gave");
   const own = {endsWhen: [{when: "statusEnds", status: "slumber"}]};
@@ -494,6 +495,8 @@ test("getting Wet ends magical sleep and invisibility, and nothing else, while s
   assert.deepEqual(await left([["drugged", "unconscious", poison], ["venom", "poisoned"], ["ray", "poisoned", spell]]), ["drugged", "venom", "ray"], "a poison's sleep beside a spell's Poisoned");
   assert.deepEqual(await left([["asleep", "unconscious", wakes], ["cast", "invisible", spell]], {health: 0}), ["asleep"], "at 0 Hit Points it stays down");
   for ( const over of [{on: false}, {options: {wildpath: {rollback: true}}}, {options: {wildpath: {settled: true}}}] ) {
+    said.length = 0;
     assert.deepEqual(await left([["cast", "invisible", spell]], over), ["cast"], JSON.stringify(over));
+    assert.deepEqual(said, []);
   }
 });

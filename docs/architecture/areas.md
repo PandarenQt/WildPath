@@ -1106,7 +1106,7 @@ went with it, and the Dagger was back to 75%.
     Unconscious that damage ends) names the statuses whose magic it ends as it is given or given again (`endMagicBy`, active GM; `magicEndedBy`). Magic is an effect
     whose source tags (`sourceTags`, what an Antimagic Field reads) are `spell` or `magical`, or that ends with such an effect (Sleep's Unconscious
     with its marker). Hiding, a feature's effect, one the GM toggled and a creature at 0 Hit Points stay as they are, as does all of it with the setting
-    off, whoever gives Wet. One given while Wet lasts stays until Wet is given again (the next turn's start in the water).
+    off, whoever gives Wet. The chat says what ended. One given while Wet lasts stays until Wet is given again (the next turn's start in the water).
   - **Painted by the GM**: `game.wildpath.areas.paint({sceneId, surface, fields, topology, level?, elevation?, rounds?})`, on the active GM's
     client, which the Paint a surface tool (`applications/paint-surface.mjs`) calls with the fields of an area Action's own clicks.
     It first changes what it lies on, as a spell making that surface would. The tool's Remove surfaces calls `areas.unpaint({sceneId, fields,
