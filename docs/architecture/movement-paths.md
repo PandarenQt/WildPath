@@ -58,6 +58,9 @@ Height is a direction like the two across: a willing creature pays for it, and l
   an Undo, a fall and a landing, and anything outside a fight. A change that stays within one grid space is no step.
 - **Stairs.** A Region that changes the Level moves the creature on by its own movement mode, so the height it climbs costs feet as
   any climb. Foundry's Teleport Token Region is free.
+- **A Region's edge inside a space.** Foundry stops a Token where it crosses the edge of a Region that acts on it. When that is
+  still in the space the Token stands in, the operation passes no transition (`inPlace` on it): it is approved, costs nothing and
+  opens no reaction, and the operation after it takes the step.
 - **Checkpoints.** Each grid space up or down is one of its own (below), so a reaction can stop a rise halfway.
 - **A Region's edge on a slant.** Foundry adds a waypoint where a move enters or leaves a Region that changes movement, midway in a
   step. Its height can round to the next space while its place does not; `withinStep` leaves it out, so the step stays one.

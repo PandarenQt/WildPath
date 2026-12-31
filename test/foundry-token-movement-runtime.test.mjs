@@ -1257,6 +1257,26 @@ for ( const event of ["area.entered", "area.exited"] ) test(`a step through a Re
   assert.deepEqual(applied, [["webs", fixture.token.id, event]]);
 });
 
+test("a stop at a Region's edge inside the mover's own space takes no step; the next step answers as usual", async () => {
+  const {port, applied, region} = burningGround();
+  const fixture = movementReactionFixture({count: 0, areas: port});
+  fixture.scene.regions = new Map([["fire", region]]);
+  const edge = checkpointOperation(fixture.token, {passedCount: 0, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  const stop = {...edge.pending.waypoints[0], x: 10, checkpoint: false, intermediate: true, movementId: edge.id};
+  Object.assign(edge, {destination: stop, passed: {waypoints: [stop]}});
+  await approveCheckpoint(fixture, edge);
+  fixture.token.movement = {...edge, user: PLAYER, state: "pending"};
+  assert.equal((await onFoundryV14MoveToken(fixture.token, edge, {}, PLAYER, {game: fixture.gmGame})).ok, true);
+  assert.equal(fixture.actor.system.resources.movement.value, 30, "nothing paid yet");
+  const next = checkpointOperation(fixture.token, {id: "step", chain: [edge.id], passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+  await approveCheckpoint(fixture, next);
+  fixture.token.setOffset({i: 1, j: 0});
+  fixture.token.movement = {...next, user: PLAYER, state: "pending"};
+  assert.equal((await onFoundryV14MoveToken(fixture.token, next, {}, PLAYER, {game: fixture.gmGame})).ok, true);
+  assert.equal(fixture.actor.system.resources.movement.value, 25);
+  assert.equal(applied.length, 1, "the area the step entered acts once");
+});
+
 test("movement with an empty reaction provider retains the uninterrupted no-trigger path", async () => {
   const fixture = movementReactionFixture({count: 0});
   const operation = checkpointOperation(fixture.token, {passedCount: 2, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});

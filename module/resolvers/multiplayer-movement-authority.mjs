@@ -478,6 +478,7 @@ export function createMultiplayerMovementAuthority({
     let reactionTriggers = [];
     let afterStepReactions = false;
     let stepReactions = null;
+    let inPlace = false;
     let crossing = {areaEntries: [], areaExits: [], areaPasses: [], areaExitPosition: null, areaMoves: {}, auraSweeps: [], areaPresses: [],
       airborne: false, airborneAt: null};
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
@@ -531,21 +532,25 @@ export function createMultiplayerMovementAuthority({
             completion: {...intent, waypoints: intent.foundry.passedWaypoints ?? []},
             approval, originState: approval.foundryOriginState, tokenDocument: documents.token, scene: documents.scene
           });
-          if ( !passed.ok || passed.path.anchors.length !== 2 ) throw new Error(
+          // Foundry also stops a Token at the edge of a Region that acts on it (stairs), which may lie inside its own space:
+          // no step is taken yet, so nothing answers one.
+          inPlace = passed.ok && (passed.path.anchors.length === 1);
+          if ( !inPlace && (!passed.ok || passed.path.anchors.length !== 2) ) throw new Error(
             "Reaction-capable movement must commit exactly one approved transition per Foundry checkpoint.");
           // A step into a lasting area pauses after it, like an after-step reaction, so the area acts first.
           // A step that carries the mover's own aura over others makes it enter them; the mover is not held.
           if ( entryAreas ) {
             crossing = areaCrossings({documents, record, intent, movementKind: approval.path.movementKind});
           }
-          if ( (afterStepReactions || crossing.areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
+          if ( !inPlace && (afterStepReactions || crossing.areaEntries.length) && (approval.evaluation.transitions.length > 1) ) {
             approval.reactionBoundary = movementReactionBoundary(record?.progress ?? progress, intent.movementId, baseTransitionCount);
           }
-          if ( beforeStep ) stepReactions = await resolveBeforeStepReactions({approval, intent, documents, supplied: services, triggers,
+          if ( beforeStep && !inPlace ) stepReactions = await resolveBeforeStepReactions({approval, intent, documents, supplied: services, triggers,
             progress: record?.progress ?? progress, transitionIndex: baseTransitionCount,
             usedTriggerIds: record?.usedReactionTriggerIds ?? [], reauthorize: authorize});
         } else if ( entryAreas ) {
           // A change of height alone (the Token HUD, a fall) has no step, but it takes the creature into and out of areas.
+          inPlace = !approval.evaluation.transitions.length;
           crossing = areaCrossings({documents, record, intent, movementKind: approval.path.movementKind});
         }
       }
@@ -573,7 +578,7 @@ export function createMultiplayerMovementAuthority({
       const currentAuthority = verifyCurrentAuthority(authorityContext, intent);
       if ( !currentAuthority.ok ) return {...currentAuthority, approved: false, resolutionId: intent.resolutionId};
       const operation = {id: intent.movementId, chain, subpathId: intent.foundry?.subpathId ?? null,
-        reactionTriggers, afterStepReactions, ...crossing, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
+        reactionTriggers, afterStepReactions, inPlace, ...crossing, baseTransitionCount, observedTransitionCount: null, paidFeet: 0, undone: false,
         intent: clonePlainData(intent), approval: clonePlainData(approval)};
       if ( chain.length ) record.operations.push(operation);
       else approvedMovements.set(key, {
@@ -965,7 +970,7 @@ export function createMultiplayerMovementAuthority({
     if ( !actionCoordinator || record.paymentFailure || record.paidTransitionCount !== record.progress?.completedTransitionCount ) return pressed;
     for ( const event of record.semanticEvents ) {
       if ( event.type !== "movement.transition" || record.handledReactionEventIds.includes(event.id) ) continue;
-      const operation = record.operations.find(entry => entry.baseTransitionCount === event.data.transitionIndex);
+      const operation = record.operations.find(entry => !entry.inPlace && (entry.baseTransitionCount === event.data.transitionIndex));
       record.handledReactionEventIds.push(event.id);
       if ( operation ) pressed.push(...await resolvePassedAreas(operation));
       // Only after-step subscriptions and entered areas pause here; before-step reactions resolved in the approval.
@@ -997,9 +1002,8 @@ export function createMultiplayerMovementAuthority({
         await closeMovementReaction(record, boundary, {status: "failed", metadata: {}});
       }
     }
-    // A change of height alone told no transition: what it entered or left answers once it is done.
-    const [inPlace] = (record.committed && !record.progress.approvedTransitions.length) ? record.operations : [];
-    if ( inPlace && !inPlace.answered ) {
+    // Moving inside its own space (a change of height alone) told no transition: what it entered or left answers once it is done.
+    for ( const inPlace of record.operations.filter(entry => entry.inPlace && !entry.answered && (entry.observedTransitionCount !== null)) ) {
       inPlace.answered = true;
       pressed.push(...await resolvePassedAreas(inPlace));
       await resolveAreaCrossings(inPlace, inPlace.areaEntries, "area.entered");
