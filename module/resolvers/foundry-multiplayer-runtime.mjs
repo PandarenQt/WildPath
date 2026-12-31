@@ -2,6 +2,7 @@ import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
 import {eligibilityRefusal, movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
+import {targetsAfterRefusal} from "../adapters/foundry-v14-targets.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
 import {combatOf, combatTurnContext, creatureToken, creatureTokens, deadCreature, initiativeSwap, mountOf, planeOf} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-enchantments.mjs";
@@ -988,6 +989,7 @@ const CANCELLED_MESSAGES = Object.freeze({
 
 function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
   if ( !event?.error ) return;
+  if ( !event.envelope?.requestId ) targetsAfterRefusal(event.envelope?.resolutionId);
   // The GM answered a request this user had open: withdraw its prompt and say so, as news rather than a failure.
   if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.REQUEST_ANSWERED_BY_GM ) {
     closeFoundryPrompt({resolutionId: event.envelope?.resolutionId ?? null, requestId: event.envelope?.requestId ?? null});

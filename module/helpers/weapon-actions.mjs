@@ -83,7 +83,9 @@ export function weaponAction(actor, id, { localize = (key) => key, whose = "off"
         return null;
     const row = rows()[key];
     const weapon = structuredClone(item.system.definition);
-    const own = structuredClone(row.action);
+    // Its effects are named here, and so is what they do later (a bleeding turn): the cards and sheets show a name as it is.
+    const named = (_key, value) => ((typeof value === "string") && value.startsWith("WILDPATH.")) ? localize(value) : value;
+    const own = { ...structuredClone(row.action), ...(row.action.effects ? { effects: JSON.parse(JSON.stringify(row.action.effects), named) } : {}) };
     const name = localize(row.name);
     const attack = { ...weapon.attack, ...own.attack };
     // It takes the place of the attack in what the weapon costs, or costs what it says itself.
@@ -94,7 +96,7 @@ export function weaponAction(actor, id, { localize = (key) => key, whose = "off"
             + actorProficiencyBonus(wielder) };
     const definition = { ...weapon, ...own, label: name, attack, costs: (ways.length > 1) ? { anyOf: ways } : { allOf: ways[0] },
         tags: [...(weapon.tags ?? []), ...(own.tags ?? []), "weapon-action", `weapon-action:${key}`],
-        effects: [...(weapon.effects ?? []), ...(own.effects ?? []).map(effect => ({ ...effect, ...(effect.name ? { name: localize(String(effect.name)) } : {}) }))],
+        effects: [...(weapon.effects ?? []), ...(own.effects ?? [])],
         ...((row.reach && !own.range) ? { range: { ...weapon.range, distance: reach } } : {}),
         ...(own.save ? { save: { dc, ...own.save } } : {}),
         ...(own.area ? { area: { size: reach, ...own.area } } : {}),

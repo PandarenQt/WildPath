@@ -622,7 +622,7 @@ export default class WildPathItem extends Item {
     // Those of an Action on creatures, itself or by one it uses (True Strike); any other never read them, so they wait for the next.
     const targeted = (["single", "multiple"].includes(used?.targeting?.type) || used?.uses?.length) ? [...(globalThis.game?.user?.targets ?? [])] : [];
     const declared = await runtime.executeActionIntent(built.intent);
-    if ( declared.ok ) view.used = targeted;
+    if ( declared.ok ) Object.assign(view, {used: targeted, resolutionId: declared.resolutionId});
     if ( !declared.ok ) {
       globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage(declared)));
     }

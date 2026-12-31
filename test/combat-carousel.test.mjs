@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {combatCarouselContext, nameParts, sharedLeads} from "../module/helpers/combat-carousel-context.mjs";
-import {restoreGlobals} from "./fixtures/restore-globals.mjs";
+import {isPicking, placeLanding} from "../module/applications/area-placement.mjs";
+import {restoreGlobals, setGlobals} from "./fixtures/restore-globals.mjs";
 
 const conditions = [{id: "prone", name: "Prone", img: "prone.svg"}, {id: "exhaustion", name: "Exhaustion", img: "ex.svg", stacking: true}];
 const creature = (isOwner, value, effects=[]) => ({isOwner, effects, system: {resources: {health: {value, max: 20}}}});
@@ -67,6 +68,21 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   t.mock.timers.tick(500);
   await click();
   assert.deepEqual([ended, await asking()], [1, false]);
+  // An aim still open goes with the turn, or it would keep the next creature's action bar folded.
+  const listeners = {addEventListener() {}, removeEventListener() {}};
+  const layer = {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer() {}, highlightPosition() {}};
+  const notices = [];
+  setGlobals(t, {...listeners, canvas: {app: {view: listeners}, interface: {grid: layer}}, ui: {notifications: {info: (text, options) => {
+    notices.push(options.permanent);
+    return {remove: () => notices.push("gone")};
+  }}}});
+  const aim = placeLanding({token: {parent: {grid: {}}}, hint: "Where?", landingAt: () => ({ok: false})});
+  await click();
+  t.mock.timers.tick(500);
+  assert.deepEqual([isPicking(), notices], [true, [true]], "what to click is said until it is done");
+  await click();
+  assert.deepEqual([await aim, isPicking(), notices, ended], [null, false, [true, "gone"], 2]);
+  ended = 1;
   // A question left open does not carry to a later turn.
   await click();
   fight.round = 2;

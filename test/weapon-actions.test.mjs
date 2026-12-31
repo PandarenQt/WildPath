@@ -247,6 +247,14 @@ test("a hit asks its target's save, whose failure bleeds; a miss asks nobody, an
   for ( const done of [failed, missed] ) assert.match(spent(done), /weapon-action\.bleed/);
 });
 
+test("what a weapon action's effects are and do is named in words, a bleeding turn's card too", t => {
+  setGlobal(t, "CONFIG", {WILDPATH});
+  const localize = key => key.split(".").at(-1);
+  const {definition} = weaponAction(hero([weapon("longsword-phb")]), "weapon:bleed:weapon", {localize, whose: "characters"}).system;
+  const [effect] = definition.effects.filter(({slug}) => slug === "bleeding-cut");
+  assert.deepEqual([effect.name, effect.ruleElements[0].data.action.label], ["Bleeding", "Bleeding"]);
+});
+
 test("each row does its thing on a hit", async t => {
   const outcome = async (item, row, at, ...answers) => {
     const done = (await used(t, item, row, {at})).play(["attack-roll", 15], ...answers);

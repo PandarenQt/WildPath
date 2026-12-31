@@ -127,8 +127,8 @@ export async function pickFoundryTargets({ definition, sourceToken, tokens, coun
     const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
     const several = count !== 1;
     const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any", { chosen: chosen(), count: count ?? 0 }) : game.i18n.localize(untargeted ? noneHint : "WILDPATH.AIM.Choose"));
-    // The count stays on screen until it is done.
-    const notice = ui.notifications.info(hint(), several ? { permanent: true, console: false } : {});
+    // It stays on screen until it is done: the bar is folded, and nothing else says what is waited for.
+    const notice = ui.notifications.info(hint(), { permanent: true, console: false });
     const done = await pickPoints({
         needed: count ?? Infinity,
         hint: null,
@@ -166,8 +166,7 @@ export async function pickFoundryTargets({ definition, sourceToken, tokens, coun
     });
     if (card)
         hideTokenCard();
-    if (several)
-        notice?.remove?.();
+    notice?.remove?.();
     return done ? picked : null;
 }
 /**
@@ -294,8 +293,7 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release, to
     // One at a time: another button clicked while aiming is a change of mind.
     cancelPick?.();
     grid.addHighlightLayer(LAYER);
-    if (hint)
-        ui.notifications.info(game.i18n.localize(hint));
+    const notice = hint ? ui.notifications.info(game.i18n.localize(hint), { permanent: true, console: false }) : undefined;
     // The action bar folds to its header meanwhile (wildpath.css), so it does not cover where to click.
     const page = globalThis.document;
     const focused = page?.activeElement;
@@ -324,6 +322,7 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release, to
             grid.destroyHighlightLayer(LAYER);
             cancelPick = null;
             pressPick = null;
+            notice?.remove?.();
             page?.body.classList.remove(PICKING);
             // The bar's button, which its folding took the focus from: the new one, once a target redrew the bar.
             const name = focused?.name;

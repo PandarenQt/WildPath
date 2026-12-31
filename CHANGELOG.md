@@ -247,6 +247,7 @@
 - A lit torch, candle, lamp or lantern counts as fire for Dip.
 - Hex, Bestow Curse, Contagion, Enhance Ability and a Shadow's Draining Swipe name abilities as your sheet does, such as Might for Strength.
 - When an Action is done it lets go of its targets, so the next one asks for its own. The new personal setting Keep targets after an Action leaves an enemy targeted, as before.
+- While you aim an Action, the message that says what to click stays until you are done. Ending the turn cancels the aim, so the next creature's action bar is no longer folded away.
 - In Wild Shape and other forms the action bar leaves out your own weapons, unless the form can use them. Their weapon actions, Opportunity Attacks and Dip go with them, and all is back when the form ends.
 
 **For homebrew**

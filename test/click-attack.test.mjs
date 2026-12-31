@@ -6,6 +6,7 @@ import {discoverActionConfigurationChoices} from "../module/helpers/action-confi
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {toggleKnockOut} from "../module/helpers/action-bar-context.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
+import {targetsAfterRefusal} from "../module/adapters/foundry-v14-targets.mjs";
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {chooseJump, jumpLanding, jumpTo} from "../module/applications/jump.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
@@ -306,9 +307,10 @@ test("an Action lets go of its targets once it is done; a refused one and one on
   for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
   let ok = true;
   let keep = false;
+  let resolutionId, early;
   const during = [];
   const {get} = game.settings;
-  Object.assign(game, {wildpath: {executeActionIntent: async () => { during.push(targets.size); return {ok}; }},
+  Object.assign(game, {wildpath: {executeActionIntent: async () => { during.push(targets.size); early?.(); return {ok, resolutionId}; }},
     settings: {get: (scope, key) => (key === "keepTargets") ? keep : get(scope, key)}});
   game.user.targets = targets;
   const use = async ({chosen=[foe], ...over}={}) => {
@@ -329,6 +331,22 @@ test("an Action lets go of its targets once it is done; a refused one and one on
   ok = false;
   assert.deepEqual(await use(), [foe], "refused: try again");
   ok = true;
+  // A player's Action is refused by the GM's client, after it was sent (or, rarely, before the send is answered).
+  resolutionId = "resolution:1";
+  assert.deepEqual(await use(), []);
+  targetsAfterRefusal("resolution:another");
+  assert.deepEqual([...targets], []);
+  targetsAfterRefusal("resolution:1");
+  assert.deepEqual([...targets], [foe], "refused by the GM's client: chosen again");
+  resolutionId = "resolution:2";
+  await use();
+  targets.add(me);
+  targetsAfterRefusal("resolution:2");
+  assert.deepEqual([...targets], [me], "not over a new choice");
+  resolutionId = "resolution:3";
+  early = () => targetsAfterRefusal("resolution:3");
+  assert.deepEqual(await use(), [foe], "refused before the send was answered: kept");
+  resolutionId = early = undefined;
   keep = true;
   assert.deepEqual(await use({chosen: [me, foe]}), [me, foe], "the setting: those chosen by hand stay");
   // A click on an enemy chooses it for that attack alone.

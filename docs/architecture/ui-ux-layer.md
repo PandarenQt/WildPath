@@ -60,7 +60,8 @@ was not outlined, since the authority does not target it either. Escape cancelle
   - Buttons keep their size and wrap within their group, rather than overlapping.
   - The common actions show as icons, named in their tooltip.
   - While a creature or a place is picked on the canvas (`pickPoints`), the body has the class `wildpath-picking` and the bar
-    shows only its header (2026-12-28).
+    shows only its header (2026-12-28). What to click is
+    said until it is done (a permanent notice), and End Turn cancels it (`cancelPicking`).
   - Every button's tooltip names it, with its odds below when there are any.
 
 **Two levels of tooltip (2026-12-30, U17).** An element marked `data-tip` has a tooltip of Wild Path's own, over Foundry's

@@ -3,6 +3,7 @@ import { turnKeyOf } from "../helpers/combat.mjs";
 import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
 import { effectSourceName } from "../helpers/effect-views.mjs";
 import { conditionTip } from "../helpers/tooltips.mjs";
+import { cancelPicking } from "./area-placement.mjs";
 import { followKeyboardFocus, goToToken, showTooltipOnFocus } from "./hud-focus.mjs";
 import { describeTooltips } from "./tooltips.mjs";
 const globals = globalThis;
@@ -153,6 +154,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
                 return;
         }
         this.#asked = null;
+        // What its creature still aims would keep the next one's action bar folded.
+        cancelPicking();
         await combat.nextTurn();
     }
     static async #onGoNext(_event, target) {
