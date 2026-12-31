@@ -695,7 +695,7 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     setting, only when the damager is within 5 ft (`atMost` on `event.data.relations.{self}.distance`).
   - **Stone's Endurance** (Goliath): "when you take damage", from anything. It answers `damage.applied` in its
     `before` phase on itself (the before-damage window below). Its rider `reduceDamage: {dice, bonus}` (1d12 + its
-    Fortitude modifier) is rolled when it is paid (`riderRoll`, as Cutting Words' die), and that much comes off the
+    Fortitude modifier) is one roll when it is paid (`riderRoll`, as Cutting Words' die; the card shows its total, the modifier included), and that much comes off the
     damage its own creature takes (`durability.reductionsByTarget`, by its Token), no one else's.
     `reduceDamage.types: ["fire"]` takes it off the damage of those types only, no more than there is of them, and
     `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll, of one hit of the Action it answers, or with `every: true` of

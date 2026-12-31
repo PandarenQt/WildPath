@@ -2523,7 +2523,7 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   // A number added with its dice (`plus`), one amount on the card.
   const plus = Number(option.addDice.plus) || 0;
   const rollRequest = createDamageRollRequest({id: base.id, resolutionId: state.id, type: ROLL_TYPES.CUSTOM,
-    formula: `${number}d${faces}${modifiers.join("")}${plus ? `+${plus}` : ""}`,
+    formula: `${number}d${faces}${modifiers.join("")}${plus > 0 ? "+" : ""}${plus || ""}`,
     definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}], ...(plus ? {modifierTotal: plus} : {})}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
     metadata: {...(base.metadata ?? {}), rollKind: `${rollKind}-added-die`}});
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
@@ -5940,16 +5940,16 @@ function riderRoll(state, input, spec, key) {
     const row = Object.keys(dice.rows ?? {}).map(Number).filter(level => key.ok && (level <= key.value)).sort((a, b) => b - a)[0];
     dice = (row === undefined) ? null : dice.rows[String(row)] ?? dice.rows[row];
   }
-  const bonusOf = () => (spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0);
+  const bonus = spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0;
   // Its dice and bonus together, times `multiply` ("five times the number rolled", "half"), rounded down.
-  const amountOf = total => Math.max((spec.multiply == null) ? total + bonusOf() : Math.floor((total + bonusOf()) * riderNumber(spec.multiply, input)), 0);
+  const amountOf = total => Math.max((spec.multiply == null) ? total : Math.floor(total * riderNumber(spec.multiply, input)), 0);
   // An amount without dice (a homebrew rider: a number, half the damage coming) needs no roll.
   if ( dice?.type !== "dice" ) {
     const flat = (dice == null) ? null : evaluateValueExpression(dice, context);
-    return flat?.ok ? {total: amountOf((spec.multiply == null) ? Math.floor(flat.value) : flat.value)} : null;
+    return flat?.ok ? {total: amountOf(((spec.multiply == null) ? Math.floor(flat.value) : flat.value) + bonus)} : null;
   }
   if ( !(Number(dice.faces) > 0) ) return null;
-  const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
+  const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll, plus: bonus,
     ...(spec.keep === "highest" ? {keep: "highest"} : {})}, label: state.actionDefinition.label},
     key, stageId: ACTION_PIPELINE_STAGE_IDS.PAYMENT, rollKind: "rider",
     makeRollRequest: suffix => ({id: requestIdFor(state, suffix), source: state.source ?? input.source ?? null,

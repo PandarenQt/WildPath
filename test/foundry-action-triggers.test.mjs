@@ -439,14 +439,15 @@ for ( const identifier of ["psychic-blade", "dagger"] ) test(`an attack made as 
 
 test("Stone's Endurance: as an attack on it hits, 1d12 + its Fortitude modifier comes off that attack's damage", async t => {
   const stone = srdItem("stone-s-endurance-phbsptStonesEndu.json");
-  const {targetActor, targetSource, gm, player, offers, intent, holder} = counterattackFixture(t, {
-    holderItems: [{id: stone._id, type: "action", name: stone.name, system: stone.system}], gmQueue: [{total: 3}]});
+  const {targetActor, targetSource, gm, player, offers, intent, holder, gmRollRequests} = counterattackFixture(t, {
+    holderItems: [{id: stone._id, type: "action", name: stone.name, system: stone.system}], gmQueue: [{total: 5}]});
   for ( const system of [targetSource, targetActor.system] ) {
     system.abilities = {...(system.abilities ?? {}), fortitude: {value: 14}};
     system.pools = [{id: "stone-s-endurance", value: 2, max: 2}];
   }
   await completed({player, gm}, intent);
   assert.equal(offers.length, 1, "offered to the creature hit");
+  assert.ok(gmRollRequests.some(request => request.formula === "1d12+2"), "its modifier is rolled with the die, so the card shows all that comes off");
   assert.equal(targetActor.system.resources.health.value, 29, "6 damage less 3 + 2");
   assert.equal(holder.system.resources.reaction.value, 0);
   assert.equal(holder.system.pools.find(pool => pool.id === "stone-s-endurance").value, 1);
