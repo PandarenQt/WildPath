@@ -1,3 +1,4 @@
+import { footprintLevels } from "../helpers/grid-footprints.mjs";
 import { buildFoundryMovementIntent, classifyFoundryTokenOperation } from "./foundry-v14-movement-adapter.mjs";
 /** V14 _preUpdate is before the private path split; _preUpdateMovement is too late. */
 export async function prepareFoundryReactionCheckpoints(token, changed, operation, user, runtime, movementId) {
@@ -22,11 +23,16 @@ export async function prepareFoundryReactionCheckpoints(token, changed, operatio
         return false;
     if (!approval.reactionCheckpoints)
         return;
-    const teleport = "movementKind" in built.intent && built.intent.movementKind === "teleport";
+    const kind = "movementKind" in built.intent ? built.intent.movementKind : null;
+    const teleport = kind === "teleport";
     const full = teleport ? [origin, ...waypoints] : token.getCompleteMovementPath([origin, ...waypoints]);
-    // A change of height alone crosses no field: it goes with the step after it (the last ones with the step before), so
-    // each segment has one step. The authority judges the areas of each part (areaCrossings).
-    const steps = full.slice(1).map((point, index) => (point.x !== full[index].x) || (point.y !== full[index].y));
+    // A willing creature's grid space up or down is a step as one along is. Any other change of height (within a space, or by
+    // force) crosses none: it goes with the step after it (the last ones with the step before), so each segment has one step.
+    // The authority judges the areas of each part (areaCrossings).
+    const space = (point) => (kind !== "voluntary") ? 0
+        : footprintLevels(point["elevation"], 0, token.parent?.grid?.distance).bottom;
+    const steps = full.slice(1).map((point, index) => (point.x !== full[index].x) || (point.y !== full[index].y)
+        || (space(point) !== space(full[index])));
     const last = steps.lastIndexOf(true);
     operation.movement ??= {};
     operation.movement[token.id] = { ...configured, id: movementId,

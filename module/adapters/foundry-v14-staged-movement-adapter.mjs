@@ -48,7 +48,9 @@ export async function foundryMovementIntentToStagedOptions({ intent, resolutionI
         actor, document: token, documentRef: token.uuid,
         persistencePort: stagedMovementPersistence(persistencePort, token, resolutionId, canCommit),
         readActorSystem: () => foundryActorSystemSnapshot(actor), positionUpdates,
-        originalPosition: { x: original.x, y: original.y },
+        // Its height is written, and put back, only when the route changes it.
+        originalPosition: { x: original.x, y: original.y,
+            ...(translated.path.levels?.some(({ bottom }, _, [start]) => bottom !== start.bottom) ? { elevation: original.elevation } : {}) },
         observers: () => observers.map(observer => {
             if (observer.token.parent !== scene)
                 throw new Error("Movement observer must remain on the same Scene.");

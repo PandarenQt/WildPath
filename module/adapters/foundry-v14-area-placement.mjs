@@ -67,7 +67,8 @@ export function foundryPointInRange({ definition, sourceToken, point }) {
  * The grid fields an area Action covers, from the canvas points that placed it. The client's preview and the
  * authority's resolution both call this, so the highlighted fields are exactly the ones that resolve.
  * Radial: `points[0]` picks the center field, within the Action's range of the caster. Cone and line:
- * `points[0]` picks a corner on the caster's Token edge and `points[1]` the direction.
+ * `points[0]` picks a corner on the caster's Token edge and `points[1]` the direction, and how far up or down it goes
+ * (aimedRise) unless that point says `level`.
  */
 export function foundryAreaFootprint({ definition, sourceToken, points }) {
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
@@ -121,8 +122,25 @@ export function foundryAreaFootprint({ definition, sourceToken, points }) {
         : createLine({ ...options, widthDistance: Number(definition.area?.width?.value) || 0 });
     if (!area.ok)
         return { ok: false, code: "BadDirection", reason: area.reason, needs: "direction" };
-    // Where it was aimed: a creature there, above or below, tilts it toward that height (foundryAreaTargetTokens).
-    return { ok: true, footprint: { ...area.footprint, aim: { x: second.x, y: second.y } } };
+    // Where it was aimed: the height there, above or below, tilts it (aimedRise).
+    const footprint = { ...area.footprint, aim: { x: second.x, y: second.y, ...(second.level ? { level: true } : {}) } };
+    return { ok: true, footprint: { ...footprint, fields: aboveGround({ sourceToken, footprint, definition }) } };
+}
+/** The fields of a cone or line that goes down at a slant which it reaches before it goes into the ground, and any a creature stands in below that ground. */
+function aboveGround({ sourceToken, footprint, definition }) {
+    const heights = foundryAreaHeights({ sourceToken, footprint, definition });
+    if (!((heights.tilt?.slope ?? 0) < 0))
+        return footprint.fields;
+    const scene = sourceToken.parent;
+    const adapter = createFoundryV14TacticalGridAdapter({ scene });
+    return footprint.fields.filter(field => {
+        const { point } = adapter.fieldToCenterPoint(field);
+        const ground = groundHeight(sourceToken, field);
+        if (!point || withinHeights(heights, point, { bottom: ground, top: null }, scene))
+            return true;
+        // A creature in a pit stands below that ground.
+        return (heightStanding(sourceToken, footprint.topology, field) ?? ground) < ground;
+    });
 }
 /**
  * A Cube (2024), `size` across. Originating from its caster ("a 15-foot Cube originating from you",
@@ -228,20 +246,25 @@ export function foundryAreaTargetTokens({ sourceToken, footprint, definition = n
 export function foundryAreaHeights({ sourceToken, footprint, definition }) {
     const scene = sourceToken.parent;
     const gridDistance = Number(scene.grid?.distance) || 5;
-    const heightOn = (field) => heightStanding(sourceToken, footprint.topology, field);
     // A cone or line (aimed) is level with its caster, or tilted from it, whatever stands at its corner.
     const point = (footprint.aim ? null : (footprint.point ?? footprint.origin));
     const pointHeight = point ? fieldHeight(sourceToken, footprint.topology, point) : 0;
     const { bottom, top } = areaHeights({ definition, sourceToken, pointHeight, gridDistance,
         ground: point ? groundHeight(sourceToken, point, pointHeight) : 0 });
-    const tilt = aimedTilt({ footprint, sourceToken, scene, heightOn });
+    const { rise, across } = aimedRise({ footprint, sourceToken });
+    // No farther up or down than it is long: distance counts height as any other direction.
+    const length = Number(definition.area?.size?.value) || 0;
+    const caster = standingAt(sourceToken).elevation;
+    const tilt = rise ? { slope: rise / across, ...centerOf(sourceToken, scene),
+        reach: { bottom: caster - length, top: caster + ((Number(sourceToken.depth) || 1) * gridDistance) + length } } : null;
     return { bottom, top: Number.isFinite(top) ? top : null, from: point ? pointHeight : standingAt(sourceToken).elevation, ...(tilt ? { tilt } : {}) };
 }
 /** Whether what stands or lies at `point`, from `bottom` to `top` (null: without end), is within an area's heights there. */
 export function withinHeights(heights, point, { bottom, top }, scene) {
     const { tilt } = heights;
     const rise = tilt ? tilt.slope * feetAcross(tilt, point, scene) : 0;
-    return ((bottom ?? -Infinity) <= ((heights.top ?? Infinity) + rise)) && ((top ?? Infinity) >= (heights.bottom + rise));
+    const [lowest, highest] = [heights.bottom + rise, (heights.top ?? Infinity) + rise];
+    return ((bottom ?? -Infinity) <= Math.min(highest, tilt?.reach.top ?? Infinity)) && ((top ?? Infinity) >= Math.max(lowest, tilt?.reach.bottom ?? -Infinity));
 }
 /** How far apart two points of the Scene are, in feet. */
 const feetAcross = (a, b, { grid }) => (Math.hypot(a.x - b.x, a.y - b.y) / (Number(grid?.size) || 100)) * (Number(grid?.distance) || 5);
@@ -262,11 +285,12 @@ function groundHeight(sourceToken, field, from = standingAt(sourceToken).elevati
 }
 /**
  * The height of the creature standing on a field, the highest of several, also in a pit or under a gallery; null with
- * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at.
+ * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at; `hidden` false leaves out
+ * those the GM hid.
  */
-function heightStanding(sourceToken, topology, field) {
+function heightStanding(sourceToken, topology, field, { hidden = true } = {}) {
     const standing = foundryAreaTokens({ sourceToken, footprint: { topology, fields: [field] } })
-        .filter(token => !floorBetween(sourceToken, token))
+        .filter(token => (hidden || !token.hidden) && !floorBetween(sourceToken, token))
         .map(token => standingAt(token).elevation);
     return standing.length ? Math.max(...standing) : null;
 }
@@ -280,32 +304,45 @@ export function areaPointHeight(sourceToken, point) {
     return fieldHeight(sourceToken, ("q" in field) ? GRID_TOPOLOGIES.HEX : GRID_TOPOLOGIES.SQUARE, field);
 }
 /**
- * A cone or line aimed at a creature above or below its caster tilts toward it: from the caster's height to that
- * creature's, so a creature `d` feet away (across) is reached `slope * d` feet higher or lower (2024: areas are 3D). Aimed
- * where no creature stands, it stays level. Null when it is level.
+ * How far up (or down, below 0) a cone or line goes to the point it was aimed at, `across` feet away, and so how it tilts:
+ * from its caster's height to that of the creature standing there, else of the ground (2024: areas are 3D), so a dragon in
+ * the air breathes down where it is told to. 0 on the caster's own height, and wherever its player keeps it level (`aim.level`).
  */
-function aimedTilt({ footprint, sourceToken, scene, heightOn }) {
-    const aim = footprint.aim;
-    if (!aim)
-        return null;
+export function aimedRise({ footprint, sourceToken }) {
+    const { aim } = footprint;
+    const level = { rise: 0, across: 0 };
+    if (!aim || aim.level)
+        return level;
+    const scene = sourceToken.parent;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
     const field = adapter.pointToField(aim).field ?? null;
     if (!field)
-        return null;
-    const from = centerOf(sourceToken, scene);
+        return level;
     // To the field's center, not the exact click: anywhere on it tilts alike, as the preview keeps one result per field.
-    const reach = feetAcross(from, adapter.fieldToCenterPoint(field).point ?? aim, scene);
+    const across = feetAcross(centerOf(sourceToken, scene), adapter.fieldToCenterPoint(field).point ?? aim, scene);
     const caster = standingAt(sourceToken).elevation;
-    const aimed = heightOn(field);
-    const slope = (reach && (aimed !== null)) ? (aimed - caster) / reach : 0;
-    return slope ? { slope, ...from } : null;
+    // Its player reads the height it is aimed at, so one the GM hid must not give itself away by it.
+    const aimed = heightStanding(sourceToken, footprint.topology, field, { hidden: false }) ?? aimedGround(sourceToken, field);
+    return across ? { rise: aimed - caster, across } : level;
+}
+/**
+ * The height of the empty ground of a field a cone or line is aimed at. Where the Scene defines no floors, the bottom of the
+ * caster's own Level is the ground it stands on, upstairs or in a cellar.
+ * shortcut: past the edge of a balcony that is a Level of its own it stays level; aim at a creature there, or define its floor.
+ */
+function aimedGround(sourceToken, field) {
+    const caster = standingAt(sourceToken).elevation;
+    const ground = groundHeight(sourceToken, field);
+    const { levels } = sourceToken.parent;
+    const bottom = levels?.get?.(String(sourceToken.level))?.elevation?.bottom ?? -Infinity;
+    return (Number.isFinite(bottom) && (bottom <= caster) && ((ground < bottom) || (ground > caster))) ? bottom : ground;
 }
 /**
  * How high an area reaches, in feet. On a grid, 2024's 3D areas count cubes as distance does: a Sphere reaches its
  * radius above and below its point, a Cylinder its `area.height` up from it (down when negative; one of height 0 lies on the ground, a circle or a square), a Cube
  * its side up from it. From its caster (a cone, a line, an emanation, a Cube "originating from you") it is level with
  * the caster. A point is as high as the creature standing on it (`pointHeight`), else the ground or the caster's floor.
- * A cone or line aimed up or down tilts (aimedTilt).
+ * A cone or line aimed up or down tilts (aimedRise).
  */
 export function areaHeights({ definition, sourceToken, pointHeight = 0, gridDistance = 5, ground = 0 }) {
     const shape = definition.area?.shape;

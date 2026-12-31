@@ -5227,7 +5227,9 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
   if ( !finished ) {
     // Counted before any await, so the step lands before the reactions and areas it sets off.
     if ( !moving.length || !data.from?.anchor || !data.to?.anchor ) return [];
-    const step = fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology) * (Number(scene.grid?.distance) || 5);
+    const climbed = (data.to.footprint?.levels?.bottom ?? 0) - (data.from.footprint?.levels?.bottom ?? 0);
+    const step = Math.max(fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology), Math.abs(climbed))
+      * (Number(scene.grid?.distance) || 5);
     const walked = walkedSince.get(data.movementId) ?? new Map();
     walkedSince.set(data.movementId, walked);
     const turn = combatTurnKey(actor, game);

@@ -33,9 +33,8 @@ const sizeOf = (token) => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(t
 const overlaps = (a, b) => !a || !b || ((a.bottom <= b.top) && (b.bottom <= a.top));
 const inside = (occupants, footprint, levels) => occupants.some(occupant => overlaps(occupant.levels, levels) && (footprint?.fieldKeys ?? []).some(key => occupant.keys.has(key)));
 /**
- * The cubes `token` fills at each step of its move, as the tactical grid's footprint.levels: at its own elevation, and at
- * `elevation` (its destination's) on the last step. shortcut: the path's anchors carry no elevation, so a step between
- * keeps the starting one; read each waypoint's when MovementPath anchors carry it.
+ * The cubes `token` fills at each step of its move: those of the path's own footprint (createMovementPath's `levels`), or,
+ * for one without height, those at its own elevation, and at `elevation` (its destination's) on the last step.
  */
 function moverLevels(token, elevation) {
     const distance = Number(token.parent?.grid?.distance) || 5;
@@ -43,7 +42,7 @@ function moverLevels(token, elevation) {
         ? footprintLevels(Number(feet), (Number(token.depth) || 1) * distance, distance) : undefined;
     const start = at(token.elevation);
     const end = at(elevation) ?? start;
-    return (step, last) => (step === last) ? end : start;
+    return (footprint, step, last) => footprint?.levels ?? ((step === last) ? end : start);
 }
 /** The other living creatures on `token`'s Scene Level: the spaces each fills, and whether `token` may move through it. */
 function occupantsAround(token) {
@@ -97,7 +96,7 @@ export function creatureOccupancyPolicy(token, { elevation, seen } = {}) {
         if (!stepIndex)
             return null;
         const last = (path?.anchors?.length ?? 0) - 1;
-        const levels = levelsAt(stepIndex, last);
+        const levels = levelsAt(footprint, stepIndex, last);
         if (rammable)
             return ((stepIndex !== last) && inside(rammable, footprint, levels))
                 ? { ok: false, reason: "A ram stops in the first creature's space it enters." } : null;
@@ -165,7 +164,7 @@ export function creatureSpaceTerrainPolicy(token, terrain, { always = false, ele
     const levelsAt = moverLevels(token, elevation);
     return ((step) => {
         const other = terrain?.(step) ?? null;
-        const levels = levelsAt((step.transitionIndex ?? 0) + 1, (step.path?.anchors?.length ?? 0) - 1);
+        const levels = levelsAt(step.toFootprint, (step.transitionIndex ?? 0) + 1, (step.path?.anchors?.length ?? 0) - 1);
         if (((step.movementKind ?? "voluntary") !== "voluntary") || !inside(occupants, step.toFootprint, levels))
             return other;
         const amount = (Number(step.defaultAmount) || 0) * terrainCost(token.actor, 2);

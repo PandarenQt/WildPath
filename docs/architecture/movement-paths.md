@@ -37,6 +37,35 @@ Deferred:
   policy functions.
 - new-subpath continuation, and durable handoff/reload recovery.
 
+## Up and down (owner's Q185, 2026-12-31)
+
+Height is a direction like the two across: a willing creature pays for it, and leaves a creature's reach by it.
+- **Path.** The path of a voluntary move carries `levels`, the grid-high cubes the creature fills at each anchor
+  (`footprintLevels`), so two anchors may lie over one field when their levels differ. Each reconstructed footprint has its
+  own, so reach, spaces, Frightened and the areas' `bars` judge every step at its own height. A step goes up or down one grid
+  space at most, alone or along with a step across: Foundry's `getCompleteMovementPath` gives them so. The paths of forced
+  moves and teleports carry none: a fall, a push, a lift by a spell and a carried creature's rise are no steps, cost nothing
+  and provoke nothing.
+- **Cost.** `stepSpaces` prices a step by the Scene's own rule for diagonals (`grid.diagonals`), as Foundry's measuring does
+  and so as its ruler shows: by default a step along and up is one space, 5 feet, not two. Steps across follow that rule too.
+  A rule that alternates (5-10-5) counts on over the turn: a transition keeps its running count (`diagonals`), and a new move
+  starts from the Token's `movementHistory`. The rest is as for any step: the movement mode chosen on the Token gives the Speed
+  and its multiplier, and Difficult Terrain at the height the step ends at, a dragged creature and Dash count.
+- **Whole feet.** Under a rule with fractions the whole move is rounded down, never each part of it
+  (`movementPaymentFromEvaluation`).
+- **Every way in is one.** The Token HUD's height, the elevation keys, a drag and a route all write a movement operation. The GM's
+  changes in a fight cost feet as the GM's drags do. Free: the Token's settings window (Foundry's displacement), Teleport (Blink),
+  an Undo, a fall and a landing, and anything outside a fight. A change that stays within one grid space is no step.
+- **Stairs.** A Region that changes the Level moves the creature on by its own movement mode, so the height it climbs costs feet as
+  any climb. Foundry's Teleport Token Region is free.
+- **Checkpoints.** Each grid space up or down is one of its own (below), so a reaction can stop a rise halfway.
+- **A Region's edge on a slant.** Foundry adds a waypoint where a move enters or leaves a Region that changes movement, midway in a
+  step. Its height can round to the next space while its place does not; `withinStep` leaves it out, so the step stays one.
+
+shortcut: Foundry's ruler counts such a waypoint as a step, so on a slant into Difficult Terrain it may show 5 feet more than is
+charged.
+shortcut: looking for a way (`plannedStepFeet`) counts each diagonal of an alternating rule as one and a half.
+
 ## Undoing a move
 
 Foundry's Ctrl+Z sends the Token back as a `displace` waypoint with method `undo`, a teleport (2026-12-27). The authority
@@ -684,8 +713,8 @@ segment, before that segment plays, and holds the Token while the call is pendin
    A reaction nobody answers in those 10 minutes ends the move there: the authority cancels the hosted window with
    `RESOLUTION_UNANSWERED`, so every prompt of it closes, and mover and reactor are each told why. The initiator waits
    15 s longer than the authority, so that answer comes before its own "no GM".
-   A change of height alone crosses no field, so it is no checkpoint: it goes with the step after it, or at the end of
-   the route with the step before. The areas of such a segment are judged part by part
+   Each grid space a willing creature goes straight up or down is a checkpoint too. A forced change of height crosses no field,
+   so it is none: it goes with the step after it, or at the end of the route with the step before. The areas of such a segment are judged part by part
    (`areaCrossings`): Grease walked onto before rising is entered, and left once it has answered.
 2. In each segment's approval the authority builds the step's `movement.transition-proposed` event.
    The event carries the approved `previous`/`proposed` footprints and the relations to every
@@ -747,8 +776,7 @@ A gridless Scene has no fields, so a move there has no path to judge (`authorize
   Token's centre at every foot). `movement.spent` holds whole feet, so the sum is rounded down, as the ruler's "left" is. More than
   the mode's remaining movement is refused (`MOVEMENT_UNAFFORDABLE`); it is always counted in feet, never in fields.
 - Of a route with waypoints each step is approved and paid by itself, once the whole of what remains is affordable.
-- A change of height alone is free, as on a grid (`gridlessMoveFeet`): a height typed in the Token HUD. The ruler counts none
-  of a route's feet straight up or down either (`getCostFunction`).
+- Feet straight up or down cost the same, as on a grid ("Up and down").
 - A Player's own Ctrl+Z takes back the last step and its feet. The steps of a route keep an undo each, since each is a move of
   its own to the authority: the next Ctrl+Z takes back the step before.
 - An Action at another creature is measured between their spaces (`feetApart`: tactical-grid.md); an area is refused (`NoGrid`).
@@ -835,8 +863,7 @@ everything counts as behind Total Cover. Teleports, forced movement and summons 
   (`planeOf`, an Ethereal creature: rule-elements.md "Planes"). The origin is never checked.
 - **Height.** A creature on another Scene Level (`TokenDocument#level`), or above or below the mover (their
   `footprint.levels` cubes don't overlap), is not in the way: a flyer passes over a hostile creature and may hover above
-  it. The mover's cubes come from its own elevation, and from the destination's on the last step; the anchors carry no
-  elevation, so a step between keeps the starting one.
+  it. The mover's cubes are those of each step ("Up and down").
 - **Ending.** The last anchor of a move may not be in another creature's space, ally or not. A move split by a reaction
   pause is authorized as one route, so its pause is not its end.
 - **Who is checked.** Only voluntary moves: forced movement and teleports already find a free space. The world setting
@@ -894,8 +921,7 @@ A hold with `metadata: {carriesGiver: true}` says the creature that gave it is a
 same adapter takes that giver along when the bearer walks or is pushed: the same steps, as `forced` movement, and to the bearer's
 height when it ended more than 5 feet above or below. Stopped on the way (a wall corner, a crowd), it is set on the nearest free
 space beside the bearer. One no longer beside the space the bearer set out from is not fetched. A bearer that is attached to
-another creature takes nobody along when it is itself carried, so no two follow each other for ever. A teleport leaves it behind, as
-does a move that only changes height until the next one that crosses a space.
+another creature takes nobody along when it is itself carried, so no two follow each other for ever. A teleport leaves it behind.
 
 ### Dragging a Grappled creature (2026-12-27)
 
@@ -911,12 +937,13 @@ Each step ending beyond the reach costs its grappler 1 extra foot per foot (`dra
 smaller, with a Modifier `grapple.drag` (a Bugbear) or `grapple.drag.smaller` (a creature of its size or smaller: the
 Grappler feat), or with `metadata.dragsFree` on the hold (a Shambling Mound).
 
-A vehicle drags what it Grapples off its deck too (the Apparatus of the Crab); a Grappled creature on its deck rides along.
+A vehicle that rises or comes down takes the creatures on its deck with it; one with room between it and the deck is not aboard. A
+vehicle drags what it Grapples off its deck too (the Apparatus of the Crab); a Grappled creature on its deck rides along.
 A swallowed creature is no longer Grappled, so it is not dragged: its Token stays where it was swallowed until it gets out.
 
-A grappler that ends its move higher or lower than its hold reaches takes the creature to its own height. The hold gets
+A grappler that ends its move higher or lower than its hold reaches, straight up too, takes the creature to its own height, and
+each step that ends so costs it the extra feet. The hold gets
 `flags.wildpath.aloft`, and its end drops the creature unless it flies (foundry-v14-falling).
 
-shortcuts: a move that only changes elevation tells no event, so the creature comes up with the next move that crosses a
-space; doubling back past where the creature stood is not charged; another living creature's space stops a dragged creature, as a
+shortcuts: doubling back past where the creature stood is not charged; another living creature's space stops a dragged creature, as a
 carried one. Not verified live.

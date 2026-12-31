@@ -77,6 +77,8 @@ export interface TokenGridFootprint {
   readonly boundaryVertices: readonly GridVertex[];
   readonly internalVertices: readonly GridVertex[];
   readonly metadata: Readonly<Record<string, unknown>>;
+  /** The grid-high cubes it fills, lowest and highest; without them it is flat. */
+  readonly levels?: {readonly bottom: number; readonly top: number};
 }
 
 export interface PersistenceOperationResult {

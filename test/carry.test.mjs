@@ -229,17 +229,19 @@ test("a grappler that flies off takes the creature to its own height, its hold m
 });
 
 test("dragging costs extra, unless the creature is Tiny, two sizes smaller, or its grappler or hold spares it", () => {
-  const costs = ({size="medium", own="medium", modifier=null, dragsFree=false, feet=5, to=8}={}) => {
+  const costs = ({size="medium", own="medium", modifier=null, dragsFree=false, feet=5, to=8, level=0}={}) => {
     const {scene, game} = grappling([10, 10], [["thug", 10, 11, feet]]);
     const [monk, thug] = ["monk", "thug"].map(id => scene.tokens.get(id));
     monk.actor.system = {traits: {size: own}};
     monk.actor.getStatistic = ([domain]) => ({totalModifier: (domain === modifier) ? 1 : 0});
     thug.actor.system = {traits: {size}};
+    thug.elevation = 0;
     if ( dragsFree ) thug.hold.flags.wildpath.conditionEffect.metadata.dragsFree = true;
-    return Boolean(dragPolicy(monk, {game})?.([{x: 10, y: to}]));
+    return Boolean(dragPolicy(monk, {game})?.([{x: 10, y: to}], {bottom: level, top: level}));
   };
   assert.equal(costs(), true);
   assert.equal(costs({to: 10}), false, "a step within its reach");
+  assert.deepEqual([costs({to: 10, level: 1}), costs({to: 10, level: 2})], [false, true], "straight up, out of its reach");
   assert.equal(costs({feet: 60}), false, "a Roper's tentacle");
   assert.deepEqual([costs({size: "tiny"}), costs({size: "tiny", own: "tiny"}), costs({own: "huge"}), costs({own: "large"})], [false, false, false, true]);
   assert.deepEqual([costs({modifier: "grapple.drag"}), costs({dragsFree: true})], [false, false]);
@@ -298,4 +300,24 @@ test("an attached creature stopped on the way is set beside its bearer; two atta
   assert.ok(Math.max(Math.abs(leech.x - 1300), Math.abs(leech.y - 1000)) === 100, `beside it, at ${leech.x},${leech.y}`);
   const mutual = attach(attach(world([["monk", 10, 11], ["leech", 10, 9]]), "leech", "monk"), "monk", "leech");
   assert.deepEqual(await mutual.carry.onMovementEvent(ended([[10, 10], [10, 11]], {kind: "forced"})), []);
+});
+
+test("a move straight up: a carried creature stays where it is, a grappled one is lifted at once, a vehicle's riders rise with it", async () => {
+  const rise = (levels, more={}) => { const event = ended([[10, 10], [10, 10]], more);
+    event.data.origin.footprint.levels = {bottom: levels[0], top: levels[0]};
+    event.data.actualDestination.footprint.levels = {bottom: levels[1], top: levels[1]};
+    return event; };
+  const ally = world([["monk", 10, 10], ["ally", 10, 9, "monk"]]);
+  await ally.carry.onMovementEvent(rise([0, 6]));
+  assert.deepEqual(ally.scene.tokens.get("ally").updates, []);
+  const {scene, carry} = grappling([10, 10], [["thug", 10, 11, 5]]);
+  scene.tokens.get("thug").elevation = 0;
+  await carry.onMovementEvent(rise([0, 6]));
+  assert.equal(scene.tokens.get("thug").elevation, 30);
+  const ship = world([["monk", 10, 10], ["rider", 10, 10], ["bird", 10, 10]]);
+  ship.scene.tokens.get("monk").actor.system = {aboard: []};
+  ship.scene.tokens.get("rider").elevation = 0;
+  ship.scene.tokens.get("bird").elevation = 60;
+  assert.deepEqual((await ship.carry.onMovementEvent(rise([0, 6]))).map(token => token.id), ["rider"], "not one flying far over its deck");
+  assert.deepEqual([ship.scene.tokens.get("rider").elevation, ship.scene.tokens.get("rider").y], [30, 1000]);
 });

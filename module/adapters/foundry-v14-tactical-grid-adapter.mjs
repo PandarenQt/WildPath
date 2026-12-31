@@ -134,6 +134,8 @@ export function createFoundryV14TacticalSceneContext({scene=null, grid=null}={})
       foundryType: gridInfo.foundryType,
       distance: gridInfo.gridless ? (distance ?? 0) : distance,
       units,
+      // How the Scene counts a diagonal step (CONST.GRID_DIAGONALS; stepSpaces).
+      diagonals: finiteNumber(resolvedGrid?.diagonals) ?? 0,
       size: size ?? 0,
       sizeX: finiteNumber(resolvedGrid?.sizeX ?? scene?.dimensions?.size) ?? size ?? 0,
       sizeY: finiteNumber(resolvedGrid?.sizeY ?? scene?.dimensions?.size) ?? size ?? 0,

@@ -447,7 +447,7 @@ test("moves: a finished move of at least feet ends its creature's effect, a will
     const scene = {grid: {distance: 5}, tokens: {get: id => ((id === "rogue") ? {actor: rogue} : null)}};
     const game = {...gmGame([rogue]), user: {id: user}, scenes: {get: id => ((id === "s") ? scene : null)}};
     const data = {movementId, movementKind: kind, tokenRef: "token:s.rogue"};
-    const at = ([x, y]) => ({anchor: {x, y}, footprint: {topology: "square"}});
+    const at = ([x, y, level]) => ({anchor: {x, y}, footprint: {topology: "square", ...((level === undefined) ? {} : {levels: {bottom: level, top: level}})}});
     const ended = [];
     for ( let index = 1; index < route.length; index++ ) {
       ended.push(...await endEffectsWhenMoved({type: "movement.transition", data: {...data, from: at(route[index - 1]), to: at(route[index])}}, {game}));
@@ -460,6 +460,7 @@ test("moves: a finished move of at least feet ends its creature's effect, a will
     deletions: [{ids: ["blade"], options: endedBy("moves")}, {ids: ["footwork"], options: endedBy("moves")}]},
   "a willing 10-foot move, its cause passed on: the one with feet at that step, the other as the move stops");
   assert.deepEqual((await run([[0, 0], [1, 1]])).ended, ["blade", "footwork"], "one diagonal step is 5 feet");
+  assert.deepEqual((await run([[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3]])).ended, ["blade", "far", "footwork"], "15 feet straight up is a move of 15 feet");
   assert.deepEqual((await run([[0, 0], [1, 0], [2, 0], [3, 1]], {type: "movement.interrupted"})).ended, ["blade", "far", "footwork"],
     "an interrupted move counts what it walked");
   assert.deepEqual((await run([[0, 0], [1, 0], [2, 0]], {kind: "forced"})).ended, ["footwork"], "a push is no willing move");

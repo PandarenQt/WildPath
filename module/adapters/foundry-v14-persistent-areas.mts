@@ -714,21 +714,20 @@ export function pressedAreas(owner: AreaToken, {previous, position}: {previous: 
 /**
  * The transition policy (movement-paths.mjs) of `token`'s voluntary move: a step crossing a lasting area's edge its `bars`
  * keep it from crossing is refused (Hallow's "can't willingly enter"), for the GM's drags too, as Frightened is. Null
- * when no area on its Scene bars. `elevation` is where the move ends; shortcut: a path's anchors carry no elevation, so
- * each step but the last is judged at its starting one (as creatureOccupancyPolicy does); read each waypoint's when
- * MovementPath anchors carry it.
+ * when no area on its Scene bars. A step's own `feet` are the heights it goes from and to; without them it is judged at the
+ * Token's elevation, and at `elevation` (where the move ends) after the last one.
  */
 export function areaBarPolicy(token: AreaToken | null | undefined, {elevation}: {elevation?: number | null} = {}) {
   const barring = token?.parent ? sceneAreas(token.parent).filter(({flag}) => flag.persistence?.bars) : [];
   if ( !barring.length ) return null;
   const start = Number(token!.elevation) || 0;
   const end = ((elevation != null) && Number.isFinite(Number(elevation))) ? Number(elevation) : start;
-  return ({fromFootprint, toFootprint, movementKind, transitionIndex, path}: {fromFootprint?: {fields?: Field[]};
+  return ({fromFootprint, toFootprint, movementKind, transitionIndex, path, feet}: {fromFootprint?: {fields?: Field[]}; feet?: [number, number];
     toFootprint?: {fields?: Field[]}; movementKind?: string; transitionIndex?: number; path?: {anchors?: unknown[]}}) => {
     if ( (movementKind && (movementKind !== "voluntary")) || !fromFootprint || !toFootprint ) return {ok: true};
     const last = transitionIndex === ((path?.anchors?.length ?? 0) - 2);
     for ( const {flag} of barring ) {
-      const way = barredCrossing(flag, token!, {from: fromFootprint.fields, to: toFootprint.fields, feet: [start, last ? end : start]},
+      const way = barredCrossing(flag, token!, {from: fromFootprint.fields, to: toFootprint.fields, feet: feet ?? [start, last ? end : start]},
         "voluntary");
       if ( way ) return {ok: false, code: "AREA_BARRED", reason: `${flag.label} bars it from ${way === "in" ? "entering" : "leaving"}.`};
     }

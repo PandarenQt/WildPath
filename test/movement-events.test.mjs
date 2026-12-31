@@ -32,11 +32,11 @@ function observe(progress, count, status="moving", extra={}) {
 
 test("ordered prefix matching distinguishes repeated anchors and rejects unproved segments", () => {
   const progress = progressFixture({anchors: [{x: 0, y: 0}, {x: 1, y: 0}, {x: 0, y: 0}, {x: 1, y: 0}]});
-  assert.equal(completedMovementPrefix(progress, progress.approvedPath.anchors.slice(0, 3)), 2);
-  assert.equal(completedMovementPrefix(progress, progress.approvedPath.anchors.slice(2), 2), 3);
-  assert.throws(() => completedMovementPrefix(progress, [{x: 1, y: 0}], 0), /ordered/);
-  assert.throws(() => completedMovementPrefix(progress, [], 0), /outside/);
-  assert.throws(() => completedMovementPrefix(progress, [{x: 0, y: 0}], -1), /outside/);
+  assert.equal(completedMovementPrefix(progress, {anchors: progress.approvedPath.anchors.slice(0, 3)}), 2);
+  assert.equal(completedMovementPrefix(progress, {anchors: progress.approvedPath.anchors.slice(2)}, 2), 3);
+  assert.throws(() => completedMovementPrefix(progress, {anchors: [{x: 1, y: 0}]}, 0), /ordered/);
+  assert.throws(() => completedMovementPrefix(progress, {anchors: []}, 0), /outside/);
+  assert.throws(() => completedMovementPrefix(progress, {anchors: [{x: 0, y: 0}]}, -1), /outside/);
 });
 
 test("payment delta uses only verified budget cost and rejects invalid committed amounts", () => {

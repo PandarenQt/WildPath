@@ -1,8 +1,10 @@
+import {footprintLevels} from "../helpers/grid-footprints.mjs";
 import {buildFoundryMovementIntent, classifyFoundryTokenOperation} from "./foundry-v14-movement-adapter.mjs";
 
 type Waypoint = Record<string, unknown>;
 interface CheckpointToken {
   readonly id: string;
+  readonly parent?: {readonly grid?: {readonly distance?: number}} | null;
   toObject(source: boolean): Waypoint;
   getCompleteMovementPath(points: Waypoint[]): Waypoint[];
 }
@@ -32,11 +34,17 @@ export async function prepareFoundryReactionCheckpoints(token: CheckpointToken, 
   // The movement authority has notified the refusal; the caller only cancels the update.
   if ( !approval.approved ) return false;
   if ( !approval.reactionCheckpoints ) return;
-  const teleport = "movementKind" in built.intent && built.intent.movementKind === "teleport";
+  const kind = "movementKind" in built.intent ? built.intent.movementKind : null;
+  const teleport = kind === "teleport";
   const full = teleport ? [origin, ...waypoints] : token.getCompleteMovementPath([origin, ...waypoints]);
-  // A change of height alone crosses no field: it goes with the step after it (the last ones with the step before), so
-  // each segment has one step. The authority judges the areas of each part (areaCrossings).
-  const steps = full.slice(1).map((point, index) => (point.x !== full[index]!.x) || (point.y !== full[index]!.y));
+  // A willing creature's grid space up or down is a step as one along is. Any other change of height (within a space, or by
+  // force) crosses none: it goes with the step after it (the last ones with the step before), so each segment has one step.
+  // The authority judges the areas of each part (areaCrossings).
+  const space = (point: Waypoint) => (kind !== "voluntary") ? 0
+    : (footprintLevels as (elevation: unknown, height: number, distance: unknown) => {bottom: number})(
+      point["elevation"], 0, token.parent?.grid?.distance).bottom;
+  const steps = full.slice(1).map((point, index) => (point.x !== full[index]!.x) || (point.y !== full[index]!.y)
+    || (space(point) !== space(full[index]!)));
   const last = steps.lastIndexOf(true);
   operation.movement ??= {};
   operation.movement[token.id] = {...configured, id: movementId,

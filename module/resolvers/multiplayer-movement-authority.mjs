@@ -482,7 +482,8 @@ export function createMultiplayerMovementAuthority({
       airborne: false, airborneAt: null};
     const authorizing = chain.length ? {...intent, movementKind: record.approval.path.movementKind,
       movementMode: record.approval.path.movementMode} : intent;
-    const authorize = () => authorizeMovement({intent: authorizing, game, measurementMode: record?.progress?.measurementMode ?? measurementMode});
+    const authorize = () => authorizeMovement({intent: authorizing, game, measurementMode: record?.progress?.measurementMode ?? measurementMode,
+      diagonals: chain.length ? diagonalsWalked(record) : null});
     try {
       approval = await authorize();
       // The creature of the Token actually moved (never an Actor the client names), owned by the Player.
@@ -493,7 +494,7 @@ export function createMultiplayerMovementAuthority({
         return rejectedContinuation(intent, "A Player moves only a creature they own.");
       }
       if ( chain.length && approval.approved ) {
-        const end = completedMovementPrefix(record.progress, approval.path.anchors, baseTransitionCount);
+        const end = completedMovementPrefix(record.progress, approval.path, baseTransitionCount);
         if ( end !== record.progress.approvedTransitions.length
           || !approval.evaluation.footprints.every((footprint, index) =>
             sameMovementFootprint(footprint, record.progress.approvedFootprints[baseTransitionCount + index]))
@@ -780,7 +781,7 @@ export function createMultiplayerMovementAuthority({
     let count = null;
     try {
       if ( observed.path.topology !== record.approval.path.topology ) throw new Error("Observed topology differs from approval.");
-      count = completedMovementPrefix(record.progress, observed.path.anchors, operation.baseTransitionCount);
+      count = completedMovementPrefix(record.progress, observed.path, operation.baseTransitionCount);
       // Identity and ordered route must match before classifying history. A strictly
       // older prefix cannot change facts/payment and may arrive against a newer source.
       if ( count < record.progress.completedTransitionCount ) return {ok: true, duplicate: true, stale: true};
@@ -1250,14 +1251,16 @@ export function createMultiplayerMovementAuthority({
     for ( const point of complete.waypoints ) {
       const position = currentTokenAnchor({tokenDocument: documents.token, scene: documents.scene, position: point});
       if ( !position.ok ) return position;
-      if ( !anchorsMatch(position.anchor, record.progress.approvedPath.anchors[index], record.approval.path.topology) ) index++;
+      const {anchors, levels} = record.progress.approvedPath;
+      if ( !anchorsMatch(position.anchor, anchors[index], record.approval.path.topology)
+        || (levels && (position.footprint.levels?.bottom !== levels[index]?.bottom)) ) index++;
       if ( index > record.progress.completedTransitionCount ) remaining.push(point);
     }
     const intent = {...operation.intent, origin: documents.token.toObject(true), waypoints: remaining,
       movementKind: record.approval.path.movementKind, movementMode: record.approval.path.movementMode};
-    const approval = await authorizeMovement({intent, game, measurementMode: record.progress.measurementMode});
+    const approval = await authorizeMovement({intent, game, measurementMode: record.progress.measurementMode, diagonals: diagonalsWalked(record)});
     const start = record.progress.completedTransitionCount;
-    if ( !approval.approved || completedMovementPrefix(record.progress, approval.path.anchors, start) !== record.progress.approvedTransitions.length
+    if ( !approval.approved || completedMovementPrefix(record.progress, approval.path, start) !== record.progress.approvedTransitions.length
       || !approval.evaluation.footprints.every((footprint, i) => sameMovementFootprint(footprint, record.progress.approvedFootprints[start + i]))
       || JSON.stringify(approval.evaluation.transitions.map(step => step.cost)) !== JSON.stringify(record.progress.approvedTransitions.slice(start).map(step => step.cost)) ) {
       return failure("MOVEMENT_SUFFIX_INVALID", approval.reason ?? "The original movement suffix is no longer valid.");
@@ -1351,6 +1354,9 @@ export function createMultiplayerMovementAuthority({
 }
 
 /* -------------------------------------------- */
+
+/** The diagonal steps behind the part of its route `record` has walked, for a Scene whose rule for them alternates; else null. */
+const diagonalsWalked = record => record.progress.approvedTransitions[record.progress.completedTransitionCount - 1]?.diagonals ?? null;
 
 function isMovementMessageType(type) {
   return [

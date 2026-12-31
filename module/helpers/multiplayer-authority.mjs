@@ -219,9 +219,10 @@ export function sanitizeActionIntentPayload(payload={}) {
   if ( intent.configuration && typeof intent.configuration === "object" ) {
     projected.configuration = pick(intent.configuration, INTENT_CONFIGURATION_KEYS);
   }
-  // An area's placement is at most two canvas points; the authority derives its fields and targets from them. So is each
+  // An area's placement is at most two canvas points, the second of a cone or line perhaps kept `level`; the authority derives its fields and targets from them. So is each
   // other one of a use placing several (`more`), and each area a `moveArea.each` moves (`moves`, by its Region id).
-  const placement = points => normalizeArray(points).slice(0, 2).map(point => ({x: Number(point?.x), y: Number(point?.y)}))
+  const placement = points => normalizeArray(points).slice(0, 2).map(point => ({x: Number(point?.x), y: Number(point?.y),
+    ...((point?.level === true) ? {level: true} : {})}))
     .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
   if ( Array.isArray(intent.area?.points) ) projected.area = {points: placement(intent.area.points),
     ...(Array.isArray(intent.area.more) ? {more: intent.area.more.slice(0, MAX_AREA_PLACEMENTS - 1).map(placement)} : {}),

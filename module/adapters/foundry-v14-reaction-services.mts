@@ -384,7 +384,10 @@ export function footprintPositionUpdates({adapter, token, origin, originAnchor, 
   const from = adapter.fieldToCenterPoint(originAnchor);
   const to = adapter.fieldToCenterPoint(footprint.anchor);
   if (!from.ok || !to.ok || !("point" in from) || !("point" in to)) throw new Error("Cannot translate tactical anchor to Foundry position.");
-  const updates = {x: Number(origin.x) + to.point.x - from.point.x, y: Number(origin.y) + to.point.y - from.point.y};
+  const stands = (adapter.tokenToFootprint(token, {position: origin}) as {footprint?: TokenGridFootprint}).footprint?.levels;
+  const climbed = (footprint.levels && stands) ? footprint.levels.bottom - stands.bottom : 0;
+  const updates = {x: Number(origin.x) + to.point.x - from.point.x, y: Number(origin.y) + to.point.y - from.point.y,
+    ...(climbed ? {elevation: (Number(origin.elevation) || 0) + (climbed * (Number((token.parent as {grid?: {distance?: number}}).grid?.distance) || 5))} : {})};
   const verified = adapter.tokenToFootprint(token, {position: {...origin, ...updates}});
   if (!verified.ok || !("footprint" in verified) || JSON.stringify(verified.footprint?.fields) !== JSON.stringify(footprint.fields)) {
     throw new Error("Foundry position does not represent the planned tactical footprint.");

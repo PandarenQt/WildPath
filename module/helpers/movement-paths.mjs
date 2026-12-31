@@ -23,6 +23,7 @@ import {
   createTokenFootprintDefinition,
   createTokenGridFootprint,
   distanceAdjacentFields,
+  fieldDistance,
   fieldKey,
   normalizeGridField
 } from "./grid-footprints.mjs";
@@ -49,12 +50,56 @@ export const MOVEMENT_PATH_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
+/** Foundry's rules for a diagonal step (CONST.GRID_DIAGONALS), a Scene's own `grid.diagonals`. */
+const GRID_DIAGONALS = Object.freeze({EXACT: 1, APPROXIMATE: 2, RECTILINEAR: 3, ALTERNATING_1: 4, ALTERNATING_2: 5, ILLEGAL: 6});
+/** Whether what a diagonal step costs depends on how many came before it this turn. */
+export const alternatingDiagonals = rule => (rule === GRID_DIAGONALS.ALTERNATING_1) || (rule === GRID_DIAGONALS.ALTERNATING_2);
+
+/**
+ * How many grid spaces of movement a step from field `from` to `to` takes that also goes `climbed` spaces up or down. Height
+ * is a direction like the two others: a step along and up is one diagonal, priced by the Scene's rule for them (`rule`),
+ * exactly as Foundry's own measuring does, so its ruler and the authority agree. `before` and the returned `diagonals` are
+ * the running count of the rules that alternate.
+ * @param {{x?: number, y?: number, q?: number, r?: number}} from
+ * @param {{x?: number, y?: number, q?: number, r?: number}} to
+ * @param {{topology?: string, climbed?: number, rule?: number|null, before?: number|null}} [options]
+ */
+export function stepSpaces(from, to, {topology=GRID_TOPOLOGIES.SQUARE, climbed=0, rule=0, before=null}={}) {
+  const hex = topology === GRID_TOPOLOGIES.HEX;
+  const across = hex ? [fieldDistance(from, to, topology), 0] : [Math.abs(from.x - to.x), Math.abs(from.y - to.y)];
+  const [most, middle, least] = [...across, Math.abs(climbed)].sort((a, b) => b - a);
+  const start = before ?? ((rule === GRID_DIAGONALS.ALTERNATING_2) ? (hex ? 1 : 1.5) : 0);
+  const diagonals = start + middle + (least / 2);
+  const extra = {
+    [GRID_DIAGONALS.EXACT]: ((Math.SQRT2 - 1) * (middle - least)) + ((Math.sqrt(3) - 1) * least),
+    [GRID_DIAGONALS.APPROXIMATE]: (0.5 * (middle - least)) + (0.75 * least),
+    [GRID_DIAGONALS.RECTILINEAR]: middle + least,
+    [GRID_DIAGONALS.ILLEGAL]: middle + least,
+    [GRID_DIAGONALS.ALTERNATING_1]: Math.floor(diagonals / 2) - Math.floor(start / 2),
+    [GRID_DIAGONALS.ALTERNATING_2]: Math.floor(diagonals / 2) - Math.floor(start / 2)
+  }[rule] ?? 0;
+  return {spaces: most + extra, diagonals};
+}
+
+/**
+ * The feet a step along the ground takes where a way is only looked for. shortcut: an alternating rule counts each diagonal
+ * as one and a half, so a way may end half a space beyond what is left; count them along the way if that shows in play.
+ */
+export function plannedStepFeet(from, to, topology, grid) {
+  const rule = alternatingDiagonals(grid?.diagonals) ? GRID_DIAGONALS.APPROXIMATE : grid?.diagonals;
+  return stepSpaces(from, to, {topology, rule}).spaces * (Number(grid?.distance) || 5);
+}
+
+/* -------------------------------------------- */
+
 /**
  * Create canonical, serializable MovementPath data.
  *
  * @param {object} options
  * @param {Array<object>} [options.anchors] Ordered anchors, including the origin.
  * @param {object} [options.origin] Origin fallback when anchors are omitted.
+ * @param {Array<{bottom: number, top: number}>} [options.levels]  The grid-high cubes the creature fills at each anchor
+ *   (footprintLevels). With them a step may go straight up or down, and distances from the path count height; without, it is flat.
  * @param {"square"|"hex"} [options.topology]
  * @param {string} [options.size]
  * @param {object} [options.footprintDefinition]
@@ -65,6 +110,7 @@ export const MOVEMENT_PATH_CODES = Object.freeze({
 export function createMovementPath({
   id=null,
   anchors=null,
+  levels=null,
   origin=null,
   topology=GRID_TOPOLOGIES.SQUARE,
   size=CREATURE_SIZES.MEDIUM,
@@ -93,6 +139,7 @@ export function createMovementPath({
     size: definition.size,
     origin: normalizedAnchors[0] ? clonePlain(normalizedAnchors[0]) : null,
     anchors: normalizedAnchors.map(clonePlain),
+    ...(levels ? {levels: levels.map(({bottom, top}) => ({bottom, top}))} : {}),
     footprintDefinition: clonePlain(definition),
     movementKind: normalizeMovementKind(movementKind),
     movementMode,
@@ -109,7 +156,7 @@ export function createMovementPath({
  * MovementPath or returned result, so both remain plain serializable data.
  *
  * @param {object} pathLike
- * @param {object} options
+ * @param {object} options  `diagonals`: the diagonal steps before this path, for a Scene whose rule alternates (stepSpaces)
  * @returns {import("./movement-events.mjs").MovementEvaluationSnapshot & {cost: {ok: boolean, consumesBudget: boolean, amount: number}, failures: readonly unknown[]}}
  */
 export function evaluateMovementPath(pathLike={}, {
@@ -124,6 +171,7 @@ export function evaluateMovementPath(pathLike={}, {
   occupancyPolicy=null,
   transitionPolicy=null,
   stepCostPolicy=null,
+  diagonals=null,
   context={}
 }={}) {
   let path;
@@ -176,6 +224,7 @@ export function evaluateMovementPath(pathLike={}, {
     movementMode: resolvedMode,
     transitionPolicy,
     stepCostPolicy,
+    diagonals,
     context,
     failures
   });
@@ -220,12 +269,12 @@ export function evaluateMovementPath(pathLike={}, {
 
 function reconstructFootprintsSafely(path, failures) {
   try {
-    return path.anchors.map(anchor => createTokenGridFootprint({
+    return path.anchors.map((anchor, index) => ({...createTokenGridFootprint({
       anchor,
       size: path.size,
       topology: path.topology,
       definition: path.footprintDefinition
-    }));
+    }), ...(path.levels?.[index] ? {levels: path.levels[index]} : {})}));
   } catch (error) {
     failures.push(createFailure({
       code: MOVEMENT_PATH_CODES.INVALID_FOOTPRINT,
@@ -278,6 +327,7 @@ function createTransitions({
   movementMode,
   transitionPolicy,
   stepCostPolicy,
+  diagonals=null,
   context,
   failures
 }) {
@@ -287,8 +337,12 @@ function createTransitions({
   for ( let index = 0; index < path.anchors.length - 1; index++ ) {
     const from = path.anchors[index];
     const to = path.anchors[index + 1];
-    const repeated = fieldKey(from, path.topology) === fieldKey(to, path.topology);
-    const adjacent = !repeated && areAdjacent(from, to, path.topology);
+    const climbed = (path.levels?.[index + 1]?.bottom ?? 0) - (path.levels?.[index]?.bottom ?? 0);
+    const inPlace = fieldKey(from, path.topology) === fieldKey(to, path.topology);
+    const repeated = inPlace && !climbed;
+    const adjacent = !repeated && (inPlace || areAdjacent(from, to, path.topology));
+    const step = stepSpaces(from, to, {topology: path.topology, climbed, rule: grid?.diagonals, before: diagonals});
+    diagonals = step.diagonals;
     const failuresBefore = failures.length;
 
     if ( repeated ) {
@@ -348,6 +402,7 @@ function createTransitions({
       movementKind,
       movementMode,
       stepCostPolicy,
+      spaces: step.spaces,
       context
     });
     if ( !cost.ok ) {
@@ -367,6 +422,7 @@ function createTransitions({
       fromFootprintIndex: index,
       toFootprintIndex: index + 1,
       adjacent,
+      ...(alternatingDiagonals(grid?.diagonals) ? {diagonals} : {}),
       allowed: failures.length === failuresBefore && cost.ok,
       movementKind,
       movementMode,
@@ -503,9 +559,10 @@ function resolveStepCost({
   movementKind,
   movementMode,
   stepCostPolicy,
+  spaces,
   context
 }) {
-  const defaultCost = defaultStepCost({movementKind, measurementMode, grid, distanceUnit});
+  const defaultCost = defaultStepCost({movementKind, measurementMode, grid, spaces});
   const defaultAmount = defaultCost.amount;
   if ( typeof stepCostPolicy !== "function" ) {
     return defaultCost;
@@ -590,15 +647,16 @@ function areAdjacent(from, to, topology) {
   return distanceAdjacentFields(from, topology).some(field => fieldKey(field, topology) === destination);
 }
 
-function defaultStepCost({movementKind, measurementMode, grid}) {
+/** @param {{movementKind: string, measurementMode: string, grid: {distance?: unknown}|null, spaces: number}} step */
+function defaultStepCost({movementKind, measurementMode, grid, spaces}) {
   if ( movementKind === MOVEMENT_KINDS.TELEPORT ) {
     return {ok: true, amount: 0, source: "default", metadata: {}};
   }
   if ( measurementMode === MOVEMENT_MEASUREMENT_MODES.FIELDS ) {
-    return {ok: true, amount: 1, source: "default", metadata: {}};
+    return {ok: true, amount: spaces, source: "default", metadata: {}};
   }
   if ( Number(grid?.distance) > 0 ) {
-    return {ok: true, amount: Number(grid.distance), source: "default", metadata: {}};
+    return {ok: true, amount: Number(grid.distance) * spaces, source: "default", metadata: {}};
   }
   return {
     ok: false,

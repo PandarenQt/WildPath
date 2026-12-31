@@ -1,4 +1,4 @@
-import { areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
+import { aimedRise, areaClickCount, areaPlacementHint, foundryAreaFootprint, foundryAreaTargetTokens, foundryPointInRange } from "../adapters/foundry-v14-area-placement.mjs";
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { teleportDestination } from "../adapters/foundry-v14-teleport.mjs";
 import { pushLanding } from "../adapters/foundry-v14-forced-movement.mjs";
@@ -17,10 +17,12 @@ const LAYER = "wildpath-area-placement";
  * takes a corner on the caster's Token edge, then a direction; a wall takes its start field in range, then a direction.
  * While the cursor moves, the highlight shows exactly the fields the authority will resolve (it runs the same `foundryAreaFootprint`). Clicks go to the
  * placement only, never to Foundry's Token selection. Escape or right-click cancels.
+ * A cone or line goes to the height of the point it is aimed at: a notice says how far up or down that is, and the L key
+ * keeps it level instead. shortcut: a touch screen has no L; add a button when asked for.
  * @returns the placement points, or null when cancelled.
  */
-export function placeFoundryArea({ definition, sourceToken, marked = [], hint = areaPlacementHint(definition) }) {
-    const { canvas, game } = globalThis;
+export async function placeFoundryArea({ definition, sourceToken, marked = [], hint = areaPlacementHint(definition) }) {
+    const { canvas, game, ui } = globalThis;
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
     const needed = areaClickCount(definition);
     const topLeft = (field) => {
@@ -37,17 +39,37 @@ export function placeFoundryArea({ definition, sourceToken, marked = [], hint = 
         return JSON.stringify([at.field, adapter.pointToVertex(cursor).vertex?.id]);
     };
     let last = null;
-    return pickPoints({
+    const slants = ["cone", "line"].includes(String(definition.area?.shape));
+    let level = false;
+    const aimed = (points, point) => [...points, { ...point, ...((level && points.length) ? { level } : {}) }];
+    // How far up or down it is aimed now stays on screen until it is placed.
+    let notice;
+    let told = null;
+    const tell = (footprint) => {
+        const { rise } = aimedRise({ footprint, sourceToken });
+        const message = level ? game.i18n.localize("WILDPATH.AREA.AimLevel")
+            : rise ? game.i18n.format((rise < 0) ? "WILDPATH.AREA.AimDown" : "WILDPATH.AREA.AimUp", { feet: Math.round(Math.abs(rise)) }) : null;
+        if (message === told)
+            return;
+        told = message;
+        if (message && notice?.update)
+            return void notice.update({ message });
+        notice?.remove?.();
+        notice = message ? ui.notifications.info(message, { permanent: true, console: false }) : undefined;
+    };
+    const placed = await pickPoints({
         needed,
         hint,
         highlight: (points, cursor) => {
             const place = placeOf(cursor);
-            const key = place && `${points.length} ${place}`;
+            const key = place && `${points.length} ${level} ${place}`;
             if (key && (last?.key === key))
                 return last.cells;
-            const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, cursor] });
+            const result = foundryAreaFootprint({ definition, sourceToken, points: aimed(points, cursor) });
             if (!result.ok)
                 return moving;
+            if (slants)
+                tell(result.footprint);
             const fields = [...moving, ...result.footprint.fields.flatMap(topLeft)];
             // Every creature the area would hit, as the authority will find them, allies included (Baldur's Gate 3).
             const source = sourceToken.disposition ?? 0;
@@ -61,10 +83,13 @@ export function placeFoundryArea({ definition, sourceToken, marked = [], hint = 
         },
         // A click counts only when it advances placement: a valid origin first, then a valid whole area.
         accept: (points, point) => {
-            const result = foundryAreaFootprint({ definition, sourceToken, points: [...points, point] });
+            const result = foundryAreaFootprint({ definition, sourceToken, points: aimed(points, point) });
             return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : `WILDPATH.AREA.${result.code}`;
-        }
+        },
+        ...(slants ? { toggle: { key: "l", press: () => { level = !level; } } } : {})
     });
+    notice?.remove?.();
+    return placed && { points: aimed(placed.points.slice(0, -1), placed.points.at(-1)) };
 }
 /**
  * Choose the creatures an Action is used on (with nothing targeted): a click on each Token in its range, up
@@ -260,7 +285,7 @@ export const isPicking = () => cancelPick !== null;
 export const cancelPicking = () => cancelPick?.();
 /** Make the aim's or placement's next click on `token`, checked as one on the board is. */
 export const pickAt = (token) => pressPick?.({ x: token.center.x, y: token.center.y, token });
-function pickPoints({ needed, hint, highlight, accept, take, enough, release }) {
+function pickPoints({ needed, hint, highlight, accept, take, enough, release, toggle }) {
     const { canvas, game, ui } = globalThis;
     const board = canvas.app.view;
     const grid = canvas.interface.grid;
@@ -277,7 +302,9 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
     return new Promise(resolve => {
         const toCanvas = (event) => canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
         let drawn = null;
+        let pointer = null;
         const draw = (cursor) => {
+            pointer = cursor;
             const cells = highlight(points, cursor);
             if (cells === drawn)
                 return;
@@ -341,6 +368,15 @@ function pickPoints({ needed, hint, highlight, accept, take, enough, release }) 
                 event.stopImmediatePropagation();
                 event.preventDefault();
                 return enough() ? finish({ points }) : void ui.notifications.warn(game.i18n.localize("WILDPATH.AIM.NoCreature"));
+            }
+            if (toggle && points.length && (event.key.toLowerCase() === toggle.key) && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey
+                && !event.target?.closest?.("input, textarea, select, [contenteditable]")) {
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                toggle.press();
+                if (pointer)
+                    draw(pointer);
+                return;
             }
             if (event.key !== "Escape")
                 return;
