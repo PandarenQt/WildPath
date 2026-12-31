@@ -1936,7 +1936,7 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
   lights and a lasting area end there too.
   - **Kept level.** The L key, once the first corner is clicked, keeps it level (and lets go again); the second point then
     carries `level: true` to the authority. A notice says while aiming how many feet up or down it goes, or that it is kept
-    level.
+    level, and how many creatures it hits: it passes over or under some on the fields shown, and a Token hides the color under it.
   - The ground is `groundHeight`. In a Scene Level without defined floors it is that Level's bottom, so upstairs and in a cellar
     a creature on its feet aims level.
   - Shortcuts: an empty ledge above the caster can't be aimed at; past the edge of a balcony that is a Level of its own the aim

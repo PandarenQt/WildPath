@@ -4,10 +4,11 @@
 
 **For players and GMs**
 
-- In a fight, going up or down now costs movement, like going sideways: with the height on the Token, the elevation keys, a drag or stairs between Levels. A step along and up at once costs what the Scene says for a diagonal, 5 feet as a rule. The ruler shows it, and Ctrl+Z gives it back. Falls, pushes, teleports and being carried stay free, and so does all of it outside a fight.
+- In a fight, going up or down now costs movement, like going sideways: with the height on the Token, the elevation keys, a drag or stairs between Levels. A step along and up at once costs what a diagonal step does, 5 feet as a rule. The ruler shows it, and Ctrl+Z gives it back. Falls, pushes, teleports and being carried stay free, and so does all of it outside a fight.
 - A creature that rises or sinks out of an enemy's reach now provokes an Opportunity Attack, and the ruler warns of it. Disengage prevents it as before.
-- If you are in the air, a cone or line now goes down to the ground you click, not only to a creature. A note says how many feet down it goes. Press L while aiming to keep it level.
-- A Scene that counts diagonal steps in another way, such as 5-10-5, now makes them cost that much. Before, the ruler showed it but every step cost 5 feet.
+- If you are in the air, a cone or line now goes down to the ground you click, not only to a creature. A note says how many feet down it goes and how many creatures it hits. Press L while aiming to keep it level.
+- The height on the Token goes back to the real one when a move is refused. A player who picks Foundry's Teleport movement is told that only the GM can use it.
+- If Foundry's Grid Diagonals setting counts diagonal steps in another way, such as 5-10-5, they now cost that much. Before, the ruler showed it but every step cost 5 feet.
 - A grappled creature is lifted as soon as its grappler goes straight up, and the creatures on a vehicle rise and come down with it.
 - The Builder can make an Action that changes a creature's form: which creatures it can become, what of the form it takes, what it keeps, its Hit Points and how it ends. Drop the creatures on it or pick them from a list.
 - The Builder can make an Action that summons one of several creatures, chosen when it is used. It also sets how many come by the spell's level, whose turn they act on, when they leave early, what they add to their numbers and which rules each of them has. Creatures are dropped on it or picked from a list, not typed.

@@ -77,13 +77,14 @@ export async function placeFoundryArea({definition, sourceToken, marked=[], hint
   const slants = ["cone", "line"].includes(String(definition.area?.shape));
   let level = false;
   const aimed = (points: readonly Point[], point: Point): PlacedPoint[] => [...points, {...point, ...((level && points.length) ? {level} : {})}];
-  // How far up or down it is aimed now stays on screen until it is placed.
+  // How far up or down it is aimed now, and how many it hits there, stay on screen until it is placed: it passes over or
+  // under creatures on its fields, whose Tokens hide the color of those it hits.
   let notice: AimNotice | undefined;
   let told: string | null = null;
-  const tell = (footprint: Parameters<typeof aimedRise>[0]["footprint"]) => {
+  const tell = (footprint: Parameters<typeof aimedRise>[0]["footprint"], hits: number) => {
     const {rise} = aimedRise({footprint, sourceToken});
-    const message = level ? game.i18n.localize("WILDPATH.AREA.AimLevel")
-      : rise ? game.i18n.format((rise < 0) ? "WILDPATH.AREA.AimDown" : "WILDPATH.AREA.AimUp", {feet: Math.round(Math.abs(rise))}) : null;
+    const message = level ? game.i18n.format("WILDPATH.AREA.AimLevel", {hits})
+      : rise ? game.i18n.format((rise < 0) ? "WILDPATH.AREA.AimDown" : "WILDPATH.AREA.AimUp", {feet: Math.round(Math.abs(rise)), hits}) : null;
     if ( message === told ) return;
     told = message;
     if ( message && notice?.update ) return void notice.update({message});
@@ -99,15 +100,15 @@ export async function placeFoundryArea({definition, sourceToken, marked=[], hint
       if ( key && (last?.key === key) ) return last.cells;
       const result = foundryAreaFootprint({definition, sourceToken, points: aimed(points, cursor)});
       if ( !result.ok ) return moving;
-      if ( slants ) tell(result.footprint);
       const fields: Highlight[] = [...moving, ...result.footprint.fields.flatMap(topLeft)];
       // Every creature the area would hit, as the authority will find them, allies included (Baldur's Gate 3).
       const source = (sourceToken as unknown as {disposition?: number}).disposition ?? 0;
       const creatures = (foundryAreaTargetTokens({sourceToken, footprint: result.footprint, definition}) as unknown as CoveredToken[])
-        .filter(token => game.user.isGM || !token.hidden)
-        .flatMap(token => token.getOccupiedGridSpaceOffsets().map(offset => ({...canvas.grid.getTopLeftPoint(offset),
+        .filter(token => game.user.isGM || !token.hidden);
+      if ( slants ) tell(result.footprint, creatures.length);
+      const occupied = creatures.flatMap(token => token.getOccupiedGridSpaceOffsets().map(offset => ({...canvas.grid.getTopLeftPoint(offset),
           color: (token.disposition ?? 0) === source ? ALLY : OTHER})));
-      const cells = [...fields, ...creatures];
+      const cells = [...fields, ...occupied];
       last = key ? {key, cells} : null;
       return cells;
     },

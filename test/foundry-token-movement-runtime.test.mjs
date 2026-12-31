@@ -642,7 +642,12 @@ test("a step whose reactions no GM is there to run is refused in those words, no
     transport: fixture.playerTransport});
   fixture.coordinator.resolveTriggeredEvent = alone.resolveTriggeredEvent;
   const operation = checkpointOperation(fixture.token, {passedCount: 1, offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
-  assert.equal(await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(operation, {})), false);
+  let drawn = 0;
+  globalThis.canvas = {tokens: {hud: {rendered: true, document: fixture.token, render() { drawn += 1; }}}};
+  try {
+    assert.equal(await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(operation, {})), false);
+  } finally { delete globalThis.canvas; }
+  assert.equal(drawn, 1, "an open Token HUD shows the height the Token still has, not the one typed into it");
   assert.equal(movementMessage(fixture.playerAuthority.errors.at(-1).error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NeedsGM");
 });
 

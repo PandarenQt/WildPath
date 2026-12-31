@@ -69,6 +69,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
 const MOVEMENT_PATTERNS = Object.freeze([
   [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
   [/^AUTHORITY_RESTARTED$/, "WILDPATH.NOTIFY.GMReloaded"],
+  [/by force or teleport/, "WILDPATH.REFUSAL.TeleportByGM"],
   [/^RESOLUTION_UNANSWERED$/, "WILDPATH.REFUSAL.ReactionUnanswered"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],

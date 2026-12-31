@@ -116,7 +116,12 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
 
     // The movement authority notifies every refusal it returns.
     const approval = await runtime.requestMovementApproval(intent.intent);
-    if ( approval?.approved !== true ) return false;
+    if ( approval?.approved !== true ) {
+      // The Token HUD keeps the height typed into it, which the Token did not take.
+      const hud = globalThis.canvas?.tokens?.hud;
+      if ( hud?.rendered && (hud.document === this) ) void hud.render();
+      return false;
+    }
     if ( approval.reactionBoundary ) runtime.expectReactionPause(approval.reactionBoundary);
     return parentResult;
   }

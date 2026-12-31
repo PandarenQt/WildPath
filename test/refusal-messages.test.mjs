@@ -81,6 +81,12 @@ test("a save with no DC (a caster with no spellcasting ability) says so instead 
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "toString"}, gm), "RAW toString");
 });
 
+test("a player who picks Foundry's Teleport movement is told who may use it", () => {
+  const authority = readFileSync(new URL("module/resolvers/multiplayer-movement-authority.mjs", root), "utf8");
+  const [, reason] = authority.match(/"(Only the authority moves a creature by force or teleport[^"]*)"/);
+  assert.equal(movementMessage({reason}, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.TeleportByGM);
+});
+
 test("a move cut short by a combat that began is told in words, also to the GM", () => {
   const authority = readFileSync(new URL("module/resolvers/multiplayer-movement-authority.mjs", root), "utf8");
   const [, reason] = authority.match(/"(Continuation requires the observed prior[^"]*)"/);

@@ -305,14 +305,14 @@ test("it goes no farther down than it is long, and from an upper floor it stays 
 });
 
 test("the L key keeps a cone level, and a notice says what the next click does until it is placed", async t => {
-  const {scene, caster} = flyer(15);
+  const {scene, caster} = flyer(25, [["orc", 5, 0]]);
   const [shown, heard, gone] = [[], {}, []];
   const view = {addEventListener: (name, handler) => { heard[name] = handler; }, removeEventListener() {}};
   const say = text => { shown.push(text); return {update: ({message}) => shown.push(message), remove: () => gone.push(shown.at(-1))}; };
   setGlobals(t, {addEventListener: view.addEventListener, removeEventListener() {},
     canvas: {app: {view}, canvasCoordinatesFromClient: point => point, grid: Object.assign(Object.create(scene.grid), {sizeX: 100, sizeY: 100}),
       interface: {grid: {addHighlightLayer() {}, destroyHighlightLayer() {}, clearHighlightLayer() {}, highlightPosition() {}}}},
-    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key, format: (key, {feet}) => `${key} ${feet}`}}, ui: {notifications: {info: say, warn: text => assert.fail(text)}}});
+    game: {user: {color: 1, isGM: true}, i18n: {localize: key => key, format: (key, {feet="", hits}) => `${key} ${feet} hits ${hits}`}}, ui: {notifications: {info: say, warn: text => assert.fail(text)}}});
   const event = (x, y) => ({clientX: x, clientY: y, button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}});
   const press = () => heard.keydown({key: "L", target: null, stopImmediatePropagation() {}, preventDefault() {}});
   const place = async keys => {
@@ -325,9 +325,9 @@ test("the L key keeps a cone level, and a notice says what the next click does u
     heard.pointerdown(event(450, 550));
     return (await placing).points[1];
   };
-  assert.deepEqual([await place(0), [...shown]], [{x: 450, y: 550}, ["WILDPATH.AREA.AimDown 15"]]);
-  assert.deepEqual([await place(1), [...shown]], [{x: 450, y: 550, level: true}, ["WILDPATH.AREA.AimDown 15", "WILDPATH.AREA.AimLevel"]]);
-  assert.deepEqual([await place(2), shown.at(-1), gone.length], [{x: 450, y: 550}, "WILDPATH.AREA.AimDown 15", 3]);
+  assert.deepEqual([await place(0), [...shown]], [{x: 450, y: 550}, ["WILDPATH.AREA.AimDown 25 hits 1"]]);
+  assert.deepEqual([await place(1), [...shown]], [{x: 450, y: 550, level: true}, ["WILDPATH.AREA.AimDown 25 hits 1", "WILDPATH.AREA.AimLevel  hits 0"]]);
+  assert.deepEqual([await place(2), shown.at(-1), gone.length], [{x: 450, y: 550}, "WILDPATH.AREA.AimDown 25 hits 1", 3]);
   const sent = sanitizeActionIntentPayload({area: {points: [{x: 200, y: 500, level: "yes"}, {x: 450, y: 550, level: true}]}});
   assert.deepEqual(sent.area.points, [{x: 200, y: 500}, {x: 450, y: 550, level: true}], "and the GM's client is told");
 });

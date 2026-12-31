@@ -52,7 +52,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose **Ritual**. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.
-  - For a cone or a line, click a corner on the edge of the Token it starts from, then the direction. If you are in the air, it goes down to the place you click, and a note says how many feet. Press L to keep it level instead, and L again to undo that.
+  - For a cone or a line, click a corner on the edge of the Token it starts from, then the direction. If you are in the air, it goes down to the place you click, and a note says how many feet and how many creatures it hits. Press L to keep it level instead, and L again to undo that.
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
 - **On your turn.** In a started combat you use Actions and Bonus Actions, and move, only on your own turn. Reactions, Legendary Actions and a readied Action are for other creatures' turns, and so is a move someone gives you. A creature you control that has no place in the turn order acts on your turn. The GM can do any of this at any time.
@@ -82,7 +82,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.
 
-**Up and down.** In a fight, going up or down costs movement like going sideways. Choose Fly, Climb or Swim on your Token first, so the right Speed is used. A step along and up at once counts as one diagonal step: 5 feet, unless the Scene counts diagonals another way. If you rise out of an enemy's reach, it can make an Opportunity Attack. Stairs between Levels count too. Falling costs nothing, and a rider goes up with its mount for free.
+**Up and down.** In a fight, going up or down costs movement like going sideways. Choose Fly, Climb or Swim on your Token first, so the right Speed is used. A step along and up at once counts as one diagonal step: 5 feet, unless Foundry's Grid Diagonals setting counts them another way. If you rise out of an enemy's reach, it can make an Opportunity Attack. Stairs between Levels count too. Falling costs nothing, and a rider goes up with its mount for free.
 
 **Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.
 
