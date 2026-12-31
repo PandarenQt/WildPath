@@ -343,6 +343,9 @@ Hooks.once("init", () => {
   // Each player's own choice: whether a click on an enemy attacks it on their turn (applications/click-attack.mts).
   setting("clickToAttack", {scope: "client", type: Boolean, default: true});
 
+  // Each user's own choice: whether an Action's targets stay targeted when it is done (adapters/foundry-v14-targets.mts).
+  setting("keepTargets", {scope: "client", type: Boolean, default: false});
+
   // Before anything can change Hit Points: what floats over a creature reads them, in a world migration too.
   registerCombatSounds();
 

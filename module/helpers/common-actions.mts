@@ -11,6 +11,7 @@ import {damageTypeKey} from "./damage-type-label.mjs";
 import {isDying} from "./death-saves.mjs";
 import {shownName, sourceRefDocument} from "./effect-sources.mjs";
 import {bonusJumpDistance, canJump} from "../adapters/foundry-v14-jump.mjs";
+import {weaponLostToForm} from "./transformations.mjs";
 import {weaponAction, weaponActionsSetting, type WeaponActionsFor} from "./weapon-actions.mjs";
 import {WILDPATH} from "../config.mjs";
 
@@ -275,7 +276,7 @@ function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => 
   // Asked of every creature at every step of a move: each Item is worked out once, up to the weapon used, and one written
   // without an attack never.
   for ( const item of actor.items ?? [] ) {
-    if ( (item.type !== "action") || (item.system?.active === false) || (item.system?.definition && !item.system.definition.attack) ) continue;
+    if ( (item.type !== "action") || (item.system?.active === false) || (item.system?.definition && !item.system.definition.attack) || weaponLostToForm(item, actor) ) continue;
     const definition = unreadied(item);
     if ( definition?.attack?.type !== "melee" ) continue;
     if ( (definition.attack.statistic ?? "weapon") !== "weapon" ) { strikes ||= !definition.tags?.includes("spell"); continue; }

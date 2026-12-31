@@ -24,6 +24,7 @@ import { placeContext } from "./foundry-v14-senses.mjs";
 import { centreOf, createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { walkBest } from "./foundry-v14-walk-path.mjs";
+import { weaponLostToForm } from "../helpers/transformations.mjs";
 /** How far apart two Tokens are where they are stored, not where a walk is still being drawn. */
 const feetApart = (token, other) => tokenDistance(token, other, { committed: true });
 const conditions = WILDPATH.CONDITIONS;
@@ -164,7 +165,7 @@ export function createFoundryForcedTurns({ game, coordinator, logger = console, 
         };
         const unarmed = commonAction(actor, "unarmed", { localize });
         const can = (action) => usable(token, action);
-        const chosen = chooseClickAttack({ attacks: [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate),
+        const chosen = chooseClickAttack({ attacks: [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false) && !weaponLostToForm(item, actor)).flatMap(candidate),
             fallback: (unarmed ? candidate(unarmed)[0] : null) ?? null, usable: can, walkable: can });
         if (!chosen)
             return null;

@@ -15,6 +15,8 @@ import { walkWithin } from "../adapters/foundry-v14-walk-path.mjs";
 import { actionCover } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { hideTokenCard, showTokenCard, targetLines } from "./token-card.mjs";
 import { noticeText } from "../helpers/gm-notice.mjs";
+import { letGoOfTargets } from "../adapters/foundry-v14-targets.mjs";
+import { weaponLostToForm } from "../helpers/transformations.mjs";
 const globals = globalThis;
 /** Beyond this distance between press and release it was a drag. */
 const CLICK_SLOP_PX = 6;
@@ -75,7 +77,7 @@ export function clickAttackOn(target) {
         }
         return [{ action, type: result.definition.attack?.type ?? "melee", band: inBand }];
     };
-    const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate);
+    const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false) && !weaponLostToForm(item, actor)).flatMap(candidate);
     const reason = (action, targetInRange) => actionUnavailableReason({ actor: actor, action, place,
         localize: key => globals.game.i18n.localize(key), targetInRange });
     const unarmed = commonAction(actor, "unarmed", { localize: key => globals.game.i18n.localize(key) });
@@ -166,6 +168,8 @@ export async function clickAttack(target) {
         await (attack.action.use ? attack.action.use(options) : CONFIG.Item.documentClass.prototype.use.call(attack.action, options));
     }
     finally {
+        // The click chose it for this attack, made or not.
+        letGoOfTargets({ aimed: [target], sourceToken: attack.source.document });
         attacking = false;
         attackedAt = Date.now();
         refreshCard();

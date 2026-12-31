@@ -750,8 +750,12 @@ Magic Missile's more darts per level raise the count (`scaleTargets`), and so it
 A target named in `refinementPolicy.sharesOf` (`{id: [ids]}`, set by the pipeline for an Action reflected onto its
 user: rule-elements.md, Unaffected) is not shared among nor counted for the prompt: its share is the sum of the listed
 targets' shares.
-Once the Action is used, `Item#use` lets go of those aimed at that are its user or an ally (`alliedTokens`), as the next
-attack would strike them at once; a foe stays targeted, and so does whoever was targeted beforehand.
+**Letting go (2026-12-31).** Once an Action is done, all `Item#use` does included (Study's check reads the targets), `letGoOfTargets`
+(`adapters/foundry-v14-targets.mts`) lets go of this user's targets, so the next one asks for its own: the Tokens clicked for it (`view.aimed`) whether
+it went through or not, those chosen before it (`view.used`) only when it did. An Action on no creature (`targeting` neither `single` nor `multiple`, and no `uses`:
+a Dash, an area) leaves them for the next. A click that attacks (`clickAttack`) lets go of its creature too. What the authority does afterwards (a rider, a used
+Action, a reaction, Take back) names its creatures itself and reads no user's targets; no other user's are touched. With the `keepTargets` client setting only a
+friend or its user among the clicked is let go (`alliedTokens`), as the next attack would strike them at once.
 
 **With an attack (2026-11-12).** A repeatable Action with an attack (Scorching Ray's rays, Eldritch Blast's beams) makes
 one attack per instance, each judged on its own and damaged on its own. The attack roll stage asks for every instance's
@@ -1416,6 +1420,7 @@ module adds one by adding an entry. `helpers/weapon-actions.mts`:
 - The bar shows them as small buttons beside the weapon (`weaponActions` of its entry; with a counter chosen, only those that spend it) and leaves their pools out of its counters. Of a
   weapon with several forms each stands once: beside its two-handed attack while its creature can use that (no Shield), else beside the
   first form that has it. The sheet lists the pools.
+- Bleeding Cut gives an effect of its own named Bleeding (1d4 at its creature's turn start, 3 rounds), not the condition, which deals 1.
 - The common Opportunity Attack has `weaponItem` too, so one used from the bar counts Dip, magic and masteries as one answered at a step does.
 
 **`save.onHit: true`**, on an Action with an attack: only those the attack hit roll the save, after it; when it hit nobody the save's

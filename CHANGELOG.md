@@ -39,7 +39,7 @@
 - Fixed: the action bar's tooltip no longer tells a player the numbers of an unidentified item's Action.
 - Lucky and other features that give your own rolls Advantage, or attacks on you Disadvantage, ask less: by default only when they would cancel Disadvantage on your roll, or Advantage on a roll against you. Click the toggle beside the feature on the action bar for saving throws only, when it matters (as before), every time, without asking, or never. One you had set yourself keeps its setting.
 - The landing page no longer shows players which spell another player's character concentrates on. The turn order still does, now also for a spell whose effects are only on its targets, such as Hypnotic Pattern or Hold Person.
-- New party frame at the left of the screen: portrait, name and conditions of each of the party's characters, and for your own creatures Hit Points, temporary Hit Points, death saves and concentration. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
+- New party frame at the left of the screen: portrait, name, conditions, Hit Points, temporary Hit Points and death saves of each of the party's characters, and for your own creatures concentration too. Click one to go to its Token, or to target it while you aim; double-click for its sheet. Each player can fold it or turn it off (Shift+P).
 - Lucky, Restore Balance and whatever else can change a roll have a button for each option, before the roll and after it: one click answers.
 - After a hit, each smite you can use has one button, with its other spell slots as small buttons beside it, not a full row for each slot. So has every reaction spell.
 - When play waits for a player's reaction, the GM is told after 5 seconds which player and which creature it is.
@@ -47,7 +47,7 @@
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
 - New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
 - New world setting, off by default, as in Baldur's Gate 3: weapon actions. Each weapon you are proficient with has a few extra attacks beside it on the action bar, such as a cut that bleeds, a blow that knocks Prone or a shot that pins, each once per Short Rest. The GM can give them to monsters too.
-- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. The GM can paint surfaces on the map with a new tool in the Token controls, and take them away with it, whole or in part.
+- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. Getting Wet also ends magical sleep and invisibility. The GM can paint surfaces on the map with a new tool in the Token controls, and take them away with it, whole or in part.
 - Moving a Token in a large fight takes about half the time it did or less, and Actions start faster.
 - An area burns, clears or disperses only the lasting areas it reaches: a Fireball high in the air no longer burns the webs below, nor one upstairs those on another Level or behind a floor.
 - An Opportunity Attack used from the action bar counts its weapon's own rules, such as a +1 weapon's bonus.
@@ -236,6 +236,8 @@
 - Fixed: Grease, Entangle, Black Tentacles, Spike Growth and traps sprung by a step lie on the ground, so a creature that flies or jumps over them is not in them.
 - A lit torch, candle, lamp or lantern counts as fire for Dip.
 - Hex, Bestow Curse, Contagion, Enhance Ability and a Shadow's Draining Swipe name abilities as your sheet does, such as Might for Strength.
+- When an Action is done it lets go of its targets, so the next one asks for its own. The new personal setting Keep targets after an Action leaves an enemy targeted, as before.
+- In Wild Shape and other forms the action bar leaves out your own weapons, unless the form can use them. Their weapon actions, Opportunity Attacks and Dip go with them, and all is back when the form ends.
 
 **For homebrew**
 

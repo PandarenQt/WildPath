@@ -165,7 +165,7 @@ export function registerPartyFrame() {
   Hooks.on("updateUser", (_user: unknown, changes: Data) => { if ( "role" in changes ) anew(); });
   for ( const hook of ["createToken", "deleteToken"] ) Hooks.on(hook, (token: Data) => { if ( token.parent === globals.canvas?.scene ) anew(); });
   Hooks.on("updateToken", (token: Data, changes: Data) => {
-    if ( (token.parent === globals.canvas?.scene) && ["name", "actorId", "actorLink"].some(key => key in changes) ) anew();
+    if ( (token.parent === globals.canvas?.scene) && ["name", "actorId", "actorLink", "hidden"].some(key => key in changes) ) anew();
   });
   // A document's creature: itself, or the one its Item or an effect on that is of.
   const shows = (document: Data | null | undefined) => {

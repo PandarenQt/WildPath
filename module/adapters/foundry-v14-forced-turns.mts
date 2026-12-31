@@ -25,6 +25,7 @@ import {placeContext} from "./foundry-v14-senses.mjs";
 import {centreOf, createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {walkBest} from "./foundry-v14-walk-path.mjs";
+import {weaponLostToForm} from "../helpers/transformations.mjs";
 
 type Data = Record<string, unknown>;
 interface Point {x: number; y: number}
@@ -190,7 +191,7 @@ export function createFoundryForcedTurns({game, coordinator, logger = console, a
     };
     const unarmed = commonAction(actor, "unarmed", {localize}) as AttackItem | null;
     const can = (action: AttackItem) => usable(token, action);
-    const chosen = chooseClickAttack({attacks: [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate),
+    const chosen = chooseClickAttack({attacks: [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false) && !weaponLostToForm(item, actor)).flatMap(candidate),
       fallback: (unarmed ? candidate(unarmed)[0] : null) ?? null, usable: can, walkable: can});
     if ( !chosen ) return null;
     const range = definitionOf(chosen.action).definition?.range;

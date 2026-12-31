@@ -22,7 +22,8 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {ACTION_CONFIGURATION_CODES, resolveActionConfiguration, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
-import {alliedTokens, eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
+import {letGoOfTargets} from "../adapters/foundry-v14-targets.mjs";
+import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {actingOrigins, lookFrom, standingFrom} from "../adapters/foundry-v14-acting-origin.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
@@ -374,11 +375,16 @@ export default class WildPathItem extends Item {
     // Also called on an Action that is no Item (the Unarmed Strike), so the method is read from the prototype.
     const view = {};
     return usingAction(this.actor, async () => {
-      try { return await WildPathItem.prototype._use.call(this, options, view); } finally { view.end?.(); }
+      try { return await WildPathItem.prototype._use.call(this, options, view); }
+      finally {
+        view.end?.();
+        // After all it does, as a check may read them (Study); a refused or cancelled one keeps those chosen before it.
+        letGoOfTargets(view);
+      }
     });
   }
 
-  /** What `use` does, counted as in use until it is declared or cancelled. `view.end` then ends looking from another space. */
+  /** What `use` does, counted as in use until it is declared or cancelled. `view.end` then ends looking from another space; `view.aimed` are the Tokens clicked for it, `view.used` those chosen before that it was used on. */
   async _use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}, view={}) {
     if ( (this.type !== "action") || !this.actor ) return false;
     const runtime = globalThis.game?.wildpath;
@@ -473,14 +479,14 @@ export default class WildPathItem extends Item {
     }
     const measured = standingFrom(sourceToken, origin);
     // Aimed once its slot is chosen, as a higher one can reach more creatures.
-    const aimedAt = [];
+    view.sourceToken = sourceToken;
     if ( aim && definition.ok ) {
       const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor, action: this, knockOut,
         sourceToken: measured});
       if ( targetRefs === null ) return false;
       if ( targetRefs ) {
         built.intent.targetRefs = targetRefs;
-        aimedAt.push(...game.user.targets);
+        view.aimed = [...game.user.targets];
       }
     }
     // Nobody targeted: the creature may be invisible, or there is no map, so its user is asked before anything is spent.
@@ -613,9 +619,10 @@ export default class WildPathItem extends Item {
       // Placed around this Token, so it is the Action's source too: the authority does not resolve it from another.
       built.intent.source = {tokenId: summoner.id, tokenRef: summoner.uuid, sceneId: summoner.parent?.id ?? null};
     }
+    // Those of an Action on creatures, itself or by one it uses (True Strike); any other never read them, so they wait for the next.
+    const targeted = (["single", "multiple"].includes(used?.targeting?.type) || used?.uses?.length) ? [...(globalThis.game?.user?.targets ?? [])] : [];
     const declared = await runtime.executeActionIntent(built.intent);
-    // A friend (or itself) clicked for this Action is let go: the next attack would strike it at once. A foe stays targeted.
-    for ( const token of aimedAt ) if ( (token.document === sourceToken) || alliedTokens(sourceToken, token.document) ) token.setTarget(false, {releaseOthers: false});
+    if ( declared.ok ) view.used = targeted;
     if ( !declared.ok ) {
       globalThis.ui?.notifications?.warn?.(noticeText(refusalMessage(declared)));
     }

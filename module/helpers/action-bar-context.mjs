@@ -8,6 +8,7 @@ import { actionDefinitionFromAction, actionDefinitionActivationCost } from "./ac
 import { ACTOR_RESOURCE_TO_ECONOMY_ID, economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
 import { deathSavesView, savesForDeath } from "./death-saves.mjs";
 import { barredUnprepared, switchedOffReason } from "./cast-options.mjs";
+import { weaponLostToForm } from "./transformations.mjs";
 import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
@@ -425,10 +426,10 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         },
         groups: [...[...bar.groups.map(group => group.id), ...EXTRA_GROUPS].flatMap(groupId => {
                 // An unprepared spell is not on the bar (Baldur's Gate 3) unless it can be cast so (Ritual Adept); the sheet prepares it.
-                // Nor is an Action switched off, as a replaced cantrip is.
+                // Nor is an Action switched off, as a replaced cantrip is, or a weapon its creature can't use in the form it has.
                 const actions = bar.groups.flatMap(group => group.actions.flatMap(ref => byRef.get(ref) ?? [])
                     .filter(action => (placeOf(group.id, action) === groupId) && !barredUnprepared(items.get(action.id ?? ""))
-                    && !switchedOffReason(items.get(action.id ?? ""))));
+                    && !switchedOffReason(items.get(action.id ?? "")) && !weaponLostToForm(items.get(action.id ?? ""), actor)));
                 const label = actionGroupLabel(groupId, bar.groups.find(group => group.id === groupId)?.label);
                 const views = [...actions.map(view(groupId)), ...((groupId === "reaction") ? settings : [])];
                 return views.length ? [{ id: groupId, label, actions: views }] : [];

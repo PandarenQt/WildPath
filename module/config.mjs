@@ -62,10 +62,12 @@ const weaponRule = (id, type, data) => ({schemaVersion: 1, id, type, data});
 const FREE_TO_MOVE = {requires: {all: [{missingCondition: "prone"}, {not: {equals: {path: "actor.system.resourceCaps.movement", value: 0}}}]},
   metadata: {requiresReason: "WILDPATH.ACTIONBAR.Reason.CantRush"}};
 WILDPATH.WEAPON_ACTIONS = {
-  // The hit also bleeds.
+  // The hit also bleeds, more than the Bleeding condition does (owner, 2026-12-31): an effect of its own, called the same.
   bleed: {name: "WILDPATH.WEAPONACTION.Bleed", hint: "WILDPATH.WEAPONACTION.BleedHint", img: "icons/svg/blood.svg", when: {tagsAll: ["melee", "damage:slashing"]},
-    action: {save: HIT_SAVE("fortitude"), effects: [{id: "bleeding", type: "condition", conditionId: "bleeding", saveOutcomePolicy: "failure",
-      duration: {value: 3, units: "rounds"}}]}},
+    action: {save: HIT_SAVE("fortitude"), effects: [{id: "bleeding", type: "effect", name: "WILDPATH.CONDITIONS.Bleeding", slug: "bleeding-cut",
+      img: "icons/skills/wounds/blood-spurt-spray-red.webp", saveOutcomePolicy: "failure", duration: {value: 3, units: "rounds"},
+      ruleElements: [weaponRule("bleeding-turn-damage", "Trigger", {kind: "automation", event: "turn.started", action: {schemaVersion: 1, id: "action:bleeding-cut-turn",
+        label: "WILDPATH.CONDITIONS.Bleeding", costs: {allOf: []}, damage: [{id: "bleeding", expression: {type: "dice", number: 1, faces: 4}, damageType: "bleeding"}]}})]}]}},
   // One attack roll, and one of damage, against every creature in reach, friend or foe.
   sweep: {name: "WILDPATH.WEAPONACTION.Sweep", hint: "WILDPATH.WEAPONACTION.SweepHint", img: "icons/svg/windmill.svg", when: {tagsAll: ["melee", "heavy", "damage:slashing"]},
     action: {attack: {abilityDamage: false}, range: {type: "self"}, targeting: {type: "area"}, area: {shape: "emanation"}}},
@@ -499,7 +501,10 @@ WILDPATH.CONDITIONS = {
     label: "WILDPATH.CONDITIONS.TurnDamageOf.Burning"}), putOut: true, dip: "fire",
     endsWhen: {when: "place", where: {equals: {path: "environment.underwater", value: true}}}},
   // Soaked (a surface of water gives it for 3 rounds): fire does it half and cold and lightning double, and it doesn't burn.
+  // While surfaces are on, being given it ends the magic (a spell's or a magic item's effect) that gives a status of `endsMagic`:
+  // `[{status, endsWhen?}]`, with `endsWhen` only magic that has that ending: a sleep a wound would break, not Imprisonment's.
   wet: {id: "wet", name: "WILDPATH.CONDITIONS.Wet", summary: "WILDPATH.CONDITIONS.Summary.Wet", img: "icons/magic/water/water-drop-swirl-blue.webp",
+    endsMagic: [{status: "invisible"}, {status: "unconscious", endsWhen: "damaged"}],
     ruleElements: [grant("wet.resists-fire", "GrantResistance", {damageTypes: ["fire"]}),
       grant("wet.vulnerable", "GrantVulnerability", {damageTypes: ["cold", "lightning"]}),
       grant("wet.not-burning", "ConditionImmunity", {conditions: ["burning"]})]},

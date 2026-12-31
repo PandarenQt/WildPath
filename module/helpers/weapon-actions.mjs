@@ -7,6 +7,7 @@
 import { actorAbilityModifier, actorProficiencyBonus, attackAbility, attackProficient, weaponForms } from "./combat-statistics.mjs";
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
+import { weaponLostToForm } from "./transformations.mjs";
 import { weaponMasteryOf } from "./weapon-mastery.mjs";
 import { WILDPATH } from "../config.mjs";
 const rows = () => WILDPATH.WEAPON_ACTIONS;
@@ -35,11 +36,11 @@ function weaponTags(actor, { attack, damage, range, tags = [] }) {
         ...(attack.properties ?? []), base?.damageType && `damage:${base.damageType}`,
         (attack.type === "melee") && (Number(range?.distance?.value) > 5) && "reach", mastery && `mastery:${mastery}`].filter(Boolean);
 }
-/** The rows a creature can use with one of its Items: a weapon's attack it is proficient with. With `unready`, one put away too. */
+/** The rows a creature can use with one of its Items: a weapon's attack it is proficient with. With `unready`, one put away or lost to its form too. */
 function rowsFor(actor, item, whose, unready = false) {
     const definition = item.system?.definition;
     const category = definition?.attack?.weapon?.category;
-    if ((whose === "off") || ((whose === "characters") && (actor.type !== "character")) || (item.type !== "action") || (!unready && (item.system?.active === false))
+    if ((whose === "off") || ((whose === "characters") && (actor.type !== "character")) || (item.type !== "action") || (!unready && ((item.system?.active === false) || weaponLostToForm(item, actor)))
         || !category || (category === "improvised") || (definition.attack.statistic !== "weapon"))
         return [];
     // Its other forms too, as its attack: a rule on the Longsword (Pact of the Blade) reaches its two-handed attack.
@@ -60,7 +61,7 @@ export function weaponActionGrants(actor, whose, localize = (key) => key) {
     if (whose === "off")
         return [];
     const wielder = actor;
-    // Those of a weapon put away too, and one used with a weapon it no longer has, until a rest: neither putting it away nor
+    // Those of a weapon put away (or lost to a form) too, and one used with a weapon it no longer has, until a rest: neither putting it away nor
     // handing it over and back gives a use back. The stored count is read: with no grant its maximum, and so its value, is 0.
     const spent = ((whose === "all") || (wielder.type === "character")) ? (wielder._source?.system?.pools ?? wielder.system?.pools ?? [])
         .filter(({ id, value }) => isWeaponActionPool(id) && !((value ?? 0) > 0)).map(({ id }) => String(id).slice(poolOf("").length)) : [];

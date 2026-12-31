@@ -145,7 +145,7 @@ export function registerPartyFrame() {
         Hooks.on(hook, (token) => { if (token.parent === globals.canvas?.scene)
             anew(); });
     Hooks.on("updateToken", (token, changes) => {
-        if ((token.parent === globals.canvas?.scene) && ["name", "actorId", "actorLink"].some(key => key in changes))
+        if ((token.parent === globals.canvas?.scene) && ["name", "actorId", "actorLink", "hidden"].some(key => key in changes))
             anew();
     });
     // A document's creature: itself, or the one its Item or an effect on that is of.

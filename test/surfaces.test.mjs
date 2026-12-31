@@ -13,6 +13,7 @@ import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver
 import {v14Dimensions, v14HexGrid, v14SquareGrid, withFloors} from "./fixtures/foundry-grids.mjs";
 import {lastingAreaFixture} from "./fixtures/action-runtime.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {endMagicBy} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {withGet} from "./fixtures/collection.mjs";
 
@@ -465,4 +466,32 @@ test("the converter gives an area its kind where its text says it is one", () =>
   const [{leaves}] = oil.area.persistence.endsWhenReached;
   assert.deepEqual([oil.damage, oil.area.persistence.surface, leaves.duration.value, leaves.triggers[0].on, leaves.triggers[0].action.damage[0].expression.value],
     [undefined, "oil", 2, ["area.entered", "turn.ended"], 5], "poured, it deals nothing until it is lit");
+});
+
+test("getting Wet ends magical sleep and invisibility, and nothing else, while surfaces are on", async t => {
+  world(t);
+  const user = {id: "gm"};
+  const game = {user, users: {activeGM: user}};
+  /** What is left on a creature with these effects once it is Wet. */
+  const left = async (rows, {health=10, options={}, on=true}={}) => {
+    globalThis.game.settings = {get: (_scope, key) => (key === "surfaces") && on};
+    const actor = {uuid: "Actor.a", system: {resources: {health: {value: health}}}, items: [], effects: [],
+      deleteEmbeddedDocuments: async (_type, ids) => { actor.effects = actor.effects.filter(({id}) => !ids.includes(id)); }};
+    const made = (id, type, metadata={}) => ({id, documentName: "ActiveEffect", parent: actor, statuses: new Set([type]), system: {type}, flags: {wildpath: {conditionEffect: {metadata}}}});
+    actor.effects = [...rows.map(([id, type, metadata]) => made(id, type, metadata)), made("wet", "wet")];
+    await endMagicBy(actor.effects.at(-1), options, {game});
+    return actor.effects.map(({id}) => id).filter(id => id !== "wet");
+  };
+  const spell = {tags: ["spell"]};
+  const wakes = {...spell, endsWhen: ["damaged"]};
+  assert.deepEqual(await left([["cast", "invisible", spell], ["cloak", "invisible", {tags: ["magical"]}], ["hiding", "invisible"], ["feature", "invisible", {tags: ["feature"]}],
+    ["bless", "blessed", spell]]), ["hiding", "feature", "bless"]);
+  assert.deepEqual(await left([["asleep", "unconscious", wakes], ["dream", "unconscious", spell], ["knocked", "unconscious", {endsWhen: ["damaged"]}]]), ["dream", "knocked"],
+    "a sleep a wound would break; not one that has its own end, nor one no magic gave");
+  const own = {endsWhen: [{when: "statusEnds", status: "slumber"}]};
+  assert.deepEqual(await left([["deep", "unconscious", own], ["marker", "slumber", wakes]]), ["marker"], "a failed repeat's: the spell's by its marker, which then ends by its own rule");
+  assert.deepEqual(await left([["asleep", "unconscious", wakes], ["cast", "invisible", spell]], {health: 0}), ["asleep"], "at 0 Hit Points it stays down");
+  for ( const over of [{on: false}, {options: {wildpath: {rollback: true}}}, {options: {wildpath: {settled: true}}}] ) {
+    assert.deepEqual(await left([["cast", "invisible", spell]], over), ["cast"], JSON.stringify(over));
+  }
 });

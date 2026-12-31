@@ -37,7 +37,7 @@
       },
       "Surfaces": {
         "Name": "Surfaces (Baldur's Gate 3)",
-        "Hint": "An optional rule from Baldur's Gate 3. On: water, ice, grease, oil, webs and burning ground on the map change when they are hit. Fire lights grease, oil and webs, melts ice and boils water to steam. Cold freezes water, lightning electrifies it, and water puts out fire. Water makes creatures Wet. The GM can paint surfaces with a tool in the Token controls. Off: such areas do only what their spell says."
+        "Hint": "An optional rule from Baldur's Gate 3. On: water, ice, grease, oil, webs and burning ground on the map change when they are hit. Fire lights grease, oil and webs, melts ice and boils water to steam. Cold freezes water, lightning electrifies it, and water puts out fire. Water makes creatures Wet, which also ends magical sleep and invisibility. The GM can paint surfaces with a tool in the Token controls. Off: such areas do only what their spell says."
       },
       "CampSupplies": {
         "Name": "Camp supplies for a Long Rest (Baldur's Gate 3)",
@@ -146,6 +146,10 @@
       "RollHitPoints": {
         "Name": "Roll hit points on level up",
         "Hint": "On: each level after the first rolls its Hit Die for hit points (at least 1, with the Fortitude modifier). Off: the Hit Die's average rounded up, as the 2024 rules suggest."
+      },
+      "KeepTargets": {
+        "Name": "Keep targets after an Action",
+        "Hint": "Off: when an Action is done it lets go of its targets, so the next one asks for its own. On: an enemy stays targeted, and the next Action is used on it at once. A friend you clicked for the Action is let go either way. An Action that is refused or cancelled keeps the targets you chose before it."
       },
       "ClickToAttack": {
         "Name": "Click an enemy to attack",
@@ -446,7 +450,7 @@
         "Invisible2014": "Your attacks have advantage; attacks against you have disadvantage.",
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
-        "Wet": "Resistance to Fire damage and Vulnerability to Cold and Lightning damage. You can't burn.",
+        "Wet": "Resistance to Fire damage and Vulnerability to Cold and Lightning damage. You can't burn. With surfaces on, getting Wet ends magical sleep and invisibility.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",
         "Ethereal": "You are on the Ethereal Plane: you and creatures that are not can't target or affect each other, block each other's way or give each other cover. They don't see you without Ethereal Sight, See Invisibility or Truesight.",
         "Trapped": "You are held away from the scene: you can't act, and only the one holding you can reach you.",
@@ -3935,7 +3939,7 @@
     },
     "WEAPONACTION": {
       "Bleed": "Bleeding Cut",
-      "BleedHint": "On a hit, the target makes the save or is Bleeding for 3 rounds.",
+      "BleedHint": "On a hit, the target makes the save or is Bleeding: 1d4 damage at the start of each of its next 3 turns.",
       "SweepHint": "One attack roll against everyone in reach, allies too. The damage leaves out your ability modifier.",
       "ButtHint": "A quick blow with the other end. On a hit, the target makes the save or can't use a Reaction until your next turn.",
       "FloorHint": "On a hit, the target makes the save or falls Prone.",

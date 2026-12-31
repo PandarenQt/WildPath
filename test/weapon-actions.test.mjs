@@ -6,6 +6,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromItem, validateAction
 import {actionBarContext, actionUnavailableReason} from "../module/helpers/action-bar-context.mjs";
 import {actionCombatStatistics, attackTags} from "../module/helpers/combat-statistics.mjs";
 import {commonAction, commonActionId, commonActionRules} from "../module/helpers/common-actions.mjs";
+import {automationTriggers} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {pushedTargets} from "../module/helpers/forced-movement.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pruneActorPools} from "../module/helpers/migrations.mjs";
@@ -169,7 +170,7 @@ test("its tooltip says what it does, and nothing of its weapon, which may be uni
   for ( const [key, {hint}] of Object.entries(WILDPATH.WEAPON_ACTIONS) ) assert.ok(localize(hint), key);
   const item = weapon("longsword-phb");
   const {system} = weaponAction(hero([{...item, system: {...item.system, description: "Secret"}}]), "weapon:bleed:weapon", {whose: "characters", localize});
-  assert.equal(system.description, "On a hit, the target makes the save or is Bleeding for 3 rounds. Once per Short Rest, whichever weapon makes it.");
+  assert.equal(system.description, "On a hit, the target makes the save or is Bleeding: 1d4 damage at the start of each of its next 3 turns. Once per Short Rest, whichever weapon makes it.");
 });
 
 test("what counts on the weapon counts on its weapon action, and the DC is the attack's", () => {
@@ -235,6 +236,11 @@ test("a hit asks its target's save, whose failure bleeds; a miss asks nobody, an
   assert.deepEqual([failed.status, applied(failed)], ["ready-to-commit", ["WILDPATH.CONDITIONS.Bleeding"]]);
   const saved = play(["attack-roll", 15], ["save-roll", 20], ["damage-roll", 8]);
   assert.deepEqual([saved.status, applied(saved), saved.results.damageResolution.results[0].total], ["ready-to-commit", [], 8], "the hit's damage is whole");
+  const {duration, ruleElements, ruleElements: [{data}]} = failed.mutationPlans.find(plan => plan.type === "conditionEffect").definition;
+  assert.deepEqual([duration.value, duration.units, data.event, data.action.damage[0].expression, data.action.damage[0].damageType],
+    [3, "rounds", "turn.started", {type: "dice", number: 1, faces: 4}, "bleeding"], "1d4 at the start of its next 3 turns");
+  const bleeding = {id: "foe", items: [], effects: [{id: "bleeding", type: "effect", name: "Bleeding", system: {ruleElements}}], system: {}};
+  assert.deepEqual(automationTriggers(bleeding, {type: "turn.started", data: {}}).map(({label}) => label), ["Bleeding"]);
   const missed = play(["attack-roll", 2]);
   assert.deepEqual([missed.status, applied(missed), missed.results.saveResolution.failures], ["ready-to-commit", [], []]);
   for ( const done of [failed, missed] ) assert.match(spent(done), /weapon-action\.bleed/);

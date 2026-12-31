@@ -483,7 +483,7 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
 
 test("Item#use sends Knock out along with a melee attack, or an Action using others, only", async t => {
   const {WildPathItem, declared} = await itemUse(t, {warn: message => assert.fail(message)});
-  globalThis.game.user = {targets: new Set([{document: {id: "foe", actor: {id: "foe", uuid: "Actor.foe"}}}])};
+  globalThis.game.user = {targets: new Set([{document: {id: "foe", actor: {id: "foe", uuid: "Actor.foe"}}, setTarget() {}}])};
   const use = async (type, options, uses=null) => {
     const actor = creature();
     const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});

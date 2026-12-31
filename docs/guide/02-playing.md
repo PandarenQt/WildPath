@@ -35,7 +35,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
 - Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.
 - Escape or right-click cancels, and nothing is spent.
-- An enemy you clicked stays targeted, so your next attack goes at it too. An ally you clicked, or you yourself, is let go again.
+- When the Action is done it lets go of its targets, so the next one asks for its own. If it was refused or cancelled, the targets you chose before it stay. To keep an enemy targeted from one Action to the next, turn on **Keep targets after an Action** in the settings.
+- In a form that can't use them, such as a beast's, your own weapons are not on the bar. They are back when the form ends, and your sheet still lists them.
 - While you pick a creature or a place, the bar folds to its top line so you can see the map. An open character sheet does the same.
 - **No target you can see.** If a creature is invisible, or you play without a map, use the attack with nobody targeted, or click an empty space when it asks for a target. You are asked first. If you agree, it costs what it always does (Action, spell slot, ammunition) and the attack and damage are rolled. Nothing is applied: the GM decides whether it hits, and applies the damage. **Attack an unseen creature** rolls with Disadvantage. Extra damage that only some targets take, or that comes once a turn (Sneak Attack, Hunter's Mark), is not rolled. This works for damage and healing too; for a save, the card shows your DC. An Action with several attacks, such as Scorching Ray, rolls each one with its own damage. Magic Missile's darts share one damage roll, as always.
 
@@ -63,7 +64,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **The turn order.** At the top of the screen, a gray portrait with a check has acted this round. Creatures of one side who stand next to each other share a frame. Point at a creature there to highlight its Token, and click to move the view to it.
 
-**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions. Hit Points, temporary Hit Points (after a plus sign), death saves and what a creature concentrates on (an icon with a gold border) show only for your own creatures; the GM sees all of them. In a fight, the turn order shows everyone who is concentrating. Point at an icon for its name.
+**The party.** At the left of the screen, below the Scenes, the party frame shows the characters played by the players, each with the creatures it controls that are yours, such as a companion or a summon, below it. Everyone sees portraits, names and conditions, and each character's Hit Points, temporary Hit Points (after a plus sign) and death saves. What a creature concentrates on (an icon with a gold border) shows only for your own creatures; the GM sees all of it. Nobody but its player and the GM sees the Hit Points of a character whose Token the GM hid. In a fight, the turn order shows everyone who is concentrating. Point at an icon for its name.
 
 - Click a creature to move the view to its Token. If it is yours, that selects it too. Double-click to open its sheet, if you may read it.
 - While you choose a target, a click in the frame counts as a click on that creature's Token. It has to be on this Scene, in your sight and in range.
@@ -116,7 +117,7 @@ If the GM turned on **Weapon actions**, small buttons beside each weapon on the 
 
 | Weapon action | Weapons | On a hit |
 | --- | --- | --- |
-| Bleeding Cut | Melee, Slashing | Fortitude save or Bleeding for 3 rounds |
+| Bleeding Cut | Melee, Slashing | Fortitude save or Bleeding: 1d4 damage at the start of each of its next 3 turns |
 | Wide Sweep | Heavy, Slashing | One attack against every creature in reach, allies too, without your ability modifier in the damage |
 | Butt Strike | Martial melee, Slashing, not Light, Finesse or Reach | A Bonus Action for 1d4 Bludgeoning; Fortitude save or no Reactions until your next turn |
 | Knock Down | Melee, Bludgeoning | Might or Agility save or Prone. Not while you use the Topple mastery |

@@ -23,6 +23,7 @@ import {durationSeconds} from "./combat-timeline.mjs";
 import {actsFromIssues, canActFrom} from "./acting-origin.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {atCastLevel, fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {weaponLostToForm} from "./transformations.mjs";
 import {withCompendiumSpells} from "./spell-catalog.mjs";
 import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
 
@@ -720,6 +721,8 @@ function withOwnWeapons(raw, actor) {
       if ( (melee && (attack.type !== "melee"))
         || (thrown && ((attack.type !== "ranged") || !(attack.properties ?? []).includes("thrown")))
         || (bases.length && !bases.includes(attack.weapon.base))
+        // One it can't use in the form it has is none to pick (Dip).
+        || weaponLostToForm(action, actor)
         || (proficient && !attackProficient(actor, attack, attackTags(actor, action.system.definition, {item: action}).own)) ) continue;
       const weapon = action.flags?.wildpath?.grantedBy ?? action.id;
       const id = (each === "attack") ? action.id : weapon;

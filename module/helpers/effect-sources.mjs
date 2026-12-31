@@ -405,6 +405,27 @@ export function sourceTags(document, actor=ownerOf(document)) {
     ...((document.parent?.documentName === "Item") ? itemTags(document.parent) : [])])];
 }
 
+/**
+ * The effects on its creature that `given`, a condition with `endsMagic` (Wet), ends as it is given: magic, by its source's tags
+ * (sourceTags), that gives one of those statuses. One that watches a spell's own marker (`statusEnds`: the sleep a failed repeat of its
+ * save brings) is that spell's and has its endings too. Hiding, a feature's effect and the GM's own have no such tag, and a
+ * creature at 0 Hit Points stays down.
+ */
+export function magicEndedBy(given) {
+  const {endsMagic} = WILDPATH.CONDITIONS[given?.system?.type] ?? {};
+  const actor = given?.parent;
+  if ( !endsMagic || !actor?.effects || given.disabled || given.isSuppressed ) return [];
+  const effects = collectionContents(actor.effects).filter(effect => effect.id !== given.id);
+  const gives = (effect, statuses) => [effect.system?.type, ...(effect.statuses ?? [])].some(status => statuses.includes(status));
+  const down = Number(actor.system?.resources?.health?.value) <= 0;
+  return effects.filter(effect => endsMagic.some(({status, endsWhen}) => {
+    if ( !gives(effect, [status]) || (down && (status === "unconscious")) ) return false;
+    const watched = effectEndings(effect).filter(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === "self")).flatMap(ending => ending.status);
+    const whole = [effect, ...effects.filter(other => (other !== effect) && gives(other, watched))];
+    return whole.some(each => sourceTags(each).some(tag => ["spell", "magical"].includes(tag))) && (!endsWhen || whole.some(each => endsOn(each, endsWhen)));
+  }));
+}
+
 /** Whether a document carries a `Suppress` rule: one never silences itself, nor another (two Antimagic Fields). */
 export function carriesSuppress(document) {
   return (document?.system?.ruleElements ?? []).some(rule => normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.SUPPRESS);

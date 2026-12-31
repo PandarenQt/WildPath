@@ -15,6 +15,8 @@ import {walkWithin, type WalkToken} from "../adapters/foundry-v14-walk-path.mjs"
 import {actionCover} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {hideTokenCard, showTokenCard, targetLines, type CardLine} from "./token-card.mjs";
 import {noticeText} from "../helpers/gm-notice.mjs";
+import {letGoOfTargets} from "../adapters/foundry-v14-targets.mjs";
+import {weaponLostToForm} from "../helpers/transformations.mjs";
 
 /**
  * Click an enemy to attack it: on its own turn, a player's plain click on a hostile creature targets it and uses the
@@ -118,7 +120,7 @@ export function clickAttackOn(target: ClickToken): AttackNow | null {
     }
     return [{action, type: result.definition!.attack?.type ?? "melee", band: inBand}];
   };
-  const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate);
+  const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false) && !weaponLostToForm(item, actor)).flatMap(candidate);
   const reason = (action: AttackAction, targetInRange: (definition: unknown) => boolean) => actionUnavailableReason({actor: actor as never, action, place,
     localize: key => globals.game.i18n.localize(key), targetInRange});
   const unarmed = commonAction(actor, "unarmed", {localize: key => globals.game.i18n.localize(key)}) as AttackAction | null;
@@ -208,6 +210,8 @@ export async function clickAttack(target: ClickToken) {
     const options = knocksOut(attack.source.actor!.uuid) ? {knockOut: true} : {};
     await (attack.action.use ? attack.action.use(options) : CONFIG.Item.documentClass.prototype.use.call(attack.action, options));
   } finally {
+    // The click chose it for this attack, made or not.
+    letGoOfTargets({aimed: [target], sourceToken: attack.source.document});
     attacking = false;
     attackedAt = Date.now();
     refreshCard();

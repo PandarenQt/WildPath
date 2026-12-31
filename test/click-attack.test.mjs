@@ -297,6 +297,53 @@ test("an enemy in range behind Total Cover is one to walk to, to a place that se
   assert.equal(end.y, 200, "in range from the start, but only seen from below the wall");
 });
 
+test("an Action lets go of its targets once it is done; a refused one and one on no creature leave those chosen before it", async t => {
+  const {me, foe, hero, sword} = table(t);
+  restoreGlobals(t, "Item");
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const targets = new Set();
+  for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
+  let ok = true;
+  let keep = false;
+  const during = [];
+  const {get} = game.settings;
+  Object.assign(game, {wildpath: {executeActionIntent: async () => { during.push(targets.size); return {ok}; }},
+    settings: {get: (scope, key) => (key === "keepTargets") ? keep : get(scope, key)}});
+  game.user.targets = targets;
+  const use = async ({chosen=[foe], ...over}={}) => {
+    targets.clear();
+    for ( const token of chosen ) targets.add(token);
+    const {definition} = sword.system;
+    const item = new WildPathItem({...sword, use: undefined, actor: hero, system: {getActivationCost: () => definition.costs, definition: {...definition, ...over}}});
+    await WildPathItem.prototype.use.call(item, {aim: true});
+    return [...targets];
+  };
+  assert.deepEqual([await use(), during], [[], [1]], "chosen by hand: kept until it is done");
+  assert.deepEqual(await use({targeting: {type: "multiple", required: true, count: 2}, chosen: [me, foe]}), [], "each of several");
+  assert.deepEqual(await use({targeting: {type: "self"}, range: {type: "self"}, attack: undefined, damage: undefined}), [foe], "a Dash first: the attack after it has its target");
+  ok = false;
+  assert.deepEqual(await use(), [foe], "refused: try again");
+  ok = true;
+  keep = true;
+  assert.deepEqual(await use({chosen: [me, foe]}), [me, foe], "the setting: those chosen by hand stay");
+  // A click on an enemy chooses it for that attack alone.
+  sword.use = async () => false;
+  await clickAttack(foe);
+  assert.deepEqual([...targets].includes(foe), true);
+  keep = false;
+  await clickAttack(foe);
+  assert.deepEqual([...targets].includes(foe), false, "cancelled too");
+});
+
+test("in a form that keeps no weapons a click is not its own weapon's", t => {
+  const {foe, hero} = table(t);
+  hero.transformation = {effect: {id: "shape"}, policy: {formRef: "Actor.wolf"}};
+  assert.equal(clickAttackOn(foe).action.id, "common-unarmed");
+  hero.transformation.policy.keepItemTypes = ["action"];
+  assert.equal(clickAttackOn(foe).action.name, "Sword");
+});
+
 test("with no weapon, a click is an Unarmed Strike", async t => {
   const {foe, hero, used} = table(t);
   hero.items.length = 0;
@@ -569,7 +616,10 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   const targets = new Set();
   for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
   const declared = [];
-  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}});
+  let keep = false;
+  const {get} = game.settings;
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
+    settings: {get: (scope, key) => (key === "keepTargets") ? keep : get(scope, key)}});
   game.user.targets = targets;
   hero.system.pools = [1, 2].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}));
   hero.toObject = () => ({system: hero.system});
@@ -588,11 +638,14 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
     const used = cast(level);
     await click(...xs);
     assert.equal(await used, true);
-    assert.deepEqual([...targets], [foe], "a foe stays targeted; oneself, clicked for this one, is let go: the next attack would strike it");
+    assert.deepEqual([...targets], keep ? [foe] : [], "let go, so the next asks for its own; with the setting on a foe stays, not oneself, whom the next attack would strike");
     return declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]);
   };
   assert.deepEqual(await sent(1, 150, 150, 50), [["foe", 2], ["me", 1]]);
   assert.deepEqual(await sent(2, 50, 150, 150, 150), [["me", 1], ["foe", 3]], "a level 2 slot has a fourth dart");
+  keep = true;
+  await sent(1, 150, 150, 50);
+  keep = false;
   targets.clear();
   for ( const token of [me, foe] ) targets.add(token);
   assert.deepEqual(await cast(1), true, "with targets already, it is used on them");
@@ -621,6 +674,7 @@ test("Item#use aims with the chosen slot's count and sends each creature's darts
   assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
   assert.deepEqual([...targets], []);
   foe.document.disposition = me.document.disposition;
+  keep = true;
   const friendly = cast(1);
   await click(150, 150, 150);
   assert.equal(await friendly, true);
