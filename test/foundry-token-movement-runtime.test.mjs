@@ -852,21 +852,25 @@ test("a jump stopped in the air comes down on what lies there, once; a Prone cre
   assert.equal(hazard.applied.length, 1, "in it at once");
 });
 
-test("an area that pushes on the creature it stopped tells nobody that the move failed", async () => {
+for ( const late of [false, true] ) test(`an area that moves the creature it stopped, ${late ? "as in a fall once the move has ended" : "at once"}, tells nobody that the move failed`, async () => {
   const hazard = burningGround();
   const fixture = movementReactionFixture({count: 0, areas: hazard.port});
   fixture.scene.regions = new Map([["fire", hazard.region]]);
   let stopped = null;
-  hazard.port.apply = async () => {
+  const moved = async () => {
     // The push is a move of its own: Foundry stops the held one, whose Token stands elsewhere by the time that is told.
     fixture.token.setOffset({i: 1, j: 2});
     fixture.token.movement = {...fixture.token.movement, state: "stopped"};
     stopped = await onFoundryV14StopToken(fixture.token, {game: fixture.gmGame});
+  };
+  hazard.port.apply = async () => {
+    if ( !late ) await moved();
     return [{status: "completed"}];
   };
   const prepared = {movement: {[fixture.token.id]: {waypoints: [pointForOffset(fixture.scene, {i: 2, j: 0})]}}};
   await prepareFoundryReactionCheckpoints(fixture.token, {}, prepared, PLAYER, fixture.playerAuthority, "checkpoint-root");
   const root = await openMovementReaction(fixture);
+  if ( late ) await moved();
   assert.equal(stopped?.ok, true, stopped?.reason);
   assert.equal(progressOf(fixture, root).status, "interrupted");
   assert.equal(fixture.semanticEvents.gm.at(-1).data.interruption.reason, "entered-area", "its mover is still told what stopped it");

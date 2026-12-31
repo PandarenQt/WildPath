@@ -789,6 +789,10 @@ export function createMultiplayerMovementAuthority({
       if ( record.reactionPending && (status === "interrupted") && (count === record.progress.completedTransitionCount) ) {
         return {ok: true, duplicate: true, stale: true};
       }
+      // Ended already where it met that, and moved by it since: a creature a web holds in the air falls.
+      if ( (record.progress.status === "interrupted") && (status === "interrupted") && (count === record.progress.completedTransitionCount) ) {
+        return {ok: true, duplicate: true};
+      }
       if ( !sameMovementFootprint(verified.destination.footprint, record.progress.approvedFootprints[count]) ) {
         throw new Error("Observed source footprint differs from the completed prefix.");
       }

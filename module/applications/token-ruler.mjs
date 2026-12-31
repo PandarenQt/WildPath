@@ -8,7 +8,7 @@ import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { canJump, jumpCheck, overGround } from "../adapters/foundry-v14-jump.mjs";
 import { difficultTerrainPolicy } from "../adapters/foundry-v14-terrain.mjs";
-import { freeMovementFeet, willingCostMultiplier } from "../helpers/movement-modes.mjs";
+import { freeMovementFeet, remainingMovement, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
 import { movementTracked, movementTurn } from "../helpers/combat.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
 ;
@@ -153,7 +153,11 @@ export function registerTokenRuler() {
                 return context;
             const { i18n } = globals.game;
             const actor = this.token.actor;
-            const speed = actor?.system?.resources?.movement?.value;
+            const { speeds, resources } = actor?.system ?? {};
+            const walk = resources?.movement?.value;
+            // Each mode has its own Speed, less what this turn has spent (movementBudgetForActor).
+            const mode = willingMode(waypoint.action ?? this.token.document.movementAction ?? "walk", actor);
+            const speed = (speeds && Number.isFinite(resources?.movement?.spent)) ? remainingMovement(mode, speeds, resources.movement.spent) : walk;
             // On another creature's turn a player's creature has only the feet an effect gives it (movementBudgetForActor).
             const own = globals.game.user?.isGM || !actor || movementTurn(actor);
             const free = freeMovementFeet(actor);
@@ -169,9 +173,9 @@ export function registerTokenRuler() {
             const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
             const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             // What the counter will read: the feet an effect gives are walked first, and on another creature's turn only those are;
-            // outside a fight a walk costs nothing.
+            // outside a fight a walk costs nothing. It counts walking Speed, which a faster way of moving may outrun.
             if ((waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id)) {
-                const after = ((left === null) || !tracked || !(own || free)) ? null : (left < 0) ? left : own ? Math.min(left, speed) : null;
+                const after = ((left === null) || !tracked || !(own || free)) ? null : (left < 0) ? left : own ? Math.max(0, Math.min(walk + free - cost, walk)) : null;
                 planPath(actor, (after === null) ? null : Math.round(after * 100) / 100);
             }
             return { ...context, wildpath: {

@@ -246,6 +246,11 @@ test("the action bar is told what this user's planned path leaves, and when the 
   // A diagonal of 7.07 feet is charged in whole feet, but the whole way must be affordable.
   globalThis.canvas.grid.isGridless = false;
   assert.deepEqual([4 * 5 * Math.SQRT2, 30.5].map(cost => { drag(cost); return movementAfterPath(actor); }), [2, -0.5]);
+  // Another way of moving has its own Speed, less what is spent; the counter is walking Speed and stops at 0.
+  Object.assign(actor.system, {speeds: {walk: 30, fly: 80}, resources: {movement: {value: 15, spent: 15}}});
+  const flown = (cost, action) => { const {left, over} = drag(cost, {action}).wildpath; return [left, over, movementAfterPath(actor)]; };
+  assert.deepEqual([flown(45, "fly"), flown(10, "fly"), flown(70, "fly"), flown(20, "walk"), flown(5, "burrow")],
+    [[20, false, 0], [55, false, 5], ["WILDPATH.RULER.Over", true, -5], ["WILDPATH.RULER.Over", true, -5], ["WILDPATH.RULER.Over", true, -5]]);
   // Outside a fight a walk costs nothing.
   globalThis.game.combats = [];
   drag(10);

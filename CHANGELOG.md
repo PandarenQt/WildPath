@@ -8,6 +8,8 @@
 - A creature that rises or sinks out of an enemy's reach now provokes an Opportunity Attack, and the ruler warns of it. Disengage prevents it as before.
 - If you are in the air, a cone or line now goes down to the ground you click, not only to a creature. A note says how many feet down it goes and how many creatures it hits. Press L while aiming to keep it level.
 - The height on the Token goes back to the real one when a move is refused. A player who picks Foundry's Teleport movement is told that only the GM can use it.
+- Fixed: flying into a Web and falling out of the air no longer says that the move can't be made.
+- Fixed: the ruler and the action bar now count the Speed you move with. A fast flier was told "Not enough movement" for a flight it could make.
 - If Foundry's Grid Diagonals setting counts diagonal steps in another way, such as 5-10-5, they now cost that much. Before, the ruler showed it but every step cost 5 feet.
 - A grappled creature is lifted as soon as its grappler goes straight up, and the creatures on a vehicle rise and come down with it.
 - The Builder can make an Action that changes a creature's form: which creatures it can become, what of the form it takes, what it keeps, its Hit Points and how it ends. Drop the creatures on it or pick them from a list.
