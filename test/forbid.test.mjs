@@ -209,6 +209,14 @@ test("a transformation's copied Items go as no ending, so an enchantment copied 
     async deleteEmbeddedDocuments(type, ids, options) { deleted.push([type, ids, options]); }});
   await caster.deleteTransformationCopies("form");
   assert.deepEqual(deleted, [["Item", ["copied-gem"], {wildpath: {ended: false, formEnded: true}}]]);
+  // Last, once its Token has its own size back: a flyer falls as they go, and a resize would stop it on the way down.
+  const order = [];
+  globalThis.fromUuidSync = () => ({width: 0.5, height: 0.5, move: async () => order.push("resized")});
+  await creature({items: [copy], effects: [], system: {resources: {health: {temp: 0}}},
+    async deleteEmbeddedDocuments() { order.push("copies"); }})
+    .deleteTransformationCopies("form", {flags: {wildpath: {transformation: {tokenSizes: [{uuid: "Token.a", width: 1, height: 1}]}}}});
+  delete globalThis.fromUuidSync;
+  assert.deepEqual(order, ["resized", "copies"]);
   // Another form follows, or the use is taken back: the form did not end, so it drops nobody it held in the air.
   await caster.deleteTransformationCopies("form", null, {ended: false});
   assert.equal(deleted[1][2].wildpath.formEnded, false);

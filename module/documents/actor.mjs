@@ -1316,9 +1316,6 @@ export default class WildPathActor extends Actor {
    * is no ending of the form (another follows, it is taken back): a creature it held in the air does not fall.
    */
   async deleteTransformationCopies(effectId, deletedEffect=null, {ended=true}={}) {
-    const copies = this.items.filter(entry => entry.flags?.wildpath?.transformedBy === effectId).map(entry => entry.id);
-    // A copy going is no ending of the enchantments it carried (their own creators' `effect.ended`).
-    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies, {wildpath: {ended: false, formEnded: ended}});
     const effect = deletedEffect ?? this.effects.get(effectId) ?? null;
     // 2024 Polymorph and Shapechange: Temporary Hit Points left from the form vanish when it ends. The form's only
     // shrink, so a pool above what it gave came from elsewhere (False Life cast in a Shapechanged form) and stays.
@@ -1329,6 +1326,10 @@ export default class WildPathActor extends Actor {
       await this.update({"system.resources.health.temp": 0}, {wildpath: {reverting: true}});
     }
     await restoreTokenSizes(effect?.flags?.wildpath?.transformation);
+    // Last: a flyer falls as they go, and a resize would stop its Token on the way down.
+    const copies = this.items.filter(entry => entry.flags?.wildpath?.transformedBy === effectId).map(entry => entry.id);
+    // A copy going is no ending of the enchantments it carried (their own creators' `effect.ended`).
+    if ( copies.length ) await this.deleteEmbeddedDocuments("Item", copies, {wildpath: {ended: false, formEnded: ended}});
   }
 
   /* -------------------------------------------- */
