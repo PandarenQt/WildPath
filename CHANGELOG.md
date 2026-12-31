@@ -10,6 +10,7 @@
 - The Builder has follow-ups. A custom effect can give its creature Actions to use while it lasts (drop them on it or pick them from a list), an Action can use another one right after, such as an attack with a weapon, and a box marks an Action that goes on with a spell already cast, so its user keeps that spell's concentration.
 - The Builder also has a fixed attack bonus, a fixed bonus to a spell's save DC, what an Action costs its creature's controller, making a dying target stable, stopping the Action a reaction answers, and an effect that ends the one given before. Items an Action gives are dropped or picked from a list.
 - In the Builder, the keyboard stays on the button you pressed after the sheet is drawn anew, and an open "more" section stays open.
+- Fixed: an Action made in the Builder before this version has its name everywhere it is shown, such as "Concentrating: War Cry" on whoever keeps it up. Before, the name was missing there.
 - Fixed in the Builder: renaming an Action also renames it on its chat card and in its windows; an unfinished formula says so in plain words, and its error goes away when you undo it; a summon by the spell's level asks for a click for each creature that comes; the list to pick creatures from shows more than two at once; removing a row with the keyboard leaves you on the button that adds one.
 - Fixed: an Action whose choice you must make asks for it, and says how many to pick. Before, picking nothing gave every option for free. A choice you need not make can be left at nothing.
 - Fixed: a double click on End concentration no longer opens a second window that asks for a GM.
@@ -29,6 +30,7 @@
 - Where you pick one of your weapons, such as for Dip or Magic Weapon, those you hold come before those put away.
 - Taking away part of a surface says it is gone in part, not that it is gone.
 - An Action that would give back what is already full, such as Font of Inspiration, says so. Before, it said the creature could not pay.
+- Fixed: the Refresh items window could not be closed when it listed an item whose compendium copy is gone.
 - Fixed: casting Spirit Guardians hurt the caster's allies.
 - An Action that Bright Light forbids says so on its button.
 - Lasting areas of the same name are told apart by distance and direction where you choose one. A card for an Action aimed at an area names that area.

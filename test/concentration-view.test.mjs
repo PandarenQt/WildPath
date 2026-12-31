@@ -27,6 +27,9 @@ test("the chip names the spell from an ally's effect, or from the caster's marke
   assert.deepEqual([view.name, view.markers], ["Fog Cloud", ["m"]]);
   assert.deepEqual(actionBarContext({actor: cleric, without: view.markers}).conditions.map(entry => entry.id), ["Dodging"]);
   assert.equal(concentrationView(cleric, [], i18n), null);
+  // A homebrew Action without a label once left a marker of only the prefix, which Foundry stores trimmed.
+  const blank = effect("b", "token:t1", {name: "Concentrating:", flags: {concentrationMarker: true}});
+  assert.equal(concentrationView(cleric, [{holder: cleric, effect: blank}], i18n).name, "");
 });
 
 test("its owner ends it on every creature, through the active GM; anyone else is refused", async () => {

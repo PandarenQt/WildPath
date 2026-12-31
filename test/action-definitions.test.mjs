@@ -505,6 +505,12 @@ test("ActionDefinition rejects non-serializable persisted data", () => {
   assert.equal(result.code, ACTION_DEFINITION_CODES.NON_SERIALIZABLE);
 });
 
+test("an Action whose definition has a blank label goes by its Item's name (made in the Builder of 1.0.0)", () => {
+  const item = {id: "cry", name: "War Cry", type: "action", system: {definition: {...meleeFixture(), label: ""}}};
+  assert.equal(actionDefinitionFromItem(item).definition.label, "War Cry");
+  assert.equal(actionDefinitionFromItem({...item, system: {definition: {...meleeFixture(), label: "Its own"}}}).definition.label, "Its own");
+});
+
 test("ActionDefinition rejects non-plain persisted objects before lossy JSON cloning", () => {
   const withMap = meleeFixture();
   withMap.metadata = {bad: new Map([["lost", true]])};
