@@ -263,6 +263,7 @@ test("a lasting area repeats its own passive save (Wall of Thorns' Slashing; Sti
   assert.deepEqual(persistence.triggers[0].on, ["turn.started"]);
   const [poisoned, capped] = persistence.triggers[0].action.effects;
   assert.deepEqual([poisoned.conditionId, capped.ruleElements[0].data], ["poisoned", {resources: ["action", "bonus"], maximum: 0}]);
+  assert.deepEqual([poisoned.duration, capped.duration], Array(2).fill({value: 0, units: "turns", expiry: "turnEnd"}), "both \"until the end of the current turn\"");
   assert.deepEqual(cloud.notes.filter(note => !note.startsWith("concentration")), []);
 });
 

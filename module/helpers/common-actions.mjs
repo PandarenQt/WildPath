@@ -66,7 +66,8 @@ const STRIKE_CONTEST = { skill: "athletics", contest: { skills: ["athletics", "a
 // success ends that hold (escapable, commonAction).
 const ESCAPE = { costs: ACTION, check: { skill: "athletics", dc: { value: 10 } },
     effects: [{ id: "escaped", type: "condition", conditionId: "grappled", levels: -1, checkOutcomePolicy: "success" }] };
-const strikeSave = (effect) => ({ ...GRAB, save: STRIKE_SAVE,
+// `strike-save` tags the three for a rule on that DC alone (a Monk's Dexterity: `dc.feature`, `dc.escape`).
+const strikeSave = (effect) => ({ ...GRAB, tags: ["strike-save"], save: STRIKE_SAVE,
     effects: [{ id: "on-fail", type: "condition", saveOutcomePolicy: "failure", ...effect }] });
 /**
  * Help's Assisted, on an ability check: Advantage on its bearer's next check in `domain`, ending with it or at the start of
@@ -168,7 +169,7 @@ const COMMON = {
     // 2024 Shove: on a failed save, the target is pushed 5 feet away or has the Prone condition; one action for each.
     shove: { name: "WILDPATH.COMMON.Shove", img: "icons/svg/falling.svg", definition: { costs: ACTION, ...strikeSave({ conditionId: "prone" }) } },
     push: { name: "WILDPATH.COMMON.Push", img: "icons/svg/thrust.svg", definition: { costs: ACTION, ...GRAB,
-            save: STRIKE_SAVE, push: { distance: 5 } } },
+            tags: ["strike-save"], save: STRIKE_SAVE, push: { distance: 5 } } },
     unarmed: { name: "WILDPATH.COMMON.UnarmedStrike", img: "icons/svg/combat.svg", definition: { costs: ACTION, ...TOUCH, tags: ["unarmed"],
             attack: { type: "melee", statistic: "weapon", defenseKey: "ac", proficient: true },
             damage: [{ id: "unarmed", expression: { type: "constant", value: 1 }, damageType: "bludgeoning", provenance: "weapon-base" }] } },

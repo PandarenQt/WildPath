@@ -3418,12 +3418,15 @@ const MONK_WEAPON = Object.freeze({all: [{any: [{tagsAll: ["melee"]}, {tagsAll: 
   UNARMORED]});
 function monkWeaponRules(scales) {
   const die = formulaExpression("@scale.monk.die", {scales}) ?? {type: "dice", number: 1, faces: 6};
+  const dexterity = (id, domains, predicate) => ({schemaVersion: 1, id: `martial-arts-dexterity-${id}`, type: "Modifier", predicate,
+    data: {domains, modifierType: "untyped", valueExpression: {type: "max", terms: [{type: "constant", value: 0}, {type: "subtract",
+      left: {type: "ability-modifier", ability: "agility"}, right: {type: "ability-modifier", ability: "might"}}]}}});
   return [{schemaVersion: 1, id: "martial-arts-die", type: "ExtraDamage", predicate: MONK_WEAPON,
     data: {domains: ["damage.weapon"], expression: die, replacesBase: true}},
-  ...["attack", "damage"].map(domain => ({schemaVersion: 1, id: `martial-arts-dexterity-${domain}`, type: "Modifier",
-    predicate: {all: [MONK_WEAPON, {tagsAll: ["might"]}]}, data: {domains: [domain], modifierType: "untyped",
-      valueExpression: {type: "max", terms: [{type: "constant", value: 0}, {type: "subtract",
-        left: {type: "ability-modifier", ability: "agility"}, right: {type: "ability-modifier", ability: "might"}}]}}}))];
+  ...["attack", "damage"].map(domain => dexterity(domain, [domain], {all: [MONK_WEAPON, {tagsAll: ["might"]}]})),
+  // "When you use the Grapple or Shove option of your Unarmed Strike, you can use your Dexterity modifier instead of your
+  // Strength modifier to determine the save DC": the save's, and the DC a Grapple is escaped at.
+  dexterity("save-dc", ["dc.feature", "dc.escape"], {all: [UNARMORED, {tagsAll: ["strike-save"]}]})];
 }
 
 /** The spell schools dnd5e abbreviates. */
@@ -18126,7 +18129,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // the start of its next turn", a Sea Hag's Vile Appearance): that long, when the words name each of its conditions.
     const worded = (effect && definition.save && !effectDuration(effect.duration)) ? failedSaveOutcome(document) : null;
     const wordedLasts = (worded?.duration && known.every(status => worded.conditions.includes(CONDITION_MAP[status]))) ? worded.duration : null;
-    const lasts = (effect && !sung) ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
+    const lasts = (effect && !sung) ? (EFFECTS_BY_NAME[effect.name]?.duration ?? textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
     const textual = (effect && !known.length && !statuses.length) ? failedSaveOutcome(document, {onHit: !definition.save}) : null;
     const textLasts = outcomeLasts(textual, lasts);
     // "Creatures in that area ... if Medium or smaller, have the Prone condition" (the Tarrasque): none bigger takes it.

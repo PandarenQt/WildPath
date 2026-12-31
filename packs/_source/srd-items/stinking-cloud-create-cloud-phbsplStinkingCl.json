@@ -157,9 +157,9 @@
                     "conditionId": "poisoned",
                     "saveOutcomePolicy": "failure",
                     "duration": {
-                      "value": 1,
+                      "value": 0,
                       "units": "turns",
-                      "expiry": "turnStart"
+                      "expiry": "turnEnd"
                     }
                   },
                   {

@@ -29,6 +29,28 @@ test("an unlinked Token is created with its ActorDelta in its source, so the ser
   assert.deepEqual(refused.updates, [], "a creation the inherited workflow refuses is left alone");
 });
 
+test("a copy of a Token, such as a drag shows, leaves its effects out of what Foundry counts for expiry: each ended twice in one batch", () => {
+  const base = Object.getPrototypeOf(WildPathTokenDocument.prototype);
+  const [inherited, foundry] = [base._onDeltaMaterialized, globalThis.foundry];
+  const counted = new Set();
+  const registry = {addFromParent: actor => counted.add(actor), deleteFromParent: actor => counted.delete(actor)};
+  base._onDeltaMaterialized = function() { registry.addFromParent(this.actor); };
+  globalThis.foundry = {documents: {ActiveEffect: {registry}}};
+  try {
+    const tokens = new Map();
+    const token = actor => Object.assign(new WildPathTokenDocument(), {id: "ogre", actor, parent: {tokens}});
+    const real = token("real");
+    tokens.set("ogre", real);
+    real._onDeltaMaterialized();
+    token("copy")._onDeltaMaterialized();
+    assert.deepEqual([...counted], ["real"]);
+  } finally {
+    globalThis.foundry = foundry;
+    if ( inherited === undefined ) delete base._onDeltaMaterialized;
+    else base._onDeltaMaterialized = inherited;
+  }
+});
+
 test("a vehicle is drawn and clicked beneath the creatures aboard it, however often it is prepared", () => {
   const base = Object.getPrototypeOf(WildPathTokenDocument.prototype);
   const previous = base.prepareDerivedData;

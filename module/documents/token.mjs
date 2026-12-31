@@ -66,6 +66,16 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
   }
 
   /**
+   * @inheritDoc A copy of a Token (what a drag shows) builds its creature too, and Foundry has the copy's effects counted for
+   * expiry beside the real ones. Each was then deleted twice as it ran out, in one batch: the second failed it, so effects
+   * after it in the batch never ended and no other client was told of those before it.
+   */
+  _onDeltaMaterialized() {
+    super._onDeltaMaterialized();
+    if ( this.actor && (this.parent?.tokens?.get(this.id) !== this) ) globalThis.foundry.documents.ActiveEffect.registry.deleteFromParent(this.actor);
+  }
+
+  /**
    * An unlinked Token is created with its ActorDelta in its source. Created with `delta: null` (what
    * `Actor#getTokenDocument().toObject()` gives), Foundry V14's server keeps the delta apart from the Token it saves,
    * so the next write to the delta drops what the first wrote: a summon's controllers and ownership were lost once its

@@ -61,6 +61,11 @@ saved before this setting) counts as ended, so its Actor's next turn start remov
 lifecycle reads the mark from the effect itself, whatever that flag's duration says. What a fight's end or a removed
 Combatant does to effects counted in rounds is in combat-timeline.md, "Rounds after a fight".
 
+A drag shows a copy of the Token, and Foundry registers the effects of that copy's creature too when the Token is unlinked.
+Such an effect was deleted twice in one batch as it ran out. The second deletion failed the batch: the effects after it never
+ended, and the other clients were not told of those before it. `WildPathTokenDocument#_onDeltaMaterialized` takes a copy's
+effects out of the registry again (2026-12-31).
+
 ## What It Does Not Do Yet
 
 EffectLifecycleResolver does not:

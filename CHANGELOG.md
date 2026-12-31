@@ -22,6 +22,9 @@
 - Fixed: a creature that damage drops to 0 Hit Points loses its concentration at once. It was still asked for a save, and the card could say "Concentration kept".
 - Fixed: a Troll regains 15 Hit Points a turn and a Troll Limb 5, not after they take Acid or Fire damage, and they die only if they start their turn at 0 Hit Points without regenerating. They regained 10, fire or not, and died at once. Losing a limb no longer costs the Troll its Action. For a Troll you already have, use Refresh items.
 - Fixed: a Goliath has its Speed of 35 feet, not 30. For one you already have, use Refresh items; if you typed its Speed yourself, set it back to 30 first.
+- Fixed: after the GM dragged a monster that had a timed condition or effect, that effect's end failed with "ActiveEffect ... does not exist!". Players went on seeing it until they reloaded, and other effects that should have ended with it could stay for good.
+- Fixed: a Monk's Grapple and Shove use Dexterity for their save DC when that is better, and so does the escape from the Grapple. They used Strength. For a Monk you already have, use Refresh items.
+- Fixed: Stinking Cloud's Poisoned condition ends with the turn it began on, not a turn later. For a copy you already have, use Refresh items.
 - Fixed: when a creature's Fly Speed ended, as when the Fly spell or a flying form is over, its Token stayed set to Fly and could not leave its space: "This creature can't move that way." It now walks.
 - Fixed: the creatures aboard a vehicle are shown on top of it and can be picked. Before, a click on the vehicle put it over them, and they stayed hidden.
 - Fixed: when the GM moves a vehicle, one Ctrl+Z takes back the vehicle and everyone aboard. The same goes for a creature that drags or carries another. Before, each press took back one creature and left it behind.

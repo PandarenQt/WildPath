@@ -5182,6 +5182,16 @@ test("monk: Martial Arts brings three Unarmed Strikes, Flurry of Blows fills its
   assert.deepEqual([monkWeapon(["melee", "category:martial", "light"]), monkWeapon(["melee", "category:simple"]),
     monkWeapon(["melee", "category:martial"]), monkWeapon(["ranged", "category:simple"]), monkWeapon(["ranged", "category:simple", "melee-weapon"])],
   [true, true, false, false, true], "a shortsword, a quarterstaff and a thrown javelin are Monk weapons; a longsword and a dart are not");
+  // "When you use the Grapple or Shove option ... you can use your Dexterity modifier ... to determine the save DC".
+  const save = feature.system.ruleElements.find(rule => rule.id === "martial-arts-dexterity-save-dc");
+  assert.deepEqual(save.data.domains, ["dc.feature", "dc.escape"]);
+  const agile = {actorSystem: {abilities: {might: {value: 10}, agility: {value: 19}}}};
+  assert.equal(valueExpressions.evaluateValueExpression(save.data.valueExpression, agile).value, 4);
+  const monk = {uuid: "Actor.monk", items: [], system: agile.actorSystem};
+  for ( const id of ["grapple", "shove", "push"] ) {
+    assert.equal(evaluatePredicate(save.predicate, {tags: commonAction(monk, id).system.definition.tags}).ok, true, id);
+  }
+  assert.equal(evaluatePredicate(save.predicate, {tags: ["unarmed"]}).ok, false, "no other save of its own, such as Stunning Strike's");
   const flurryStrike = srdItem("martial-arts-flurry-of-blows-strike");
   const definition = flurryStrike.system.definition;
   assert.deepEqual([definition.costs.allOf[0].capability, definition.tags, definition.attack.properties],

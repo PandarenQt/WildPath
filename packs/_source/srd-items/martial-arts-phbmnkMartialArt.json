@@ -244,6 +244,53 @@
             ]
           }
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "martial-arts-dexterity-save-dc",
+        "type": "Modifier",
+        "predicate": {
+          "all": [
+            {
+              "wearing": {
+                "armor": false,
+                "shield": false
+              }
+            },
+            {
+              "tagsAll": [
+                "strike-save"
+              ]
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "dc.feature",
+            "dc.escape"
+          ],
+          "modifierType": "untyped",
+          "valueExpression": {
+            "type": "max",
+            "terms": [
+              {
+                "type": "constant",
+                "value": 0
+              },
+              {
+                "type": "subtract",
+                "left": {
+                  "type": "ability-modifier",
+                  "ability": "agility"
+                },
+                "right": {
+                  "type": "ability-modifier",
+                  "ability": "might"
+                }
+              }
+            ]
+          }
+        }
       }
     ]
   },
