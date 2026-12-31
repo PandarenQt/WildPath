@@ -442,6 +442,9 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
     if ( !effect.disabled ) void takeBack.follow(() => falling.onFlightEnded(effect, options), "moved").catch(stepFailed("Fall"));
   });
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => {
+    if ( !changedScene(token, options) ) void takeBack.follow(() => falling.onDeckGone(token), "moved").catch(stepFailed("Fall"));
+  });
   // A form's Fly Speed is on the Items it lent, which go as it ends (WildPathActor#deleteTransformationCopies).
   globalThis.Hooks?.on?.("deleteItem", (item, options) => {
     if ( options?.wildpath?.formEnded ) void takeBack.follow(() => falling.onFlightEnded(item), "moved").catch(stepFailed("Fall"));

@@ -13,7 +13,8 @@ import {collectionContents} from "../helpers/collections.mjs";
 /**
  * Falling (2024, G6): a creature above the floor of its Level, or above the deck of a vehicle under it (landingOf), that gets Prone, or a condition that takes its Speed to
  * 0, falls unless it can hover (a `GrantMovement` with `hover`). So does a flyer that gets Incapacitated or dies, or whose
- * last Fly Speed ends with its effect (onFlightEnded), and one that a push takes off a vehicle's deck. The active GM drops its Token to the floor as forced
+ * last Fly Speed ends with its effect (onFlightEnded), one that a push takes off a vehicle's deck, and those aboard a vehicle
+ * destroyed (it falls with them) or deleted (onDeckGone). The active GM drops its Token to the floor as forced
  * movement, then resolves the fall as an authority Action: 1d6 Bludgeoning per 10 feet fallen (20d6 at most), and Prone.
  * Creatures falling at once come down together and are hurt one after another, so a reaction to one fall
  * (`rider.otherFalls`: Feather Fall, up to five creatures) spares those still to come.
@@ -34,7 +35,7 @@ interface FallToken {
   update(data: Data, operation?: Data): Promise<unknown>;
 }
 interface FallActor {
-  uuid: string; isToken?: boolean; statuses?: Iterable<string>; token?: FallToken | null;
+  uuid: string; type?: string; isToken?: boolean; statuses?: Iterable<string>; token?: FallToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): FallToken[];
   getGrantedMovement?(): Array<{mode?: string; hover?: boolean}>;
   getStatistic?(domains: string[], options?: Data): {totalModifier?: number} | null;
@@ -57,16 +58,22 @@ function floorOf(token: FallToken) {
   return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
 }
 
-/** The heights of the vehicles' decks at or beneath `token` that its centre is over. */
-function decksUnder(token: FallToken) {
-  const others = collectionContents((token.parent as {tokens?: object} | null | undefined)?.tokens) as (FallToken & {actor?: {type?: string} | null;
-    getCenterPoint(at: Point): Point})[];
-  return others.filter(other => {
-    if ( (other.id === token.id) || (other.actor?.type !== "vehicle") || ((other.level ?? null) !== (token.level ?? null)) || (elevationOf(other) > elevationOf(token)) ) return false;
-    const [at, half, centre] = [standingAt(other as never), other.getCenterPoint({x: 0, y: 0}), centreOf(token as never)];
-    return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
-  }).map(elevationOf);
+type SceneToken = FallToken & {actor?: FallActor | null; getCenterPoint(at: Point): Point};
+const tokensBeside = (token: FallToken) => collectionContents((token.parent as {tokens?: object} | null | undefined)?.tokens) as SceneToken[];
+
+/** Whether `token`'s centre is over the deck of `vehicle`, at its height or above. */
+function overDeck(token: FallToken, vehicle: SceneToken) {
+  if ( (vehicle.id === token.id) || (vehicle.actor?.type !== "vehicle") || ((vehicle.level ?? null) !== (token.level ?? null)) || (elevationOf(vehicle) > elevationOf(token)) ) return false;
+  const [at, half, centre] = [standingAt(vehicle as never), vehicle.getCenterPoint({x: 0, y: 0}), centreOf(token as never)];
+  return (centre.x > at.x) && (centre.x < at.x + (2 * half.x)) && (centre.y > at.y) && (centre.y < at.y + (2 * half.y));
 }
+
+/** The heights of the vehicles' decks at or beneath `token` that its centre is over. */
+const decksUnder = (token: FallToken) => tokensBeside(token).filter(other => overDeck(token, other)).map(elevationOf);
+
+/** Who goes down with `vehicle`: those standing on its deck that do not fly; a rider goes with its mount. */
+const aboardOf = (vehicle: FallToken) => tokensBeside(vehicle).filter(token => token.actor && !mountOf(token)
+  && (elevationOf(token) === elevationOf(vehicle)) && overDeck(token, vehicle as SceneToken) && !keepsFlying(token.actor));
 
 /** What `token` falls onto: the highest deck under it, else its Level's floor. */
 const landingOf = (token: FallToken) => Math.max(floorOf(token), ...decksUnder(token));
@@ -146,11 +153,12 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
   }
 
   /**
-   * Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall), its riders with
-   * it: on their way down too, as whatever dropped it may take them off it before it lands (its death: foundry-v14-mounts).
+   * Move `token` down to `elevation` as forced movement and resolve its fall of `height` feet (resolveFall), its riders, and with
+   * `deck` those on its deck, with it: on their way down too, as whatever dropped it may take them off it before it lands (its death: foundry-v14-mounts).
    */
-  async function drop(actor: Faller, token: FallToken, elevation: number, height: number, {glides=false}: {glides?: boolean} = {}) {
-    const riders = ridersOf(token) as (FallToken & {actor?: Faller | null})[];
+  async function drop(actor: Faller, token: FallToken, elevation: number, height: number,
+    {glides=false, deck=false}: {glides?: boolean; deck?: boolean} = {}) {
+    const riders = [token, ...(deck ? aboardOf(token) : [])].flatMap(each => [each, ...ridersOf(each)]).slice(1) as (FallToken & {actor?: Faller | null})[];
     const falling = [token, ...riders];
     for ( const {id} of falling ) dropping.set(id, (dropping.get(id) ?? 0) + 1);
     try {
@@ -227,8 +235,16 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     const statuses = [...(effect.statuses ?? [])];
     const actor = effect.parent as FallActor | null;
     if ( !isActiveGM() || !actor?.uuid || !(statuses.some(status => FALLING_CONDITIONS.includes(status))
-      || (statuses.some(status => FLYER_CONDITIONS.includes(status)) && flies(actor))) ) return [];
+      || (statuses.some(status => FLYER_CONDITIONS.includes(status)) && ((actor.type === "vehicle") || flies(actor)))) ) return [];
     return fallOnce(actor);
+  }
+
+  /** A Token was deleted: those who stood on its deck, if it was a vehicle, fall to what is under them. */
+  async function onDeckGone(vehicle: unknown) {
+    if ( !isActiveGM() ) return [];
+    const aboard = aboardOf(vehicle as FallToken);
+    await Promise.all(aboard.map(token => fall(token.actor!, token)));
+    return aboard;
   }
 
   /**
@@ -264,7 +280,7 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     // A rider falls with its mount, or once it is off it (foundry-v14-mounts).
     if ( mountOf(token) ) return false;
     if ( isFalling(token) || (height <= 0) || (actor.getGrantedMovement?.() ?? []).some(movement => movement.hover) ) return false;
-    await drop(actor, token, floor, safely ? 0 : height, {glides: !safely});
+    await drop(actor, token, floor, safely ? 0 : height, {glides: !safely, deck: true});
     return true;
   }
 
@@ -368,5 +384,5 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return fallen;
   }
 
-  return {onEffectCreated, onLifted, onFlightEnded, onReaction, fall, landed: () => landing, resolveFall, afterResolution};
+  return {onEffectCreated, onDeckGone, onLifted, onFlightEnded, onReaction, fall, landed: () => landing, resolveFall, afterResolution};
 }

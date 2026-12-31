@@ -1973,6 +1973,8 @@ fell; with Bludgeoning immunity it took nothing and stayed standing, without it 
 - **Off a deck (2026-12-31).** One that an Action's push or pull takes off the deck of a vehicle in the air falls (`standsOnDeck`, asked before
   and after by the forced-movement adapter). No push or throw takes the vehicle itself for a creature in the way. shortcut: one that walks,
   teleports or is dragged off keeps its height, as the deck may lie against a roof or a cliff no Level describes.
+  A vehicle destroyed in the air falls with those on its deck (`aboardOf`, not one that flies), and those on the deck of one whose Token is
+  deleted fall without it (`onDeckGone`).
 - Shortcuts: a Fly Speed lost with an Item of its own or
   suppressed drops nobody.
 - **Held up (2026-12-29).** An effect whose fly Speed has `aloft: <feet>` (Levitate) raises its Token to that height above its

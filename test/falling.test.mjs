@@ -76,6 +76,50 @@ test("a creature on the deck of a vehicle in the air does not fall through it; o
   assert.deepEqual([aboard, above, beside].map(token => token.updates), [[], [{elevation: 30}], [{elevation: 0}]]);
 });
 
+test("a vehicle destroyed in the air falls with those on its deck; deleted, they fall without it; a flyer and one beside it stay", async () => {
+  const scene = {id: "scene", levels: {get: () => undefined}};
+  const made = (id, x, elevation, type="npc", half=50, movements=[]) => {
+    const token = {id, x, y: 0, elevation, level: null, flags: {}, updates: [], parent: scene,
+      actor: {uuid: `Actor.${id}`, type, isToken: true, getGrantedMovement: () => movements},
+      getCenterPoint: (at=token) => ({x: at.x + half, y: at.y + half}),
+      async update(data) { this.updates.push(data); Object.assign(this, data); }};
+    token.actor.token = token;
+    return token;
+  };
+  const aboard = () => {
+    const rider = made("rider", 0, 30);
+    rider.flags = {wildpath: {mount: "aboard"}};
+    return [made("aboard", 100, 30), rider, made("flyer", 0, 30, "npc", 50, [{mode: "fly"}]), made("beside", 300, 30), made("above", 200, 50)];
+  };
+  const down = [[{elevation: 0}], [{elevation: 0}], [], [], []];
+  const hurt = [];
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    hurt.push(resolved.action.system.definition.damage[0].expression.number);
+    onComplete({state: {status: "completed"}});
+    return {ok: true, state: {status: "completed"}};
+  }};
+  const falling = createFoundryFalling({game, coordinator, resolveAction});
+
+  const ship = made("ship", 0, 30, "vehicle", 150);
+  let crew = aboard();
+  scene.tokens = withGet([ship, ...crew]);
+  await falling.onEffectCreated({statuses: new Set(["dead"]), parent: ship.actor});
+  assert.deepEqual(ship.updates, [{elevation: 0}], "the wreck comes down");
+  assert.deepEqual(crew.map(token => token.updates), down);
+  assert.deepEqual(hurt, [3, 3, 3], "each a 30-foot fall");
+
+  hurt.length = 0;
+  crew = aboard();
+  scene.tokens = withGet(crew);
+  await falling.onDeckGone(made("ship", 0, 30, "vehicle", 150));
+  assert.deepEqual(crew.map(token => token.updates), down);
+  assert.deepEqual(hurt, [3, 3]);
+  crew = aboard();
+  scene.tokens = withGet(crew);
+  await falling.onDeckGone(made("ogre", 0, 30, "npc", 150));
+  assert.deepEqual(crew.flatMap(token => token.updates), [], "only a vehicle has a deck");
+});
+
 test("a creature falls once: the Prone its fall gives it, created before its Token's elevation lands, does not drop it again", async () => {
   // Live round 11: a flyer 30 ft up fell 3d6 then 2d6, its fall's own Prone reading the Token mid-move.
   let falling;
