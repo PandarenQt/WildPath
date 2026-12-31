@@ -198,7 +198,8 @@ Player client's error; only a reload of the GM cleared it. Three changes, all in
   error, logged. A record that failed before it had a state is dropped.
 - **A chooser's prompt that fails** (it throws, or the client cannot answer) is reported to the authority as
   `PROMPT_FAILED`. The authority hands that request to the GM, as for a user who disconnected. Closing the
-  prompt (`PROMPT_CANCELLED`) still ends the Action, and so does a failure when the authority is not a GM (no
+  prompt (`PROMPT_CLOSED_CODES`), a Player's or the authority's own, still ends the Action: `cancelRecord` withdraws every
+  other prompt open for it and tells each of their users once that it was cancelled (2026-12-31). So does a failure when the authority is not a GM (no
   GM online), which never answers for another Player.
 
 Live (two browsers, 14.369, 2026-10-31): Player1's Longsword with physical dice, roll dialog left open. The

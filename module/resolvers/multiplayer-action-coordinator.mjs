@@ -51,6 +51,9 @@ import {createTriggeredEventHost} from "./triggered-event-host.mjs";
 import {executeRollRequest} from "./roll-provider-resolver.mjs";
 import {normalizeArray, stringOrNull} from "../helpers/values.mjs";
 
+/** What a prompt its user closed comes back as; the Action it was for ends. */
+const PROMPT_CLOSED_CODES = new Set([CHOICE_COORDINATOR_CODES.PROMPT_CANCELLED, CHOICE_COORDINATOR_CODES.REQUIRED_REQUEST_CANCELLED]);
+
 export function createMultiplayerActionCoordinator({
   userId=null,
   users=[],
@@ -512,14 +515,14 @@ export function createMultiplayerActionCoordinator({
       reason: String(error?.message ?? error).slice(0, 1024)});
   }
 
-  /** Ends a running record, not committing, as cancelled: its open prompts are withdrawn and its user is told `code`. */
+  /** Ends a running record, not committing, as cancelled (by the GM, or a prompt closed): its open prompts are withdrawn and its user is told `code`. */
   async function cancelRecord(record, {code, reason}) {
     // The authority's own open prompts too: the error it sends itself closes them as a Player's client closes theirs.
     const withdrawn = openExpectations(record).map(([, expectation]) => expectation);
     // Cancelled before anything is awaited, so a step still running (a plan, a send, a prompt) cannot bring it back:
     // each checks `cancelled` once its await returns.
     if ( record.state ) record.state = cancelResolutionState(record.state, {code, reason});
-    record.cancelled = true;
+    record.cancelled = {code, reason};
     record.cancelledState = record.state;
     record.requestExpectations.clear();
     for ( const expectation of withdrawn ) await sendError({resolutionId: expectation.resolutionId,
@@ -527,22 +530,22 @@ export function createMultiplayerActionCoordinator({
     return sendAuthorityError(record, {code, reason});
   }
 
-  /** A record the GM cancelled keeps its cancelled state, whatever a step awaited at the time returned. */
-  function cancelledByGM(record) {
+  /** A cancelled record keeps its cancelled state, whatever a step awaited at the time returned. */
+  function cancelledResult(record) {
     record.state = record.cancelledState;
-    return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM, "The GM cancelled this Action.", {state: record.state});
+    return failure(record.cancelled.code, record.cancelled.reason, {state: record.state});
   }
 
   async function advanceRecordSteps(record) {
     while ( true ) {
-      // The GM cancelled it while a step was awaited: what that step returned is dropped.
-      if ( record.cancelled ) return cancelledByGM(record);
+      // It was cancelled while a step was awaited: what that step returned is dropped.
+      if ( record.cancelled ) return cancelledResult(record);
       if ( record.state == null ) {
         const planned = await planResolution({
           ...record.options,
           services: record.services
         });
-        if ( record.cancelled ) return cancelledByGM(record);
+        if ( record.cancelled ) return cancelledResult(record);
         record.state = planned.state;
         rememberResolutionState(record, record.state);
         if ( !planned.ok && !planned.waiting ) return sendAuthorityError(record, planned);
@@ -550,7 +553,7 @@ export function createMultiplayerActionCoordinator({
       }
 
       await resumedFollowUps(record);
-      if ( record.cancelled ) return cancelledByGM(record);
+      if ( record.cancelled ) return cancelledResult(record);
       const execution = activeResolutionExecution(record.state);
       rememberResolutionState(record, execution.state);
 
@@ -609,7 +612,7 @@ export function createMultiplayerActionCoordinator({
           state: execution.state,
           services: record.services
         });
-        if ( record.cancelled ) return cancelledByGM(record);
+        if ( record.cancelled ) return cancelledResult(record);
         record.state = replaceResolutionInTree(record.state, execution.path, planned.state);
         rememberResolutionState(record, planned.state);
         if ( !planned.ok && !planned.waiting && !execution.nested ) return sendAuthorityError(record, planned);
@@ -769,7 +772,7 @@ export function createMultiplayerActionCoordinator({
     noticeWhenWaiting(record, remote.map(({expectation}) => expectation));
     const outcomes = await Promise.all([...remote.map(sending => deliverRequest(record, sending)),
       ...(local.length ? [answerLocalRequests(record, state, local)] : [])]);
-    if ( record.cancelled ) return cancelledByGM(record);
+    if ( record.cancelled ) return cancelledResult(record);
     return outcomes.find(outcome => outcome?.ok === false) ?? outcomes.findLast(Boolean) ?? {
       ok: true,
       code: MULTIPLAYER_AUTHORITY_CODES.REQUEST_ROUTED,
@@ -801,13 +804,19 @@ export function createMultiplayerActionCoordinator({
     return sendAuthorityError(record, sent, {requestId: envelope.requestId, resolutionId: envelope.resolutionId});
   }
 
+  /** Ends an Action this client did not answer: a prompt it closed closes the other users' too, as a Player's does (receiveResolutionError). */
+  function endUnanswered(record, {code, reason}, requestId, state) {
+    return PROMPT_CLOSED_CODES.has(code) ? cancelRecord(record, {code, reason: reason ?? "The prompt was closed."})
+      : sendAuthorityError(record, {code, reason}, {requestId, resolutionId: state.id});
+  }
+
   /** Answer this client's own pending requests in turn; two or more of its saves are asked for together. */
   async function answerLocalRequests(record, state, requests) {
     const saves = requests.filter(request => (request.type === RESOLUTION_REQUEST_TYPES.ROLL) && (request.payload?.rollKind === "save"));
     const batch = (saves.length > 1) ? await answerSaveBatchLocally({requests: saves, promptPorts, rollProviders,
       context: localRequestContext(record, saves[0], state)}) : null;
-    if ( record.cancelled ) return cancelledByGM(record);
-    if ( batch && !batch.ok ) return sendAuthorityError(record, batch, {requestId: batch.requestId ?? null, resolutionId: state.id});
+    if ( record.cancelled ) return cancelledResult(record);
+    if ( batch && !batch.ok ) return endUnanswered(record, batch, batch.requestId ?? null, state);
     let result = null;
     let passed = false;
     for ( const request of requests ) {
@@ -817,13 +826,13 @@ export function createMultiplayerActionCoordinator({
       const answered = batch?.responses.has(request.id) ? {ok: true, response: batch.responses.get(request.id)}
         : await answerAskingAgain({request, promptPorts, rollProviders, context: localRequestContext(record, request, state),
           notify, error: {resolutionId: state.id}, stop: () => record.cancelled});
-      if ( record.cancelled ) return cancelledByGM(record);
+      if ( record.cancelled ) return cancelledResult(record);
       if ( answered.code === MULTIPLAYER_AUTHORITY_CODES.REQUEST_PASSED_BACK ) {
         passBack(record, requestKey(request, state));
         passed = true;
         continue;
       }
-      if ( !answered.ok ) return sendAuthorityError(record, answered, {requestId: request.id, resolutionId: state.id});
+      if ( !answered.ok ) return endUnanswered(record, answered, request.id, state);
       result = await applyRequestResponse(record, createResolutionSocketEnvelope({
         messageType: MULTIPLAYER_MESSAGE_TYPES.REQUEST_RESPONSE,
         senderUserId: localUserId,
@@ -1036,7 +1045,7 @@ export function createMultiplayerActionCoordinator({
       await tellChooser(error?.message ?? error);
       return failUnexpectedly(record, error);
     }
-    if ( record.cancelled ) return cancelledByGM(record);
+    if ( record.cancelled ) return cancelledResult(record);
     record.state = replaceResolutionInTree(record.state, execution.path, resumed.state);
     rememberResolutionState(record, resumed.state);
     // Who chose this reaction, told if it can't be made (tellFailedReaction).
@@ -1135,8 +1144,8 @@ export function createMultiplayerActionCoordinator({
       && !isTerminalState(hosted.state)) ? openExpectations(hosted) : [];
     const awaited = open.filter(([, expected]) => (expected.expectedUserId === envelope.senderUserId)
       && (!envelope.requestId || (expected.request?.id === envelope.requestId)));
-    if ( awaited.length && ["PROMPT_CANCELLED", "REQUIRED_REQUEST_CANCELLED"].includes(code) ) {
-      return sendAuthorityError(hosted, {code, reason: envelope.payload?.reason ?? "The prompt was closed."});
+    if ( awaited.length && PROMPT_CLOSED_CODES.has(code) ) {
+      return cancelRecord(hosted, {code, reason: envelope.payload?.reason ?? "The prompt was closed."});
     }
     // Their prompt failed rather than being closed (an error on their client): the GM answers it instead, as for a user
     // who disconnected, so the Action goes on. An authority that is not the GM (no GM online) does not answer for another
@@ -1630,8 +1639,7 @@ export async function answerRollLocally({rollRequest, title=null, promptPorts=[]
   if ( answered.ok ) return answered.response.value;
   // Closing the prompt is no failure: a roll is a required request, so its close comes back as REQUIRED_REQUEST_CANCELLED.
   // The last rejected entry was not asked again, so its roller is not told to enter it again either.
-  if ( ![CHOICE_COORDINATOR_CODES.PROMPT_CANCELLED, CHOICE_COORDINATOR_CODES.REQUIRED_REQUEST_CANCELLED,
-    ...REPROMPT_CODES].includes(answered.code) ) {
+  if ( !PROMPT_CLOSED_CODES.has(answered.code) && !REPROMPT_CODES.has(answered.code) ) {
     notify?.({type: "answer-rejected", error: {code: answered.code, reason: answered.reason, requestId: request.id}});
   }
   return null;
@@ -1678,7 +1686,7 @@ export async function answerSaveBatchLocally({requests=[], promptPorts=[], rollP
   let asking = requests;
   for ( let attempt = 1; asking.length; attempt++ ) {
     const typed = port ? await port.requestBatch(asking, context) : asking.map(() => null);
-    if ( !typed ) return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.PROMPT_FAILED, reason: "The saves were not rolled.",
+    if ( !typed ) return {ok: false, code: CHOICE_COORDINATOR_CODES.PROMPT_CANCELLED, reason: "The saves were not rolled.",
       requestId: asking[0].id};
     const again = [];
     for ( const [index, request] of asking.entries() ) {

@@ -728,6 +728,44 @@ test("the GM's cancel closes their own open prompt for that Action, as it closes
   assert.equal(fixture.targetActor.system.resources.health.value, 20, "nothing is dealt");
 });
 
+for ( const closer of ["player-a", "gm-a"] ) test(`a prompt ${closer} closes ends the Action and closes everybody else's prompt for it`, async () => {
+  const hub = createTestResolutionTransportHub({users: users()});
+  const target = id => ({id, actorId: `actor-${id}`, tokenId: `token-${id}`, name: id, disposition: "enemy"});
+  const open = new Map();
+  const told = [];
+  const client = (userId, options={}) => {
+    const coordinator = createMultiplayerActionCoordinator({userId, users: () => hub.userDirectory(), activeGMUserId: "gm-a",
+      transport: hub.createEndpoint({userId}), rollProviders: [createPhysicalDiceProvider()],
+      promptPorts: [{id: "roll", type: "test", canHandle: () => true, request: () => new Promise(resolve => {
+        open.set(userId, () => { open.delete(userId); resolve({ok: false, status: "cancelled", code: "PROMPT_CANCELLED", reason: "Prompt was cancelled."}); });
+      })}],
+      // As the runtime's notify, which closes the prompt a cancelled request had open here.
+      notify: ({error, envelope}) => { if ( error ) told.push([userId, error.code]); if ( error && envelope?.requestId ) open.get(userId)?.(); }, ...options});
+    coordinator.register();
+    return coordinator;
+  };
+  const gm = client("gm-a", {actionIntentResolver: () => ({ok: true, options: {actorSystem: actorSystem(),
+    action: {id: "burst", type: "action", name: "Burst", system: {getActivationCost: actionCost}}, source: {actorId: "actor-source"},
+    targets: [target("orc"), target("elf"), target("goblin")], save: {saveKey: "dex", dc: {value: 10}},
+    damage: {components: [{id: "burst", amount: 10, damageType: "fire"}]}},
+  requestContext: {sourceControllerUserIds: ["player-a"], targetControllerUserIdsByTargetRef: {orc: ["player-a"], elf: ["player-b"], goblin: []}}})});
+  const player = client("player-a");
+  hub.setActive("player-b", true);
+  client("player-b");
+  const declared = player.declareActionIntent({intentId: "intent:burst", resolutionId: "resolution:burst", actorRef: "Actor.actor-source",
+    actionRef: "Item.burst", targetRefs: ["orc", "elf", "goblin"]});
+  const settle = async () => { for ( let turn = 0; turn < 10; turn++ ) await new Promise(resolve => setImmediate(resolve)); };
+  await settle();
+  assert.deepEqual([...open.keys()].sort(), ["gm-a", "player-a", "player-b"], "each is asked for their creature's save");
+  open.get(closer)();
+  await settle();
+  assert.deepEqual([...open.keys()], [], "nobody rolls for an Action that is over");
+  assert.equal(gm.getRecord("resolution:burst").state.status, RESOLUTION_STATE_STATUS.CANCELLED);
+  assert.deepEqual([...new Set(told.map(([userId]) => userId))].sort(), ["gm-a", "player-a", "player-b"], "and each is told");
+  assert.equal(told.every(([, code]) => code === "REQUIRED_REQUEST_CANCELLED"), true, JSON.stringify(told));
+  await declared;
+});
+
 test("the batch-saves window is open under each save's request, so a cancel withdrawing one closes it", async () => {
   const save = id => ({id, resolutionId: "resolution:burst", type: RESOLUTION_REQUEST_TYPES.ROLL,
     payload: {rollKind: "save", targets: [{id, target: {name: id}}]}});

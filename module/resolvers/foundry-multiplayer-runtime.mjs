@@ -993,10 +993,12 @@ function refused(key, data={}) {
 
 const toldCancelled = new Set();
 
-/** How an Action its authority cancelled is told, and its chat line. */
+/** How an Action its authority cancelled is told, and its chat line; one ended by a prompt somebody closed has none. */
 const CANCELLED_MESSAGES = Object.freeze({
   [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM]: {notice: "WILDPATH.NOTIFY.CancelledByGM", chat: "WILDPATH.NOTIFY.CancelledByGMChat"},
-  [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]: {notice: "WILDPATH.NOTIFY.TakenOver", chat: "WILDPATH.NOTIFY.TakenOverChat"}
+  [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]: {notice: "WILDPATH.NOTIFY.TakenOver", chat: "WILDPATH.NOTIFY.TakenOverChat"},
+  PROMPT_CANCELLED: {notice: "WILDPATH.REFUSAL.Cancelled"},
+  REQUIRED_REQUEST_CANCELLED: {notice: "WILDPATH.REFUSAL.Cancelled"}
 });
 
 function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
@@ -1022,7 +1024,7 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
     globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.GMReloaded") ?? "");
     return;
   }
-  // The GM cancelled the Action, or another GM took over: each prompt of it open here closes, and the user is told once.
+  // The GM cancelled the Action, another GM took over, or somebody closed a prompt of it: each prompt of it open here closes, and the user is told once.
   const cancelled = CANCELLED_MESSAGES[event.error.code];
   if ( cancelled ) {
     const resolutionId = event.envelope?.resolutionId ?? null;
@@ -2132,7 +2134,7 @@ const WASTED_RESOURCES = Object.freeze({"action": "action", "bonus-action": "bon
  * it, so the table sees why it stopped. It names no target and no result: nothing of it was applied.
  */
 export async function noteCancelledByGM({options, state, initiatorUserId=null}={}, {game=globalThis.game}={}) {
-  const message = (state?.warnings ?? []).map(warning => CANCELLED_MESSAGES[warning?.code]).find(Boolean);
+  const message = (state?.warnings ?? []).map(warning => CANCELLED_MESSAGES[warning?.code]).find(entry => entry?.chat);
   if ( !message ) return null;
   const name = state.actionDefinition?.label ?? options?.action?.name ?? "";
   const whisper = [...new Set([...(game?.users ?? [])].filter(user => user.isGM).map(user => user.id).concat(initiatorUserId ?? []))]

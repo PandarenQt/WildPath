@@ -16,6 +16,7 @@
 - Fixed: after a reload, a card that was taken back says so again, and a card that asks the GM to decide has its buttons again.
 - Fixed: a dead creature that is still in the turn order no longer burns or bleeds, rolls its saves again or rolls to recharge its Actions.
 - Fixed: a player whose own creature stood in its own area, such as a Fireball at its feet, was asked to roll the GM's monsters' saves too, and saw their bonuses. They are the GM's to roll again.
+- Fixed: closing a window that asks for a roll or a choice cancels its Action for everyone. The other windows it had open close too, and all who had one are told. Before, they went on asking for rolls that no longer counted, and a player was told that the GM could see why.
 - Fixed: a double click where a wall starts no longer casts a wall of a single space. It asks for the direction.
 - Fixed: the ruler and the action bar now count the Speed you move with. A fast flier was told "Not enough movement" for a flight it could make. The bar's movement counter shows your Fly Speed while your Token is set to fly, and so for swimming, climbing and burrowing.
 - If Foundry's Grid Diagonals setting counts diagonal steps in another way, such as 5-10-5, they now cost that much. Before, the ruler showed it but every step cost 5 feet.
