@@ -298,6 +298,30 @@ test("the SRD Vampire as a bat has the bat's Speeds, after a reload too, when on
   }
 });
 
+test("a form's Fortitude does not change its creature's own Hit Point maximum; the creature's own changes still do", async () => {
+  const {caster: actor} = scene();
+  asUser("gm");
+  Object.assign(actor, {type: "character", items: []});
+  actor.allApplicableEffects = () => actor.effects;
+  let raised = [];
+  actor.getAbilityScoreChanges = () => raised;
+  const source = () => ({abilities: {fortitude: {value: 15}}, details: {level: 5, type: "humanoid"},
+    resources: {health: {base: 44, value: 44, temp: 0, bonus: 0, perLevelFortitude: 1}, movement: {base: 30, bonus: 0, value: 30, spent: 0}}});
+  const prepared = () => {
+    actor.system = Object.assign(new WildPathActorBase(), {parent: actor, pools: [], classes: [], ...source()});
+    actor._source = {system: source()};
+    actor.system.prepareBaseData();
+    actor.system.prepareDerivedData();
+    return [actor.system.abilities.fortitude.value, actor.system.resources.health.max];
+  };
+  assert.deepEqual(prepared(), [15, 49]);
+  const wolf = {uuid: "Actor.wolf", name: "Wolf", type: "npc", system: {abilities: {fortitude: {value: 12}}}, items: []};
+  await actor.transform({...wolf, toObject: () => structuredClone(wolf)}, {takes: ["abilities.fortitude.value"]});
+  assert.deepEqual(prepared(), [12, 49], "the form's 12 is used for rolls, not for Hit Points");
+  raised = [{ability: "fortitude", mode: "override", value: 19}];
+  assert.deepEqual(prepared(), [19, 59], "an Amulet of Health still counts");
+});
+
 const POSSESS = {schemaVersion: 1, id: "action:possess", label: "Possess", costs: {allOf: []}, targeting: {type: "single"},
   save: {ability: "presence", dc: {value: 15}}, transform: {formFrom: "target", copies: [], hitPoints: "form"}};
 

@@ -350,8 +350,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     const changes = this.parent?.getAbilityScoreChanges?.() ?? [];
     for ( const [key, ability] of Object.entries(this.abilities ?? {}) ) {
       const own = changes.filter(change => change.ability === key);
-      const start = ability.formed ?? ability.base ?? ability.value;
-      ability.value = own.length ? abilityScoreAfter(start, own) : start;
+      const after = start => own.length ? abilityScoreAfter(start, own) : start;
+      // Without its form: a transformed creature keeps its own Hit Points (#applyResourceModifiers).
+      if ( key === "fortitude" ) this.ownFortitude = after(ability.base ?? ability.value);
+      ability.value = after(ability.formed ?? ability.base ?? ability.value);
     }
   }
 
@@ -384,11 +386,11 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     for ( const id of Object.keys(this.resources) ) {
       this.resources[id].modifierBonus = this.parent.getStatistic?.(`resources.${id}.max`)?.totalModifier ?? 0;
     }
-    // 2024: Hit Points count the current Fortitude modifier at every level, not the one each level was gained with.
+    // 2024: Hit Points count the current Fortitude modifier at every level, not the one each level was gained with; never a form's.
     const counted = this.resources.health?.perLevelFortitude;
     const level = Number(this.details?.level) || 0;
     if ( Number.isInteger(counted) && level ) {
-      const fortitude = Math.floor(((Number(this.abilities?.fortitude?.value) || 10) - 10) / 2);
+      const fortitude = Math.floor(((Number(this.ownFortitude) || 10) - 10) / 2);
       this.resources.health.modifierBonus += (fortitude - counted) * level;
     }
     // Spell slot pools also hold what the class progression gives at the current caster level, and every

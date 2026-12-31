@@ -261,7 +261,7 @@ only what one level asks, and adds what it grants:
 - **Hit points follow Fortitude (2026-10-21).** The health base records the Fortitude modifier it counts for each level
   (`resources.health.perLevelFortitude`); the maximum counts the current one instead, times the character's level. So a
   later increase (an ability score step, a feat, an Amulet of Health while worn) raises every level's hit points, and a
-  decrease lowers them. A level gained after a change first brings the base to the new modifier. Characters built
+  decrease lowers them. A form's Fortitude does not count: a transformed creature "retains its Hit Points". A level gained after a change first brings the base to the new modifier. Characters built
   before this record their stored Fortitude's (world migration 3); hit points typed by hand count nothing.
   Live: a Fighter at Fortitude 14 had 12, then 20; Fortitude 16 made it 22; level 3 made it 31; an Amulet of Health
   (Fortitude 19) made it 34, and taking it off 31.
