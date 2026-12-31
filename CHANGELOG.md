@@ -9,7 +9,11 @@
 - If you are in the air, a cone or line now goes down to the ground you click, not only to a creature. A note says how many feet down it goes and how many creatures it hits. Press L while aiming to keep it level.
 - The height on the Token goes back to the real one when a move is refused. A player who picks Foundry's Teleport movement is told that only the GM can use it.
 - Fixed: flying into a Web and falling out of the air no longer says that the move can't be made.
-- Fixed: the ruler and the action bar now count the Speed you move with. A fast flier was told "Not enough movement" for a flight it could make.
+- The card of an area that reaches nobody, such as a Fireball on an empty space, says "No creature in the area".
+- Fixed: a Web, a Fog Cloud, a Forcecage and other lasting Cubes and Spheres no longer reach up without end. A creature that flies above one is not in it, and one that is held in can't rise out at the top. Areas already on the map keep their height.
+- Fixed: outside a fight, where no Speed limits a move, the ruler no longer says "Not enough movement".
+- Fixed: a double click where a wall starts no longer casts a wall of a single space. It asks for the direction.
+- Fixed: the ruler and the action bar now count the Speed you move with. A fast flier was told "Not enough movement" for a flight it could make. The bar's movement counter shows your Fly Speed while your Token is set to fly, and so for swimming, climbing and burrowing.
 - If Foundry's Grid Diagonals setting counts diagonal steps in another way, such as 5-10-5, they now cost that much. Before, the ruler showed it but every step cost 5 feet.
 - A grappled creature is lifted as soon as its grappler goes straight up, and the creatures on a vehicle rise and come down with it.
 - The Builder can make an Action that changes a creature's form: which creatures it can become, what of the form it takes, what it keeps, its Hit Points and how it ends. Drop the creatures on it or pick them from a list.
@@ -57,7 +61,7 @@
 - New world setting, off by default, as in Baldur's Gate 3: Jump costs a Bonus Action and at most 10 feet of movement, and needs no run-up.
 - New world setting, off by default, as in Baldur's Gate 3: Dip coats a weapon in fire or poison near you as a Bonus Action. The GM can give gear, such as a torch, a damage type to dip in on its sheet.
 - New world setting, off by default, as in Baldur's Gate 3: weapon actions. Each weapon you are proficient with has a few extra attacks beside it on the action bar, such as a cut that bleeds, a blow that knocks Prone or a shot that pins, each once per Short Rest. The GM can give them to monsters too.
-- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. Getting Wet also ends magical sleep and invisibility. The GM can paint surfaces on the map with a new tool in the Token controls, and take them away with it, whole or in part.
+- New world setting, off by default, as in Baldur's Gate 3: surfaces. Fire lights grease, oil and webs, melts ice and turns water to steam; cold freezes water, lightning electrifies it, and water puts out burning ground. Only the squares reached change, and the chat says so. Water makes creatures Wet, a new condition: Resistance to Fire, Vulnerability to Cold and Lightning, and no Burning. Getting Wet also ends magical sleep and invisibility, and the chat names what it ended. The GM can paint surfaces on the map with a new tool in the Token controls, and take them away with it, whole or in part.
 - Moving a Token in a large fight takes about half the time it did or less, and Actions start faster.
 - An area burns, clears or disperses only the lasting areas it reaches: a Fireball high in the air no longer burns the webs below, nor one upstairs those on another Level or behind a floor.
 - An Opportunity Attack used from the action bar counts its weapon's own rules, such as a +1 weapon's bonus.

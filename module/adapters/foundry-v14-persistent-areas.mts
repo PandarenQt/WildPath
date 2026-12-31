@@ -463,21 +463,26 @@ export function persistentAreaRegionData({placement, sourceToken, origin=sourceT
   const height = Number(area.height?.value ?? NaN);
   const elevation = persistence.elevation
     ?? ((!attached && Number.isFinite(height)) ? {bottom: Math.min(0, height), top: Math.max(0, height)} : undefined);
-  const band = {bottom: bound(elevation?.bottom), top: bound(elevation?.top)};
+  // Placed from no Token (laySurface), whoever lays it says where it lies.
+  const placedAt = (attached || !origin.id) ? null : placedFloor(origin, placement.footprint);
+  // A Cube or Sphere without a height reaches its size up, as its cast does, so a flier far over a Web is not in it.
+  // shortcut: from the highest of its floor, its point and its caster, and open below; upgrade with the cast's own heights.
+  const size = Number(area.size?.value) || 0;
+  const over = origin.id && !attached && !elevation && size && ([AREA_SHAPES.CUBE, AREA_SHAPES.RADIAL] as unknown[]).includes(area.shape);
+  const band = {bottom: bound(elevation?.bottom),
+    top: over ? Math.max(floor, placedAt?.height ?? floor, standingAt(origin).elevation) + size : bound(elevation?.top)};
   // To its caster's next turn (`turnStart`, `turnEnd`): a clock of that many ticks, which counts its caster's turns alone.
   // One made on its caster's turn sees that turn's end first. Outside combat world time counts it (onWorldTime).
   const lasting = persistence.duration;
   const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
   const clock: AreaClock | undefined = !turnBound ? persistence.clock : {at: (lasting!.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
     ends: (Number(lasting!.value) || 1) + (((lasting!.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0)};
-  // Placed from no Token (laySurface), whoever lays it says where it lies.
-  const placedAt = (attached || !origin.id) ? null : placedFloor(origin, placement.footprint);
   const flag: AreaFlag = {
     schemaVersion: 1,
     actionDefinitionId: definition.id ?? null, label: definition.label ?? "Area",
     sourceActorRef: sourceToken.actor?.uuid ?? "", sourceTokenId: sourceToken.id,
     topology: placement.footprint.topology, fields: placement.footprint.fields, shape: String(area.shape),
-    size: Number(area.size?.value) || 0, attached, band,
+    size, attached, band,
     ...(placedAt ? {floor: placedAt} : {}),
     ...((area.shape === "line") && placement.footprint.direction ? {direction: placement.footprint.direction} : {}),
     ...((Number(area.width?.value) > 0) ? {width: Number(area.width?.value)} : {}),

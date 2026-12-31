@@ -104,6 +104,16 @@ function hexScene(type) {
   return {caster, grid: scene.grid};
 }
 
+test("a second click on a wall's own start names no direction (a double click), so no wall of one field is cast", () => {
+  const {caster} = casterScene();
+  const place = (size, ...points) => foundryAreaFootprint({definition: {area: {shape: "wall", size: {value: size}},
+    range: {type: "ft", normal: {value: 100}}, targeting: {type: "area"}}, sourceToken: caster, points});
+  const [start, near, beyond] = [{x: 1250, y: 1150}, {x: 1262, y: 1155}, {x: 1350, y: 1150}];
+  assert.equal(place(60, start, near).code, "NeedDirection");
+  assert.equal(place(60, start, beyond).footprint.fields.length, 12);
+  assert.equal(place(5, start, near).footprint.fields.length, 1, "one of one field needs none");
+});
+
 for ( const type of ["HEXODDR", "HEXEVENR", "HEXODDQ", "HEXEVENQ"] ) test(`on a ${type} grid a Cube and a wall are placed as on squares`, () => {
   const {caster, grid} = hexScene(FOUNDRY_GRID_TYPES[type]);
   const place = (shape, size, range, ...points) => foundryAreaFootprint({definition: {area: {shape, size: {value: size}},
@@ -185,7 +195,11 @@ test("the preview is worked out again only on another field or corner, and alway
       looked = 0;
       heard.pointermove(event(cursor));
       if ( looked ) fresh++;
-      const {footprint} = foundryAreaFootprint({definition, sourceToken: caster, points: [...points, cursor]});
+      const {ok, footprint} = foundryAreaFootprint({definition, sourceToken: caster, points: [...points, cursor]});
+      if ( !ok ) {
+        assert.deepEqual([shape, shown.length], ["wall", 0], `${where}, step ${step}: no direction yet`);
+        continue;
+      }
       const hit = foundryAreaTargetTokens({sourceToken: caster, footprint, definition});
       assert.equal(shown.length, footprint.fields.length + hit.length, `${where}, step ${step}`);
       const at = hit.map(token => grid.getCenterPoint(token.getOccupiedGridSpaceOffsets()[0])).map(({x, y}) => `${x},${y}`).sort();

@@ -118,6 +118,7 @@ export function createFoundryV14ChatCardAdapter({
       ...(entry.details ? {detailsHtml: detailsHtml(entry.details, entry.total)} : {}),
       ...((entry.label?.name && !entry.formula) ? {total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}`} : {})}));
     const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, {...view, enteredRolls, actionImg, rollHtml,
+      ...((!view.targets.length && !view.untargeted && actsOnAreaOnly(action)) ? {emptyArea: CHAT_OUTCOME_KEYS.emptyArea} : {}),
       // A costly Material component, so its table can take it: nothing is charged.
       materials: (action as {system?: {definition?: {metadata?: {materials?: string}}}}).system?.definition?.metadata?.materials ?? null});
     const gmUserIds = [...(foundry.game?.users ?? [])].flatMap(user => (user.isGM && user.id ? [user.id] : []));
@@ -145,6 +146,13 @@ export function createFoundryV14ChatCardAdapter({
     });
     return {ok: true, posted: true, message};
   };
+}
+
+/** Whether an Action only acts on the creatures in an area as it is used: what leaves one behind did something without any. */
+function actsOnAreaOnly(action: unknown) {
+  const {targeting, area, damage, healing, save, effects} = (action as {system?: {definition?: {targeting?: {type?: string}; area?: {persistence?: unknown};
+    damage?: unknown; healing?: unknown; save?: unknown; effects?: unknown}}}).system?.definition ?? {};
+  return (targeting?.type === "area") && !area?.persistence && [damage, healing, save, effects].flat().some(Boolean);
 }
 
 interface PooledActor {system?: {pools?: Iterable<{id: string; label?: string | null}>}; hiddenPoolNames?(forPlayers?: boolean): ReadonlyMap<string, string>}

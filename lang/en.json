@@ -300,6 +300,7 @@
         "SomeHit": "{count} of {total} hit",
         "Untargeted": "No confirmed target: nothing applied",
         "UntargetedSave": "No confirmed target: nothing applied. Save DC {dc}",
+        "EmptyArea": "No creature in the area",
         "AimedArea": "Aimed at {area}",
         "PoolGained": "+{amount} {name}",
         "PoolLost": "−{amount} {name}"

@@ -173,7 +173,7 @@ test("the ruler says a jump is too far only in an encounter, and counts the turn
     return [left, threats];
   };
   assert.deepEqual(label(true), ["WILDPATH.RULER.Left 10", ["WILDPATH.RULER.Jump 5"]]);
-  assert.deepEqual(label(false), ["WILDPATH.RULER.Left 10", []]);
+  assert.deepEqual(label(false), [undefined, []], "nor how much is left: no Speed limits it");
 });
 
 test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {
@@ -251,9 +251,13 @@ test("the action bar is told what this user's planned path leaves, and when the 
   const flown = (cost, action) => { const {left, over} = drag(cost, {action}).wildpath; return [left, over, movementAfterPath(actor)]; };
   assert.deepEqual([flown(45, "fly"), flown(10, "fly"), flown(70, "fly"), flown(20, "walk"), flown(5, "burrow")],
     [[20, false, 0], [55, false, 5], ["WILDPATH.RULER.Over", true, -5], ["WILDPATH.RULER.Over", true, -5], ["WILDPATH.RULER.Over", true, -5]]);
+  // With its Token set to fly, the counter is of that Speed.
+  document.movementAction = "fly";
+  assert.deepEqual([flown(45, "fly"), flown(70, "fly")], [[20, false, 20], ["WILDPATH.RULER.Over", true, -5]]);
+  delete document.movementAction;
   // Outside a fight a walk costs nothing.
   globalThis.game.combats = [];
-  drag(10);
+  assert.deepEqual([drag(10), drag(500)].map(({wildpath}) => [wildpath.left, wildpath.over]), Array(2).fill([undefined, undefined]), "and none is too far");
   assert.equal(movementAfterPath(actor), null);
   // On another creature's turn there is nothing to plan with.
   const orc = {tokenId: "orc", actor: {uuid: "Actor.orc"}};

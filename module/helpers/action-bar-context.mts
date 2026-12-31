@@ -13,6 +13,7 @@ import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn} from "./combat.mjs";
 import {isWeaponActionPool} from "./weapon-actions.mjs";
+import {movementCounter} from "./movement-modes.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -232,13 +233,18 @@ function legendaryPolicy(actor: BarActor) {
   return policyView({flags: {wildpath: {reactionPolicy: policies?.["legendary-resistance"]}}});
 }
 
-export function actionBarContext({actor, conditions=[], odds={}, common=[], localize=(key: string) => key, controller=null, place={},
+export function actionBarContext({actor, conditions=[], odds={}, common=[], localize=(key: string) => key, controller=null, place={}, movementAction=null,
   targetInRange=() => false, without=[]}: {actor: BarActor;
   /** Its effects the bar shows elsewhere (the concentration chip's own markers), by id. */
   without?: readonly string[]; conditions?: readonly ConditionDefinition[]; odds?: Record<string, readonly OddsEntry[]>; common?: readonly {id: string; weaponItem?: string}[];
   localize?: (key: string) => string; controller?: {uuid: string; system?: Data} | null; place?: Data;
+  /** How its Token moves (its `movementAction`): the movement counter is of that Speed. */
+  movementAction?: string | null;
   targetInRange?: (definition: Data) => boolean}) {
   const bar = viewModel({actor});
+  const movement = bar.resources.find(resource => resource.id === "economy.movement");
+  const moves = movementCounter(movementAction, actor as unknown as Parameters<typeof movementCounter>[1]);
+  if ( movement && moves ) Object.assign(movement, moves, {depleted: (moves.current <= 0) && ((moves.maximum > 0) || movement.capped)});
   for ( const resource of bar.resources ) resource.label = localize(ECONOMY_LABELS[resource.id] ?? resource.label);
   const order = (resource: ResourceView) => {
     const index = ECONOMY_ORDER.indexOf(resource.id);

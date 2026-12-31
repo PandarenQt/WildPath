@@ -72,7 +72,10 @@ test("a lasting area without its own band keeps its cast's height as its band (a
   assert.deepEqual(band({shape: "radial", height: {value: 40}}), {bottom: 0, top: 40}, "a Cylinder");
   assert.deepEqual(band({shape: "radial", height: {value: -25}}), {bottom: -25, top: 0}, "a whirlpool");
   assert.deepEqual(band({shape: "radial", height: {value: 0}}, {elevation: {bottom: 0, top: 5}}), {bottom: 0, top: 5}, "its own band wins");
-  assert.deepEqual(band({shape: "radial"}), {bottom: null, top: null}, "no height: open");
+  assert.deepEqual([band({shape: "radial"}), band({shape: "cube"})], Array(2).fill({bottom: null, top: 20}), "a Sphere and a Cube: their size up");
+  assert.deepEqual([band({shape: "cube"}, {elevation: {}}), band({shape: "line"})], Array(2).fill({bottom: null, top: null}), "open where it says so; a line");
+  sourceToken.elevation = 30;
+  assert.deepEqual(band({shape: "radial"}), {bottom: null, top: 50}, "never lower than where its caster is, who may stand on a roof");
   assert.deepEqual(band({shape: "emanation", height: {value: 40}}), {bottom: null, top: null}, "an emanation goes with its creature");
 });
 

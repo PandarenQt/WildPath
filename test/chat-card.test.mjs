@@ -342,6 +342,22 @@ test("a GM-hidden creature in an area is not named or linked on its card", async
   assert.deepEqual(shown.map(target => [target.name, target.uuid]), [["Goblin", "Actor.goblin"], [null, null]]);
 });
 
+test("the card of an area that reached nobody says so; not one that stays behind, does nothing to creatures or reached somebody", async () => {
+  const foundry = fakeFoundry();
+  let shown;
+  const publish = createFoundryV14ChatCardAdapter({...foundry, renderTemplate: async (_path, view) => { shown = view.emptyArea; return ""; }});
+  const said = async (definition, targets=[]) => {
+    await publish({resolutionId: "resolution:card", initiatorUserId: "player-a", messageMode: "public", actor: {id: "hero"},
+      action: {id: "burst", system: {definition: {targeting: {type: "area"}, area: {shape: "cone"}, ...definition}}}, result: {...publicResult(), outcomes: {}, targets}});
+    return shown;
+  };
+  assert.equal(await said({damage: [{type: "fire"}]}), CHAT_OUTCOME_KEYS.emptyArea);
+  assert.equal(await said({damage: [{type: "fire"}]}, [{id: "goblin", name: "Goblin"}]), undefined);
+  assert.equal(await said({damage: [{type: "fire"}], area: {shape: "cube", persistence: {}}}), undefined, "a lasting area");
+  assert.equal(await said({damage: [], effects: []}), undefined, "light alone");
+  assert.equal(await said({damage: [{type: "fire"}], targeting: {type: "creature"}}), undefined);
+});
+
 test("setting a hidden area (a trap) is told to GMs only, whatever the message mode", async () => {
   const foundry = fakeFoundry();
   const publish = createFoundryV14ChatCardAdapter(foundry);

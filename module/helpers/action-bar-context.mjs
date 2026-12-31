@@ -13,6 +13,7 @@ import { spellLevelOf } from "./spell-scrolls.mjs";
 import { evaluatePredicate } from "./predicates.mjs";
 import { requiresContext, requiresReason, slotTurnOf, tooFarGone, tooLongForCombat, waitsForTurn } from "./combat.mjs";
 import { isWeaponActionPool } from "./weapon-actions.mjs";
+import { movementCounter } from "./movement-modes.mjs";
 import { WILDPATH } from "../config.mjs";
 /** The Actor's own name of each built-in economy resource (`economy.bonus-action`: `bonus`), as its caps name it. */
 const CAP_IDS = Object.fromEntries(Object.entries(ACTOR_RESOURCE_TO_ECONOMY_ID).map(([own, id]) => [id, own]));
@@ -173,8 +174,12 @@ function legendaryPolicy(actor) {
     const policies = actor.flags?.wildpath?.commonPolicies;
     return policyView({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
 }
-export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, targetInRange = () => false, without = [] }) {
+export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, movementAction = null, targetInRange = () => false, without = [] }) {
     const bar = viewModel({ actor });
+    const movement = bar.resources.find(resource => resource.id === "economy.movement");
+    const moves = movementCounter(movementAction, actor);
+    if (movement && moves)
+        Object.assign(movement, moves, { depleted: (moves.current <= 0) && ((moves.maximum > 0) || movement.capped) });
     for (const resource of bar.resources)
         resource.label = localize(ECONOMY_LABELS[resource.id] ?? resource.label);
     const order = (resource) => {

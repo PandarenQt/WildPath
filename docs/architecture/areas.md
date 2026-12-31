@@ -852,7 +852,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   Level's floors count, so a step up the stairs is judged before its Token changes Level. What an area leaves lies where it lay
   (`floorOf`); one its caster moves from another Level takes that Level's floor, `band` and Region `levels`; a GM's drag keeps
   its height. An area placed before that field goes by heights alone. Without its own band, a placed area (not an emanation) keeps its `area.height` from the floor (Sleet
-  Storm's 40-foot Cylinder; shortcut: not the cast's point height). Several areas can share a field, for example one on the ground and one in the air, and each
+  Storm's 40-foot Cylinder; shortcut: not the cast's point height). A Cube or Sphere without a height reaches its size up (2026-12-31: a flier
+  60 feet over a Web is not in it), from the highest of its Level's floor, its point and its caster, and is open below; `elevation: {}` keeps it open. Several areas can share a field, for example one on the ground and one in the air, and each
   one acts independently.
 - **Duration.** It is counted in rounds. An area runs out N rounds after the turn it was created on, and
   is deleted at that turn's start, before anyone in it is affected. Its rounds pass in its own combat: the one

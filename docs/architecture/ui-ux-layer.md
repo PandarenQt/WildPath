@@ -105,7 +105,8 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 
 **Movement after a path (2026-12-30).** The Token ruler works out what a path leaves; `movementAfterPath(actor)` (token-ruler.mts)
 keeps it for the path this user plans, and `watchPlannedPath` tells the bar, which writes it on its movement counter ("30 → 15")
-without being drawn anew. Each creature dragged has its own. It is what the counter will read: free feet (`movement.free`) are walked
+without being drawn anew. Bar and ruler count the Speed of the Token's `movementAction` (`movementCounter`, 2026-12-31: Fly, Swim),
+walking Speed where the creature has none for it. Each creature dragged has its own. It is what the counter will read: free feet (`movement.free`) are walked
 first, and outside a fight nothing is shown, since a walk costs nothing there. The ruler's `refresh` without this user's plan ends it,
 as its `clear` and `destroy` do.
 

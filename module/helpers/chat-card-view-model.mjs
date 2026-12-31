@@ -30,6 +30,7 @@ export const CHAT_OUTCOME_KEYS = Object.freeze({
     someHit: "WILDPATH.CHAT.Outcome.SomeHit",
     untargeted: "WILDPATH.CHAT.Outcome.Untargeted",
     untargetedSave: "WILDPATH.CHAT.Outcome.UntargetedSave",
+    emptyArea: "WILDPATH.CHAT.Outcome.EmptyArea",
     aimedArea: "WILDPATH.CHAT.Outcome.AimedArea",
     poolGained: "WILDPATH.CHAT.Outcome.PoolGained",
     poolLost: "WILDPATH.CHAT.Outcome.PoolLost"

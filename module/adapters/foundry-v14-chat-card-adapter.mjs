@@ -75,6 +75,7 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
             ...(entry.details ? { detailsHtml: detailsHtml(entry.details, entry.total) } : {}),
             ...((entry.label?.name && !entry.formula) ? { total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}` } : {}) }));
         const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, { ...view, enteredRolls, actionImg, rollHtml,
+            ...((!view.targets.length && !view.untargeted && actsOnAreaOnly(action)) ? { emptyArea: CHAT_OUTCOME_KEYS.emptyArea } : {}),
             // A costly Material component, so its table can take it: nothing is charged.
             materials: action.system?.definition?.metadata?.materials ?? null });
         const gmUserIds = [...(foundry.game?.users ?? [])].flatMap(user => (user.isGM && user.id ? [user.id] : []));
@@ -101,6 +102,11 @@ export function createFoundryV14ChatCardAdapter({ ChatMessage = null, Roll = nul
         });
         return { ok: true, posted: true, message };
     };
+}
+/** Whether an Action only acts on the creatures in an area as it is used: what leaves one behind did something without any. */
+function actsOnAreaOnly(action) {
+    const { targeting, area, damage, healing, save, effects } = action.system?.definition ?? {};
+    return (targeting?.type === "area") && !area?.persistence && [damage, healing, save, effects].flat().some(Boolean);
 }
 /** A creature the card does not name keeps its pools to itself: a pool's name can tell what it is. */
 const withoutPools = ({ pools: _pools, ...target }) => target;

@@ -125,7 +125,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     this.#odds = this.#oddsOf(actor, common);
     const context = actionBarContext({actor, without: concentrations.flatMap(({markers}) => markers), localize: (key: string) => globals.game.i18n.localize(key),
       conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
-      odds: this.#odds, common, place: placeContext(token),
+      odds: this.#odds, common, place: placeContext(token), movementAction: (token as {movementAction?: string} | null)?.movementAction ?? null,
       targetInRange: definition => eligibleTargetInRange(definition, token as Parameters<typeof eligibleTargetInRange>[1])});
     const paid = (creature: BarActor, id: string | null) => controllerPaid(creature.items.get(id ?? "")?.system?.definition);
     // A controlled creature's Actions its controller pays for (`controllerCosts`) are on its controllers' bars only (Q99's default).
@@ -553,7 +553,8 @@ export function registerActionBar() {
   const onViewed = (token: unknown) => !!bar?.shownActor && ((token as {parent?: unknown} | null)?.parent === globals.canvas?.scene);
   // A walk saved step by step sends each step as its own change: the bar waits for a pause in it.
   const steps = ["x", "y", "elevation"];
-  const shaping = ["light", "hidden", ...placement];
+  // How it moves is the Speed its movement counter shows.
+  const shaping = ["light", "hidden", "movementAction", ...placement];
   globals.Hooks.on("updateToken", (token: unknown, changes: unknown) => {
     const changed = shaping.filter(key => key in ((changes as Data) ?? {}));
     if ( onViewed(token) && changed.length ) refreshActionBar(changed.every(key => steps.includes(key)) ? SETTLE_MS : 50);

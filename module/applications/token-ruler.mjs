@@ -8,7 +8,7 @@ import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
 import { foundryOffsetToGridField } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { canJump, jumpCheck, overGround } from "../adapters/foundry-v14-jump.mjs";
 import { difficultTerrainPolicy } from "../adapters/foundry-v14-terrain.mjs";
-import { freeMovementFeet, remainingMovement, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
+import { freeMovementFeet, movementCounter, remainingMovement, willingCostMultiplier, willingMode } from "../helpers/movement-modes.mjs";
 import { movementTracked, movementTurn } from "../helpers/combat.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
 ;
@@ -171,11 +171,13 @@ export function registerTokenRuler() {
             // two sums of Difficult Terrain's parts of a foot must not come to 9.99.
             const cost = (globals.canvas.grid.isGridless || !(planned > value)) ? Math.floor(planned + 1e-6) : planned;
             const tooFar = globals.game.user?.isGM ? null : jumps?.tooFar;
-            const left = Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
+            // Outside a fight no Speed limits a move, so there is none left to tell.
+            const left = tracked && Number.isFinite(value) && Number.isFinite(cost) ? value - cost : null;
             // What the counter will read: the feet an effect gives are walked first, and on another creature's turn only those are;
-            // outside a fight a walk costs nothing. It counts walking Speed, which a faster way of moving may outrun.
+            // outside a fight a walk costs nothing. It counts the Speed its Token is set to move with, which another way may outrun.
             if ((waypoint.stage === "planned") && (waypoint.userId === globals.game.user?.id)) {
-                const after = ((left === null) || !tracked || !(own || free)) ? null : (left < 0) ? left : own ? Math.max(0, Math.min(walk + free - cost, walk)) : null;
+                const shown = movementCounter(this.token.document.movementAction, actor)?.current ?? walk;
+                const after = ((left === null) || !(own || free)) ? null : (left < 0) ? left : own ? Math.max(0, Math.min(shown + free - cost, shown)) : null;
                 planPath(actor, (after === null) ? null : Math.round(after * 100) / 100);
             }
             return { ...context, wildpath: {

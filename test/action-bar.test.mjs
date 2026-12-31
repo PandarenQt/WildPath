@@ -991,6 +991,15 @@ test("the counters: what each turn gives first, the spell slots as one entry by 
   assert.equal(counters.turn.length + counters.slots.length + counters.pools.length, resources.length, "none is lost");
 });
 
+test("the movement counter is of the Speed its Token is set to move with, as the ruler's", () => {
+  const flier = creature();
+  Object.assign(flier.system.resources.movement, {value: 10, spent: 20});
+  flier.system.speeds = {walk: 30, fly: 60};
+  const counter = movementAction => { const {current, maximum, meter} = actionBarContext({actor: flier, conditions, movementAction}).resources
+    .find(({id}) => id === "economy.movement"); return [current, maximum, meter]; };
+  assert.deepEqual(["fly", "walk", "swim", "burrow", null].map(counter), [[40, 60, 67], [10, 30, 33], [10, 30, 33], [10, 30, 33], [10, 30, 33]]);
+});
+
 test("the bar has End Turn on its creature's own turn only, and it is the turn order's button, question and all", async t => {
   t.mock.timers.enable({apis: ["setTimeout"]});
   let bar = null;

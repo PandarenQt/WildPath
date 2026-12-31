@@ -3,7 +3,7 @@ import {
   AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst,
   hexCubeCoresAgainst
 } from "../helpers/tactical-areas.mjs";
-import {GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldKey, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
 import {floorBetween} from "./foundry-v14-cover.mjs";
 import {areaSpares, type SidedToken} from "./foundry-v14-hostility.mjs";
@@ -226,6 +226,10 @@ function wallFootprint({definition, adapter, source, points, topology, size, gri
   if (!points[1]) return {ok: false, code: "NeedDirection", reason: "Choose the area's direction.", needs: "direction"};
   const end = field(points[1]);
   if (!end) return {ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction"};
+  // A double click on its start names no direction: it would be one field long.
+  if ((size > gridDistance) && (fieldKey(end as never, topology as never) === fieldKey(start as never, topology as never))) {
+    return {ok: false, code: "NeedDirection", reason: "Choose the area's direction.", needs: "direction"};
+  }
   // `width` feet thick (Tsunami's 50), at least one field.
   const thickness = Math.max(1, Math.round((Number(definition.area?.width?.value) || 0) / gridDistance));
   return {ok: true, footprint: createWall({topology, start, end, length: Math.max(1, Math.round(size / gridDistance)), thickness})};

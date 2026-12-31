@@ -73,6 +73,19 @@ export function movementAllowance(mode: string, speeds: Readonly<Record<string, 
   return {ok: false, code: MOVEMENT_MODE_CODES.NOT_SUPPORTED, reason: `This creature has no ${rule.speed} Speed.`};
 }
 
+/**
+ * What a creature's movement counter shows for moving in `mode`: that mode's Speed and what this turn left of it. Null where
+ * the walking counter stands: at walking Speed, without prepared Speeds, or in a mode the creature has no Speed for.
+ */
+export function movementCounter(mode: string | null | undefined, actor: (Mover & {system?: {resources?: {movement?: {spent?: number}}}}) | null | undefined) {
+  const {speeds, resources} = actor?.system ?? {};
+  const spent = resources?.movement?.spent;
+  if ( !speeds || !Number.isFinite(spent) ) return null;
+  const willing = willingMode(mode ?? "walk", actor);
+  const allowance = movementAllowance(willing, speeds);
+  return (allowance.ok && (allowance.speed !== speeds["walk"])) ? {current: remainingMovement(willing, speeds, spent!), maximum: allowance.speed} : null;
+}
+
 /** Movement left in `mode` after `spent` this turn (in the units Speeds use), or 0 when the mode is not allowed. */
 export function remainingMovement(mode: string, speeds: Readonly<Record<string, number>>, spent: number) {
   const allowance = movementAllowance(mode, speeds);
