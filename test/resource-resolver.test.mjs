@@ -190,3 +190,12 @@ test("movement rebased at commit is checked against its Speed again: a move or a
   assert.deepEqual([after(15, 15).ok, after(15, 15).code], [false, "INSUFFICIENT_RESOURCE"], "15 moved meanwhile: 15 left");
   assert.deepEqual([after(10, 0).ok, after(10, 0).code], [false, "INSUFFICIENT_RESOURCE"], "its Speed lowered to 10, nothing moved");
 });
+
+test("an Action whose creature died within it (a reaction's blow, Deflect Attacks' Redirect) is still paid for; one spent meanwhile is not", () => {
+  const attacker = actorSystem({resources: {action: {value: 1, max: 1, spent: 0}}});
+  const attack = createActorResourceMutationPlan(attacker, {resources: [{resourceId: "economy.action", amount: 1}]});
+  assert.equal(attack.ok, true, attack.reason);
+  const after = action => rebaseActorResourceMutationPlan({...attacker, resources: {...attacker.resources, action}}, attack);
+  assert.deepEqual(after({value: 0, max: 0, spent: 0}).updates, {"system.resources.action.spent": 1}, "dead: no Action left to it, none spent");
+  assert.deepEqual([after({value: 0, max: 1, spent: 1}).ok, after({value: 0, max: 1, spent: 1}).code], [false, "INSUFFICIENT_RESOURCE"], "spent meanwhile");
+});
