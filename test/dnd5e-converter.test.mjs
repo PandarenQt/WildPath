@@ -599,6 +599,7 @@ test("an effect with its own changes becomes a custom effect with the rules they
     ["ResourceCap", null], ["GrantMovement", null], ["ArmorClass", {wearing: {armor: false}}], ["ConditionImmunity", null]],
     "Mage Armor's AC counts while its creature wears no armor");
   assert.deepEqual(mixed[0].data.domains, ["attack.weapon"], "a melee weapon attack bonus");
+  assert.deepEqual(mixed[2].data, {resources: ["walk"], maximum: 0}, "it flies: only its walking Speed is 0");
   assert.deepEqual(mixed[1].data, {domains: ["check.stealth"], mode: "disadvantage"});
   assert.deepEqual(mixed[4].data.value, {type: "add", terms: [{type: "constant", value: 13}, {type: "ability-modifier", ability: "agility"}]},
     "Mage Armor: 13 + Agility modifier while unarmored");

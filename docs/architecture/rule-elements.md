@@ -1681,7 +1681,8 @@ Modifiers").
   more (`withAttackLimit`). shortcut: only a maximum of 1 does anything.
 - `{resources: ["standing"], maximum: 5}` and `["mounting"]` (2026-12-29): standing up, or mounting and dismounting, costs at
   most that many feet instead of half its Speed (0: nothing); a Speed of 0 still allows neither. `["crawling"], maximum: 0`:
-  a crawled foot costs no extra foot. A cap only makes these cheaper. A cheaper climb or swim is a `GrantMovement`.
+  a crawled foot costs no extra foot. A cap only makes these cheaper. `["walk"]` (2026-12-31) caps walking Speed alone, `["movement"]` every
+  Speed: a Broom of Flying's rider walks 0 feet and flies 50, an Imp's raven form walks 20 and flies 60. A cheaper climb or swim is a `GrantMovement`.
 - **Why (2026-12-30).** `WildPathActor#resourceCapSources(id)` gives the rules with a resource's lowest cap, and `resourceCapNames(id)`
   their names (an unseen creature's aura is not named to a player: `shownContributionName`). The action bar's counter, and each
   Action it leaves unpaid, say it: "Action blocked: Stunned", or "Lowered by: Mud" for a cap above 0.

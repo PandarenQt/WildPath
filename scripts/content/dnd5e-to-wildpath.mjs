@@ -20775,8 +20775,10 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       if ( !reductions.has(amountKey) ) reductions.set(amountKey, {amount, damageTypes: []});
       reductions.get(amountKey).damageTypes.push(match[1]);
     } else if ( (key === "system.attributes.movement.walk") && ["override", "downgrade"].includes(type) && Number.isFinite(number) ) {
+      // Every Speed's cap, but walking's alone when the same effect gives another Speed (a Broom of Flying, an Imp's raven form).
       // shortcut: a walking Speed set to a value only caps it; raising a Speed this way is not converted.
-      rule("ResourceCap", {resources: ["movement"], maximum: Math.max(number, 0)});
+      const others = changes.some(other => /\bmovement\.(?:fly|swim|climb|burrow)$/u.test(String(other.key ?? "")) && (Number(other.value) > 0));
+      rule("ResourceCap", {resources: [others ? "walk" : "movement"], maximum: Math.max(number, 0)});
     } else if ( (key === "system.attributes.movement.walk") && (type === "upgrade") && (number > 0) ) {
       // Boots of Striding and Springing: a Speed of 30 unless it is higher, a walking grant (the faster of the two counts).
       rule("GrantMovement", {mode: "walk", distance: number});

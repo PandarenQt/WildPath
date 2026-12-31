@@ -303,7 +303,7 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const own = Number(grant.distance) || 0;
       const speed = (own + bonus) * ((mode === "walk") ? this.#maxFactor("movement") : 1);
       const final = this.#finalSpeed(mode, speed, own);
-      const cap = this.resourceCaps.movement ?? Infinity;
+      const cap = (mode === "walk") ? this.#walkingCap : this.resourceCaps.movement ?? Infinity;
       if ( mode === "walk" ) this.walkingSpeed = Math.max(this.walkingSpeed, Math.min(Math.floor(final), cap));
       return {...grant, distance: Math.min(this.#dashed(Math.max(final, 0)), cap)};
     });
@@ -417,6 +417,11 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
 
   /* -------------------------------------------- */
 
+  /** What walking Speed is capped at: every Speed's cap (`movement`), or its own (`walk`: a flying broom's rider doesn't walk). */
+  get #walkingCap() {
+    return Math.min(this.resourceCaps.movement ?? Infinity, this.resourceCaps.walk ?? Infinity);
+  }
+
   /**
    * Compute final max values and clamp current values within [0, max] for every resource pool,
    * built-in and custom alike. Delegates the actual math to the pure, unit-tested helpers in
@@ -444,9 +449,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       // Walking Speed (the movement maximum) times its Speed's factors (Haste, Slow), after its bonuses.
       const speed = (id === "movement") ? this.#finalSpeed("walk", max, computeResourceMax(resource, 0)) : null;
       // Its Speed itself, without the extra movement of a Dash (standing up costs half of it).
-      if ( speed !== null ) this.walkingSpeed = Math.min(Math.floor(speed), this.resourceCaps[id] ?? Infinity);
+      const cap = (speed !== null) ? this.#walkingCap : this.resourceCaps[id] ?? Infinity;
+      if ( speed !== null ) this.walkingSpeed = Math.min(Math.floor(speed), cap);
       const final = (speed !== null) ? this.#dashed(speed) : Math.floor(max);
-      resource.max = Math.min(final, this.resourceCaps[id] ?? Infinity);
+      resource.max = Math.min(final, cap);
       resource.value = COUNTED_RESOURCES.includes(id) ? remainingFromSpent(resource.max, resource.spent)
         : clampResourceValue(resource.value, resource.max);
     }

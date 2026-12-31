@@ -357,6 +357,25 @@ test("a character's gear does not weigh down a form with a Might of its own: a l
   assert.equal(walk(), 5, "over its own capacity, its own shape is slowed as before");
 });
 
+test("a cap on walking Speed leaves the Speeds beside it (a flying broom, a raven form); one on movement caps them all", () => {
+  const {caster: actor} = scene();
+  asUser("gm");
+  Object.assign(actor, {type: "npc", items: []});
+  actor.allApplicableEffects = () => actor.effects;
+  const speeds = (resource, maximum) => {
+    const rules = [["GrantMovement", {mode: "fly", distance: 50}], ["ResourceCap", {resources: [resource], maximum}]]
+      .map(([type, data], index) => ({schemaVersion: 1, id: `r${index}`, type, data}));
+    actor.effects.splice(0, Infinity, {id: `${resource}${maximum}`, name: "Broom", disabled: false, parent: actor, flags: {}, statuses: new Set(), system: {ruleElements: rules, modifiers: []}});
+    const source = {abilities: {}, details: {type: "humanoid"}, resources: {health: {base: 9, value: 9, temp: 0, bonus: 0}, movement: {base: 30, bonus: 0, value: 30, spent: 0}}};
+    actor.system = Object.assign(new WildPathActorBase(), {parent: actor, pools: [], classes: [], ...structuredClone(source)});
+    actor._source = {system: source};
+    actor.system.prepareBaseData();
+    actor.system.prepareDerivedData();
+    return {...actor.system.speeds};
+  };
+  assert.deepEqual([speeds("walk", 0), speeds("walk", 20), speeds("movement", 0)], [{walk: 0, fly: 50}, {walk: 20, fly: 50}, {walk: 0, fly: 0}]);
+});
+
 const POSSESS = {schemaVersion: 1, id: "action:possess", label: "Possess", costs: {allOf: []}, targeting: {type: "single"},
   save: {ability: "presence", dc: {value: 15}}, transform: {formFrom: "target", copies: [], hitPoints: "form"}};
 

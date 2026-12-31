@@ -84,7 +84,7 @@ export function unnamed(value, name) {
 const expressionIssue = expression => validateActionDefinition({id: "value", damage: [{expression, damageType: "fire"}]}).errors?.[0]?.reason ?? null;
 
 /** What a ResourceCap can close (its readers: actor resources, action-economy.mjs, healing and hit-point resolution). */
-const CAPPED = [...CAP_RESOURCES, "health", "stabilizing"];
+const CAPPED = [...CAP_RESOURCES, "health", "stabilizing", "walk"];
 
 /** What is wrong with one rule, deeper than the rule rows' own check: its handler, its amounts, the Action a Trigger runs. */
 function ruleProblems(rule) {
